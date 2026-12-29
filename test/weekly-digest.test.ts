@@ -789,149 +789,112 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
 
   it.each([
     ["previous UTC day", "2026-12-28T23:59:59Z"],
-    ["invalid", "not-a-date"],
-    ["missing", undefined],
-  ])(
-    "ignores a saved leaderboard with %s generatedAt and falls back to fresh metrics",
-    async (_label, generatedAt) => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
-      try {
-        vi.stubEnv("GITHUB_TOKEN", "gh-token");
-        mocks.savedLeaderboard.mockResolvedValueOnce({
-          generatedAt,
-          leaders: {
-            commits: [
-              {
-                id: "u-board",
-                username: "board",
-                commits: 201,
-                prs: 79,
-                streak: 9,
-                activeDays: 8,
-                score: 483,
-                scoreV2: 500,
-                tier: "gold",
-              },
-            ],
-          },
-        });
-        stubCronUsers([
-          {
-            id: "u-board",
-            github_login: "board",
-            email: "board@example.com",
-          },
-        ]);
-        mocks.fetchGlobal.mockResolvedValue({ ok: true });
-        const { GET } = await import("@/app/api/cron/weekly-digest/route");
-
-        await GET(makeCronRequest("Bearer secret"));
-
-        expect(mocks.buildDigestMetrics).toHaveBeenCalled();
-        const body = JSON.parse(mocks.fetchGlobal.mock.calls[0][1].body);
-        expect(body.text).toContain("Commits:      20");
-        expect(body.text).not.toContain("201");
-        expect(body.text).not.toContain("Weekly rank");
-      } finally {
-        vi.useRealTimers();
-      }
-    },
-  );
-
-  it("uses a board generated before UTC midnight when the fetch crosses midnight", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-28T23:59:59Z"));
-    try {
-      vi.stubEnv("GITHUB_TOKEN", "gh-token");
-      mocks.savedLeaderboard.mockImplementationOnce(async () => {
-        vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
-        return {
-          generatedAt: "2026-12-28T12:00:00Z",
-          leaders: {
-            commits: [
-              {
-                id: "u-board",
-                username: "board",
-                commits: 201,
-                prs: 79,
-                streak: 9,
-                activeDays: 8,
-                score: 483,
-                scoreV2: 500,
-                tier: "gold",
-              },
-            ],
-          },
-        };
-      });
-      stubCronUsers([
-        {
-          id: "u-board",
-          github_login: "board",
-          email: "board@example.com",
-        },
-      ]);
-      mocks.fetchGlobal.mockResolvedValue({ ok: true });
-      const { GET } = await import("@/app/api/cron/weekly-digest/route");
-
-      await GET(makeCronRequest("Bearer secret"));
-
-      expect(mocks.buildDigestMetrics).not.toHaveBeenCalled();
-      const body = JSON.parse(mocks.fetchGlobal.mock.calls[0][1].body);
-      expect(body.subject).toContain("22–28 December 2026");
-      expect(body.text).toContain("Commits:     201");
-      expect(body.text).toContain("Weekly rank: #1");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("does not let a stale zero-activity board suppress fresh metrics", async () => {
+    ["invalid timestamp", "invalid"],
+    ["missing timestamp", undefined],
+  ])("ignores a leaderboard with %s and uses the fallback", async (_label, generatedAt) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
     try {
       vi.stubEnv("GITHUB_TOKEN", "gh-token");
       mocks.savedLeaderboard.mockResolvedValueOnce({
-        generatedAt: "2026-12-28T12:00:00Z",
+        generatedAt,
         leaders: {
           commits: [
-            {
-              id: "u-board",
-              username: "board",
-              commits: 0,
-              prs: 0,
-              streak: 0,
-              activeDays: 0,
-              score: 0,
-              scoreV2: 0,
-              tier: "gold",
-            },
+            { id: "u-board", username: "board", commits: 201, prs: 79,
+              streak: 9, activeDays: 7, score: 483, scoreV2: 500, tier: "gold" },
           ],
         },
       });
       stubCronUsers([
-        {
-          id: "u-board",
-          github_login: "board",
-          email: "board@example.com",
-        },
+        { id: "u-board", github_login: "board", email: "board@example.com" },
       ]);
-      mocks.fetchGlobal.mockResolvedValue({ ok: true });
       const { GET } = await import("@/app/api/cron/weekly-digest/route");
 
-      const response = await GET(makeCronRequest("Bearer secret"));
+      const res = await GET(makeCronRequest("Bearer secret"));
 
-      expect(mocks.buildDigestMetrics).toHaveBeenCalled();
+      expect(res.status).toBe(200);
+      expect((await res.json()).emailsSent).toBe(1);
+      expect(mocks.buildDigestMetrics).toHaveBeenCalledExactlyOnceWith(
+        "board", "gh-token", { id: "u-board", timezone: undefined }
+      );
+      expect(mocks.fetchGlobal).toHaveBeenCalledOnce();
       const body = JSON.parse(mocks.fetchGlobal.mock.calls[0][1].body);
       expect(body.text).toContain("Commits:      20");
-      await expect(response.json()).resolves.toMatchObject({
-        skippedInactive: 0,
-      });
+      expect(body.text).not.toContain("Commits:      201");
+      expect(body.text).not.toContain("Weekly rank");
     } finally {
       vi.useRealTimers();
     }
   });
+
+  it("uses the same UTC date for the label and cached board across midnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-28T23:59:59Z"));
+    try {
+      vi.stubEnv("GITHUB_TOKEN", "");
+      mocks.savedLeaderboard.mockImplementationOnce(async () => {
+        vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
+        return {
+          generatedAt: "2026-12-28T23:00:00Z",
+          leaders: {
+            commits: [
+              { id: "u-board", username: "board", commits: 201, prs: 79,
+                streak: 9, activeDays: 7, score: 483, scoreV2: 500, tier: "gold" },
+            ],
+          },
+        };
+      });
+      stubCronUsers([
+        { id: "u-board", github_login: "board", email: "board@example.com" },
+      ]);
+      const { GET } = await import("@/app/api/cron/weekly-digest/route");
+
+      const res = await GET(makeCronRequest("Bearer secret"));
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).emailsSent).toBe(1);
+      expect(mocks.fetchGlobal).toHaveBeenCalledOnce();
+      const body = JSON.parse(mocks.fetchGlobal.mock.calls[0][1].body);
+      expect(body.subject).toContain("22–28 December 2026");
+      expect(body.text).toContain("Commits:      201");
+      expect(body.text).toContain("Weekly rank: #1 of 1");
+      expect(mocks.buildDigestMetrics).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not skip an active user based on stale zero-activity data", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
+    try {
+      vi.stubEnv("GITHUB_TOKEN", "gh-token");
+      mocks.savedLeaderboard.mockResolvedValueOnce({
+        generatedAt: "2026-12-28T23:59:59Z",
+        leaders: {
+          commits: [
+            { id: "u-board", commits: 0, prs: 0, streak: 0, activeDays: 0 },
+          ],
+        },
+      });
+      stubCronUsers([
+        { id: "u-board", github_login: "board", email: "board@example.com" },
+      ]);
+      const { GET } = await import("@/app/api/cron/weekly-digest/route");
+
+      const res = await GET(makeCronRequest("Bearer secret"));
+
+      expect(res.status).toBe(200);
+      const result = await res.json();
+      expect(result.emailsSent).toBe(1);
+      expect(result.skippedInactive).toBe(0);
+      expect(mocks.buildDigestMetrics).toHaveBeenCalledOnce();
+      expect(mocks.fetchGlobal).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
 
   it("does not fetch metrics when GITHUB_TOKEN is absent", async () => {
     vi.stubEnv("GITHUB_TOKEN", "");
