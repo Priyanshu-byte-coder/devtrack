@@ -181,6 +181,41 @@ export function metricsCacheKey(
   return `metrics:${userId}:${endpoint}:${cacheParams.toString() || "default"}`;
 }
 
+type ActiveCacheOperation = {
+  key: string;
+  invalidated: boolean;
+};
+
+// Track only currently executing async operations and Redis deletions so
+// steady-state memory usage is zero and warm reads perform zero extra Redis calls.
+const activeOperations = new Set<ActiveCacheOperation>();
+const pendingInvalidations = new Set<(key: string) => boolean>();
+
+function isPendingInvalidation(key: string): boolean {
+  for (const matches of pendingInvalidations) {
+    if (matches(key)) return true;
+  }
+  return false;
+}
+
+function invalidateMemoryAndFlights(matches: (key: string) => boolean): void {
+  for (const key of memoryCache.keys()) {
+    if (matches(key)) {
+      memoryCache.delete(key);
+    }
+  }
+  for (const key of metricFlights.keys()) {
+    if (matches(key)) {
+      metricFlights.delete(key);
+    }
+  }
+  for (const op of activeOperations) {
+    if (matches(op.key)) {
+      op.invalidated = true;
+    }
+  }
+}
+
 /**
  * Retrieves a cached value, checking in-memory first and falling back to Redis.
  * @param key - The cache key.
@@ -191,6 +226,10 @@ export async function cacheGet<T>(
   key: string,
   ttlSeconds?: number
 ): Promise<T | null> {
+  if (isPendingInvalidation(key)) {
+    return null;
+  }
+
   const memoryValue = getMemoryCacheValue<T>(key);
   if (memoryValue !== null) {
     return memoryValue;
@@ -199,14 +238,21 @@ export async function cacheGet<T>(
   const redis = getRedisClient();
 
   if (redis) {
+    const op: ActiveCacheOperation = { key, invalidated: false };
+    activeOperations.add(op);
     try {
       const redisValue = await redis.get<T>(key);
+      if (op.invalidated || isPendingInvalidation(key)) {
+        return null;
+      }
       if (redisValue !== null && ttlSeconds !== undefined) {
         setMemoryCacheValue(key, redisValue, ttlSeconds);
       }
       return redisValue;
     } catch (e) {
       return null;
+    } finally {
+      activeOperations.delete(op);
     }
   }
 
@@ -237,17 +283,38 @@ export async function cacheSet<T>(
   value: T,
   ttlSeconds: number
 ): Promise<void> {
-  if (!isValidTtl(ttlSeconds)) {
+  if (!isValidTtl(ttlSeconds) || isPendingInvalidation(key)) {
     return;
   }
 
   const redis = getRedisClient();
 
   if (redis) {
+    const op: ActiveCacheOperation = { key, invalidated: false };
+    activeOperations.add(op);
+    let redisWritten = false;
     try {
       await redis.set(key, value, { ex: ttlSeconds });
+      redisWritten = true;
     } catch (e) {
       // Cache failures must not break dashboard metrics.
+    } finally {
+      activeOperations.delete(op);
+    }
+
+    if (op.invalidated || isPendingInvalidation(key)) {
+      if (redisWritten) {
+        const matchesKey = (candidate: string) => candidate === key;
+        pendingInvalidations.add(matchesKey);
+        try {
+          await redis.del(key);
+        } catch {
+          // Best-effort cleanup of a racing write.
+        } finally {
+          pendingInvalidations.delete(matchesKey);
+        }
+      }
+      return;
     }
   }
 
@@ -264,8 +331,6 @@ async function loadMetricsCache<T>(
   options: MetricsCacheOptions<T>,
   loadFresh: () => Promise<T>
 ): Promise<T> {
-  let staleValue: T | null = null;
-
   if (!options.bypass) {
     const defaultTtl =
       typeof options.ttlSeconds === "number" ? options.ttlSeconds : undefined;
@@ -274,41 +339,57 @@ async function loadMetricsCache<T>(
     if (cached !== null) {
       return cached;
     }
-
-    if (options.fallbackToStaleOnError) {
-      staleValue = await cacheGet<T>(staleMetricsCacheKey(options.key));
-    }
   }
 
+  const op: ActiveCacheOperation = { key: options.key, invalidated: false };
+  activeOperations.add(op);
+  let staleValue: T | null = null;
+
   try {
-    const fresh = await loadFresh();
-    const ttlSeconds =
-      typeof options.ttlSeconds === "function"
-        ? options.ttlSeconds(fresh)
-        : options.ttlSeconds;
+    if (!options.bypass && options.fallbackToStaleOnError) {
+      staleValue = await cacheGet<T>(staleMetricsCacheKey(options.key));
+    }
 
-    await cacheSet(options.key, fresh, ttlSeconds);
-
-    if (options.fallbackToStaleOnError) {
-      const staleGraceSeconds =
-        options.staleGraceSeconds ?? DEFAULT_METRICS_STALE_GRACE_SECONDS;
-
-      if (Number.isFinite(staleGraceSeconds) && staleGraceSeconds > 0) {
-        await cacheSet(
-          staleMetricsCacheKey(options.key),
-          fresh,
-          ttlSeconds + staleGraceSeconds
-        );
+    try {
+      const fresh = await loadFresh();
+      if (op.invalidated) {
+        return fresh;
       }
-    }
 
-    return fresh;
-  } catch (error) {
-    if (staleValue !== null && options.fallbackToStaleOnError?.(error)) {
-      return staleValue;
-    }
+      const ttlSeconds =
+        typeof options.ttlSeconds === "function"
+          ? options.ttlSeconds(fresh)
+          : options.ttlSeconds;
 
-    throw error;
+      await cacheSet(options.key, fresh, ttlSeconds);
+
+      if (!op.invalidated && options.fallbackToStaleOnError) {
+        const staleGraceSeconds =
+          options.staleGraceSeconds ?? DEFAULT_METRICS_STALE_GRACE_SECONDS;
+
+        if (Number.isFinite(staleGraceSeconds) && staleGraceSeconds > 0) {
+          await cacheSet(
+            staleMetricsCacheKey(options.key),
+            fresh,
+            ttlSeconds + staleGraceSeconds
+          );
+        }
+      }
+
+      return fresh;
+    } catch (error) {
+      if (
+        !op.invalidated &&
+        staleValue !== null &&
+        options.fallbackToStaleOnError?.(error)
+      ) {
+        return staleValue;
+      }
+
+      throw error;
+    }
+  } finally {
+    activeOperations.delete(op);
   }
 }
 
@@ -330,26 +411,40 @@ export async function withMetricsCache<T>(
   }
 }
 
+async function runInvalidation(
+  matches: (key: string) => boolean,
+  invalidateRedis: (
+    redis: NonNullable<ReturnType<typeof getRedisClient>>
+  ) => Promise<void>
+): Promise<void> {
+  invalidateMemoryAndFlights(matches);
+
+  const redis = getRedisClient();
+  if (!redis) return;
+
+  pendingInvalidations.add(matches);
+  try {
+    await invalidateRedis(redis);
+  } catch {
+    // Cache invalidation failures must not surface to callers.
+  } finally {
+    pendingInvalidations.delete(matches);
+  }
+}
+
 /**
  * Removes a single cache key from both the in-process memory store and Redis.
  * Used to evict a specific entry (e.g. the shared leaderboard key) without
  * scanning all keys the way invalidateUserMetricsCache does for per-user data.
  */
 export async function cacheDelete(key: string): Promise<void> {
-  const keys = [key, staleMetricsCacheKey(key)];
-
-  for (const cacheKey of keys) {
-    memoryCache.delete(cacheKey);
-  }
-
-  const redis = getRedisClient();
-  if (!redis) return;
-
-  try {
-    await redis.del(...keys);
-  } catch {
-    // Cache invalidation failures must not surface to callers.
-  }
+  const staleKey = staleMetricsCacheKey(key);
+  await runInvalidation(
+    (candidate) => candidate === key || candidate === staleKey,
+    async (redis) => {
+      await redis.del(key, staleKey);
+    }
+  );
 }
 
 /**
@@ -361,31 +456,10 @@ export async function invalidateUserMetricsCache(
   userId: string
 ): Promise<void> {
   const prefix = `metrics:${userId}:`;
-
-  for (const key of memoryCache.keys()) {
-    if (key.startsWith(prefix)) {
-      memoryCache.delete(key);
-    }
-  }
-
-  const redis = getRedisClient();
-  if (!redis) return;
-
-  try {
-    let cursor = 0;
-    do {
-      const [nextCursor, keys] = await redis.scan(cursor, {
-        match: `${prefix}*`,
-        count: 100,
-      });
-      if (keys.length > 0) {
-        await redis.del(...keys);
-      }
-      cursor = Number(nextCursor);
-    } while (cursor !== 0);
-  } catch (e) {
-    // Invalidation failures must not break the webhook response.
-  }
+  await runInvalidation(
+    (candidate) => candidate.startsWith(prefix),
+    (redis) => deleteRedisKeysByPattern(redis, `${prefix}*`)
+  );
 }
 
 /**
@@ -437,19 +511,12 @@ export async function invalidateLeaderboardCache(
     ? `leaderboard:build-lock:v1:leaderboard:v1:${period}`
     : `leaderboard:build-lock:v1:`;
 
-  for (const key of memoryCache.keys()) {
-    if (key.startsWith(boardPrefix) || key.startsWith(lockPrefix)) {
-      memoryCache.delete(key);
+  await runInvalidation(
+    (candidate) =>
+      candidate.startsWith(boardPrefix) || candidate.startsWith(lockPrefix),
+    async (redis) => {
+      await deleteRedisKeysByPattern(redis, boardPattern);
+      await deleteRedisKeysByPattern(redis, lockPattern);
     }
-  }
-
-  const redis = getRedisClient();
-  if (!redis) return;
-
-  try {
-    await deleteRedisKeysByPattern(redis, boardPattern);
-    await deleteRedisKeysByPattern(redis, lockPattern);
-  } catch {
-    // Invalidation failures must not break the settings/webhook/rebuild response.
-  }
+  );
 }
