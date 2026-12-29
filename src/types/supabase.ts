@@ -558,6 +558,8 @@ export type Database = {
           target_date: string;
           category: string;
           created_at: string;
+          auto_sync: boolean;
+          last_synced_at: string | null;
         };
         Insert: {
           id?: string;
@@ -570,6 +572,8 @@ export type Database = {
           target_date: string;
           category?: string;
           created_at?: string;
+          auto_sync?: boolean;
+          last_synced_at?: string | null;
         };
         Update: {
           id?: string;
@@ -582,6 +586,8 @@ export type Database = {
           target_date?: string;
           category?: string;
           created_at?: string;
+          auto_sync?: boolean;
+          last_synced_at?: string | null;
         };
         Relationships: [{"foreignKeyName":"milestones_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
       };

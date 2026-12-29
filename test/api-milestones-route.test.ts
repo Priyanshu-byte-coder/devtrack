@@ -381,7 +381,82 @@ describe("POST /api/milestones", () => {
       unit: "units",
       target_date: "2026-12-31",
       category: "custom",
+      auto_sync: false,
     });
+  });
+
+  it("stores auto_sync true for a non-custom category when requested", async () => {
+    const created = buildMilestone({ category: "commits", auto_sync: true });
+    const { insertFn } = setupPostSupabase({ inserted: created });
+
+    const res = await POST(
+      makePostRequest({
+        title: "100 Commits",
+        targetValue: 100,
+        targetDate: "2026-12-31",
+        category: "commits",
+        autoSync: true,
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(insertFn).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "commits", auto_sync: true })
+    );
+  });
+
+  it("defaults auto_sync to false when autoSync is missing", async () => {
+    const created = buildMilestone({ category: "streak" });
+    const { insertFn } = setupPostSupabase({ inserted: created });
+
+    const res = await POST(
+      makePostRequest({
+        title: "30-day streak",
+        targetValue: 30,
+        targetDate: "2026-12-31",
+        category: "streak",
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(insertFn).toHaveBeenCalledWith(
+      expect.objectContaining({ auto_sync: false })
+    );
+  });
+
+  it("returns 400 when autoSync is present but not a boolean", async () => {
+    const res = await POST(
+      makePostRequest({
+        title: "100 Commits",
+        targetValue: 100,
+        targetDate: "2026-12-31",
+        category: "commits",
+        autoSync: "true",
+      })
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "autoSync must be a boolean" });
+  });
+
+  it("forces auto_sync false for custom milestones even when autoSync is true", async () => {
+    const created = buildMilestone({ category: "custom", auto_sync: false });
+    const { insertFn } = setupPostSupabase({ inserted: created });
+
+    const res = await POST(
+      makePostRequest({
+        title: "Custom goal",
+        targetValue: 10,
+        targetDate: "2026-12-31",
+        category: "custom",
+        autoSync: true,
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(insertFn).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "custom", auto_sync: false })
+    );
   });
 
   it("creates a milestone with explicit valid category, unit, and currentValue", async () => {
@@ -418,6 +493,7 @@ describe("POST /api/milestones", () => {
       unit: "days",
       target_date: "2026-06-30",
       category: "streak",
+      auto_sync: false,
     });
   });
 });

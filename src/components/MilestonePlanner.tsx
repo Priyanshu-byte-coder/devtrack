@@ -6,6 +6,7 @@ import {
   Plus,
   Trash2,
   Copy,
+  RefreshCw,
   TrendingUp,
   Clock,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
 
 import { useFormatter, useTranslations } from "next-intl";
 import { nativeSelectClass } from "@/components/ui/select";
+import { parseGitHubRateLimit } from "@/lib/github-rate-limit-client";
 
 interface Milestone {
   id: string;
@@ -27,6 +29,8 @@ interface Milestone {
   target_date: string;
   created_at: string;
   category: "commits" | "streak" | "projects" | "custom";
+  auto_sync: boolean;
+  last_synced_at: string | null;
 }
 
 type MilestoneStatus = "completed" | "on-track" | "at-risk" | "behind";
@@ -127,6 +131,7 @@ export default function MilestonePlanner() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [error, setError] = useState<
     | "createError"
@@ -137,6 +142,8 @@ export default function MilestonePlanner() {
     | "invalidDate"
     | null
   >(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -145,6 +152,7 @@ export default function MilestonePlanner() {
     unit: "",
     targetDate: "",
     category: "custom" as Milestone["category"],
+    autoSync: false,
   });
 
   const loadMilestones = useCallback(async () => {
@@ -164,6 +172,48 @@ export default function MilestonePlanner() {
     loadMilestones();
   }, [loadMilestones]);
 
+  const handleSync = useCallback(async () => {
+    setSyncing(true);
+    setSyncError(null);
+    setSyncNotice(null);
+    try {
+      const res = await fetch("/api/milestones/sync", { method: "POST" });
+      if (!res.ok) {
+        let errData: { error?: string } = {};
+        try {
+          errData = await res.json();
+        } catch {
+          errData = {};
+        }
+        if (res.status === 429) {
+          // GitHub's limit comes with a code, not a message to show.
+          const message = parseGitHubRateLimit(errData) ? null : errData.error;
+          setSyncError(message ?? t("syncRateLimit"));
+        } else if (res.status === 401) {
+          setSyncError(t("syncUnauthorized"));
+        } else if (res.status === 502) {
+          setSyncError(t("syncBadGateway"));
+        } else {
+          setSyncError(t("syncError"));
+        }
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        updated?: number;
+        skipped?: number;
+      };
+      await loadMilestones();
+      const skipped = typeof data.skipped === "number" ? data.skipped : 0;
+      if (skipped > 0) {
+        setSyncNotice(t("syncPartial", { count: skipped }));
+      }
+    } catch {
+      setSyncError(t("syncNetwork"));
+    } finally {
+      setSyncing(false);
+    }
+  }, [loadMilestones, t]);
+
   const handleAdd = useCallback(async () => {
     if (!form.title || !form.targetValue || !form.targetDate) return;
     setSaving(true);
@@ -180,6 +230,7 @@ export default function MilestonePlanner() {
           unit: form.unit || DEFAULT_UNITS[form.category],
           targetDate: form.targetDate,
           category: form.category,
+          autoSync: form.category !== "custom" && form.autoSync,
         }),
       });
       if (!res.ok) {
@@ -208,6 +259,7 @@ export default function MilestonePlanner() {
         unit: "",
         targetDate: "",
         category: "custom",
+        autoSync: false,
       });
       setShowForm(false);
     } catch {
@@ -220,7 +272,11 @@ export default function MilestonePlanner() {
   const handleIncrement = useCallback(
     async (id: string) => {
       const milestone = milestones.find((m) => m.id === id);
-      if (!milestone || milestone.current_value >= milestone.target_value)
+      if (
+        !milestone ||
+        milestone.auto_sync ||
+        milestone.current_value >= milestone.target_value
+      )
         return;
       const previousValue = milestone.current_value;
       const next = previousValue + 1;
@@ -250,6 +306,51 @@ export default function MilestonePlanner() {
         }
       } catch {
         restoreValue();
+        setError("networkError");
+      }
+    },
+    [milestones]
+  );
+
+  const handleToggleAutoSync = useCallback(
+    async (id: string, nextValue: boolean) => {
+      const milestone = milestones.find((m) => m.id === id);
+      if (!milestone || milestone.category === "custom") return;
+      const previous = milestone.auto_sync;
+      setError(null);
+      setMilestones((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, auto_sync: nextValue } : m))
+      );
+
+      const restore = () => {
+        setMilestones((prev) =>
+          prev.map((m) => (m.id === id ? { ...m, auto_sync: previous } : m))
+        );
+      };
+
+      try {
+        const res = await fetch(`/api/milestones/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ autoSync: nextValue }),
+        });
+        if (!res.ok) {
+          restore();
+          setError("updateError");
+          return;
+        }
+        const data = (await res.json().catch(() => ({}))) as {
+          milestone?: Partial<Milestone>;
+        };
+        if (data.milestone) {
+          setMilestones((prev) =>
+            prev.map((m) =>
+              m.id === id ? ({ ...m, ...data.milestone } as Milestone) : m
+            )
+          );
+        }
+      } catch {
+        restore();
         setError("networkError");
       }
     },
@@ -351,14 +452,29 @@ export default function MilestonePlanner() {
             </span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          aria-expanded={showForm}
-          className="px-btn px-btn-sm"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t("add")}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSync}
+            disabled={syncing}
+            className="px-btn px-btn-sm px-btn-ghost disabled:cursor-not-allowed disabled:opacity-60"
+            aria-label={t("syncAriaLabel")}
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            {syncing ? t("syncing") : t("sync")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowForm((v) => !v)}
+            aria-expanded={showForm}
+            className="px-btn px-btn-sm"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t("add")}
+          </button>
+        </div>
       </div>
 
       {/* Summary chips */}
@@ -378,6 +494,19 @@ export default function MilestonePlanner() {
       {error && (
         <p role="alert" className="mb-3 text-sm text-[var(--destructive)]">
           {t(error)}
+        </p>
+      )}
+      {syncError && (
+        <p role="alert" className="mb-3 text-sm text-[var(--destructive)]">
+          {syncError}
+        </p>
+      )}
+      {syncNotice && !syncError && (
+        <p
+          role="status"
+          className="mb-3 text-sm text-[var(--muted-foreground)]"
+        >
+          {syncNotice}
         </p>
       )}
 
@@ -413,12 +542,14 @@ export default function MilestonePlanner() {
                 name="category"
                 aria-label={t("category")}
                 value={form.category}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const category = e.target.value as Milestone["category"];
                   setForm((f) => ({
                     ...f,
-                    category: e.target.value as Milestone["category"],
-                  }))
-                }
+                    category,
+                    autoSync: category === "custom" ? false : f.autoSync,
+                  }));
+                }}
                 className={`${nativeSelectClass} w-full px-2.5 py-2 text-sm`}
               >
                 {CATEGORY_OPTIONS.map((c) => (
@@ -445,6 +576,28 @@ export default function MilestonePlanner() {
                 className={fieldClass}
               />
             </div>
+            {form.category !== "custom" && (
+              <div className="sm:col-span-2">
+                <label className="flex cursor-pointer items-start gap-2 text-xs text-[var(--muted-foreground)]">
+                  <input
+                    id="milestone-auto-sync"
+                    name="autoSync"
+                    type="checkbox"
+                    checked={form.autoSync}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, autoSync: e.target.checked }))
+                    }
+                    className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                  />
+                  <span>
+                    <span className="block font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--foreground)]">
+                      {t("autoSyncLabel")}
+                    </span>
+                    <span className="block">{t("autoSyncHint")}</span>
+                  </span>
+                </label>
+              </div>
+            )}
             <div>
               <label htmlFor="milestone-target" className={labelClass}>
                 {t("targetValue")} *
@@ -536,7 +689,7 @@ export default function MilestonePlanner() {
                 key={m.id}
                 className="border border-[var(--border)] bg-[var(--background)] px-4 py-3.5"
               >
-                <div className="mb-2 flex items-center gap-2.5">
+                <div className="mb-2 flex flex-wrap items-start gap-2.5 sm:flex-nowrap sm:items-center">
                   <span className="text-lg" aria-hidden="true">
                     {CATEGORY_OPTIONS.find((c) => c.value === m.category)?.icon}
                   </span>
@@ -548,34 +701,75 @@ export default function MilestonePlanner() {
                       <StatusBadge status={status} />
                     </div>
                     <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-                      {t("progress", {
-                        current: format.number(m.current_value),
-                        target: format.number(m.target_value),
-                        unit:
-                          m.unit === DEFAULT_UNITS[m.category]
-                            ? t(`categories.${m.category}`)
-                            : m.unit,
-                        // Milestone targets are calendar dates, not local instants.
-                        date: format.dateTime(new Date(m.target_date), {
-                          ...dateStyle,
-                          timeZone: "UTC",
-                        }),
-                      })}
+                      <span>
+                        {t("progress", {
+                          current: format.number(m.current_value),
+                          target: format.number(m.target_value),
+                          unit:
+                            m.unit === DEFAULT_UNITS[m.category]
+                              ? t(`categories.${m.category}`)
+                              : m.unit,
+                          // Milestone targets are calendar dates, not local instants.
+                          date: format.dateTime(new Date(m.target_date), {
+                            ...dateStyle,
+                            timeZone: "UTC",
+                          }),
+                        })}
+                      </span>
+                      {m.auto_sync && (
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-pixel text-[9px] uppercase tracking-[0.08em] text-[var(--accent)]">
+                          <span>{t("autoSynced")}</span>
+                          {m.last_synced_at && (
+                            <span className="font-sans normal-case tracking-normal text-[var(--muted-foreground)]">
+                              {t("lastSynced", {
+                                time: format.dateTime(
+                                  new Date(m.last_synced_at),
+                                  {
+                                    ...dateStyle,
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                  }
+                                ),
+                              })}
+                            </span>
+                          )}
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleIncrement(m.id)}
-                      disabled={status === "completed"}
-                      aria-label={t("incrementLabel", {
-                        title: m.title,
-                        count: format.number(1),
-                      })}
-                      className={`${iconButton} font-pixel`}
-                    >
-                      {format.number(1, { signDisplay: "always" })}
-                    </button>
+                  <div className="flex w-full flex-wrap items-center gap-1 sm:w-auto">
+                    {m.category !== "custom" && (
+                      <label className="mr-1 inline-flex items-center gap-1.5 border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-[10px] text-[var(--muted-foreground)]">
+                        <input
+                          type="checkbox"
+                          checked={m.auto_sync}
+                          onChange={(e) =>
+                            handleToggleAutoSync(m.id, e.target.checked)
+                          }
+                          aria-label={t("autoSyncToggleLabel", {
+                            title: m.title,
+                          })}
+                          className="h-3.5 w-3.5 accent-[var(--accent)]"
+                        />
+                        <span className="font-pixel uppercase tracking-[0.08em]">
+                          {t("autoSync")}
+                        </span>
+                      </label>
+                    )}
+                    {!m.auto_sync && (
+                      <button
+                        type="button"
+                        onClick={() => handleIncrement(m.id)}
+                        disabled={status === "completed"}
+                        aria-label={t("incrementLabel", {
+                          title: m.title,
+                          count: format.number(1),
+                        })}
+                        className={`${iconButton} font-pixel`}
+                      >
+                        {format.number(1, { signDisplay: "always" })}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setExpanded(isExpanded ? null : m.id)}
