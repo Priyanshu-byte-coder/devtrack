@@ -25,6 +25,8 @@ interface WorkflowRun {
 
 export interface CIAnalyticsResponse {
   successRate: number;
+  /** Raw successes for merging accounts without rounding each rate first. */
+  successCount?: number;
   averageDurationMinutes: number;
   /** Raw duration samples, retained when combining accounts. */
   durationSampleCount?: number;
@@ -93,6 +95,18 @@ function getNextPageUrl(linkHeader: string | null): string | null {
   return nextLink?.match(/<([^>]+)>/)?.[1] ?? null;
 }
 
+function successRate(successes: number, total: number): number {
+  return total === 0 ? 0 : Math.round((successes * 100) / total);
+}
+
+function successfulRunCount(value: CIAnalyticsResponse): number {
+  // Older summaries only have a rounded percentage.
+  return (
+    value.successCount ??
+    Math.round((value.successRate / 100) * value.totalRuns)
+  );
+}
+
 export function mergeCIAnalytics(
   a: CIAnalyticsResponse,
   b: CIAnalyticsResponse
@@ -111,9 +125,7 @@ export function mergeCIAnalytics(
   const weightedDuration =
     durationSampleCount === 0 ? 0 : durationTotalMinutes / durationSampleCount;
 
-  const successes =
-    Math.round((a.successRate / 100) * a.totalRuns) +
-    Math.round((b.successRate / 100) * b.totalRuns);
+  const successCount = successfulRunCount(a) + successfulRunCount(b);
 
   const workflowStats = { ...(a.workflowStats ?? {}) };
 
@@ -130,8 +142,8 @@ export function mergeCIAnalytics(
     a.workflowStats !== undefined || b.workflowStats !== undefined;
 
   return {
-    successRate:
-      totalRuns === 0 ? 0 : Math.round((successes / totalRuns) * 100),
+    successCount,
+    successRate: successRate(successCount, totalRuns),
     averageDurationMinutes: Math.round(weightedDuration * 10) / 10,
     durationSampleCount,
     durationTotalMinutes,
@@ -267,10 +279,8 @@ export async function fetchCIAnalyticsForAccount(
   const totalDuration = durations.reduce((sum, duration) => sum + duration, 0);
 
   return {
-    successRate:
-      runs.length === 0
-        ? 0
-        : Math.round((successfulRuns.length / runs.length) * 100),
+    successCount: successfulRuns.length,
+    successRate: successRate(successfulRuns.length, runs.length),
     averageDurationMinutes:
       runs.length === 0
         ? 0

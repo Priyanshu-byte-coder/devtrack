@@ -145,6 +145,25 @@ describe("GET /api/metrics/ci", () => {
     expect(await res.json()).toEqual({ error: "token_expired" });
   });
 
+  it("combines exact success counts before rounding the displayed rate", async () => {
+    mocks.fetchCIAnalyticsForAccount
+      .mockResolvedValueOnce(
+        makeCIResponse({ totalRuns: 200, successCount: 199, successRate: 100 })
+      )
+      .mockResolvedValueOnce(
+        makeCIResponse({ totalRuns: 1, successCount: 0, successRate: 0 })
+      );
+    const res = await GET(
+      new NextRequest("http://localhost/api/metrics/ci?accountId=combined")
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      totalRuns: 201,
+      successCount: 199,
+      successRate: 99,
+    });
+  });
+
   it("returns 200 with partial-result metadata in combined mode when one account succeeds and another is rate-limited", async () => {
     mocks.fetchCIAnalyticsForAccount
       .mockResolvedValueOnce(

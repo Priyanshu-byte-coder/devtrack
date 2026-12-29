@@ -177,6 +177,7 @@ describe("CI Metrics Route Helpers", () => {
       expect(requestUrls[1]).toContain("page=2");
       expect(requestUrls[2]).toContain("page=3");
       expect(result.totalRuns).toBe(3);
+      expect(result.successCount).toBe(1);
       expect(result.successRate).toBe(33);
     });
 

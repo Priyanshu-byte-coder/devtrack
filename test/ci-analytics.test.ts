@@ -30,6 +30,34 @@ describe("getRunDurationMinutes", () => {
 });
 
 describe("mergeCIAnalytics", () => {
+  it("retains successful runs through repeated merges and legacy summaries", () => {
+    const account = (
+      successCount: number,
+      totalRuns: number
+    ): CIAnalyticsResponse => ({
+      successCount,
+      totalRuns,
+      successRate: totalRuns ? Math.round((successCount / totalRuns) * 100) : 0,
+      averageDurationMinutes: 0,
+      flakiestWorkflow: null,
+      reposChecked: 1,
+    });
+    // 29 / 200 is exactly 14.5%, even though (29 / 200) * 100 falls just below it.
+    expect(
+      mergeCIAnalytics(account(29, 100), account(0, 100)).successRate
+    ).toBe(15);
+    const combined = mergeCIAnalytics(account(199, 200), account(0, 1));
+    expect(combined).toMatchObject({ successCount: 199, successRate: 99 });
+    const empty = mergeCIAnalytics(account(0, 0), combined);
+    expect(empty).toMatchObject({ successCount: 199, successRate: 99 });
+    const legacy = { ...account(1, 2), successCount: undefined };
+    expect(mergeCIAnalytics(empty, legacy)).toMatchObject({
+      successCount: 200,
+      totalRuns: 203,
+      successRate: 99,
+    });
+  });
+
   it("merges two empty responses", () => {
     const a: CIAnalyticsResponse = {
       successRate: 0,
