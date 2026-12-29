@@ -410,9 +410,31 @@ describe("Diff Trend account scoping", () => {
 
     expect(response.status).toBe(200);
     expect(body.repos).toEqual(["primary/project"]);
+    expect(body.pending).toEqual(["linked/project"]);
     expect(body.weeks.at(-1)).toMatchObject({
       additions: 500,
       deletions: 100,
+    });
+  });
+
+  it("merges pending repositories from fully and partially computing accounts", async () => {
+    primaryRepos[0].status = 202;
+    linkedRepos.push({
+      repo: "linked/pending",
+      additions: 0,
+      deletions: 0,
+      status: 202,
+    });
+
+    const response = await GET(request("combined"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.repos).toEqual(["linked/project"]);
+    expect(body.pending.sort()).toEqual(["linked/pending", "primary/project"]);
+    expect(body.weeks.at(-1)).toMatchObject({
+      additions: 800,
+      deletions: 200,
     });
   });
 

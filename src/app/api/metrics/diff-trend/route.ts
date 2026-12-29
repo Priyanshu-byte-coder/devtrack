@@ -38,7 +38,11 @@ import { resolveAppUser } from "@/lib/resolve-user";
 export const dynamic = "force-dynamic";
 
 /** GitHub answers 202 while it computes a repository's statistics. */
-class StatsComputingError extends Error {}
+class StatsComputingError extends Error {
+  constructor(readonly pending: string[]) {
+    super("GitHub is computing contributor statistics");
+  }
+}
 
 type RepoCommit = {
   repository: { full_name: string };
@@ -137,7 +141,7 @@ async function fetchDiffTrend(
       });
 
       if (candidates.length > 0 && pending.length === candidates.length) {
-        throw new StatsComputingError();
+        throw new StatsComputingError(pending);
       }
 
       return {
@@ -171,10 +175,13 @@ async function loadExcludedOrgs(githubId: string): Promise<string[]> {
 }
 
 /** Merge account-specific statistics by their UTC week. */
-function mergeDiffTrends(results: DiffTrendResponse[]): DiffTrendResponse {
+function mergeDiffTrends(
+  results: DiffTrendResponse[],
+  computing: string[]
+): DiffTrendResponse {
   const weeks = new Map<string, { additions: number; deletions: number }>();
   const repos = new Set<string>();
-  const pending = new Set<string>();
+  const pending = new Set(computing);
   const unavailable = new Set<string>();
 
   for (const result of results) {
@@ -322,7 +329,14 @@ export async function GET(req: NextRequest) {
         throw rejected?.reason ?? new Error("GitHub API error");
       }
 
-      return Response.json(mergeDiffTrends(fulfilled));
+      // Fully pending accounts reject to keep the computing response out of the cache.
+      const computing = settled.flatMap((result) =>
+        result.status === "rejected" &&
+        result.reason instanceof StatsComputingError
+          ? result.reason.pending
+          : []
+      );
+      return Response.json(mergeDiffTrends(fulfilled, computing));
     }
 
     // Resolve credentials for the selected linked account.
