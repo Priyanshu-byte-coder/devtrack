@@ -6,6 +6,8 @@ export type SearchResult<T> = {
   items: T[];
   total: number;
   complete: boolean;
+  /** GitHub may omit matches within a page, even before a pagination cutoff. */
+  incompleteResults?: true;
   partialReason?: string;
   retryAfter?: number;
 };
@@ -337,12 +339,14 @@ export async function collectAuthorCommits<T extends AuthorCommitItem>(
     (item) => Date.parse(item.commit.author.date) >= sinceMs
   );
   const oldest = timeline.items.at(-1);
-  // Newest-first: for global search, once the fetched tail is older than the window, the window is whole.
+  // An older commit rules out missing pages in the window, not gaps within a page.
   // For GraphQL timelines, missing or truncated repositories affect the whole window regardless of oldest commit.
-  const covered = token
-    ? timeline.complete
-    : timeline.complete ||
-      (oldest !== undefined && Date.parse(oldest.commit.author.date) < sinceMs);
+  const covered =
+    token || timeline.incompleteResults
+      ? timeline.complete
+      : timeline.complete ||
+        (oldest !== undefined &&
+          Date.parse(oldest.commit.author.date) < sinceMs);
   return covered
     ? { items, total: items.length, complete: true }
     : {
@@ -439,7 +443,10 @@ export async function collectGitHubSearch<T>(
           total,
           complete: !incomplete && items.length >= total,
           ...(incomplete
-            ? { partialReason: "GitHub search reported incomplete results" }
+            ? {
+                incompleteResults: true,
+                partialReason: "GitHub search reported incomplete results",
+              }
             : {}),
         };
     } catch (error) {
@@ -448,6 +455,7 @@ export async function collectGitHubSearch<T>(
         items,
         total,
         complete: false,
+        ...(incomplete ? { incompleteResults: true as const } : {}),
         partialReason:
           error instanceof GitHubRateLimitError
             ? "GitHub rate limit"
@@ -464,6 +472,7 @@ export async function collectGitHubSearch<T>(
     items,
     total,
     complete: false,
+    ...(incomplete ? { incompleteResults: true as const } : {}),
     partialReason: "GitHub Search limits results to 1,000 items",
   };
 }

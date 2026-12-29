@@ -205,3 +205,60 @@ describe("scopeCommits", () => {
     );
   });
 });
+
+describe("collectAuthorCommits without a token", () => {
+  const commit = (days: number) => ({
+    commit: { author: { date: daysAgo(days) } },
+  });
+
+  it.each([true, false])(
+    "respects incomplete_results=%s even when a commit predates the window",
+    async (incomplete) => {
+      const recent = commit(1);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          Response.json({
+            total_count: 2,
+            incomplete_results: incomplete,
+            items: [recent, commit(60)],
+          })
+        )
+      );
+
+      const result = await collectAuthorCommits("alice", dateOnly(30));
+
+      expect(result.items).toEqual([recent]);
+      expect(result.complete).toBe(!incomplete);
+      if (incomplete)
+        expect(result.partialReason).toBe(
+          "GitHub search reported incomplete results"
+        );
+    }
+  );
+
+  it.each([true, false])(
+    "keeps the first page's incomplete_results=%s when pagination stops early",
+    async (incomplete) => {
+      const recent = commit(1);
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce(
+            Response.json({
+              total_count: 150,
+              incomplete_results: incomplete,
+              items: [recent, ...Array.from({ length: 99 }, () => commit(60))],
+            })
+          )
+          .mockRejectedValueOnce(new Error("offline"))
+      );
+
+      const result = await collectAuthorCommits("alice", dateOnly(30));
+
+      expect(result.items).toEqual([recent]);
+      expect(result.complete).toBe(!incomplete);
+    }
+  );
+});
