@@ -50,7 +50,11 @@ export function toCsv(rows: Record<string, unknown>[]): string {
   const lines: string[] = [headers.map(csvCell).join(",")];
 
   for (const row of rows) {
-    lines.push(headers.map((h) => csvCell(row[h])).join(","));
+    lines.push(
+      headers
+        .map((h) => csvCell(Object.hasOwn(row, h) ? row[h] : undefined))
+        .join(",")
+    );
   }
 
   return lines.join("\n");
