@@ -461,10 +461,6 @@ describe("POST /api/project-tutor", () => {
     });
   });
 
-  // The repository read fails loudly on 401 and 5xx. The README and
-  // languages reads are primary too, so a GitHub outage must not reach the
-  // model as "this repo has no README and no languages" — and must not
-  // spend the shared AI budget on analysing that.
   describe("primary README and language failures", () => {
     const publicRepo = () =>
       jsonResponse({
@@ -480,7 +476,7 @@ describe("POST /api/project-tutor", () => {
       which: "readme" | "languages",
       status: number
     ) {
-      const failed = jsonResponse({ message: "Bad Gateway" }, status);
+      const failed = jsonResponse({ message: "GitHub request failed" }, status);
       mocks.githubRequest
         .mockResolvedValueOnce(publicRepo())
         .mockResolvedValueOnce(
@@ -499,23 +495,28 @@ describe("POST /api/project-tutor", () => {
         })
       );
 
-    it.each(["readme", "languages"] as const)(
-      "doesn't call a GitHub outage on the %s read empty repository data",
-      async (which) => {
+    it.each([
+      ["readme", 502],
+      ["languages", 502],
+      ["readme", 403],
+      ["languages", 403],
+      ["languages", 404],
+    ] as const)(
+      "stops before AI generation when %s returns %i",
+      async (which, status) => {
         const consoleError = vi
           .spyOn(console, "error")
           .mockImplementation(() => {});
-        mockPrimaryReadStatus(which, 502);
+        mockPrimaryReadStatus(which, status);
 
         const response = await analyzeDemo();
+        consoleError.mockRestore();
 
         expect(response.status).toBe(500);
-        // Stops at the three primary reads: no grounding enrichment, no
-        // shared AI quota and no model call.
         expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
         expect(mocks.checkAiQuota).not.toHaveBeenCalled();
         expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
-        consoleError.mockRestore();
+        expect(mocks.cacheSet).not.toHaveBeenCalled();
       }
     );
 
