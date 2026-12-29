@@ -36,6 +36,10 @@ describe("safeExternalHref", () => {
     expect(safeExternalHref("//cdn.example.com/a.png")).toBe(
       "//cdn.example.com/a.png"
     );
+    expect(safeExternalHref("./settings")).toBe("./settings");
+    expect(safeExternalHref("../dashboard")).toBe("../dashboard");
+    expect(safeExternalHref("#activity")).toBe("#activity");
+    expect(safeExternalHref("?tab=prs")).toBe("?tab=prs");
   });
 
   it("returns undefined for empty, blank and nullish input", () => {
