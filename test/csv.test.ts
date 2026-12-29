@@ -111,6 +111,25 @@ describe("toCsv", () => {
     expect(toCsv(rows)).toBe("name,age,city\nAlice,30,NYC\nBob,,");
   });
 
+  it("leaves inherited properties blank while preserving own values", () => {
+    const rows = [
+      { name: "Alice", constructor: "Team", count: 3 },
+      { name: "Bob" },
+      { name: "Cara", constructor: "Solo", count: 0 },
+      Object.setPrototypeOf({ name: "Dan" }, { count: 9 }),
+    ];
+    expect(toCsv(rows)).toBe(
+      "name,constructor,count\nAlice,Team,3\nBob,,\nCara,Solo,0\nDan,,"
+    );
+  });
+
+  it("handles rows without a prototype and preserves falsy values", () => {
+    const row = Object.setPrototypeOf({ name: "Bob", active: false }, null);
+    expect(toCsv([{ name: "Alice", active: true, note: "" }, row])).toBe(
+      "name,active,note\nAlice,true,\nBob,false,"
+    );
+  });
+
   it("handles values requiring CSV escaping", () => {
     const rows = [
       { value: "simple" },
