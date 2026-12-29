@@ -2,7 +2,7 @@ name: Visual Regression
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, new-ui]
     types: [opened, synchronize, reopened]
     paths:
       - "src/components/**"

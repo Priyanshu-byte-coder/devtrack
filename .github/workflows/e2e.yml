@@ -2,7 +2,7 @@ name: E2E
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, new-ui]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 

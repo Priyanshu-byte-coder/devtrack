@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, new-ui]
     types: [opened, synchronize, reopened]
 
 # Default to read-only; jobs that need more raise it themselves.
