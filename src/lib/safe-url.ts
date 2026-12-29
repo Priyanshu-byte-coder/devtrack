@@ -30,9 +30,11 @@ export function safeExternalHref(
   const trimmed = url.trim();
   if (!trimmed) return undefined;
 
-  // Relative ("/repo", "./x") and protocol-relative ("//host/x") URLs have no
-  // scheme to smuggle, so they need no allowlist check.
-  if (trimmed.startsWith("/")) return trimmed;
+  // Relative ("/repo", "./x", "../x", "#section", "?tab=prs") and
+  // protocol-relative ("//host/x") URLs have no scheme to smuggle, so they
+  // need no allowlist check. A bare word is still refused below: it could be
+  // a hostname missing its scheme, and guessing would change where it goes.
+  if (/^(?:\/|\.\.?(?:\/|$)|[?#])/.test(trimmed)) return trimmed;
 
   let parsed: URL;
   try {
