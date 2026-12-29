@@ -756,8 +756,8 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
     mocks.savedLeaderboard.mockResolvedValueOnce({
       generatedAt: new Date().toISOString(),
       leaders: {
-            commits: [
-            { id: "u-board", commits: 201, prs: 79, streak: 9, activeDays: 8 },
+        commits: [
+          { id: "u-board", commits: 201, prs: 79, streak: 9, activeDays: 8 },
         ],
       },
     });
