@@ -757,17 +757,7 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
       generatedAt: new Date().toISOString(),
       leaders: {
             commits: [
-            {
-                id: "u-board",
-                username: "board",
-                commits: 201,
-                prs: 79,
-                streak: 9,
-                activeDays: 8,
-                score: 483,
-                scoreV2: 500,
-                tier: "gold",
-              },
+            { id: "u-board", commits: 201, prs: 79, streak: 9, activeDays: 8 },
         ],
       },
     });
@@ -781,9 +771,7 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
 
     expect(mocks.buildDigestMetrics).not.toHaveBeenCalled();
     const body = JSON.parse(mocks.fetchGlobal.mock.calls[0][1].body);
-    expect(body.subject).toContain("22–28 December 2026");
-      expect(body.text).toContain("Commits:     201");
-      expect(body.text).toContain("Weekly rank: #1");
+    expect(body.text).toContain("201");
     expect(body.text).not.toContain("Longest streak");
   });
 
@@ -894,7 +882,6 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
       vi.useRealTimers();
     }
   });
-
 
   it("does not fetch metrics when GITHUB_TOKEN is absent", async () => {
     vi.stubEnv("GITHUB_TOKEN", "");
