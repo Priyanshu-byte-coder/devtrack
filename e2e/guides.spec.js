@@ -31,6 +31,20 @@ test("guides carry article and FAQ structured data", async ({ page }) => {
   );
 });
 
+test("the README guide fills the badges in with the name you type", async ({
+  page,
+}) => {
+  await page.goto("/guides/github-stats-readme");
+  const article = page.locator("article");
+  const copy = page.getByRole("button", { name: "Copy README snippet" });
+  await expect(article).toContainText("YOUR_LOGIN");
+  await expect(copy).toHaveCount(0);
+  await page.getByLabel("Your GitHub username").fill("@octocat");
+  await expect(article).toContainText("rank?user=octocat");
+  await expect(article).not.toContainText("YOUR_LOGIN");
+  await expect(copy).toBeVisible();
+});
+
 test("unknown guides are not found", async ({ page }) => {
   const res = await page.goto("/guides/not-a-guide");
   expect(res?.status()).toBe(404);

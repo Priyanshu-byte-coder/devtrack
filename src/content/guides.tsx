@@ -317,8 +317,8 @@ export const GUIDES: Guide[] = [
             full card.
           </li>
           <li>
-            Want to see where you&apos;d rank first? Try any username in the{" "}
-            <A href="/">score attack</A> on the home page.
+            Want to see your tier first? <A href="/">Look up any username</A> on
+            the home page.
           </li>
         </ul>
       </>

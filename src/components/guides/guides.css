@@ -272,22 +272,8 @@
   padding-block: clamp(8px, 2vw, 32px) clamp(28px, 4vw, 52px);
 }
 
-.nd .gd-head nav {
-  color: var(--muted-foreground);
-  font-size: 17px;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.gd-head nav :is(a, span) {
-  display: inline-block;
-  padding-block: 10px;
-}
-
 .nd .gd-head nav [aria-current] {
-  max-width: none;
   color: var(--c);
-  white-space: normal;
 }
 
 .gd-head h1 {
@@ -554,6 +540,22 @@
   margin-top: 14px;
 }
 
+.gd-you {
+  display: grid;
+  gap: 14px;
+  margin-top: 26px;
+}
+
+.gd-you label {
+  color: var(--c);
+  font: 400 34px / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd .gd-you .nd-field input {
+  height: 56px;
+}
+
 /* ── Quick answers: the page printed in the chapter's colour ── */
 .gd-faq {
   margin-top: 64px;
@@ -591,13 +593,6 @@
 }
 
 @media (max-width: 767px) {
-  /* The title is right below: one line of it is enough here. */
-  .nd .gd-head nav [aria-current] {
-    overflow: hidden;
-    max-width: 40vw;
-    white-space: nowrap;
-  }
-
   .gd-text {
     font-size: 18px;
     line-height: 1.7;

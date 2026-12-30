@@ -26,28 +26,28 @@ export default function Breadcrumbs({
       <JsonLd data={breadcrumbJsonLd(trail)} />
       <nav
         aria-label="Breadcrumb"
-        className={`font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${className}`}
+        className={`text-base text-[var(--muted-foreground)] ${className}`}
       >
-        <ol className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        <ol className="flex min-w-0 flex-wrap items-center gap-x-2">
           {trail.map((crumb, i) => {
             const current = i === trail.length - 1;
             return (
               <li
                 key={crumb.path}
-                className="flex min-w-0 items-center gap-x-1.5"
+                className="flex min-w-0 items-center gap-x-2"
               >
                 {i > 0 && <span aria-hidden="true">/</span>}
                 {current ? (
                   <span
                     aria-current="page"
-                    className="max-w-[28ch] truncate text-[var(--accent)]"
+                    className="py-2.5 text-[var(--accent)]"
                   >
                     {crumb.name}
                   </span>
                 ) : (
                   <Link
                     href={crumb.path}
-                    className="hover:text-[var(--accent)]"
+                    className="nd-link inline-block py-2.5"
                   >
                     {crumb.name}
                   </Link>
