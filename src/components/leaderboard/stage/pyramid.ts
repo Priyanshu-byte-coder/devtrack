@@ -62,13 +62,13 @@ type Fan = ReturnType<typeof createFan> & {
   phase: number;
 };
 
-/** Kept free in every tier for the visitor: on the left side, near Bit's edge. */
+/** Kept free in every tier for the visitor. */
 function guestSpot(tier: Tier): [x: number, z: number] {
-  // Up there #1 and #2 have the left side.
+  // Near the top, #1 and #2 have the left side; lower down Bit has the right.
   if (tier === "legend") return [2, 2];
-  const last = STEPS.lastIndexOf(tier);
-  const step = Math.max(2, last - (tier === "bronze" ? 0 : 1));
-  return [-step, Math.max(0, Math.round(step * 0.55))];
+  if (tier === "diamond") return [0, 4];
+  const step = STEPS.lastIndexOf(tier) - (tier === "bronze" ? 0 : 1);
+  return [-step, Math.round(step * 0.55)];
 }
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 4);
