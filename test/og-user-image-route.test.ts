@@ -92,7 +92,13 @@ describe("profile share card", () => {
     const res = await Image(params("octocat"));
     expect(res.headers.get("cache-control")).toContain("s-maxage=86400");
     await vi.waitFor(() => expect(drawn).toHaveLength(1));
-    expect(drawn[0]).toMatchObject({ streak: 42, commits: 1284, prs: 96 });
+    expect(drawn[0]).toMatchObject({
+      streak: 42,
+      commits: 1284,
+      prs: 96,
+      level: 20,
+      xp: 8000,
+    });
   });
 
   it("leaves hidden stats off the card", async () => {
@@ -101,7 +107,15 @@ describe("profile share card", () => {
 
     await Image(params("octocat"));
     await vi.waitFor(() => expect(drawn).toHaveLength(1));
-    expect(drawn[0]).toMatchObject({ rank: 3, streak: null, commits: null });
+    expect(drawn[0]).toMatchObject({
+      rank: 3,
+      streak: null,
+      commits: null,
+      // Mostly commits, so these would give the hidden total away.
+      level: null,
+      xp: null,
+      levelProgress: null,
+    });
   });
 
   it("hides them for a few minutes when the settings can't be read", async () => {
@@ -113,7 +127,12 @@ describe("profile share card", () => {
       "public, max-age=60, s-maxage=300"
     );
     await vi.waitFor(() => expect(drawn).toHaveLength(1));
-    expect(drawn[0]).toMatchObject({ streak: null, commits: null });
+    expect(drawn[0]).toMatchObject({
+      streak: null,
+      commits: null,
+      level: null,
+      xp: null,
+    });
   });
 
   it("sends people who aren't on DevTrack to the static card", async () => {

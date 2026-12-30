@@ -219,7 +219,9 @@ describe("getHallOfFameForLogin", () => {
     const data = await getHallOfFameForLogin("octo-dev");
     // PRs, reviews and rank are on the leaderboard for everyone to see.
     expect(data?.stats).toEqual({ prs: 61, reviews: 4, bestRank: 12 });
-    expect(JSON.stringify(data)).not.toMatch(/1284|21|130000/);
+    // The level is mostly commits, so it would give them away.
+    expect(data?.level).toBeNull();
+    expect(JSON.stringify(data)).not.toMatch(/1284|21|22|130000/);
   });
 
   it("uses saved live stats until the first nightly snapshot", async () => {

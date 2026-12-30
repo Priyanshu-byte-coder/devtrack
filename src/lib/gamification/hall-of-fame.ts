@@ -222,7 +222,9 @@ export const getHallOfFameForLogin = (login: string) =>
         tier: (snap?.tier as Tier | undefined) ?? null,
         bestTier: (progress?.best_tier as Tier | undefined) ?? null,
         score: snap?.score_v2 ?? null,
-        level: progress?.level ?? null,
+        level: isStatPublic("level", widgets)
+          ? (progress?.level ?? null)
+          : null,
         stats: Object.fromEntries(
           ACHIEVEMENT_TRACKS.filter(({ id }) => isStatPublic(id, widgets)).map(
             ({ stat }) => [stat, stats[stat]]
