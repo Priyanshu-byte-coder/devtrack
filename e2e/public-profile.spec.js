@@ -7,8 +7,14 @@ test("public profile route renders without requiring authentication", async ({
 
   await expect(page).toHaveURL(/\/u\/playwright-user$/);
   await expect(
-    page.getByRole("link", { name: "Sign in with GitHub" })
-  ).toHaveCount(0);
+    page
+      .getByRole("region", { name: "What's your rank?" })
+      .getByRole("link", { name: "Sign in with GitHub" })
+  ).toHaveAttribute("href", "/api/auth/signin/github?callbackUrl=/claim");
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+    "content",
+    /\/u\/playwright-user\/opengraph-image$/
+  );
 });
 
 test("invalid public profile username shows 404 page", async ({ page }) => {
@@ -20,7 +26,10 @@ test("invalid public profile username shows 404 page", async ({ page }) => {
     page.getByRole("heading", { name: "Profile Not Found" })
   ).toBeVisible();
   await expect(
-    page.getByText("This profile is not available or has not been made public.")
+    page.getByRole("link", { name: "Make it public" })
+  ).toHaveAttribute("href", "/claim");
+  await expect(
+    page.getByRole("textbox", { name: "Look up any developer" })
   ).toBeVisible();
 });
 
@@ -59,6 +68,20 @@ test.describe("public profile on a phone", () => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBe(390);
+  });
+
+  test("the rank band stacks with a full-width button", async ({ page }) => {
+    await page.goto("/u/playwright-user");
+
+    const band = page.getByRole("region", { name: "What's your rank?" });
+    const button = band.getByRole("link", { name: "Sign in with GitHub" });
+    const field = band.getByRole("textbox");
+    const [buttonBox, fieldBox] = [
+      await button.boundingBox(),
+      await field.boundingBox(),
+    ];
+    expect(buttonBox.width).toBeGreaterThan(300);
+    expect(fieldBox.y).toBeGreaterThan(buttonBox.y + buttonBox.height);
   });
 });
 

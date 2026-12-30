@@ -9,7 +9,6 @@ import GitHubAchievements from "@/components/GitHubAchievements";
 import ShareProfileSection from "@/components/ShareProfileSection";
 import { authOptions } from "@/lib/auth";
 import { getUserByGithubId } from "@/lib/supabase";
-import type { PublicProfileData } from "@/lib/public-profile-data";
 import {
   getProfileForPage,
   getPublicProfileForPage,
@@ -22,6 +21,7 @@ import {
   type GuestScoreEstimate,
   withoutRank,
 } from "@/lib/guest-profile-model";
+import GuestBand from "@/components/profile/GuestBand";
 import GuestProfileView from "@/components/profile/GuestProfileView";
 import ProfileNotice from "@/components/profile/ProfileNotice";
 import { isGitHubBusyError } from "@/lib/github-busy";
@@ -46,6 +46,7 @@ import "@/components/profile/profile.css";
 import HallOfFame from "@/components/profile/HallOfFame";
 import { getHallOfFameForLogin } from "@/lib/gamification/hall-of-fame";
 import { rankMovement } from "@/lib/gamification/ranking";
+import { SHARE_CARD_SIZE } from "@/lib/gamification/share-card";
 import { JsonLd, breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
 
 /** Stands in for a profile section whose read failed. */
@@ -61,47 +62,12 @@ function isScoreHistoryPeriod(
   return value === "week" || value === "month" || value === "all";
 }
 
-// Extend tracking structures to forward gamification flags seamlessly downstream
-interface ExtendedPublicProfileData extends PublicProfileData {
-  userId: string;
-  isNightOwl: boolean;
-  isEarlyBird: boolean;
-}
-
 function getBaseUrl() {
   return (
     process.env.NEXT_PUBLIC_APP_URL ||
     process.env.NEXTAUTH_URL ||
     "http://localhost:3000"
   );
-}
-
-async function loadProfile(
-  username: string
-): Promise<ExtendedPublicProfileData | null> {
-  const base = await getPublicProfileForPage(username);
-  if (!base) return null;
-
-  // Compute Night Owl / Early Bird from repos
-  let nightOwlCount = 0;
-  let earlyBirdCount = 0;
-
-  (base.repos || []).forEach((repo: any) => {
-    if (repo.last_commit_date || repo.updatedAt) {
-      const commitHour = new Date(
-        repo.last_commit_date || repo.updatedAt
-      ).getHours();
-      if (commitHour >= 0 && commitHour <= 4) nightOwlCount++;
-      if (commitHour >= 5 && commitHour <= 8) earlyBirdCount++;
-    }
-  });
-
-  return {
-    ...base,
-    userId: "",
-    isNightOwl: nightOwlCount >= 1,
-    isEarlyBird: earlyBirdCount >= 1,
-  };
 }
 
 async function getLoggedInGitHubUsername() {
@@ -121,6 +87,19 @@ async function getLoggedInGitHubUsername() {
 
 function getProfileUrl(username: string) {
   return `${getBaseUrl()}/u/${username.toLowerCase()}`;
+}
+
+/**
+ * The share card drawn by ../opengraph-image.tsx. Next only adds that file to
+ * pages in its own folder: this page is in a route group below it, and its
+ * openGraph replaces the parent's, image included. So it is named here.
+ */
+function shareImage(login: string) {
+  return {
+    url: `/u/${login.toLowerCase()}/opengraph-image`,
+    ...SHARE_CARD_SIZE,
+    alt: `${login}'s DevTrack card`,
+  };
 }
 
 export async function generateMetadata({
@@ -156,8 +135,6 @@ export async function generateMetadata({
   const shareTitle = `${displayName}'s GitHub stats, streak & rank`;
   const description = `${displayName}'s coding activity on DevTrack: contribution streak, commits, pull requests, top languages and global rank.`;
 
-  // No `images` here on purpose: the segment's opengraph-image.tsx renders the
-  // card from live stats. Setting images in config would override it.
   return {
     title,
     description,
@@ -169,14 +146,17 @@ export async function generateMetadata({
       siteName: "DevTrack",
       type: "profile",
       username: displayName,
+      images: [shareImage(displayName)],
     },
     twitter: {
       card: "summary_large_image",
       title: shareTitle,
       description,
+      images: [shareImage(displayName)],
     },
   };
 }
+
 function guestMetadata(guest: GuestProfile): Metadata {
   const canonicalPath = `/u/${guest.login.toLowerCase()}`;
   const title = `${guest.login}'s GitHub stats`;
@@ -197,8 +177,14 @@ function guestMetadata(guest: GuestProfile): Metadata {
       siteName: "DevTrack",
       type: "profile",
       username: guest.login,
+      images: [shareImage(guest.login)],
     },
-    twitter: { card: "summary_large_image", title: shareTitle, description },
+    twitter: {
+      card: "summary_large_image",
+      title: shareTitle,
+      description,
+      images: [shareImage(guest.login)],
+    },
   };
 }
 
@@ -318,7 +304,7 @@ export default async function PublicProfilePage({
     scoreHistoryRead,
     hallOfFame,
   ] = await Promise.all([
-    loadProfile(username),
+    getPublicProfileForPage(username),
     getLoggedInGitHubUsername(),
     // Decoration: a database hiccup hides these sections, never the profile.
     // The loaders throw instead of returning null, so the hiccup isn't cached,
@@ -444,8 +430,6 @@ export default async function PublicProfilePage({
               facts={[
                 memberSinceFormatted && `Member since ${memberSinceFormatted}`,
                 profile.isSponsor && "DevTrack sponsor",
-                profile.isNightOwl && "Night Owl",
-                profile.isEarlyBird && "Early Bird",
               ]}
             />
           }
@@ -486,11 +470,13 @@ export default async function PublicProfilePage({
           }
         />
 
+        {loggedInUsername === null && <GuestBand />}
+
         {hallOfFame && (
           <HallOfFame
             data={hallOfFame}
             isOwner={isOwner}
-            showOpenSource={profile.publicWidgets.includes("opensource")}
+            showOpenSource={widgets.includes("opensource")}
           />
         )}
 
@@ -581,7 +567,7 @@ export default async function PublicProfilePage({
 
         <ShareProfileSection
           username={profile.username}
-          streak={profile.streak.current}
+          streak={showStreak ? profile.streak.current : 0}
           profileUrl={profileUrl}
           isOwner={isOwner}
           rank={
@@ -600,14 +586,9 @@ export default async function PublicProfilePage({
         {isOwner && <BadgeSection username={profile.username} />}
 
         <p className="pf-foot">
-          <a
-            href="https://devtrack.live"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="nd-link"
-          >
+          <Link href="/" className="nd-link">
             Powered by DevTrack
-          </a>
+          </Link>
         </p>
       </main>
     </ProfileThemeWrapper>
