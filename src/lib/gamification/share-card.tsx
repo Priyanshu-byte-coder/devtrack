@@ -131,7 +131,9 @@ export function Big({
         display: "flex",
         alignItems: "center",
         height: Math.round(size * CAP_HEIGHT),
-        fontFamily: "Jersey 10",
+        // Quoted: a name with a loose number in it is no valid CSS, and the
+        // studio's preview draws this in a browser.
+        fontFamily: '"Jersey 10"',
         fontSize: size,
         lineHeight: 1,
         whiteSpace: "nowrap",
@@ -148,8 +150,8 @@ export function Big({
 export function BitTile({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16">
-      {BIT_TILE.map(({ color, d }) => (
-        <path key={color} fill={color} d={d} />
+      {BIT_TILE.map(({ color, d }, i) => (
+        <path key={i} fill={color} d={d} />
       ))}
     </svg>
   );
@@ -350,7 +352,16 @@ export function Avatar({
 }) {
   const edge = Math.max(4, Math.round(size / 24));
   return (
-    <div style={{ display: "flex", padding: edge, background: frame }}>
+    <div
+      style={{
+        display: "flex",
+        flexShrink: 0,
+        width: size,
+        height: size,
+        padding: edge,
+        background: frame,
+      }}
+    >
       {/* eslint-disable-next-line @next/next/no-img-element -- rendered by Satori, not the browser */}
       <img
         src={src}
