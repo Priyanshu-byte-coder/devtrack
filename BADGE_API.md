@@ -79,7 +79,7 @@ Implementation: `src/app/api/badge/opensource/route.ts`.
 
 `GET /api/badge/hall-of-fame?user=<login>[&style=classic][&theme=<theme>]`
 
-A full card: avatar, tier, six trophy tracks (commits, pull requests, code reviews in the last 12 months, best streak, merged PRs into 1k+ star repos, best all-time rank) and the logos of the 1,000+ star projects you've contributed to.
+A full card: avatar, tier, six trophy tracks (commits, pull requests, code reviews, best streak, merged PRs into 1k+ star repos, best season rank) and the logos of the 1,000+ star projects you've contributed to. Tracks covered by a profile widget you hide (streak, contributions, open source) are left out.
 
 | Parameter | Required | Values                                                                          | Default           |
 | --------- | -------- | ------------------------------------------------------------------------------- | ----------------- |

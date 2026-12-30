@@ -217,7 +217,7 @@ All metrics routes need a session. Most accept `accountId` (a linked account, or
 | GET    | `/api/users/search`              | Session | Search DevTrack users by GitHub login (`q`, at least 2 characters)        |
 | GET    | `/api/users/{login}/open-source` | Public  | Merged PRs into 1,000+ star repositories, grouped by owner (cached 5 min) |
 
-`/api/public/{username}` only returns data for users with `is_public = true`.
+`/api/public/{username}` only returns data for users with `is_public = true`, without the widgets they hide. Hiding contributions also leaves out `commits` in `repos` and empties `sparkline` in `spotlightRepos`.
 
 ---
 
@@ -323,10 +323,10 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 #### Dispatch
 
-| Method | Route                            | Auth     | Description                                                                                  |
-| ------ | -------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
-| POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user                                                        |
-| POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks                                          |
+| Method | Route                            | Auth     | Description                                         |
+| ------ | -------------------------------- | -------- | --------------------------------------------------- |
+| POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user               |
+| POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks |
 
 ---
 

@@ -31,6 +31,30 @@ const data: HallOfFameData = {
   orgs: [{ owner: "vercel", mergedPrs: 1, maxStars: 1000 }],
 };
 
+describe("HallOfFame shelf", () => {
+  it("leaves out the trophies of hidden stats and counts only the rest", () => {
+    const { commits: _c, bestStreak: _s, ...stats } = data.stats;
+    const { container } = render(
+      <HallOfFame
+        data={{ ...data, stats }}
+        isOwner={false}
+        showOpenSource={false}
+      />
+    );
+
+    expect(
+      screen.queryByRole("heading", { name: /^Commits/ })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /^Best streak/ })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Reviews/ })).toHaveTextContent(
+      "Code reviews, all time"
+    );
+    expect(container).toHaveTextContent("of 24 trophy tiers");
+  });
+});
+
 describe("HallOfFame open-source row visibility", () => {
   it("shows project logos when the member has opted in", () => {
     render(<HallOfFame data={data} isOwner={false} showOpenSource={true} />);

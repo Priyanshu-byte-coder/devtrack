@@ -10,10 +10,14 @@ type Result = { data?: unknown; error?: unknown; count?: number };
 const mocks = vi.hoisted(() => ({
   calls: [] as Call[],
   respond: (() => ({ data: null })) as (call: Call) => Result,
+  getSavedPlayerStats: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock("@/lib/leaderboard", () => ({
+  getSavedPlayerStats: mocks.getSavedPlayerStats,
+}));
 vi.mock("@/lib/supabase-admin", () => ({
   isSupabaseAdminAvailable: true,
   supabaseAdmin: {
@@ -65,7 +69,7 @@ const contribution = (
 
 function world({
   optIn = true,
-  publicWidgets = ["streak", "opensource"],
+  publicWidgets = ["streak", "contributions", "opensource"],
   snapshot = {
     captured_on: "2026-12-12",
     rank: 37,
@@ -118,6 +122,7 @@ function world({
 describe("getHallOfFameForLogin", () => {
   beforeEach(() => {
     mocks.calls = [];
+    mocks.getSavedPlayerStats.mockReset().mockResolvedValue(null);
     world();
   });
 
@@ -166,13 +171,55 @@ describe("getHallOfFameForLogin", () => {
     "hides orgs when opensource is omitted from $publicWidgets",
     async ({ publicWidgets }) => {
       world({ publicWidgets });
-      expect(await getHallOfFameForLogin("octo-dev")).toMatchObject({
-        showOpenSource: false,
-        orgs: [],
-        stats: { openSourcePrs: 4 },
-      });
+      const data = await getHallOfFameForLogin("octo-dev");
+      expect(data).toMatchObject({ showOpenSource: false, orgs: [] });
+      expect(data?.stats).not.toHaveProperty("openSourcePrs");
     }
   );
+
+  it("never returns a stat whose widget is hidden", async () => {
+    world({ publicWidgets: [] });
+    const data = await getHallOfFameForLogin("octo-dev");
+    // PRs, reviews and rank are on the leaderboard for everyone to see.
+    expect(data?.stats).toEqual({ prs: 61, reviews: 4, bestRank: 12 });
+    expect(JSON.stringify(data)).not.toMatch(/1284|21/);
+  });
+
+  it("uses saved live stats until the first nightly snapshot", async () => {
+    world({
+      snapshot: null,
+      peakStreak: null,
+      milestone: null,
+      progress: null,
+      rows: [],
+    });
+    mocks.getSavedPlayerStats.mockResolvedValue({
+      streak: 9,
+      commits: 640,
+      prs: 12,
+      reviews: 2,
+      activeDays: 80,
+      repos: 3,
+    });
+    const data = await getHallOfFameForLogin("octo-dev");
+    expect(mocks.getSavedPlayerStats).toHaveBeenCalledWith("Octo-Dev", "all");
+    expect(data).toMatchObject({
+      ranked: false,
+      rank: null,
+      stats: {
+        commits: 640,
+        prs: 12,
+        reviews: 2,
+        bestStreak: 9,
+        bestRank: null,
+      },
+    });
+  });
+
+  it("doesn't read saved stats when there is a snapshot", async () => {
+    await getHallOfFameForLogin("octo-dev");
+    expect(mocks.getSavedPlayerStats).not.toHaveBeenCalled();
+  });
 
   it("takes the best streak from whichever record is highest", async () => {
     world({ peakStreak: 5, milestone: 63 });
@@ -181,10 +228,11 @@ describe("getHallOfFameForLogin", () => {
     expect((await getHallOfFameForLogin("x"))?.stats.bestStreak).toBe(3);
   });
 
-  it("falls back to the current rank when progress has no best rank", async () => {
+  it("has no best rank before a season rank is recorded", async () => {
     world({ progress: null });
     const data = await getHallOfFameForLogin("x");
-    expect(data?.stats.bestRank).toBe(37);
+    // Not the all-time rank (37): that is a different board.
+    expect(data?.stats.bestRank).toBeNull();
     expect(data?.level).toBeNull();
   });
 
@@ -203,6 +251,7 @@ describe("getHallOfFameForLogin", () => {
           c.table === "leaderboard_snapshots" || c.table === "user_progress"
       )
     ).toBe(false);
+    expect(mocks.getSavedPlayerStats).not.toHaveBeenCalled();
   });
 
   it("throws on a database error instead of showing zeros", async () => {

@@ -17,7 +17,8 @@ export interface HallOfFameData {
   bestTier: Tier | null;
   score: number | null;
   level: number | null;
-  stats: HallOfFameStats;
+  /** Stats the member hides are missing, not zero. */
+  stats: Partial<HallOfFameStats>;
   /** Whether the member permits the public open-source logo row. */
   showOpenSource?: boolean;
   /** Owners of 1k+ star repos with a merged PR, most-starred first. */

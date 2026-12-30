@@ -9,7 +9,7 @@ import {
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
 import {
   evaluateHallOfFame,
-  MAX_MEDALS,
+  maxMedals,
   medalCount,
   type TrackResult,
 } from "@/lib/gamification/achievements";
@@ -122,7 +122,7 @@ export default function HallOfFame({
           Hall of Fame
         </h2>
         <p>
-          <b>{medalCount(results)}</b> of {MAX_MEDALS} trophy tiers
+          <b>{medalCount(results)}</b> of {maxMedals(results)} trophy tiers
         </p>
       </div>
       <ul className="pf-shelf">

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   ACHIEVEMENT_TRACKS,
+  evaluateCoreTracks,
   evaluateHallOfFame,
   evaluateTrack,
-  MAX_MEDALS,
+  maxMedals,
   medalCount,
   type HallOfFameStats,
 } from "@/lib/gamification/achievements";
@@ -43,6 +44,13 @@ describe("achievement catalog", () => {
       expect(pixelTextWidth(t.short, 2)).toBeLessThanOrEqual(124 - 6);
       expect(t.short).toMatch(/^[A-Z0-9 ]+$/);
     }
+  });
+});
+
+describe("track names", () => {
+  it("say what the numbers cover", () => {
+    expect(track("reviews").title).toBe("Code reviews, all time");
+    expect(track("rank").title).toBe("Best rank on the season board");
   });
 });
 
@@ -136,6 +144,24 @@ describe("evaluateHallOfFame", () => {
   it("starts a new member at zero of the maximum", () => {
     const results = evaluateHallOfFame(zero);
     expect(medalCount(results)).toBe(0);
-    expect(MAX_MEDALS).toBe(36);
+    expect(maxMedals(results)).toBe(36);
+  });
+
+  it("leaves out the tracks a member hides, and their medals", () => {
+    const { commits: _c, bestStreak: _s, ...shown } = zero;
+    const results = evaluateHallOfFame(shown);
+    expect(results.map((r) => r.track.id)).toEqual([
+      "prs",
+      "reviews",
+      "opensource",
+      "rank",
+    ]);
+    expect(maxMedals(results)).toBe(24);
+  });
+
+  it("keeps the README cards to six tracks", () => {
+    const results = evaluateCoreTracks(zero);
+    expect(results.every((r) => r.track.core)).toBe(true);
+    expect(results).toHaveLength(6);
   });
 });

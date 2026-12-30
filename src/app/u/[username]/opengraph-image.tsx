@@ -1,6 +1,8 @@
 import { ImageResponse } from "next/og";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import { getRankRow } from "@/lib/gamification/live-rank";
+import { getPublicWidgetsForLogin } from "@/lib/gamification/queries";
+import { isStatPublic } from "@/lib/gamification/stat-visibility";
 import { getRegistration } from "@/lib/guest-profile";
 import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { rankMovement } from "@/lib/gamification/ranking";
@@ -31,7 +33,10 @@ const SITE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live";
 const GUEST_CARD_PATH = "/og/devtrack-card.png";
 
 /** Members get their card; people who aren't on DevTrack get the static one. */
-type CardSource = ShareCardData | { state: "guest" };
+type CardSource = (ShareCardData | { state: "guest" }) & {
+  /** A read failed and stats were left out: don't keep the card for long. */
+  incomplete?: boolean;
+};
 
 async function cardData(rawLogin: string): Promise<CardSource> {
   const login = normalizeGitHubUsername(rawLogin);
@@ -39,7 +44,12 @@ async function cardData(rawLogin: string): Promise<CardSource> {
 
   const row = await getRankRow(login, "all");
   if (row) {
+    // Without an answer, hide every stat the member could have hidden.
+    const widgets = await getPublicWidgetsForLogin(login).catch(() => null);
+    const shown = (stat: "streak" | "commits" | "prs") =>
+      isStatPublic(stat, widgets ?? []) ? row[stat] : null;
     return {
+      incomplete: widgets === null,
       state: "ranked",
       login,
       boardLabel: "GLOBAL",
@@ -55,9 +65,9 @@ async function cardData(rawLogin: string): Promise<CardSource> {
         row.previousRank ?? undefined,
         row.hasPrevious
       ),
-      streak: row.streak,
-      commits: row.commits,
-      prs: row.prs,
+      streak: shown("streak"),
+      commits: shown("commits"),
+      prs: shown("prs"),
     };
   }
 
@@ -101,8 +111,9 @@ export default async function Image({
     // Ranks move once a day with the nightly snapshot, so a day is safe, and
     // crawlers fetch a card for every profile they visit.
     headers: {
-      "Cache-Control":
-        "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
+      "Cache-Control": data.incomplete
+        ? "public, max-age=60, s-maxage=300"
+        : "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
       ...tags,
     },
   });
