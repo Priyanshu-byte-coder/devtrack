@@ -89,6 +89,7 @@ import LeaderboardRows, {
   type LeaderboardTableRow,
 } from "@/components/leaderboard/LeaderboardRows";
 import type { Stat } from "@/components/leaderboard/Stats";
+import StagePlayers from "@/components/leaderboard/stagePlayers";
 import TierBoard from "@/components/leaderboard/TierBoard";
 import YouCard, { type YouChase } from "@/components/leaderboard/YouCard";
 import { COLLAPSED_ROWS } from "@/components/leaderboard/bar";
@@ -467,8 +468,15 @@ async function LeaderboardTable({
     if (tier) tierCounts[tier] = (tierCounts[tier] ?? 0) + 1;
   }
 
+  const stagePlayers = rows.slice(0, 10).map((entry) => ({
+    username: entry.username,
+    avatarUrl: entry.avatarUrl,
+    value: fmt.format(getMetricValue(entry, activeTab)),
+  }));
+
   return (
     <>
+      <StagePlayers top={stagePlayers} />
       {!hasFilters && rows.length > 0 && (
         <JsonLd data={leaderboardJsonLd(rows.slice(0, 50))} />
       )}

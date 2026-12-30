@@ -60,8 +60,10 @@
   gap: 8px;
   min-height: 50px;
   padding: 6px 14px;
-  background: var(--tier);
-  color: #05070f;
+  /* Dark glass with a lit top edge, like the pyramid's pillars. */
+  border-top: 5px solid var(--tier);
+  background: color-mix(in srgb, var(--tier) 24%, #05060c);
+  color: var(--foreground);
   font: 400 27px / 1 var(--font-game);
   text-transform: uppercase;
   transition:
@@ -73,14 +75,9 @@
   font-size: 22px;
 }
 
-.lb-steps:has([aria-pressed="true"]) button[aria-pressed="false"] {
-  background: color-mix(in srgb, var(--tier) 26%, #05070f);
-  color: var(--foreground);
-}
-
 .nd .lb-steps button:is([data-lit], :focus-visible, [aria-pressed="true"]) {
   outline: 0;
-  background: color-mix(in srgb, var(--tier) 60%, #fff);
+  background: var(--tier);
   color: #05070f;
 }
 

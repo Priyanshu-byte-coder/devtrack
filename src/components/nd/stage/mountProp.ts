@@ -51,6 +51,8 @@ export interface Prop {
   /** Fit the object into the area. Called once at first, then on resizes. */
   layout(area: PropArea): void;
   update(frame: PropFrame): void;
+  /** Its own view. Without it the camera looks straight ahead at the centre. */
+  aim?(camera: THREE.PerspectiveCamera, frame: PropFrame): void;
   /** Anything `object` doesn't hold, such as textures. */
   dispose?(): void;
 }
@@ -251,16 +253,20 @@ export function mountProp<D>(
     if (!reduced) eased.lerp(mouse, 1 - Math.exp(-4 * dt));
     const t = reduced ? 0 : now;
     const rect = box.getBoundingClientRect();
-    prop.update({
+    const state: PropFrame = {
       t,
       dt,
       age: reduced ? 99 : age,
       pointer: eased,
       scroll: THREE.MathUtils.clamp(-rect.top / rect.height, 0, 1),
-    });
+    };
+    prop.update(state);
     backdrop.uniforms.time.value = t;
-    camera.position.set(eased.x * 0.35, 0.05 + eased.y * 0.16, CAMERA_Z);
-    camera.lookAt(0, 0, 0);
+    if (prop.aim) prop.aim(camera, state);
+    else {
+      camera.position.set(eased.x * 0.35, 0.05 + eased.y * 0.16, CAMERA_Z);
+      camera.lookAt(0, 0, 0);
+    }
     grade.uniforms.time.value = t % 10;
     composer.render(dt);
   };
