@@ -115,6 +115,19 @@ describe("AppNavbar sign-in link", () => {
     );
   });
 
+  it.each([
+    [`${window.location.origin}/claim?login=ann`, "%2Fclaim%3Flogin%3Dann"],
+    ["https://evil.example/claim?login=ann", "%2Fdashboard"],
+  ])("reads the full URL NextAuth leaves after an error: %s", (url, back) => {
+    window.history.replaceState(
+      null,
+      "",
+      `/auth/signin?callbackUrl=${encodeURIComponent(url)}&error=OAuthCallback`
+    );
+    const href = `/auth/signin?callbackUrl=${back}`;
+    expect(signInLinks("/auth/signin")).toEqual([href, href]);
+  });
+
   it("is replaced by the dashboard once signed in", () => {
     mocks.session = { data: { user: {} }, status: "authenticated" };
     mocks.pathname = "/u/octocat";

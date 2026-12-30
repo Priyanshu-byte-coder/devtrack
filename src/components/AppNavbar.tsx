@@ -19,6 +19,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import StripMenu from "@/components/StripMenu";
 import { useTranslations } from "next-intl";
+import { safeCallbackPath } from "@/lib/safe-callback-url";
 import { signInHref, signInReturnPath } from "@/lib/sign-in-href";
 import { cn } from "@/lib/utils";
 
@@ -143,12 +144,16 @@ export default function AppNavbar() {
 
   // The sign-in page already knows where to go next; its header link keeps
   // that. Read after mounting: useSearchParams would need a Suspense boundary
-  // on every public page.
+  // on every public page. After a failed sign-in NextAuth puts a full URL
+  // here, so it is checked against the site's real address.
   const [keptReturn, setKeptReturn] = useState<string | null>(null);
   useEffect(() => {
     setKeptReturn(
       pathname.startsWith("/auth/")
-        ? new URLSearchParams(window.location.search).get("callbackUrl")
+        ? safeCallbackPath(
+            new URLSearchParams(window.location.search).get("callbackUrl"),
+            window.location.origin
+          )
         : null
     );
   }, [pathname]);
