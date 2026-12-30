@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DevLookup from "@/components/landing/arcade/DevLookup";
 import HeroStage from "@/components/landing/arcade/ScoreAttack";
+import { SCORE_EVENT } from "@/components/landing/arcade/types";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -59,13 +60,13 @@ describe("landing developer lookup", () => {
     "https://github.com/OctoCat/",
     "www.github.com/OctoCat",
   ])("requests a score using only the username from %s", (value) => {
-    render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
+    render(<HeroStage heading={<h1>Hi</h1>} pitch={null} links={null} />);
     submit(value);
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
       "/api/score-preview?user=OctoCat"
     );
     expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Play ▶" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "See score" })).toBeDisabled();
   });
 
   it.each([
@@ -73,12 +74,54 @@ describe("landing developer lookup", () => {
     "https://example.com/octocat",
     "github.com/octocat/repo",
   ])("rejects %s before requesting a score", (value) => {
-    render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
+    render(<HeroStage heading={<h1>Hi</h1>} pitch={null} links={null} />);
     submit(value);
     expect(fetch).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "That isn't a valid GitHub username."
     );
+  });
+
+  it("swaps the headline for the player's card and back", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          login: "OctoCat",
+          name: null,
+          member: false,
+          tier: "gold",
+          level: 12,
+          rank: null,
+          rankEstimated: false,
+          players: 40,
+          streak: 3,
+          contributions: null,
+          prs: null,
+          topLanguage: null,
+        })
+      )
+    );
+    const celebrate = vi.fn();
+    window.addEventListener(SCORE_EVENT, celebrate, { once: true });
+    render(<HeroStage heading={<h1>Hi</h1>} pitch={null} links={null} />);
+    submit("octocat");
+
+    const card = await screen.findByRole("region", {
+      name: "@OctoCat's score",
+    });
+    expect(card).toHaveTextContent("Locked");
+    expect(card).toHaveTextContent("among 40 players");
+    expect(
+      screen.getByRole("link", { name: "Sign in to see your rank" })
+    ).toHaveAttribute("href", "/claim?login=octocat");
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(celebrate).toHaveBeenCalledOnce();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Look up someone else" })
+    );
+    expect(screen.getByRole("search")).toBeInTheDocument();
   });
 });

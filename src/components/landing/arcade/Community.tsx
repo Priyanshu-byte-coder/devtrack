@@ -1,237 +1,141 @@
+import { Suspense } from "react";
 import Link from "@/components/Link";
-import { Github } from "lucide-react";
-import PixelSprite from "@/components/buddy/PixelSprite";
-import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
-import { RevealGroup, RevealItem } from "@/components/motion/Reveal";
-import PixelArt, { type PixelIconName } from "@/components/pixel/PixelArt";
-import DevLookup from "./DevLookup";
-import SectionHeading from "./SectionHeading";
-import { REPO_URL, SIGN_IN_HREF, type RepoStats } from "./types";
 import { FAQ } from "@/content/faq";
+import HeroSignInCta from "./HeroSignInCta";
+import { REPO_URL, type RepoStats } from "./types";
 
-export function CoOp({ stats }: { stats: RepoStats }) {
-  const counters: Array<{
-    label: string;
-    value: number;
-    icon: PixelIconName;
-    /** A literal class so Tailwind sees it. */
-    accent: string;
-  }> = [
-    {
-      label: "Commits",
-      value: stats.totalCommits,
-      icon: "coin",
-      accent: "[--hud-c:#facc15]",
-    },
-    {
-      label: "PRs merged",
-      value: stats.mergedPRs,
-      icon: "gem",
-      accent: "[--hud-c:#34d399]",
-    },
-    {
-      label: "Contributors",
-      value: stats.contributorCount,
-      icon: "heart",
-      accent: "[--hud-c:#f43f5e]",
-    },
-    {
-      label: "GitHub stars",
-      value: stats.stars,
-      icon: "star",
-      accent: "[--hud-c:#eab308]",
-    },
-  ];
-  const goodFirstIssues = `${REPO_URL}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22`;
+const GOOD_FIRST_ISSUES = `${REPO_URL}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22`;
+/** Faces shown; the rest are one click away on GitHub. */
+const FACES = 12;
 
+export function CoOp({ stats }: { stats: Promise<RepoStats> }) {
   return (
     <section
+      id="coop"
       aria-labelledby="coop-heading"
-      className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8"
+      className="lp-coop"
+      data-scene="heart"
+      data-line="Someone fixed my left arm in a PR once."
     >
-      <SectionHeading
-        id="coop-heading"
-        eyebrow="Co-op mode"
-        title="Built in public. Ship with us."
-      >
-        DevTrack is MIT licensed, self-hostable, and built by the developers who
-        use it. New to open source? There&apos;s a good first issue waiting, and
-        a maintainer who reviews every PR.
-      </SectionHeading>
-
-      <RevealGroup
-        as="ul"
-        aria-label="DevTrack on GitHub"
-        className="mt-12 grid grid-cols-2 gap-4 lg:grid-cols-4"
-        stagger={0.08}
-      >
-        {counters.map((c, index) => (
-          <RevealItem
-            as="li"
-            key={c.label}
-            className={`hud-counter px-frame relative overflow-hidden bg-[var(--card)] p-5 ${c.accent}`}
-          >
-            {/* Colour key along the top, like the dashboard HUD. */}
-            <span
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1 bg-[var(--hud-c)]"
-            />
-            <span className="flex items-center gap-3">
-              <span
-                className={`hud-counter__icon hud-icon-${c.icon} shrink-0`}
-                style={{ animationDelay: `${index * 180}ms` }}
-              >
-                <PixelArt icon={c.icon} scale={4} />
-              </span>
-              <span className="min-w-0 font-pixel text-3xl tabular-nums text-[var(--card-foreground)] sm:text-4xl">
-                <span
-                  aria-hidden="true"
-                  className="mr-1 text-base text-[var(--muted-foreground)]"
-                >
-                  ×
-                </span>
-                <AnimatedNumber value={c.value} />
-              </span>
-            </span>
-            <span className="mt-3 block font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-              {c.label}
-            </span>
-          </RevealItem>
-        ))}
-      </RevealGroup>
-
-      {stats.contributors.length > 0 && (
-        <ul aria-label="Contributors" className="mt-10 flex flex-wrap gap-1">
-          {stats.contributors.map((c) => (
-            <li key={c.login}>
-              <a
-                href={c.html_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={c.login}
-                className="block outline-offset-2 transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element -- deliberately pixelated, not optimised */}
-                <img
-                  src={`${c.avatar_url}${c.avatar_url.includes("?") ? "&" : "?"}s=20`}
-                  alt={c.login}
-                  width={36}
-                  height={36}
-                  loading="lazy"
-                  className="h-9 w-9 bg-[var(--control)] [image-rendering:pixelated]"
-                />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="-m-1 mt-10 flex flex-wrap gap-2">
-        <a
-          href={goodFirstIssues}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="px-btn"
-        >
-          {stats.goodFirstIssues > 0
-            ? `${stats.goodFirstIssues} good first ${stats.goodFirstIssues === 1 ? "issue" : "issues"}`
-            : "Good first issues"}
-        </a>
-        <a
-          href={`${REPO_URL}/blob/main/CONTRIBUTING.md`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="px-btn px-btn-ghost"
-        >
-          <Github className="h-4 w-4" aria-hidden="true" />
-          Contributing guide
-        </a>
+      <div className="lp-pin">
+        <div className="lp-copy" data-copy>
+          <h2 id="coop-heading">Built by its players</h2>
+          <p>
+            DevTrack is MIT licensed and self-hostable. New to open source?
+            There&apos;s a good first issue waiting, and a maintainer reviews
+            every PR.
+          </p>
+          <Suspense fallback={<RepoNumbers />}>
+            <LiveRepoNumbers stats={stats} />
+          </Suspense>
+          <div className="lp-row">
+            <a
+              href={GOOD_FIRST_ISSUES}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nd-btn"
+            >
+              Good first issues
+            </a>
+            <a
+              href={`${REPO_URL}/blob/main/CONTRIBUTING.md`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nd-btn nd-btn-alt"
+            >
+              Contributing guide
+            </a>
+          </div>
+        </div>
       </div>
     </section>
   );
 }
 
+async function LiveRepoNumbers({ stats }: { stats: Promise<RepoStats> }) {
+  return <RepoNumbers stats={await stats} />;
+}
+
+/** Without stats, or where GitHub gave none, a dash: 0 would be untrue. */
+function RepoNumbers({ stats }: { stats?: RepoStats }) {
+  const numbers: Array<[label: string, value: number | undefined]> = [
+    ["contributors", stats?.contributorCount],
+    ["merged PRs", stats?.mergedPRs],
+    ["commits", stats?.totalCommits],
+    ["GitHub stars", stats?.stars],
+  ];
+  return (
+    <>
+      <ul className="lp-stats" aria-label="DevTrack on GitHub">
+        {numbers.map(([label, value]) => (
+          <li key={label}>
+            <b>{value ? value.toLocaleString("en-US") : "–"}</b>
+            {label}
+          </li>
+        ))}
+      </ul>
+      <ul className="lp-faces" aria-label="Top contributors">
+        {stats?.contributors.slice(0, FACES).map((c) => (
+          <li key={c.login}>
+            <a
+              href={c.html_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={c.login}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
+              <img
+                src={`${c.avatar_url}${c.avatar_url.includes("?") ? "&" : "?"}s=80`}
+                alt={c.login}
+                width={40}
+                height={40}
+                loading="lazy"
+              />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+const GUIDES = [
+  { href: "/guides/devtrack-score", label: "How the score works" },
+  { href: "/guides/github-stats-readme", label: "README badges" },
+  { href: "/guides/github-streak", label: "GitHub streaks" },
+  { href: "/guides", label: "All guides" },
+];
+
 export function Faq() {
   return (
     <section
+      id="faq"
       aria-labelledby="faq-heading"
-      className="border-y-4 border-[var(--border)] bg-[var(--card)]"
+      className="lp-faq"
+      data-scene="question"
+      data-line="Ask me anything. I'm 365 blocks deep in this."
     >
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:px-8">
-        {/* "How to play" card: Bit, plus a way into the longer guides. */}
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <SectionHeading id="faq-heading" eyebrow="How to play" title="FAQ" />
-          <div className="px-frame mt-8 bg-[var(--background)] p-5">
-            <div className="flex items-end gap-3">
-              <span className="buddy-bob block shrink-0">
-                <PixelSprite frame="talk" scale={3} />
-              </span>
-              <p className="relative border-2 border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs leading-5 text-[var(--card-foreground)]">
-                Stuck on a level? Most answers are here. The rest are in the
-                strategy guides.
-              </p>
-            </div>
-            <ul className="mt-5 space-y-1.5 text-sm">
-              {[
-                ["/guides/devtrack-score", "How the score works"],
-                ["/guides/github-stats-readme", "README badges"],
-                ["/guides/github-streak", "GitHub streaks"],
-              ].map(([href, label]) => (
-                <li key={href}>
-                  <Link
-                    href={href}
-                    className="group flex min-h-8 items-center gap-2 text-[var(--accent)] hover:underline"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="font-pixel text-[10px] transition-transform group-hover:translate-x-0.5"
-                    >
-                      ▶
-                    </span>
-                    {label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/guides"
-              className="mt-2 inline-flex min-h-10 items-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] hover:text-[var(--accent)]"
-            >
-              All guides →
-            </Link>
-          </div>
-        </aside>
-
-        <ol className="min-w-0 space-y-3">
-          {FAQ.map((item, index) => (
-            <li key={item.q}>
-              <details className="faq-item group border-2 border-[var(--border)] bg-[var(--background)] open:border-[var(--accent)]">
-                <summary className="flex cursor-pointer list-none items-center gap-4 p-4 text-[var(--card-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] [&::-webkit-details-marker]:hidden">
-                  <span
-                    aria-hidden="true"
-                    className="w-8 shrink-0 font-pixel text-xs text-[var(--muted-foreground)] group-open:text-[var(--accent)]"
-                  >
-                    Q{String(index + 1).padStart(2, "0")}
-                  </span>
-                  <h3 className="min-w-0 flex-1 text-base font-semibold">
-                    {item.q}
-                  </h3>
-                  <span
-                    aria-hidden="true"
-                    className="shrink-0 font-pixel text-xs text-[var(--accent)] transition-transform duration-150 group-open:rotate-90"
-                  >
-                    ▶
-                  </span>
+      <div className="lp-pin">
+        <div className="lp-copy" data-copy>
+          <h2 id="faq-heading">Questions</h2>
+          <div>
+            {FAQ.map((item, i) => (
+              <details key={item.q} name="faq" open={i === 0}>
+                <summary>
+                  <h3>{item.q}</h3>
                 </summary>
-                <div className="faq-answer mx-4 mb-4 border-l-4 border-[var(--accent)] bg-[var(--card)] px-4 py-3">
-                  <p className="text-sm leading-6 text-[var(--muted-foreground)]">
-                    {item.a}
-                  </p>
-                </div>
+                <p>{item.a}</p>
               </details>
-            </li>
-          ))}
-        </ol>
+            ))}
+          </div>
+          <nav aria-label="Guides" className="lp-chips">
+            {GUIDES.map((guide) => (
+              <Link key={guide.href} href={guide.href}>
+                {guide.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
       </div>
     </section>
   );
@@ -252,74 +156,23 @@ export function faqJsonLd() {
 export function Continue() {
   return (
     <section
+      id="play"
       aria-labelledby="continue-heading"
-      className="px-grid-bg px-4 py-20 sm:px-6 lg:px-8"
+      className="lp-continue"
+      data-scene="orbit"
     >
-      {/* The cabinet screen stays dark in every theme, like the boot screen. */}
-      <div className="continue-screen px-frame relative mx-auto max-w-3xl overflow-hidden px-6 py-14 text-center sm:px-12">
-        <div aria-hidden="true" className="px-scanlines absolute inset-0" />
-
-        <div className="relative">
-          <h2
-            id="continue-heading"
-            className="font-pixel text-[clamp(2.2rem,6vw,3.8rem)] uppercase leading-none text-white"
-          >
-            Continue?
-          </h2>
-          <p
-            aria-hidden="true"
-            className="continue-count mt-4 font-pixel text-7xl leading-none text-[#f2c14e] sm:text-8xl"
-          />
-
-          <p className="mx-auto mt-6 max-w-md text-base leading-7 text-[#aab6d3]">
-            Your history is already on GitHub. Sign in and see your rank, tier
-            and streak in under a minute.
+      <div className="lp-pin">
+        <div className="lp-copy" data-copy>
+          <h2 id="continue-heading">Continue?</h2>
+          <p>
+            Free forever, open source, one click with GitHub. You just scrolled
+            your way to Legend. Now go see your real score.
           </p>
-
-          <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row sm:items-stretch">
-            <a
-              href={SIGN_IN_HREF}
-              className="continue-choice group flex min-w-[15rem] items-center justify-center gap-3 border-2 border-[#6ba8ff] bg-[#6ba8ff] px-5 py-3 font-pixel text-sm uppercase tracking-[0.1em] text-[#05070f] hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6ba8ff]/50"
-            >
-              <span aria-hidden="true" className="px-blink">
-                ▶
-              </span>
-              <span>
-                Yes <span className="sr-only">, </span>
-                <span className="normal-case tracking-normal">
-                  · Sign in with GitHub
-                </span>
-              </span>
-              <Github className="h-4 w-4" aria-hidden="true" />
+          <div className="lp-row">
+            <HeroSignInCta />
+            <a href="#main-content" className="nd-btn nd-btn-alt">
+              Look someone up
             </a>
-            <a
-              href="#continue-lookup"
-              className="continue-choice flex min-w-[15rem] items-center justify-center gap-3 border-2 border-[#3a4a70] px-5 py-3 font-pixel text-sm uppercase tracking-[0.1em] text-[#aab6d3] hover:border-white hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
-            >
-              No{" "}
-              <span className="normal-case tracking-normal">
-                · Look someone up
-              </span>
-            </a>
-          </div>
-
-          <div
-            aria-hidden="true"
-            className="mt-10 flex items-center justify-center gap-3 font-pixel text-[10px] uppercase tracking-[0.2em] text-[#8a9bc0]"
-          >
-            <span className="continue-slot relative inline-flex h-9 w-7 items-start justify-center overflow-hidden">
-              <span className="continue-coin">
-                <PixelArt icon="coin" scale={2} />
-              </span>
-            </span>
-            Insert coin · free play
-          </div>
-
-          <div
-            id="continue-lookup"
-            className="mx-auto mt-10 max-w-md scroll-mt-28 text-left"
-          >
-            <DevLookup />
           </div>
         </div>
       </div>

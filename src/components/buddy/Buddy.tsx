@@ -219,7 +219,8 @@ export default function Buddy() {
     writeStorage("local", HIDDEN_KEY, null);
   };
 
-  if (!enabled) return null;
+  // The landing page has its own, bigger Bit.
+  if (!enabled || pathname === "/") return null;
 
   if (hidden) {
     return (

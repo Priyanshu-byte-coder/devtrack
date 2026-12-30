@@ -34,3 +34,6 @@ export interface LandingBoard {
 
 export const SIGN_IN_HREF = "/api/auth/signin/github?callbackUrl=/dashboard";
 export const REPO_URL = "https://github.com/Priyanshu-byte-coder/devtrack";
+
+/** Fired on window when the hero's lookup finds a player; Bit celebrates. */
+export const SCORE_EVENT = "devtrack:score";

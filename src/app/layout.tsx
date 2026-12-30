@@ -1,6 +1,13 @@
 import { headers } from "next/headers";
 import type { Metadata, Viewport } from "next";
-import { Inter, Syne, JetBrains_Mono, Silkscreen } from "next/font/google";
+import {
+  Chakra_Petch,
+  Inter,
+  Jersey_10,
+  JetBrains_Mono,
+  Silkscreen,
+  Syne,
+} from "next/font/google";
 import AppNavbar from "@/components/AppNavbar";
 import Footer from "@/components/Footer";
 import ClarityScript from "@/components/analytics/ClarityScript";
@@ -8,6 +15,7 @@ import DeferredVercelMetrics from "@/components/DeferredVercelMetrics";
 import Providers from "./providers";
 import OfflineBanner from "@/components/OfflineBanner";
 import "./globals.css";
+import "./new-design.css";
 import { Toaster } from "sonner";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocaleDirection } from "@/i18n/config";
@@ -46,6 +54,24 @@ const pixel = Silkscreen({
   display: "swap",
   adjustFontFallback: false,
   fallback: ["Pixel Fallback", "ui-monospace", "monospace"],
+});
+
+// The new design's two faces (new-design.css): Jersey 10 for anything big,
+// Chakra Petch for text. Only redesigned pages use them, so they aren't
+// preloaded everywhere.
+const game = Jersey_10({
+  subsets: ["latin"],
+  variable: "--font-game",
+  weight: "400",
+  display: "swap",
+  preload: false,
+});
+const body = Chakra_Petch({
+  subsets: ["latin"],
+  variable: "--font-body",
+  weight: ["500", "600"],
+  display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -160,12 +186,16 @@ export default async function RootLayout({
                   document.documentElement.classList.toggle('dark', isDark);
                   document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
                 } catch (e) {}
-                // The landing page's boot intro plays once per session.
-                try {
-                  if (sessionStorage.getItem('devtrack:booted')) {
-                    document.documentElement.classList.add('booted');
-                  }
-                } catch (e) {}
+                // Whether the landing page gets its 3D stage (LandingStage.tsx).
+                // Decided here, before first paint, because the page is laid
+                // out differently without it.
+                if (
+                  !navigator.webdriver &&
+                  !(navigator.connection && navigator.connection.saveData) &&
+                  window.WebGL2RenderingContext
+                ) {
+                  document.documentElement.classList.add('stage-on');
+                }
               })();
             `,
           }}
@@ -173,7 +203,7 @@ export default async function RootLayout({
       </head>
 
       <body
-        className={`${inter.className} ${syne.variable} ${jetbrains.variable} ${pixel.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
+        className={`${inter.className} ${syne.variable} ${jetbrains.variable} ${pixel.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
       >
         <a
           href="#main-content"

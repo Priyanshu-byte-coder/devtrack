@@ -1,9 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { ArrowUp } from "lucide-react";
 
 export default function BackToTopButton() {
+  // On the landing page this corner is Bit's.
+  const isLanding = usePathname() === "/";
   const [isVisible, setIsVisible] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
 
@@ -44,7 +47,7 @@ export default function BackToTopButton() {
 
   return (
     <>
-      {isVisible && (
+      {isVisible && !isLanding && (
         <div className="back-to-top fixed bottom-8 right-8 z-40">
           <div className="relative flex items-center justify-center">
             <svg className="absolute h-14 w-14 -rotate-90" viewBox="0 0 56 56">

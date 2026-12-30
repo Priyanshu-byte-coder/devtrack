@@ -11,7 +11,8 @@ vi.mock("next-auth/react", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  // Not the landing page: the new design has no theme switch.
+  usePathname: () => "/guides",
 }));
 
 vi.mock("@/components/ThemeToggle", () => ({

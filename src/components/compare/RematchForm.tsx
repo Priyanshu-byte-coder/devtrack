@@ -1,9 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { duelPath } from "@/lib/duel";
-import { parseGitHubLookup } from "@/lib/parse-github-lookup";
+import { useId } from "react";
+import { useDuelForm } from "./useDuelForm";
 
 /** Start a duel from two GitHub usernames or profile links. */
 export default function RematchForm({
@@ -15,27 +13,11 @@ export default function RematchForm({
   defaultRight?: string;
   submitLabel?: string;
 }) {
-  const router = useRouter();
   const id = useId();
-  const [left, setLeft] = useState(defaultLeft);
-  const [right, setRight] = useState(defaultRight);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const a = parseGitHubLookup(left);
-    const b = parseGitHubLookup(right);
-    if (!a || !b) {
-      setError("Enter a GitHub username or profile link for each player.");
-      return;
-    }
-    if (a.toLowerCase() === b.toLowerCase()) {
-      setError("Pick two different developers.");
-      return;
-    }
-    setError(null);
-    router.push(duelPath(a, b));
-  };
+  const { left, setLeft, right, setRight, error, submit } = useDuelForm(
+    defaultLeft,
+    defaultRight
+  );
 
   const field = (
     label: string,

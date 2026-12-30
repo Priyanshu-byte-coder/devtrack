@@ -1,0 +1,302 @@
+/*
+ * The new arcade design. Everything is scoped to `.nd`, which redesigned
+ * pages put on their <main> and the shared header and footer add on those
+ * pages (src/lib/new-design.ts). It is dark only: the tokens below replace
+ * whichever theme is active.
+ *
+ * Type: --font-game (Jersey 10) for headings, numbers and buttons, always
+ * large; --font-body (Chakra Petch) for everything you read.
+ */
+.nd {
+  --background: #020204;
+  --foreground: #f1f4ff;
+  --muted: #0a0c14;
+  --muted-foreground: #b3b8c8;
+  --card: #08090f;
+  --card-foreground: #f1f4ff;
+  --card-muted: #0e1019;
+  --border: #20232f;
+  --accent: #ff6a10;
+  --accent-secondary: #ffb01f;
+  --accent-foreground: #160600;
+  --accent-soft: rgba(255, 106, 16, 0.16);
+  --ring: #22d8ff;
+  --focus-ring: #22d8ff;
+  --success: #2fdc6c;
+  --warning: #ffbe2e;
+  --destructive: #ff7d8c;
+  --control: #13151f;
+  --control-hover: #1e2130;
+
+  /* Corners stepped like a sprite's: clip-path: var(--step). */
+  --step: polygon(
+    0 6px,
+    6px 6px,
+    6px 0,
+    calc(100% - 6px) 0,
+    calc(100% - 6px) 6px,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    6px calc(100% - 6px),
+    0 calc(100% - 6px)
+  );
+
+  color-scheme: dark;
+  color: var(--foreground);
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-weight: 500;
+}
+
+body:has(main.nd) {
+  background: #020204;
+}
+
+.nd :is(b, strong) {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.nd :focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+/* Shared components still use the old pixel face for small labels, where the
+   new one is too small to read. */
+.nd .font-pixel {
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.nd .nd-title {
+  font: 400 34px / 0.9 var(--font-game);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+/* ── Buttons (px-btn: the same button on shared components) ── */
+.nd-btn,
+.nd .px-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 4px 26px 6px;
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--accent-foreground);
+  font: 400 29px / 1 var(--font-game);
+  letter-spacing: 0;
+  text-transform: uppercase;
+  white-space: nowrap;
+  clip-path: var(--step);
+  transition:
+    background 0.12s steps(2),
+    transform 0.12s steps(2);
+}
+
+.nd-btn:hover,
+.nd .px-btn:hover {
+  background: var(--accent-secondary);
+  filter: none;
+}
+
+.nd-btn:active,
+.nd .px-btn:active {
+  box-shadow: none;
+  transform: translateY(4px);
+}
+
+.nd-btn:disabled {
+  background: #6c7080;
+}
+
+/* An outline would be clipped away with the corners. */
+.nd .nd-btn:focus-visible,
+.nd .px-btn:focus-visible {
+  outline: 0;
+  background: var(--focus-ring);
+  color: #020204;
+}
+
+.nd-btn-alt {
+  background: #1a1d2a;
+  color: var(--foreground);
+}
+
+.nd-btn-alt:hover {
+  background: #2b3044;
+}
+
+.nd .px-btn-sm {
+  min-height: 42px;
+  padding: 2px 18px 4px;
+  font-size: 24px;
+}
+
+/* ── Text field, with an optional button at its end ── */
+.nd-field {
+  display: flex;
+  width: min(100%, 500px);
+  min-width: 0;
+  background: var(--control);
+  clip-path: var(--step);
+}
+
+.nd-field:focus-within {
+  background: var(--control-hover);
+}
+
+.nd .nd-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 20px;
+  background: none;
+  outline: 0;
+  font-size: 18px;
+}
+
+.nd-field input::placeholder {
+  color: #9a9fb2;
+}
+
+.nd .nd-note {
+  color: #959aad;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.nd .nd-note[data-error] {
+  color: var(--destructive);
+}
+
+/* ── Header ── */
+.nd.site-navbar {
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+}
+
+.nd.site-navbar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -30px;
+  z-index: -1;
+  background: linear-gradient(rgba(2, 2, 4, 0.92), rgba(2, 2, 4, 0));
+  pointer-events: none;
+}
+
+/* Page text passes under the header: keep that from showing through. */
+.nd.site-navbar[data-scrolled]::before {
+  background: linear-gradient(rgb(2, 2, 4) 70%, rgba(2, 2, 4, 0));
+}
+
+/* Laid over the page's own opening screen instead of above it. */
+.nd.site-navbar[data-over] {
+  position: fixed;
+  inset-inline: 0;
+}
+
+.nd .nd-nav-row {
+  max-width: none;
+  height: 78px;
+  gap: 34px;
+  padding-inline: clamp(18px, 5vw, 84px);
+}
+
+/* The page keeps score: the stage counts it up as you scroll the landing. */
+.nd-score {
+  --c: #d9955c;
+  position: relative;
+  display: none;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 10px;
+  margin-right: auto;
+  color: var(--c);
+  font: 400 34px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+html.stage-on .nd-score {
+  display: grid;
+}
+
+.nd-score [data-value] {
+  min-width: 2.1em;
+  color: var(--foreground);
+}
+
+.nd-score [data-name] {
+  min-width: 4.2em;
+  font-size: 24px;
+}
+
+.nd-score::after,
+.nd-score [data-bar] {
+  content: "";
+  position: absolute;
+  inset: auto 0 -11px;
+  height: 5px;
+  background: #20232f;
+}
+
+.nd-score [data-bar] {
+  z-index: 1;
+  background: var(--c);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+
+.nd-score[data-tier="silver"] {
+  --c: #c3cede;
+}
+
+.nd-score[data-tier="gold"] {
+  --c: #ffbe2e;
+}
+
+.nd-score[data-tier="platinum"] {
+  --c: #4fd1c5;
+}
+
+.nd-score[data-tier="diamond"] {
+  --c: #7aa2ff;
+}
+
+.nd-score[data-tier="legend"] {
+  --c: #c77dff;
+}
+
+@media (max-width: 767px) {
+  .nd .nd-nav-row {
+    height: 64px;
+    gap: 16px;
+  }
+
+  .nd-nav-menu {
+    top: 64px;
+  }
+
+  .nd .nd-nav-row .nd-title,
+  .nd-score {
+    font-size: 27px;
+  }
+
+  .nd-score [data-name] {
+    min-width: 3.9em;
+    font-size: 19px;
+  }
+}
+
+/* ── Footer: covers the landing's fixed stage as it scrolls in ── */
+.nd.site-footer {
+  z-index: 3;
+  border-color: var(--border);
+  background: var(--background);
+}

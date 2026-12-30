@@ -21,6 +21,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import DevLookup from "@/components/landing/arcade/DevLookup";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { isNewDesignPath } from "@/lib/new-design";
 
 type NavItem = { href: string; label: string };
 
@@ -141,6 +142,8 @@ export default function AppNavbar() {
 
   const isAuthenticated = status === "authenticated" && Boolean(session);
   const isPublicProfileRoute = pathname.startsWith("/u/");
+  const nd = isNewDesignPath(pathname);
+  const isLanding = pathname === "/";
 
   const navItems = useMemo<NavItem[]>(
     () => [
@@ -168,23 +171,47 @@ export default function AppNavbar() {
   return (
     <>
       <header
+        data-over={isLanding || undefined}
+        data-scrolled={scrolled || mobileOpen || undefined}
         className={cn(
           "site-navbar sticky top-0 z-50 border-b transition-colors duration-200",
+          nd && "nd",
           scrolled || mobileOpen
             ? "border-[var(--border)] bg-[color-mix(in_srgb,var(--background)_85%,transparent)] backdrop-blur"
             : "border-transparent bg-transparent"
         )}
       >
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div
+          className={cn(
+            "mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8",
+            nd && "nd-nav-row"
+          )}
+        >
           <Link
             href={isAuthenticated ? "/dashboard" : "/"}
-            className="inline-flex select-none items-center gap-2 font-pixel text-sm uppercase tracking-[0.14em] text-[var(--foreground)]"
+            className={cn(
+              "inline-flex select-none items-center text-[var(--foreground)]",
+              nd
+                ? "nd-title"
+                : "gap-2 font-pixel text-sm uppercase tracking-[0.14em]"
+            )}
           >
-            <span className="flex h-7 w-7 items-center justify-center bg-accent/10 text-sm text-[var(--accent)]">
-              ▲
-            </span>
+            {!nd && (
+              <span className="flex h-7 w-7 items-center justify-center bg-accent/10 text-sm text-[var(--accent)]">
+                ▲
+              </span>
+            )}
             DEVTRACK
           </Link>
+
+          {/* Counted up by the landing's stage (stage.ts) as you scroll. */}
+          {isLanding && (
+            <div id="nd-score" className="nd-score" aria-hidden="true">
+              <span data-value="">0000</span>
+              <span data-name="">bronze</span>
+              <span data-bar="" />
+            </div>
+          )}
 
           <nav
             className="hidden items-center gap-1 md:flex"
@@ -199,7 +226,10 @@ export default function AppNavbar() {
                   onClick={(e) => handleAnchorClick(e, item.href)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "px-3 py-1.5 font-pixel text-xs uppercase tracking-[0.1em] transition-colors",
+                    "px-3 py-1.5 transition-colors",
+                    nd
+                      ? "text-base"
+                      : "font-pixel text-xs uppercase tracking-[0.1em]",
                     active
                       ? "text-[var(--accent)]"
                       : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -212,7 +242,8 @@ export default function AppNavbar() {
           </nav>
 
           <div className="hidden shrink-0 items-center gap-2 md:flex">
-            <ThemeToggle variant="compact" />
+            {/* The new design has one look, so there's nothing to toggle. */}
+            {!nd && <ThemeToggle variant="compact" />}
             {primaryAction}
           </div>
 
@@ -247,7 +278,10 @@ export default function AppNavbar() {
           role="dialog"
           aria-modal="true"
           aria-label={t("main")}
-          className="fixed inset-x-0 bottom-0 top-14 z-50 md:hidden"
+          className={cn(
+            "fixed inset-x-0 bottom-0 top-14 z-50 md:hidden",
+            nd && "nd nd-nav-menu"
+          )}
         >
           {/* Tapping outside the panel closes it. */}
           <button
@@ -329,9 +363,11 @@ export default function AppNavbar() {
                 </Link>
               )}
               <div className="flex items-center justify-between gap-3 border-t-4 border-dotted border-[var(--border)] pt-4">
-                <span className="flex items-center gap-2 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-                  {t("mobileMenu.theme")} <ThemeToggle variant="compact" />
-                </span>
+                {!nd && (
+                  <span className="flex items-center gap-2 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                    {t("mobileMenu.theme")} <ThemeToggle variant="compact" />
+                  </span>
+                )}
                 <a
                   href={REPO_URL}
                   target="_blank"
