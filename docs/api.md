@@ -56,7 +56,7 @@ State-changing requests (`POST`, `PATCH`, `PUT`, `DELETE`) are checked for CSRF 
 | GET      | `/api/user/github-accounts`            | Session | Linked GitHub accounts                                               |
 | DELETE   | `/api/user/github-accounts/{githubId}` | Session | Removes a linked GitHub account                                      |
 
-Sign-in callbacks are limited to 5 requests per 15 minutes per IP.
+Sign-in callbacks are limited to 60 requests per 15 minutes per IP.
 
 ---
 
@@ -433,7 +433,7 @@ Error responses use this shape:
 | Scope                                       | Limit                                                                      |
 | ------------------------------------------- | -------------------------------------------------------------------------- |
 | `/api/metrics/*` and `/api/contact` (proxy) | 60 requests/min per signed-in user, 10 requests/min per IP when signed out |
-| Sign-in callbacks                           | 5 requests per 15 minutes per IP                                           |
+| Sign-in callbacks                           | 60 requests per 15 minutes per IP                                          |
 | `/api/leaderboard`                          | 20 requests/min per IP                                                     |
 | `/api/public/{username}`                    | 30 requests/min per IP                                                     |
 | `/api/score-preview`                        | 12 requests/min per IP                                                     |
