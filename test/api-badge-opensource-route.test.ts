@@ -65,7 +65,7 @@ describe("GET /api/badge/opensource", () => {
     });
   });
 
-  it("returns 429 as a no-store SVG badge when rate limited", async () => {
+  it("shows an uncached image, not an error, when rate limited", async () => {
     mocks.checkBadgeRateLimit.mockReturnValueOnce({
       allowed: false,
       remaining: 0,
@@ -75,7 +75,8 @@ describe("GET /api/badge/opensource", () => {
     const res = await GET(makeRequest());
     const body = await res.text();
 
-    expect(res.status).toBe(429);
+    // GitHub's image proxy drops anything but a 200.
+    expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("image/svg+xml");
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
