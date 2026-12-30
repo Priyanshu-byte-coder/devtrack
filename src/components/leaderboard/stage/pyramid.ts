@@ -1,8 +1,14 @@
 import * as THREE from "three";
-import type { CreateProp, PropArea } from "@/components/nd/stage/mountProp";
+import {
+  CAMERA_Z,
+  HALF_H,
+  type CreateProp,
+  type PropArea,
+} from "@/components/nd/stage/mountProp";
 import { BIT_HEIGHT, createBit } from "@/components/landing/arcade/stage/bit";
 import { TIER_COLORS } from "@/components/landing/arcade/stage/formations";
 import { createBlocks, FLOOR } from "@/components/landing/arcade/stage/world";
+import { getTierFocus, lightTier, pickTier } from "../tiers";
 import type { Tier } from "@/lib/gamification/scoring";
 
 /** Tier of each step, from the top down. */
@@ -30,7 +36,8 @@ const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 /**
  * The leaderboard's monument: a stepped pyramid in the tiers' colours, Legend
  * at the top, with Bit standing on it under a square halo. It builds itself
- * from the floor up, turns slowly, and lights up under the pointer.
+ * from the floor up and turns slowly. Point at a step and its tier lights up,
+ * here and in the hero's tier buttons; click it to see only that tier.
  */
 export const createPyramid: CreateProp = ({ random, onClick }) => {
   const object = new THREE.Group();
@@ -60,10 +67,17 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
       ...cell,
       delay: (cell.y / HEIGHT) * 1.1 + random() * 0.35,
       phase: random() * 40,
+      tier: STEPS[cell.step],
       glow: 0,
+      out: 0,
     };
   });
   turning.add(blocks.mesh);
+  // Set by hand: three.js would measure it once, before the blocks land.
+  blocks.mesh.boundingSphere = new THREE.Sphere(
+    new THREE.Vector3(0, HEIGHT / 2, 0),
+    HEIGHT * 1.5
+  );
 
   const bit = createBit(random);
   const bitScale = 5.2 / BIT_HEIGHT;
@@ -93,7 +107,23 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
   let area: PropArea;
   let hopAt = -9;
   let clock = 0;
-  onClick(() => (hopAt = clock));
+
+  const raycaster = new THREE.Raycaster();
+  /** The step under a point on the canvas, as mountProp's camera sees it. */
+  const tierAt = (x: number, y: number): Tier | null => {
+    raycaster.ray.origin.set(0, 0, CAMERA_Z);
+    raycaster.ray.direction
+      .set(x * area.halfW, y * HALF_H, -CAMERA_Z)
+      .normalize();
+    const [hit] = raycaster.intersectObject(blocks.mesh);
+    return hit?.instanceId === undefined ? null : units[hit.instanceId].tier;
+  };
+  onClick((x, y) => {
+    hopAt = clock;
+    const tier = tierAt(x, y);
+    if (tier) pickTier(tier);
+  });
+  const lastPointer = new THREE.Vector2();
 
   const matrix = new THREE.Matrix4();
   const rotation = new THREE.Quaternion();
@@ -117,15 +147,24 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
     update({ t, dt, age, pointer }) {
       clock += dt;
       turning.rotation.y = 0.5 + t * 0.12 + pointer.x * 0.5;
-      const py = (pointer.y * area.height) / 2 / object.scale.x + HEIGHT / 2;
-      const over = Math.abs(pointer.x * area.halfW - area.x) < area.width / 2;
+      // Only when the pointer moves: a finger leaves no pointer behind.
+      if (lastPointer.distanceTo(pointer as THREE.Vector2) > 0.002) {
+        lastPointer.copy(pointer);
+        lightTier(tierAt(pointer.x, pointer.y));
+      }
+      const focus = getTierFocus();
+      const lit = focus.lit ?? focus.picked;
+      const ease = 1 - Math.exp(-9 * dt);
       units.forEach((u, i) => {
         const rise = easeOut(clamp01((age - u.delay) / 0.7));
-        const near = over ? Math.max(0, 1 - Math.abs(u.y - py) / 2.2) : 0;
         const twinkle = Math.max(0, Math.sin(t * 0.8 + u.phase)) ** 24;
-        u.glow +=
-          (near * 0.55 + twinkle * 0.7 - u.glow) * (1 - Math.exp(-7 * dt));
-        position.set(u.x, u.y + 0.5 + (1 - rise) * 9, u.z);
+        const on = u.tier === lit;
+        // Below zero takes light away: the other steps step back.
+        const glow = on ? 0.75 : lit ? -0.22 : twinkle * 0.7;
+        u.glow += (glow - u.glow) * ease;
+        u.out += ((on ? 0.7 : 0) - u.out) * ease;
+        const spread = 1 + u.out / Math.max(1, u.step);
+        position.set(u.x * spread, u.y + 0.5 + (1 - rise) * 9, u.z * spread);
         blocks.mesh.setMatrixAt(
           i,
           matrix.compose(position, rotation, size.setScalar(0.94 * rise))

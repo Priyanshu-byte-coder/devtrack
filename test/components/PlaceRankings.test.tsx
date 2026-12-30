@@ -29,7 +29,7 @@ describe("Places podium", () => {
         mine={null}
         pending={null}
         waiting={0}
-        metric={{ label: "Commits", unit: "commits" }}
+        unit="commits"
         signedIn={false}
         yours={[]}
         kindHref={() => "/leaderboard/places"}
@@ -48,11 +48,7 @@ describe("Places podium", () => {
     ).toBeVisible();
     const ordinals = podium
       .getAllByRole("listitem")
-      .map(
-        (item) =>
-          item.querySelector(".font-pixel[aria-hidden=true]:has(span)")
-            ?.textContent
-      );
+      .map((item) => item.querySelector(".lb-slab__num")?.textContent);
     expect(ordinals).toEqual(["1st", "1st", "3rd"]);
   });
 });

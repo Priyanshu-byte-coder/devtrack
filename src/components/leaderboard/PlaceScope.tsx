@@ -75,12 +75,10 @@ export function PlaceSwitchRow({
     options.unshift({ filter, label: placeLabel(filter), count: 0 });
   }
   if (options.length < 2) return null;
-  const noun = SCOPE_LABELS[scope].toLowerCase();
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t-4 border-dotted border-[var(--border)] px-3 py-3">
+    <div data-board={scope}>
       <PlaceSwitcher
-        caption={SCOPE_LABELS[scope]}
-        label={`Switch ${noun}`}
+        label={`Switch ${SCOPE_LABELS[scope].toLowerCase()}`}
         value={hrefFor(filter)}
         options={options.map((option) => ({
           href: hrefFor(option.filter),
@@ -111,32 +109,31 @@ export function PlacePicker({
 }) {
   const options = scopeOptions(scope, places);
   const noun = SCOPE_LABELS[scope].toLowerCase();
+  const most = options[0]?.count ?? 1;
   return (
-    <section
-      aria-label={`Pick a ${noun}`}
-      className="px-frame bg-[var(--card)] px-4 py-6 sm:px-6"
-    >
-      <p className="font-pixel text-xs uppercase tracking-[0.16em] text-[var(--accent-secondary)]">
-        Pick a {noun}
-      </p>
+    <section aria-label={`Pick a ${noun}`} data-board={scope}>
       {options.length === 0 ? (
-        <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
-          No {noun} boards yet. Players add their {noun} in Settings, and its
-          board shows up here.
-        </p>
+        <div className="lb-notice">
+          <h2 className="nd-h2">No {noun} boards yet</h2>
+          <p>
+            Players add their {noun} in Settings, and its board shows up here.
+          </p>
+        </div>
       ) : (
-        <ul className="mt-4 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="lb-picker">
           {options.map((option) => (
-            // min-w-0 and break-words: a long name wraps instead of
-            // widening the page.
-            <li key={placeFilterKey(option.filter)} className="min-w-0">
+            <li key={placeFilterKey(option.filter)}>
               <Link
                 href={hrefFor(option.filter)}
-                className="px-frame flex items-center justify-between gap-3 bg-[var(--control)] px-3 py-2 text-sm text-[var(--card-foreground)] transition-colors hover:bg-[var(--control-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                style={
+                  {
+                    "--share": `${Math.round((option.count / most) * 100)}%`,
+                  } as React.CSSProperties
+                }
               >
-                <span className="min-w-0 break-words">{option.label}</span>
-                <span className="shrink-0 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--muted-foreground)]">
-                  {fmt.format(option.count)}{" "}
+                <span>{option.label}</span>
+                <span>
+                  <b>{fmt.format(option.count)}</b>{" "}
                   {option.count === 1 ? "player" : "players"}
                 </span>
               </Link>
@@ -145,15 +142,16 @@ export function PlacePicker({
         </ul>
       )}
       {signedIn && (
-        <p className="mt-4 text-sm text-[var(--muted-foreground)]">
-          Not listed?{" "}
-          <Link
-            href="/dashboard/settings#settings-leaderboard"
-            className="text-[var(--accent)] underline-offset-2 hover:underline"
-          >
-            Add your {noun} in Settings
-          </Link>{" "}
-          to get your own board.
+        <p className="lb-foot">
+          <span>
+            Not listed?{" "}
+            <Link
+              href="/dashboard/settings#settings-leaderboard"
+              className="nd-link"
+            >
+              Add your {noun} in Settings
+            </Link>
+          </span>
         </p>
       )}
     </section>

@@ -1,39 +1,44 @@
 import Link from "@/components/Link";
 import PageHero from "@/components/nd/PageHero";
+import GlobeStage from "@/components/leaderboard/GlobeStage";
 import PyramidStage from "@/components/leaderboard/PyramidStage";
+import TierSteps from "@/components/leaderboard/TierSteps";
 import { BoardTrail, type Crumb } from "@/components/leaderboard/BoardNav";
+import type { GlobeCountry } from "@/components/leaderboard/stage/globe";
+import "./leaderboard.css";
 
-/**
- * The leaderboard page header: breadcrumb trail, open board heading, summary
- * sentence, and the monthly season countdown link.
- */
+/** The open board's name, the way back up, its tiers and this month's season. */
 export default function LeaderboardHeader({
   crumbs,
   title,
-  description,
   seasonName,
   daysLeft,
   seasonHref,
+  tiers = false,
+  countries,
 }: {
+  /** The boards above this one. Empty on the world board. */
   crumbs: Crumb[];
   title: string;
-  description: string;
   seasonName: string;
   daysLeft: number;
   seasonHref: string;
+  /** The page lists players, so their tiers can be picked. */
+  tiers?: boolean;
+  /** On Top places: where the players are, for the globe. */
+  countries?: GlobeCountry[];
 }) {
   return (
-    <PageHero title={title} stage={<PyramidStage />}>
-      {/* The heading names the open board, so the trail stops at its
-          parent: World › India › Gujarat above "Ahmedabad". */}
-      <BoardTrail
-        crumbs={
-          crumbs.length > 1 && crumbs[crumbs.length - 1].label === title
-            ? crumbs.slice(0, -1)
-            : crumbs
-        }
-      />
-      <Link href={seasonHref} className="nd-btn nd-btn-alt">
+    <PageHero
+      title={title}
+      stage={
+        countries ? <GlobeStage countries={countries} /> : <PyramidStage />
+      }
+      className="lb-hero"
+    >
+      {crumbs.length > 0 && <BoardTrail crumbs={crumbs} />}
+      {tiers && <TierSteps />}
+      <Link href={seasonHref} className="nd-btn nd-btn-alt lb-season">
         {seasonName} season: {daysLeft} {daysLeft === 1 ? "day" : "days"} left
       </Link>
     </PageHero>
