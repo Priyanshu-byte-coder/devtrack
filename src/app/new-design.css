@@ -11,15 +11,15 @@
   --background: #020204;
   --foreground: #f1f4ff;
   --muted: #0a0c14;
-  --muted-foreground: #b3b8c8;
+  --muted-foreground: #d3d7e4;
   --card: #08090f;
   --card-foreground: #f1f4ff;
   --card-muted: #0e1019;
   --border: #20232f;
-  --accent: #ff6a10;
-  --accent-secondary: #ffb01f;
-  --accent-foreground: #160600;
-  --accent-soft: rgba(255, 106, 16, 0.16);
+  --accent: #2fdc6c;
+  --accent-secondary: #8df7b0;
+  --accent-foreground: #021207;
+  --accent-soft: rgba(47, 220, 108, 0.16);
   --ring: #22d8ff;
   --focus-ring: #22d8ff;
   --success: #2fdc6c;
@@ -162,12 +162,12 @@ body:has(main.nd) {
 }
 
 .nd-field input::placeholder {
-  color: #9a9fb2;
+  color: #b9bece;
 }
 
 .nd .nd-note {
-  color: #959aad;
-  font-size: 15px;
+  color: var(--muted-foreground);
+  font-size: 16px;
   line-height: 1.4;
 }
 
@@ -271,6 +271,30 @@ html.stage-on .nd-score {
 
 .nd-score[data-tier="legend"] {
   --c: #c77dff;
+}
+
+@media (max-width: 1100px) {
+  .nd .nd-nav-row {
+    gap: 18px;
+  }
+
+  .nd .nd-nav-row nav {
+    gap: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .nd .nd-field input {
+    padding: 0 12px;
+    font-size: 17px;
+  }
+}
+
+/* The tier's name goes first when the row gets tight: its colour stays. */
+@media (max-width: 400px), (min-width: 768px) and (max-width: 900px) {
+  .nd-score [data-name] {
+    display: none;
+  }
 }
 
 @media (max-width: 767px) {

@@ -28,10 +28,6 @@ export function Leaders({ board }: { board: Promise<LandingBoard> }) {
       <div className="lp-pin">
         <div className="lp-copy" data-copy>
           <h2 id="board-heading">Own the board</h2>
-          <p>
-            Ranks update every day. A new season starts on the first of every
-            month, and there&apos;s a board for where you live.
-          </p>
           <Suspense fallback={<HiScoreBoardSkeleton />}>
             <LiveHiScoreBoard board={board} />
           </Suspense>

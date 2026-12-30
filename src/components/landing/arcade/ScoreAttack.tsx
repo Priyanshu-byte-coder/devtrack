@@ -31,11 +31,9 @@ const fmt = new Intl.NumberFormat("en-US");
  */
 export default function HeroStage({
   heading,
-  pitch,
   links,
 }: {
   heading: ReactNode;
-  pitch: ReactNode;
   links: ReactNode;
 }) {
   const [state, setState] = useState<State>({ kind: "idle" });
@@ -95,7 +93,6 @@ export default function HeroStage({
   return (
     <>
       {heading}
-      {pitch}
       <form onSubmit={play} role="search">
         <label htmlFor={inputId} className="sr-only">
           GitHub username
@@ -125,13 +122,12 @@ export default function HeroStage({
           role={state.kind === "error" ? "alert" : "status"}
           className="nd-note mt-3"
           data-error={state.kind === "error" || undefined}
-          data-idle={state.kind === "idle" || undefined}
         >
           {state.kind === "error"
             ? state.message
             : state.kind === "loading"
               ? `Reading a year of @${state.login}'s GitHub activity…`
-              : "Yours, a friend's, or torvalds. No sign-up needed."}
+              : null}
         </p>
       </form>
       {links}

@@ -19,11 +19,6 @@ export function YearInSquares() {
         <div className="lp-split" data-copy>
           <h2 id="year-heading">A year is 365 squares</h2>
           <div className="lp-copy">
-            <p>
-              You already filled them in. Sign in with GitHub and DevTrack turns
-              that history into XP. There&apos;s nothing to install, and XP
-              never goes down.
-            </p>
             <ul className="lp-stats lp-xp">
               <li>
                 <b>+{XP_PER.commit}</b>per commit
@@ -45,23 +40,20 @@ export function YearInSquares() {
 const SIGNALS: Array<{
   key: keyof typeof SCORE_WEIGHTS;
   name: string;
-  body: string;
   color: string;
 }> = [
   {
     key: "consistency",
     name: "Consistency",
-    body: "active days and streak",
     color: "#ff6a10",
   },
   {
     key: "impact",
     name: "Impact",
-    body: "PRs, reviews count half",
     color: "#ffbe2e",
   },
-  { key: "volume", name: "Volume", body: "commits", color: "#2fdc6c" },
-  { key: "breadth", name: "Breadth", body: "repositories", color: "#22d8ff" },
+  { key: "volume", name: "Volume", color: "#2fdc6c" },
+  { key: "breadth", name: "Breadth", color: "#22d8ff" },
 ];
 
 export function TierLadder() {
@@ -74,10 +66,6 @@ export function TierLadder() {
       <div className="lp-pin">
         <div className="lp-copy" data-copy>
           <h2 id="tiers-heading">Climb six tiers</h2>
-          <p>
-            Your score runs from 0 to 1000 and blends four signals. Cross a line
-            and you rank up.
-          </p>
           <ul className="lp-mix">
             {SIGNALS.map((signal) => {
               const pct = Math.round(SCORE_WEIGHTS[signal.key] * 100);
@@ -91,7 +79,6 @@ export function TierLadder() {
                 >
                   <b>{pct}%</b>
                   {signal.name}
-                  <span>{signal.body}</span>
                 </li>
               );
             })}

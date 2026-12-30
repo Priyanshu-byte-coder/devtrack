@@ -10,7 +10,7 @@ import { SCORE_EVENT } from "../types";
 import { BIT_HEIGHT, createBit } from "./bit";
 import {
   BLOCKS,
-  RINGS,
+  RING,
   TIER_HEIGHTS,
   createFormations,
   type BlockTarget,
@@ -18,6 +18,7 @@ import {
   type FormationName,
 } from "./formations";
 import { createTapeMaker, type Tape, type TapeOptions } from "./tape";
+import { createTokens } from "./tokens";
 import {
   FLOOR,
   createBackdrop,
@@ -191,6 +192,7 @@ export function mountStage({
   const floor = createFloor(light ? 384 : 768);
   const bit = createBit(random);
   const blocks = createBlocks(BLOCKS);
+  const tokens = createTokens();
   scene.add(
     key,
     rimCyan,
@@ -198,7 +200,8 @@ export function mountStage({
     backdrop.mesh,
     floor.mesh,
     bit.root,
-    blocks.mesh
+    blocks.mesh,
+    tokens.group
   );
 
   const composer = new EffectComposer(
@@ -269,7 +272,7 @@ export function mountStage({
     const copyTop =
       section.name === "question" ? vh * 0.46 : (copy?.offsetTop ?? vh * 0.5);
     const top = toWorld(72);
-    const bottom = toWorld(Math.max(190, copyTop - 18));
+    const bottom = toWorld(Math.max(130, copyTop - 16));
     return { y: (top + bottom) / 2, height: top - bottom, bottom };
   };
 
@@ -327,8 +330,12 @@ export function mountStage({
     const { x, y, k } = hero;
     const left = -halfW - 3;
     const right = halfW + 3;
-    const low = wide ? -3.12 : Math.max(y - 2.75 * k, free.bottom + 0.5 * k);
-    const high = wide ? 4.6 : y + 2.6 * k;
+    // The tape stands on its edge, so half its width has to clear the floor.
+    const low = Math.max(
+      FLOOR + 0.95 * k,
+      wide ? -9 : Math.max(y - 2.75 * k, free.bottom + 0.75 * k)
+    );
+    const high = wide ? 5.6 : y + 2.6 * k;
     heroTapes = [
       // In low, behind his legs, once around the waist, out behind his back.
       addTape({
@@ -434,10 +441,10 @@ export function mountStage({
       };
     if (form === "orbit")
       return {
-        x: wide ? halfW * 0.5 : 0,
+        x: wide ? halfW * 0.45 : 0,
         y: wide ? 0.05 : free.y,
         z: 0,
-        scale: wide ? fit(4.1, halfW * 1.25) : fit(h * 0.72, halfW * 1.9),
+        scale: wide ? fit(4.2, halfW * 1.06) : fit(h * 0.8, halfW * 1.95),
         ry: 0,
         rx: 0,
       };
@@ -544,7 +551,7 @@ export function mountStage({
   const v = new THREE.Vector3();
   const q = new THREE.Quaternion();
   const groupQ = new THREE.Quaternion();
-  const ringQ = RINGS.map(() => new THREE.Quaternion());
+  const ringQ = new THREE.Quaternion();
   const euler = new THREE.Euler();
   const matrix = new THREE.Matrix4();
   const size = new THREE.Vector3();
@@ -566,11 +573,17 @@ export function mountStage({
   /** Writes the block's world position into `v`. */
   const locate = (u: Block, e: BlockTarget, t: number) => {
     if (e.kind === "dust") {
-      v.set(
-        e.x * (halfW + 4) + Math.sin(t * 0.15 + u.r[0] * 20) * 0.6,
-        FLOOR + 0.5 + ((e.y * 8.5 + t * 0.07 * (0.4 + u.r[0])) % 8.5),
-        e.z
-      );
+      // Placed by where it shows on screen, so it never drifts behind the
+      // copy: right of it, or in the free space above it on narrow screens.
+      const free = sections[active].room;
+      const span = wide ? 1.05 : 2;
+      const x = halfW * ((wide ? 0.62 : 0) + (e.x / 2.5) * span * 1.05);
+      const drift = (e.y + t * 0.008 * (0.4 + u.r[0])) % 1;
+      const y = wide
+        ? FLOOR + 0.3 + drift * 7.4
+        : free.y + (drift - 0.5) * free.height;
+      const away = (CAMERA_Z - e.z) / CAMERA_Z;
+      v.set(x * away + Math.sin(t * 0.15 + u.r[0] * 20) * 0.4, y * away, e.z);
     } else if (e.kind === "tier") {
       v.set(
         towerX(e.group) + e.x * group.scale,
@@ -586,10 +599,10 @@ export function mountStage({
         (e.z * Math.cos(a) - e.x * Math.sin(a)) * group.scale
       );
     } else if (e.kind === "orbit") {
-      const angle = e.wave! + t * RINGS[e.group].speed;
+      const angle = e.wave! + t * RING.speed;
       v.set(Math.cos(angle) * e.x, e.y, Math.sin(angle) * e.x)
         .multiplyScalar(group.scale)
-        .applyQuaternion(ringQ[e.group]);
+        .applyQuaternion(ringQ);
       v.x += group.x;
       v.y += group.y;
     } else {
@@ -621,19 +634,21 @@ export function mountStage({
       0
     );
     groupQ.setFromEuler(euler);
-    RINGS.forEach(({ tilt }, i) =>
-      ringQ[i].setFromEuler(
-        euler.set(
-          tilt[0] + Math.sin(t * 0.35 + i) * 0.05 - eased.y * 0.15,
-          0,
-          tilt[1] + Math.sin(t * 0.28 + i * 2) * 0.06 + eased.x * 0.1
-        )
+    ringQ.setFromEuler(
+      euler.set(
+        RING.tilt[0] + Math.sin(t * 0.35) * 0.05 - eased.y * 0.15,
+        0,
+        RING.tilt[1] + Math.sin(t * 0.28) * 0.06 + eased.x * 0.1
       )
     );
+    tokens.group.position.set(group.x, group.y, 0);
+    tokens.group.scale.setScalar(group.scale);
+    tokens.update(form === "orbit", now - formAt, t, dt);
 
     const since = now - formAt;
     const quick = form.startsWith("icon");
-    const calmDust = form === "question" ? 0.45 : 1;
+    // Long copy scrolls over the free space there.
+    const calmDust = form === "question" ? (wide ? 0.45 : 0) : 1;
     const steps = Math.ceil(dt / 0.012);
     const h = dt / steps; // small fixed steps: same motion at any frame rate
     for (const u of units) {
@@ -681,9 +696,9 @@ export function mountStage({
       else if (e.kind === "vs")
         q.setFromEuler(euler.set(0, letterTurn(e.group, t), 0));
       else if (e.kind === "orbit")
-        q.setFromEuler(
-          euler.set(0, -e.wave! - t * RINGS[e.group].speed, 0)
-        ).premultiply(ringQ[e.group]);
+        q.setFromEuler(euler.set(0, -e.wave! - t * RING.speed, 0)).premultiply(
+          ringQ
+        );
       else q.copy(groupQ);
       u.q.slerp(q, 1 - Math.exp(-(10 - speed * 7) * dt));
       if (speed > 0.3 && !isDust && !reduced)
@@ -772,6 +787,8 @@ export function mountStage({
         x = group.x;
         y = group.y - (group.scale * BIT_HEIGHT) / 2 + Math.sin(t * 1.1) * 0.08;
         scale = group.scale;
+      } else if (name === "question" && !wide) {
+        y = FLOOR - 2.4; // out of the way of the long copy
       }
       pose.x = damp(pose.x, x, 7, dt);
       pose.y = damp(pose.y, y, 9, dt);
@@ -951,12 +968,9 @@ export function mountStage({
       tape.visible = leave < 0.999;
     });
     shift -= scrolled * 2.2;
-    trackOn = damp(
-      trackOn,
-      away > 0.6 && name !== "tiers" && name !== "orbit" ? 1 : 0,
-      5,
-      dt
-    );
+    const offTrack =
+      name === "tiers" || name === "orbit" || (name === "question" && !wide);
+    trackOn = damp(trackOn, away > 0.6 && !offTrack ? 1 : 0, 5, dt);
     if (track) {
       track.material.uniforms.from.value = 1 - trackOn;
       track.material.uniforms.to.value = 1.01;

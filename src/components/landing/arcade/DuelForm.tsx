@@ -16,7 +16,7 @@ export default function DuelForm() {
     <label className="nd-field">
       <input
         aria-label={`${label}: GitHub username`}
-        aria-describedby={hintId}
+        aria-describedby={error ? hintId : undefined}
         placeholder={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -34,14 +34,11 @@ export default function DuelForm() {
       <button type="submit" className="nd-btn">
         Start the duel
       </button>
-      <p
-        id={hintId}
-        role={error ? "alert" : undefined}
-        className="nd-note"
-        data-error={error ? true : undefined}
-      >
-        {error ?? "Any two GitHub usernames. No sign-up needed."}
-      </p>
+      {error && (
+        <p id={hintId} role="alert" className="nd-note" data-error>
+          {error}
+        </p>
+      )}
     </form>
   );
 }

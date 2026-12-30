@@ -50,9 +50,6 @@ const BADGES = SAMPLE_BADGES.map((badge, i) => ({
     .replaceAll("url(#panel)", `url(#landing-badge-${i})`),
 }));
 
-const SNIPPET =
-  "[![DevTrack rank](https://devtrack.live/api/badge/rank?user=YOU)](https://devtrack.live/u/you)";
-
 export function FlexBadges() {
   return (
     <section
@@ -64,10 +61,6 @@ export function FlexBadges() {
       <div className="lp-pin">
         <div className="lp-copy" data-copy>
           <h2 id="flex-heading">Flex it in your README</h2>
-          <p>
-            Live badges for your rank, streak and monthly commits. They update
-            themselves and link back to your profile.
-          </p>
           <ul className="lp-badges" aria-label="Sample badges">
             {BADGES.map((badge) => (
               <li
@@ -77,9 +70,6 @@ export function FlexBadges() {
               />
             ))}
           </ul>
-          <pre>
-            <code>{SNIPPET}</code>
-          </pre>
         </div>
       </div>
     </section>

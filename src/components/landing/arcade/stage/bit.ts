@@ -112,16 +112,15 @@ export function createBit(random: () => number): BitModel {
       ...box([-3, 3], [12, 12], [-3, 3], "brim"),
       ...box([-3, 3], [13, 13], [-3, 3], "cap"),
       ...box([-2, 2], [14, 14], [-2, 2], "cap"),
-      ...box([-3, 3], [12, 12], [4, 5], "brim"),
-      ...box([-2, 2], [12, 12], [6, 6], "brim"),
+      ...box([-3, 3], [12, 12], [4, 4], "brim"),
+      ...box([-2, 2], [12, 12], [5, 5], "brim"),
       [0, 13, 3, "white"],
       [0, 15, 0, "white"],
     ],
     [0, 12, 0]
   );
   cap.position.set(0, 4, 0);
-  cap.rotation.y = 0.42; // worn a little sideways, like the sprite
-  cap.scale.setScalar(1.03);
+  cap.scale.setScalar(1.05); // a snug fit over the head
   head.add(cap);
 
   const eyeGeometry = new RoundedBoxGeometry(1.1, 1.5, 0.5, 2, 0.12);

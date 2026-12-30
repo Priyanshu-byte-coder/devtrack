@@ -25,12 +25,6 @@ export default function Hero() {
                 ))}
               </h1>
             }
-            pitch={
-              <p>
-                Streaks, XP and a world ranking, built from the commits, pull
-                requests and reviews you already make.
-              </p>
-            }
             links={
               <div className="lp-row">
                 <HeroSignInCta className="lp-plain" />

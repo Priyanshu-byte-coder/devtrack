@@ -20,11 +20,6 @@ export function CoOp({ stats }: { stats: Promise<RepoStats> }) {
       <div className="lp-pin">
         <div className="lp-copy" data-copy>
           <h2 id="coop-heading">Built by its players</h2>
-          <p>
-            DevTrack is MIT licensed and self-hostable. New to open source?
-            There&apos;s a good first issue waiting, and a maintainer reviews
-            every PR.
-          </p>
           <Suspense fallback={<RepoNumbers />}>
             <LiveRepoNumbers stats={stats} />
           </Suspense>
@@ -164,10 +159,6 @@ export function Continue() {
       <div className="lp-pin">
         <div className="lp-copy" data-copy>
           <h2 id="continue-heading">Continue?</h2>
-          <p>
-            Free forever, open source, one click with GitHub. You just scrolled
-            your way to Legend. Now go see your real score.
-          </p>
           <div className="lp-row">
             <HeroSignInCta />
             <a href="#main-content" className="nd-btn nd-btn-alt">

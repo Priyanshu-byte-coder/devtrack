@@ -60,7 +60,7 @@ describe("landing developer lookup", () => {
     "https://github.com/OctoCat/",
     "www.github.com/OctoCat",
   ])("requests a score using only the username from %s", (value) => {
-    render(<HeroStage heading={<h1>Hi</h1>} pitch={null} links={null} />);
+    render(<HeroStage heading={<h1>Hi</h1>} links={null} />);
     submit(value);
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
       "/api/score-preview?user=OctoCat"
@@ -74,7 +74,7 @@ describe("landing developer lookup", () => {
     "https://example.com/octocat",
     "github.com/octocat/repo",
   ])("rejects %s before requesting a score", (value) => {
-    render(<HeroStage heading={<h1>Hi</h1>} pitch={null} links={null} />);
+    render(<HeroStage heading={<h1>Hi</h1>} links={null} />);
     submit(value);
     expect(fetch).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ describe("landing developer lookup", () => {
     );
     const celebrate = vi.fn();
     window.addEventListener(SCORE_EVENT, celebrate, { once: true });
-    render(<HeroStage heading={<h1>Hi</h1>} pitch={null} links={null} />);
+    render(<HeroStage heading={<h1>Hi</h1>} links={null} />);
     submit("octocat");
 
     const card = await screen.findByRole("region", {

@@ -16,9 +16,9 @@ export interface BlockTarget {
   glow: number;
   /** 0..1: when it joins, so shapes build up instead of popping in. */
   order: number;
-  /** Tier index ("tier"), side, -1 or 1 ("vs"), or ring index ("orbit"). */
+  /** Tier index ("tier") or side, -1 or 1 ("vs"). */
   group: number;
-  /** Graph column, for the light sweep; or the angle on a ring ("orbit"). */
+  /** Graph column, for the light sweep; or the angle on the ring ("orbit"). */
   wave?: number;
 }
 
@@ -55,35 +55,16 @@ export const TIER_HEIGHTS = TIERS.map((tier) =>
 );
 
 /**
- * The finale: the whole year in orbit around Bit, in three rings that add up
- * to 365 blocks. Speeds are in radians per second, tilts in radians.
+ * The finale: the whole year as one ring around Bit, five blocks high.
+ * Speed is in radians per second, the tilt in radians.
  */
-export const RINGS = [
-  {
-    radius: 10.4,
-    columns: 61,
-    rows: 3,
-    speed: 0.32,
-    tilt: [0.3, -0.24],
-    colors: ["#26b84a", "#12853f", "#4df06a"],
-  },
-  {
-    radius: 13,
-    columns: 56,
-    rows: 2,
-    speed: -0.24,
-    tilt: [0.16, 0.34],
-    colors: ["#ff6d14", "#c2410c", "#ffb01f"],
-  },
-  {
-    radius: 15.5,
-    columns: 70,
-    rows: 1,
-    speed: 0.17,
-    tilt: [0.42, 0.1],
-    colors: ["#19c8ff", "#1668c9", "#7a4bff"],
-  },
-] as const;
+export const RING = {
+  radius: 10.4,
+  columns: 73,
+  rows: 5,
+  speed: 0.22,
+  tilt: [0.36, -0.16],
+} as const;
 
 const CONTRIBUTION = ["#1a2236", "#0f5a33", "#12853f", "#26b84a", "#4df06a"];
 const CONTRIBUTION_GLOW = [0.05, 0.25, 0.4, 0.6, 1];
@@ -283,24 +264,21 @@ export function createFormations(random: () => number) {
           )
         );
       case "orbit": {
-        const cells = RINGS.flatMap(
-          ({ radius, columns, rows, colors }, group) =>
-            Array.from({ length: columns * rows }, (_, i): Cell => {
-              const shade = Math.floor(random() ** 1.4 * colors.length);
-              return {
-                kind: "orbit",
-                group,
-                x: radius,
-                y: (i % rows) - (rows - 1) / 2,
-                z: 0,
-                wave: (Math.floor(i / rows) / columns) * Math.PI * 2,
-                color: colors[shade],
-                glow: 0.3 + 0.2 * shade,
-                size: 0.86,
-              };
-            })
-        );
-        return { targets: fill(cells), width: 31, height: BIT_HEIGHT };
+        const { radius, columns, rows } = RING;
+        const cells = noise.map(([a, b], i): Cell => {
+          const level = 1 + Math.floor(a * b ** 0.3 * 4);
+          return {
+            kind: "orbit",
+            x: radius,
+            y: (i % rows) - (rows - 1) / 2,
+            z: 0,
+            wave: (Math.floor(i / rows) / columns) * Math.PI * 2,
+            color: CONTRIBUTION[level],
+            glow: CONTRIBUTION_GLOW[level],
+            size: 0.88,
+          };
+        });
+        return { targets: fill(cells), width: 33, height: BIT_HEIGHT };
       }
       default:
         return { targets: noise.map((_, i) => dust(i)), width: 1, height: 1 };
