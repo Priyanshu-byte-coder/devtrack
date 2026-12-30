@@ -141,9 +141,12 @@ export async function fetchPublicTopRepos(
   token?: string,
   days = 30
 ): Promise<TopRepo[]> {
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-  const sinceStr = since.toISOString().slice(0, 10);
+  // UTC calendar cutoff, inclusive: author-date:>=sinceStr below counts
+  // commits on the cutoff date itself, so `days` is how many days before
+  // today the window starts, not how many dates it spans.
+  const sinceStr = new Date(Date.now() - days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
   const data = await collectGitHubSearch<{
     repository: { full_name: string; html_url: string };
@@ -181,9 +184,12 @@ export async function fetchPublicContributions(
   token?: string,
   days = 30
 ): Promise<ContributionData> {
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-  const sinceStr = since.toISOString().slice(0, 10);
+  // UTC calendar cutoff, inclusive: author-date:>=sinceStr below counts
+  // commits on the cutoff date itself, so `days` is how many days before
+  // today the window starts, not how many dates it spans.
+  const sinceStr = new Date(Date.now() - days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
   const data = await collectGitHubSearch<{
     commit: { author: { date: string } };

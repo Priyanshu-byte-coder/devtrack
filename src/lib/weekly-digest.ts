@@ -164,9 +164,12 @@ export async function buildDigestMetrics(
     // The streak the badge and profile show (contribution days, freezes and
     // the member's timezone), not one counted from this token's view.
     fetchPublicStreak(githubLogin, member),
-    fetchPublicContributions(githubLogin, token, 7),
+    // The helpers subtract this many days and include the cutoff date, so
+    // 6 gives the displayed seven-day week (today and the six days before
+    // it), matching leaderboardWeekStart. Passing 7 counted the day before.
+    fetchPublicContributions(githubLogin, token, 6),
     fetchPublicTopLanguages(githubLogin, token),
-    fetchPublicTopRepos(githubLogin, token, 7),
+    fetchPublicTopRepos(githubLogin, token, 6),
     fetchWeeklyOpenedPrs(githubLogin, token),
   ]);
 
@@ -198,7 +201,7 @@ export async function buildDigestMetrics(
   const contributions = contributionsResult.value;
 
   const weeklyCommits = contributions.total;
-  // The search window spans today and the 7 days before it.
+  // The search window spans today and the 6 days before it.
   const weeklyActiveDays = Math.min(Object.keys(contributions.data).length, 7);
 
   const topLanguages: DigestLanguage[] =

@@ -170,6 +170,35 @@ describe("public-profile-data", () => {
     });
   });
 
+  describe("inclusive lookback boundary (#5599)", () => {
+    it("starts a 6-day lookback at T-6, excluding T-7", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-30T12:00:00Z"));
+      try {
+        const mockFetch = vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ total_count: 0, items: [] }),
+        });
+        vi.stubGlobal("fetch", mockFetch);
+
+        await fetchPublicContributions("user123", "t", 6);
+        await fetchPublicTopRepos("user123", "t", 6);
+
+        const queries = mockFetch.mock.calls.map(([input]) =>
+          decodeURIComponent(String(input))
+        );
+        expect(queries).toHaveLength(2);
+        for (const query of queries) {
+          // >=2026-12-24 includes T-6 (24 Dec) and excludes T-7 (23 Dec).
+          expect(query).toContain("author-date:>=2026-12-24");
+          expect(query).not.toContain("2026-12-23");
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe("fetchPublicContributions", () => {
     it("should aggregate commits by day on successful response", async () => {
       const mockFetch = vi.fn().mockResolvedValue({
