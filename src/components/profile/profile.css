@@ -728,7 +728,8 @@ li[data-tier="none"] .pf-shelf__value {
   content: "";
   position: absolute;
   inset: auto auto 0 0;
-  width: calc(max(var(--lane), 0.02) * 100%);
+  /* Without a count every lane is full, so none looks longer. */
+  width: calc(max(var(--lane, 1), 0.02) * 100%);
   height: 10px;
   background: var(--tier);
 }

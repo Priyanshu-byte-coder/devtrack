@@ -6,8 +6,8 @@ export interface RepoRow {
   url: string;
   description?: string | null;
   language?: string | null;
-  /** The number the list is ranked by. */
-  count: number;
+  /** The number the list is ranked by; left out when it's hidden. */
+  count?: number;
   /** Under the name: stars, forks, a small chart. */
   extra?: ReactNode;
 }
@@ -21,13 +21,17 @@ export default function RepoRows({
   /** What `count` counts, in the singular. */
   unit: string;
 }) {
-  const max = Math.max(1, ...repos.map((repo) => repo.count));
+  const max = Math.max(1, ...repos.map((repo) => repo.count ?? 0));
   return (
     <ol className="pf-repos">
       {repos.map((repo) => (
         <li
           key={repo.url}
-          style={{ "--lane": repo.count / max } as CSSProperties}
+          style={
+            repo.count === undefined
+              ? undefined
+              : ({ "--lane": repo.count / max } as CSSProperties)
+          }
         >
           <div>
             <h3>
@@ -44,10 +48,12 @@ export default function RepoRows({
               </p>
             )}
           </div>
-          <p className="pf-repos__count">
-            <b>{repo.count.toLocaleString("en-US")}</b> {unit}
-            {repo.count === 1 ? "" : "s"}
-          </p>
+          {repo.count !== undefined && (
+            <p className="pf-repos__count">
+              <b>{repo.count.toLocaleString("en-US")}</b> {unit}
+              {repo.count === 1 ? "" : "s"}
+            </p>
+          )}
         </li>
       ))}
     </ol>

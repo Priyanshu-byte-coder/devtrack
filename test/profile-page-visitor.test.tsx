@@ -52,17 +52,52 @@ vi.mock("@/components/ShareProfileSection", () => ({
 import PublicProfilePage, {
   generateMetadata,
 } from "@/app/u/[username]/(profile)/page";
+import {
+  filterPublicProfileData,
+  type PublicProfileData,
+} from "@/lib/public-profile-data";
 
-/** What the profile cache returns for a member who hides every widget. */
-const HIDDEN_PROFILE = {
+const FULL_PROFILE: PublicProfileData = {
   username: "Dev",
   bio: null,
+  isSponsor: false,
   memberSince: null,
-  publicWidgets: [],
+  publicWidgets: ["contributions"],
   publicGists: 0,
-  repos: [],
+  repos: [
+    { name: "dev/app", commits: 7123, url: "https://github.com/dev/app" },
+    { name: "dev/site", commits: 7045, url: "https://github.com/dev/site" },
+  ],
+  spotlightRepos: [
+    {
+      name: "dev/pin",
+      description: null,
+      url: "https://github.com/dev/pin",
+      stargazerCount: 3,
+      forkCount: 1,
+      primaryLanguage: null,
+      sparkline: [7000, 11],
+    },
+  ],
+  contributions: { days: 30, total: 7300, data: {} },
+  streak: {
+    current: 7400,
+    longest: 7500,
+    lastCommitDate: null,
+    totalActiveDays: 7600,
+    freezeDates: [],
+  },
+  topLanguages: [],
+  pullRequests: 7700,
   achievements: [],
+  weeklyGoalProgress: null,
 };
+
+/** What the profile cache returns for a member who hides every widget. */
+const HIDDEN_PROFILE = filterPublicProfileData({
+  ...FULL_PROFILE,
+  publicWidgets: [],
+});
 
 const props = (username = "dev") => ({
   params: Promise.resolve({ username }),
@@ -88,6 +123,28 @@ describe("profile page", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("@Dev");
     expect(screen.queryByText("Day streak")).toBeNull();
     expect(mocks.sharedStreak).toHaveBeenCalledWith(0);
+  });
+
+  it("lists repositories without commit counts when those are hidden", async () => {
+    const { container } = await renderPage();
+    for (const name of ["app", "site", "pin"])
+      expect(screen.getByRole("link", { name })).toBeTruthy();
+    // Every number in the fixture that must stay hidden is 7,000 or more.
+    expect(container.innerHTML).not.toMatch(/7,?\d{3}/);
+    expect(container.innerHTML).not.toContain("--lane");
+    expect(screen.queryByLabelText(/^Commits per day/)).toBeNull();
+    expect(container.textContent).not.toMatch(/\d\s*commits?\b/);
+  });
+
+  it("shows commits per repository when contributions are public", async () => {
+    mocks.lookup = {
+      kind: "member",
+      profile: filterPublicProfileData(FULL_PROFILE),
+    };
+    const { container } = await renderPage();
+    expect(container.textContent).toContain("7,123 commits");
+    expect(container.textContent).toContain("7,011 commits");
+    expect(screen.getByLabelText(/^Commits per day/)).toBeTruthy();
   });
 
   it("asks signed-out visitors to join, after the hero", async () => {

@@ -29,6 +29,7 @@ export default function Spotlight({ repos }: { repos: PinnedRepoDetails[] }) {
       <RepoRows
         unit="commit"
         repos={repos.map((repo) => {
+          // Empty when the member hides their contributions.
           const counts = repo.sparkline ?? [];
           return {
             name: repo.name.split("/")[1] ?? repo.name,
@@ -36,7 +37,9 @@ export default function Spotlight({ repos }: { repos: PinnedRepoDetails[] }) {
             url: repo.url,
             description: repo.description,
             language: repo.primaryLanguage?.name,
-            count: counts.reduce((sum, n) => sum + n, 0),
+            count: counts.length
+              ? counts.reduce((sum, n) => sum + n, 0)
+              : undefined,
             extra: (
               <>
                 <span>
@@ -49,7 +52,7 @@ export default function Spotlight({ repos }: { repos: PinnedRepoDetails[] }) {
                   {repo.forkCount.toLocaleString("en-US")}
                   <span className="sr-only"> forks</span>
                 </span>
-                <Spark counts={counts} />
+                {counts.length > 0 && <Spark counts={counts} />}
               </>
             ),
           };
