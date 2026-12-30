@@ -36,7 +36,6 @@ export default function LandingStage() {
           bitButton: bitButton.current,
           bubble: bubble.current,
         });
-        canvas.current.dataset.ready = "";
       } catch {
         // No WebGL after all, or the chunk didn't load: the flat page.
         html.classList.remove("stage-on");

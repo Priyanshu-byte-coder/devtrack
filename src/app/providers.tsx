@@ -8,6 +8,7 @@ import Buddy from "@/components/buddy/Buddy";
 import GlobalKeyboardShortcuts, {
   ShortcutsProvider,
 } from "@/components/GlobalKeyboardShortcuts";
+import SmoothScroll from "@/components/SmoothScroll";
 import MotionProvider from "@/components/motion/MotionProvider";
 
 export default function Providers({ children }: { children: ReactNode }) {
@@ -19,6 +20,7 @@ export default function Providers({ children }: { children: ReactNode }) {
         <MotionProvider>
           <ShortcutsProvider>
             {children}
+            <SmoothScroll />
             <BackToTopButton />
             <Buddy />
             <GlobalKeyboardShortcuts />
