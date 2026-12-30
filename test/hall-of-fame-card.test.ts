@@ -5,6 +5,7 @@ import {
   renderHallOfFameCard,
   renderHallOfFameMessage,
 } from "@/lib/gamification/hall-of-fame-card";
+import { blockAdvance } from "@/lib/gamification/block-font";
 import type { HallOfFameData } from "@/lib/gamification/hall-of-fame-types";
 
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
@@ -38,7 +39,82 @@ function parse(svg: string) {
   return doc;
 }
 
+/** The box around every piece of text on the card. */
+function textBoxes(svg: string) {
+  return [...svg.matchAll(/<g fill="[^"]+">(<use.*?)<\/g>/g)].map(
+    ([, uses]) => {
+      const glyphs = [
+        ...uses.matchAll(/#g(\d)-(\d+)" x="(-?\d+)" y="(\d+)"/g),
+      ].map(([, scale, code, x, y]) => {
+        const width =
+          (blockAdvance(String.fromCodePoint(Number(code))) - 1) *
+          Number(scale);
+        return {
+          left: Number(x),
+          right: Number(x) + width,
+          top: Number(y),
+          bottom: Number(y) + 10 * Number(scale),
+        };
+      });
+      return {
+        left: Math.min(...glyphs.map((g) => g.left)),
+        right: Math.max(...glyphs.map((g) => g.right)),
+        top: Math.min(...glyphs.map((g) => g.top)),
+        bottom: Math.max(...glyphs.map((g) => g.bottom)),
+      };
+    }
+  );
+}
+
 describe("renderHallOfFameCard", () => {
+  it.each(
+    [
+      "octocat-developer",
+      "some-developer-with-long-name",
+      "a-very-long-username-with-39-characters",
+      "M".repeat(39),
+    ].flatMap((login) => [
+      { login, ranked: true, rank: 37, total: 474, level: 9, tier: "gold" },
+      { login, ranked: true, rank: 1140, total: 1204, level: 41, tier: "gold" },
+      {
+        login,
+        ranked: true,
+        rank: 123456,
+        total: 234567,
+        level: 100,
+        tier: "platinum",
+      },
+      {
+        login,
+        ranked: false,
+        rank: null,
+        total: null,
+        level: null,
+        tier: null,
+      },
+    ])
+  )("never prints text over text: $login, rank $rank", (who) => {
+    const boxes = textBoxes(
+      renderHallOfFameCard({ ...member, ...who } as HallOfFameData, {
+        avatar: null,
+        logos: {},
+      })
+    );
+    expect(boxes.length).toBeGreaterThan(30);
+    boxes.forEach((a, i) => {
+      expect(a.left).toBeGreaterThanOrEqual(18);
+      expect(a.right).toBeLessThanOrEqual(800 - 18);
+      for (const b of boxes.slice(i + 1))
+        expect(
+          a.right <= b.left ||
+            b.right <= a.left ||
+            a.bottom <= b.top ||
+            b.bottom <= a.top,
+          JSON.stringify([a, b])
+        ).toBe(true);
+    });
+  });
+
   it("draws six trophies on an 800px card", () => {
     const doc = parse(
       renderHallOfFameCard(member, { avatar: null, logos: {} })

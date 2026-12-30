@@ -1,4 +1,3 @@
-import { ImageResponse } from "next/og";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import { getRankRow } from "@/lib/gamification/live-rank";
 import { getPublicWidgetsForLogin } from "@/lib/gamification/queries";
@@ -6,12 +5,11 @@ import { isStatPublic } from "@/lib/gamification/stat-visibility";
 import { getRegistration } from "@/lib/guest-profile";
 import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { rankMovement } from "@/lib/gamification/ranking";
-import { levelFromXp } from "@/lib/gamification/scoring";
 import {
   SHARE_CARD_SIZE,
-  ShareCard,
   type ShareCardData,
 } from "@/lib/gamification/share-card";
+import { shareCardResponse } from "@/lib/og/card-response";
 
 export const runtime = "nodejs";
 export const alt = "DevTrack rank card";
@@ -24,23 +22,25 @@ export const revalidate = 1800;
 const SITE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live";
 
 /**
- * The brand card ("Not ranked yet") as a static file, for people who aren't
- * on DevTrack. Scrapers walk the /top boards' 1,300 guest profiles and fetch
- * each one's card once, so caching never helped: every fetch drew a fresh PNG
- * from a GitHub lookup and the whole leaderboard, billed as Active CPU. Few
- * people share a non-member's profile, so the plain card costs little.
+ * "What's this dev's score?" as a static file, for people who aren't on
+ * DevTrack. Scrapers walk the /top boards' 1,300 guest profiles and fetch each
+ * one's card once, so caching never helped: every fetch drew a fresh PNG from
+ * a GitHub lookup and the whole leaderboard, billed as Active CPU.
+ *
+ * Drawn by `node scripts/generate-share-art.mjs --guest-card`. Give a changed
+ * picture a new name: chat apps keep a card for weeks under its address.
  */
-const GUEST_CARD_PATH = "/og/devtrack-card.png";
+const GUEST_CARD_PATH = "/og/whats-this-devs-score.png";
 
-/** Members get their card; people who aren't on DevTrack get the static one. */
-type CardSource = (ShareCardData | { state: "guest" }) & {
+/** Members get their card; everyone else gets the static one. */
+type CardSource = ShareCardData & {
   /** A read failed and stats were left out: don't keep the card for long. */
   incomplete?: boolean;
 };
 
 async function cardData(rawLogin: string): Promise<CardSource> {
   const login = normalizeGitHubUsername(rawLogin);
-  if (!login) return { state: "unranked", login: "" };
+  if (!login) return { state: "guest" };
 
   const row = await getRankRow(login, "all");
   if (row) {
@@ -52,14 +52,11 @@ async function cardData(rawLogin: string): Promise<CardSource> {
       incomplete: widgets === null,
       state: "ranked",
       login,
-      boardLabel: "GLOBAL",
       rank: row.rank,
       total: row.total,
       tier: row.tier,
       scoreV2: row.scoreV2,
       level: row.level,
-      xp: row.xp,
-      levelProgress: row.xp === null ? null : levelFromXp(row.xp).fraction,
       movement: rankMovement(
         row.rank,
         row.previousRank ?? undefined,
@@ -71,14 +68,12 @@ async function cardData(rawLogin: string): Promise<CardSource> {
     };
   }
 
-  // Public but not on the leaderboard: name and avatar, no stats. Private:
-  // the brand card, so the image never confirms a private account exists.
+  // Public but not on the leaderboard: name and avatar, no stats. A private
+  // account gets exactly what a stranger's name gets, so neither the picture
+  // nor the response confirms that it exists.
   const registration = await getRegistration(login).catch(() => undefined);
-  if (registration === undefined) return { state: "unranked", login: "" };
-  if (registration) {
-    return { state: "unranked", login: registration.isPublic ? login : "" };
-  }
-  return { state: "guest" };
+  if (registration?.isPublic) return { state: "unranked", login };
+  return { state: "guest", incomplete: registration === undefined };
 }
 
 export default async function Image({
@@ -99,13 +94,14 @@ export default async function Image({
         Location: new URL(GUEST_CARD_PATH, SITE_URL).toString(),
         // Temporary, so a guest who joins gets their own card once the CDN
         // copy expires; a day matches the member cards below.
-        "Cache-Control": "public, max-age=300, s-maxage=86400",
+        "Cache-Control": data.incomplete
+          ? "public, max-age=60, s-maxage=300"
+          : "public, max-age=300, s-maxage=86400",
         ...tags,
       },
     });
   }
-  return new ImageResponse(<ShareCard data={data} />, {
-    ...SHARE_CARD_SIZE,
+  return shareCardResponse(data, {
     // `revalidate` above doesn't reach the CDN for a dynamic segment, so
     // without this every profile view and link preview drew a fresh PNG.
     // Ranks move once a day with the nightly snapshot, so a day is safe, and

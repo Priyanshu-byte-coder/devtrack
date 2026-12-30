@@ -332,18 +332,18 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 ### Year in Code (Wrapped)
 
-| Method | Route             | Auth    | Description                                                                              |
-| ------ | ----------------- | ------- | ---------------------------------------------------------------------------------------- |
-| GET    | `/api/wrapped`    | Session | Year in Code data (`?year=`)                                                             |
-| GET    | `/api/wrapped/og` | Public  | Share image (`username`, `year`, `commits`, `streak`, `prs`, `days`, `language`, `repo`) |
+| Method | Route             | Auth    | Description                                                         |
+| ------ | ----------------- | ------- | ------------------------------------------------------------------- |
+| GET    | `/api/wrapped`    | Session | Year in Code data (`?year=`)                                        |
+| GET    | `/api/wrapped/og` | Public  | Old share image link: redirects (308) to `/wrapped/opengraph-image` |
 
 ---
 
 ### Open Graph images
 
-| Method | Route          | Auth   | Description                                                              |
-| ------ | -------------- | ------ | ------------------------------------------------------------------------ |
-| GET    | `/api/og/user` | Public | Profile share image (`username`, `name`, `topLang`, `streak`, `commits`) |
+| Method | Route          | Auth   | Description                                                                                                              |
+| ------ | -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/api/og/user` | Public | Old profile image link: redirects (308) to `/u/{username}/opengraph-image`, or `/og/site.png` without a valid `username` |
 
 ---
 
@@ -437,7 +437,8 @@ Error responses use this shape:
 | `/api/leaderboard`                          | 20 requests/min per IP                                                     |
 | `/api/public/{username}`                    | 30 requests/min per IP                                                     |
 | `/api/score-preview`                        | 12 requests/min per IP                                                     |
-| Streak, commits and open-source badges      | 20 requests/min per IP, shared across the three                            |
+| Streak and commits badges                   | 20 requests/min per IP, shared across the two                              |
+| Open-source badge and Hall of Fame card     | 120 requests/min per IP, shared; answers `200` with a message image        |
 | `/api/contact`                              | 3 submissions per hour per IP                                              |
 | AI and CV routes, data export               | Per-user limits listed in the tables above                                 |
 | GitHub API                                  | GitHub's own limits (5,000 requests/hour per token for REST)               |

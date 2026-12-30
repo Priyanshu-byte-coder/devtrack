@@ -12,7 +12,7 @@
 
 import { TIERS, type Tier } from "./scoring";
 import { TIER_STYLE } from "./tier-palette";
-import { GLYPH_ADVANCE, pixelTextPath, pixelTextWidth } from "./pixel-font";
+import { blockAdvance, blockTextPath, blockTextWidth } from "./block-font";
 import { escapeXml } from "./pixel-badge";
 import {
   lockedTrophyColours,
@@ -51,18 +51,18 @@ interface Palette {
   accent: string;
 }
 
-/** Mirrors the site themes in globals.css. */
+/** Card colours. The names are the site's old themes, kept for existing READMEs. */
 const PALETTES: Record<CardTheme, Palette> = {
   arcade: {
     edge: "#000000",
-    bg: "#0b1020",
-    bevelLight: "#2b3a5c",
-    bevelDark: "#05070f",
-    cell: "#0f1730",
+    bg: "#020204",
+    bevelLight: "#22d8ff",
+    bevelDark: "#0b5f73",
+    cell: "#090b14",
     fg: "#f5f7fb",
-    muted: "#8a9bc0",
-    track: "#1e2b40",
-    accent: "#6ba8ff",
+    muted: "#a7b2cc",
+    track: "#1d2338",
+    accent: "#22d8ff",
   },
   daylight: {
     edge: "#0f172a",
@@ -118,25 +118,25 @@ export interface CardImages {
 /**
  * Pixel text. Each glyph is defined once per scale in <defs> and placed with
  * <use>, which keeps a card with a few hundred letters well under 100 KB.
- * Always upper-case, because lower-case "v" is the font's down arrow.
  */
 let glyphDefs = new Map<string, string>();
 
 function t(s: string, x: number, y: number, scale: number, fill: string) {
   const uses: string[] = [];
-  [...s.toUpperCase()].forEach((ch, i) => {
-    if (ch === " ") return;
+  let left = x;
+  for (const ch of s) {
+    const at = left;
+    left += blockAdvance(ch) * scale;
+    if (ch === " ") continue;
     const id = `g${scale}-${ch.codePointAt(0)}`;
     if (!glyphDefs.has(id)) {
       glyphDefs.set(
         id,
-        `<path id="${id}" d="${pixelTextPath(ch, 0, 0, scale)}"/>`
+        `<path id="${id}" d="${blockTextPath(ch, 0, 0, scale)}"/>`
       );
     }
-    uses.push(
-      `<use href="#${id}" x="${x + i * GLYPH_ADVANCE * scale}" y="${y}"/>`
-    );
-  });
+    uses.push(`<use href="#${id}" x="${at}" y="${y}"/>`);
+  }
   return `<g fill="${fill}">${uses.join("")}</g>`;
 }
 
@@ -148,7 +148,7 @@ function takeGlyphDefs(): string {
 }
 
 function w(s: string, scale: number) {
-  return pixelTextWidth(s, scale);
+  return blockTextWidth(s, scale);
 }
 
 function fmt(n: number): string {
@@ -183,15 +183,13 @@ function chip(label: string, right: number, y: number, tier: Tier) {
   const tw = w(label, 2);
   const x = right - tw - 12;
   return (
-    rect(x, y, tw + 12, 22, style.fill) +
-    rect(x, y + 20, tw + 12, 2, "#000000", ' opacity="0.25"') +
-    t(label, x + 6, y + 4, 2, style.text)
+    rect(x, y, tw + 12, 26, style.fill) + t(label, x + 6, y + 3, 2, style.text)
   );
 }
 
 function trophy(x: number, y: number, tier: Tier | null, p: Palette) {
   const colours = tier
-    ? trophyColours(tier)
+    ? { ...trophyColours(tier), O: trophyColours(tier).S }
     : lockedTrophyColours(p.track, p.bevelDark);
   return trophyPaths(colours, x, y, 5)
     .map(({ fill, d }) => `<path d="${d}" fill="${fill}"/>`)
@@ -210,6 +208,13 @@ function nextText(r: TrackResult): string {
   if (r.track.id !== "rank") return `TO ${fmt(r.next.target)}`;
   return r.next.target === 1 ? "TO #1" : `TO TOP ${fmt(r.next.target)}`;
 }
+
+/** Shorter names for the tracks whose own don't fit a column. */
+const TRACK_NAME: Partial<Record<TrackResult["track"]["id"], string>> = {
+  prs: "PULLS",
+  opensource: "OSS PRS",
+  rank: "TOP RANK",
+};
 
 /** One plaque on the shelf: trophy, tier, track, value, progress. */
 function trophyColumn(
@@ -246,31 +251,40 @@ function trophyColumn(
   if (r.tier) {
     const style = TIER_STYLE[r.tier];
     const label = style.label.toUpperCase();
-    const cw = w(label, 2) + 12;
+    // A band across the column: the longest tier name nearly fills it.
     parts.push(
-      rect(Math.round(cx - cw / 2), y + 118, cw, 22, style.fill) +
-        t(label, Math.round(cx - cw / 2) + 6, y + 122, 2, style.text)
+      rect(x + 2, y + 112, colW - 4, 26, style.fill) +
+        t(label, centred(label, 2), y + 115, 2, style.text)
     );
   } else {
-    parts.push(t("LOCKED", centred("LOCKED", 2), y + 122, 2, p.muted));
+    parts.push(t("LOCKED", centred("LOCKED", 2), y + 115, 2, p.muted));
   }
 
-  parts.push(t(r.track.short, centred(r.track.short, 2), y + 152, 2, p.muted));
+  const name = TRACK_NAME[r.track.id] ?? r.track.short;
+  parts.push(t(name, centred(name, 2), y + 142, 2, p.muted));
   const value = valueText(r);
   const vScale = w(value, 3) <= colW - 16 ? 3 : 2;
-  parts.push(t(value, centred(value, vScale), y + 174, vScale, p.fg));
+  parts.push(
+    t(
+      value,
+      centred(value, vScale),
+      y + (vScale === 3 ? 166 : 171),
+      vScale,
+      p.fg
+    )
+  );
 
   const next = nextText(r);
   parts.push(t(next, centred(next, 2), y + 206, 2, p.muted));
   const barW = colW - 28;
   const barX = x + 14;
-  parts.push(rect(barX, y + 226, barW, 6, p.track));
+  parts.push(rect(barX, y + 232, barW, 6, p.track));
   const fillW = Math.round(barW * (r.next ? r.progress : 1));
   if (fillW > 0) {
     const fill = r.next
       ? TIER_STYLE[r.next.tier].fill
       : TIER_STYLE[r.tier as Tier].fill;
-    parts.push(rect(barX, y + 226, fillW, 6, fill));
+    parts.push(rect(barX, y + 232, fillW, 6, fill));
   }
 
   return parts.join("");
@@ -290,7 +304,7 @@ function tile(
       t(
         letter,
         x + Math.round((size - w(letter, size >= 48 ? 3 : 2)) / 2),
-        y + Math.round((size - (size >= 48 ? 21 : 14)) / 2),
+        y + Math.round((size - (size >= 48 ? 30 : 20)) / 2),
         size >= 48 ? 3 : 2,
         p.fg
       );
@@ -310,35 +324,43 @@ export function renderHallOfFameCard(
   const parts: string[] = [];
 
   // ── Header ────────────────────────────────────────────────────────────
-  const login = data.login.toUpperCase();
-  parts.push(tile(PAD, 18, 52, images.avatar, login.charAt(0), p));
-  parts.push(t("DEVTRACK HALL OF FAME", PAD + 66, 20, 2, p.accent));
-  const handle = `@${login}`;
-  const handleRoom = 420;
-  const handleScale = w(handle, 3) <= handleRoom ? 3 : 2;
+  const login = data.login;
   parts.push(
-    t(handle, PAD + 66, handleScale === 3 ? 44 : 48, handleScale, p.fg)
+    tile(PAD, 18, 52, images.avatar, login.charAt(0).toUpperCase(), p)
   );
-
+  // Level and rank share the top row with the card's name, so the member's
+  // own name has the whole row below: GitHub names run to 39 characters.
+  const textX = PAD + 66;
+  const heading = "DEVTRACK HALL OF FAME";
+  parts.push(t(heading, textX, 16, 2, p.accent));
   const right = CARD_WIDTH - PAD;
+  const handle = `@${login}`;
+  const handleScale =
+    [3, 2].find((scale) => w(handle, scale) <= right - textX) ?? 1;
+  parts.push(t(handle, textX, 45 + (3 - handleScale) * 5, handleScale, p.fg));
+
   if (data.ranked && data.tier) {
-    parts.push(chip(TIER_STYLE[data.tier].label, right + 12, 16, data.tier));
-    const bits = [
-      data.level !== null ? `LV ${data.level}` : null,
-      data.rank !== null
-        ? `RANK ${fmt(data.rank)}${data.total ? `/${fmt(data.total)}` : ""}`
-        : null,
-    ].filter(Boolean) as string[];
-    const line = bits.join("  ");
-    parts.push(t(line, right - w(line, 2), 48, 2, p.fg));
+    const label = TIER_STYLE[data.tier].label.toUpperCase();
+    parts.push(chip(label, right, 13, data.tier));
+    const lineRight = right - w(label, 2) - 12 - 14;
+    const room = lineRight - (textX + w(heading, 2) + 20);
+    const level = data.level !== null ? `LV ${data.level}` : "";
+    const rank = data.rank !== null ? `RANK ${fmt(data.rank)}` : "";
+    const total = rank && data.total ? `/${fmt(data.total)}` : "";
+    const both = level && rank ? "  " : "";
+    // Everything if it fits, then without the total, then the rank alone.
+    const line = [level + both + rank + total, level + both + rank, rank].find(
+      (text) => w(text, 2) <= room
+    );
+    if (line) parts.push(t(line, lineRight - w(line, 2), 16, 2, p.fg));
   } else {
     const line = "NOT ON THE LEADERBOARD";
-    parts.push(t(line, right - w(line, 2), 34, 2, p.muted));
+    parts.push(t(line, right - w(line, 2), 16, 2, p.muted));
   }
   parts.push(rect(PAD, HEADER_H, CARD_WIDTH - PAD * 2, 2, p.track));
 
   // ── Trophy shelf ──────────────────────────────────────────────────────
-  const shelfY = HEADER_H + 14;
+  const shelfY = HEADER_H + 12;
   // Six columns, or wider ones when the member hides some tracks.
   const colW = Math.floor(
     (CARD_WIDTH - PAD * 2 + COL_GAP) / results.length - COL_GAP
@@ -346,15 +368,15 @@ export function renderHallOfFameCard(
   results.forEach((r, i) => {
     parts.push(trophyColumn(r, PAD + i * (colW + COL_GAP), shelfY, colW, p, i));
   });
-  let y = shelfY + COL_H + 18;
+  let y = shelfY + COL_H + (data.showOpenSource === false ? 20 : 14);
 
   // ── Open source wall ──────────────────────────────────────────────────
   const orgs = data.showOpenSource === false ? [] : data.orgs;
   if (data.showOpenSource !== false) {
-    const heading =
+    const wall =
       orgs.length > 0 ? "CONTRIBUTED TO 1K+ STAR PROJECTS" : "OPEN SOURCE";
-    parts.push(t(heading, PAD, y, 2, p.muted));
-    y += 22;
+    parts.push(t(wall, PAD, y, 2, p.muted));
+    y += 26;
     if (orgs.length > 0) {
       const shown = orgs.length > MAX_LOGOS ? MAX_LOGOS - 1 : orgs.length;
       orgs.slice(0, shown).forEach((org, i) => {
@@ -376,23 +398,23 @@ export function renderHallOfFameCard(
         parts.push(rect(x, y, LOGO, LOGO, p.edge));
         parts.push(rect(x + 2, y + 2, LOGO - 4, LOGO - 4, p.track));
         parts.push(
-          t(more, x + Math.round((LOGO - w(more, 2)) / 2), y + 13, 2, p.fg)
+          t(more, x + Math.round((LOGO - w(more, 2)) / 2), y + 10, 2, p.fg)
         );
       }
-      y += LOGO;
+      y += LOGO + 2;
     } else {
-      parts.push(t("NO MERGES INTO 1K+ STAR REPOS YET", PAD, y + 4, 2, p.fg));
-      y += 18;
+      parts.push(t("NO MERGES INTO 1K+ STAR REPOS YET", PAD, y, 2, p.fg));
+      y += 20;
     }
   }
   // ── Footer ────────────────────────────────────────────────────────────
-  y += 18;
+  y += 16;
   parts.push(rect(PAD, y, CARD_WIDTH - PAD * 2, 2, p.track));
   y += 12;
   parts.push(t("DEVTRACK.LIVE", PAD, y, 2, p.muted));
   const tally = `${medals}/${most} TIERS`;
   parts.push(t(tally, right - w(tally, 2), y, 2, p.accent));
-  const height = y + 14 + PAD;
+  const height = y + 20 + 14;
 
   const earned = results
     .filter((r) => r.tier)
@@ -433,7 +455,7 @@ export function renderHallOfFameMessage(
   const width = Math.max(360, w(label, 2) + 40);
   glyphDefs = new Map();
   const body =
-    t("DEVTRACK HALL OF FAME", 20, 16, 2, p.accent) + t(label, 20, 36, 2, p.fg);
+    t("DEVTRACK HALL OF FAME", 20, 9, 2, p.accent) + t(label, 20, 34, 2, p.fg);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" ` +
     `role="img" aria-label="${escapeXml(message)}" shape-rendering="crispEdges">` +

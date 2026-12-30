@@ -33,6 +33,14 @@ export const CARD_THEMES = [
 ] as const;
 export type CardTheme = (typeof CARD_THEMES)[number];
 
+/** What people pick from: the colour of the card. The keys stay in its URL. */
+export const CARD_COLORS: Record<CardTheme, string> = {
+  arcade: "Black",
+  daylight: "White",
+  terminal: "Green",
+  synthwave: "Purple",
+};
+
 /** Themes of the classic (non-pixel) card. */
 export const CLASSIC_THEMES = ["dark", "light"] as const;
 export type ClassicTheme = (typeof CLASSIC_THEMES)[number];

@@ -123,8 +123,32 @@ describe("profile share card", () => {
     const res = await Image(params("gvanrossum"));
 
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toMatch(/\/og\/devtrack-card\.png$/);
+    expect(res.headers.get("location")).toMatch(
+      /\/og\/whats-this-devs-score\.png$/
+    );
     expect(res.headers.get("cache-control")).toContain("s-maxage=86400");
+  });
+
+  it("answers for a private account exactly as it does for a stranger", async () => {
+    getRankRow.mockResolvedValue(null);
+    getRegistration.mockResolvedValue(null);
+    const stranger = await Image(params("someone"));
+    getRegistration.mockResolvedValue({ isPublic: false });
+    const hidden = await Image(params("someone"));
+
+    expect(hidden.status).toBe(stranger.status);
+    expect([...hidden.headers]).toEqual([...stranger.headers]);
+  });
+
+  it("keeps the static card only briefly when the lookup fails", async () => {
+    getRankRow.mockResolvedValue(null);
+    getRegistration.mockRejectedValue(new Error("timeout"));
+
+    const res = await Image(params("someone"));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("cache-control")).toBe(
+      "public, max-age=60, s-maxage=300"
+    );
   });
 
   it("still draws a card for members", async () => {

@@ -1,18 +1,24 @@
 /**
- * Arcade README badges for the streak, monthly commits and open source, in
- * the same frame and pixel font as the rank badge so a README row of them
- * reads as one set.
+ * README badges for the streak, monthly commits and open source, in the same
+ * frame and font as the rank badge so a README row of them reads as one set.
  *
  * Pure: data in, SVG string out.
  */
 
-import { pixelTextWidth } from "./pixel-font";
+import { blockTextWidth } from "./block-font";
 import {
   BADGE_HEIGHT as H,
+  CYAN,
+  ICON,
   MUTED,
+  NUMBER_TOP,
   UP,
   WHITE,
+  bar,
+  cells,
+  column,
   frame,
+  messageBadge,
   sheen,
   text,
   wrap,
@@ -20,41 +26,32 @@ import {
 
 const fmt = new Intl.NumberFormat("en-US");
 
-const TILE = 64;
 const EMBER = "#ff7a1a";
 const FLAME_MID = "#ffd166";
 const FLAME_CORE = "#fff4c2";
 const COLD = "#4b5873";
-const COLD_LIGHT = "#8a9bc0";
-const COMMIT_BLUE = "#6ba8ff";
+const COLD_LIGHT = "#a7b2cc";
+/** Icons are 7 pixels wide, drawn at this size in the middle of their square. */
+const PX = 5;
+const ICON_X = 5 + Math.round((ICON - 5 - 7 * PX) / 2) - 2;
 
-/** Coloured left tile, with the same highlight and shadow as the rank badge's. */
-function tile(fill: string): string {
-  return (
-    `<rect x="4" y="4" width="${TILE - 4}" height="${H - 8}" fill="${fill}"/>` +
-    `<rect x="4" y="4" width="${TILE - 4}" height="2" fill="#ffffff" opacity="0.2"/>` +
-    `<rect x="${TILE - 2}" y="4" width="2" height="${H - 8}" fill="#000000" opacity="0.25"/>`
+/** Icon, one huge number and what it counts. */
+function counter(icon: string, count: string, unit: string, lit: boolean) {
+  const x = ICON + blockTextWidth(count, 4) + 12;
+  const words = column(
+    x,
+    [{ text: "DEVTRACK", color: MUTED }],
+    [{ text: unit, color: WHITE }]
   );
-}
-
-/** Two-line message badge for states with no number to show. */
-function messageBadge(
-  icon: string,
-  tileFill: string,
-  line1: string,
-  line2: string,
-  title: string
-): string {
-  const x = TILE + 12;
-  const W =
-    x + Math.max(pixelTextWidth(line1, 2), pixelTextWidth(line2, 2)) + 18;
-  const body =
-    frame(W, H) +
-    tile(tileFill) +
-    icon +
-    text(line1, x, 18, 2, MUTED) +
-    text(line2, x, 36, 2, WHITE);
-  return wrap(W, H, title, body);
+  return {
+    svg:
+      icon +
+      text(count, ICON, NUMBER_TOP, 4, lit ? WHITE : COLD_LIGHT) +
+      words.svg,
+    /** Where the words start and end. */
+    x,
+    end: words.end,
+  };
 }
 
 // ── Streak ──────────────────────────────────────────────────────────────
@@ -72,9 +69,9 @@ const FLAME = [
 ];
 
 function flame(lit: boolean): string {
-  const px = 4;
-  const x0 = 4 + (TILE - 4 - 7 * px) / 2;
-  const y0 = (H - FLAME.length * px) / 2;
+  const px = PX;
+  const x0 = ICON_X;
+  const y0 = Math.round((H - FLAME.length * px) / 2);
   const paths: Record<string, string> = { O: "", Y: "", W: "" };
   FLAME.forEach((row, ry) =>
     [...row].forEach((c, rx) => {
@@ -119,78 +116,56 @@ export function lastSevenDays(today: string): string[] {
 
 export function renderStreakBadge(data: StreakBadgeData): string {
   if (data.state === "syncing") {
-    return messageBadge(
-      flame(false),
-      "#1a2440",
-      "DEVTRACK",
-      "STREAK SYNCING",
-      "DevTrack streak: syncing"
-    );
+    return messageBadge({
+      message: "STREAK SYNCING",
+      title: "DevTrack streak: syncing",
+      icon: flame(false),
+      line: EMBER,
+    });
   }
   if (data.state === "rate-limited") {
-    return messageBadge(
-      flame(false),
-      "#1a2440",
-      "DEVTRACK",
-      "TOO MANY REQUESTS",
-      "DevTrack streak: too many requests, try again soon"
-    );
+    return messageBadge({
+      message: "TOO MANY REQUESTS",
+      title: "DevTrack streak: too many requests, try again soon",
+      icon: flame(false),
+      line: EMBER,
+    });
   }
   if (data.state === "error") {
-    return messageBadge(
-      flame(false),
-      "#1a2440",
-      "DEVTRACK",
-      "STREAK UNAVAILABLE",
-      "DevTrack streak: unavailable"
-    );
+    return messageBadge({
+      message: "STREAK UNAVAILABLE",
+      title: "DevTrack streak: unavailable",
+      icon: flame(false),
+      line: EMBER,
+    });
   }
 
   const lit = data.current > 0;
   const count = fmt.format(data.current);
-  const unit = "DAY STREAK";
-  const parts: string[] = [tile(lit ? "#5c1d06" : "#1a2440"), flame(lit)];
+  const main = counter(flame(lit), count, "DAY STREAK", lit);
 
-  const midX = TILE + 12;
-  parts.push(text("DEVTRACK", midX, 12, 2, MUTED));
-  parts.push(text(count, midX, 30, 3, lit ? WHITE : COLD_LIGHT));
-  const unitX = midX + pixelTextWidth(count, 3) + 8;
-  parts.push(text(unit, unitX, 37, 2, MUTED));
-  const midEnd = Math.max(
-    unitX + pixelTextWidth(unit, 2),
-    midX + pixelTextWidth("DEVTRACK", 2)
+  // Right: personal best, and the last week as seven blocks.
+  const best = column(
+    main.end + 18,
+    [
+      { text: "BEST", color: MUTED },
+      { text: fmt.format(data.longest), color: WHITE },
+    ],
+    []
   );
-
-  // Right: personal best, and the last week as seven cells.
-  const rightX = midEnd + 18;
-  const best = `${fmt.format(data.longest)}D`;
-  parts.push(text("BEST", rightX, 12, 2, MUTED));
-  parts.push(text(best, rightX, 28, 2, WHITE));
-  const cell = 8;
-  const gap = 2;
   const week = data.lastWeek.slice(-7);
-  week.forEach((on, i) => {
-    const x = rightX + i * (cell + gap);
-    const fill = on ? EMBER : "#1a2440";
-    parts.push(
-      `<rect x="${x}" y="44" width="${cell}" height="${cell}" fill="#000000"/>` +
-        `<rect x="${x + 1}" y="45" width="${cell - 2}" height="${cell - 2}" fill="${fill}"` +
-        (on
-          ? `><animate attributeName="opacity" from="0" to="1" dur="0.2s" begin="${(0.3 + i * 0.08).toFixed(2)}s" fill="freeze"/></rect>`
-          : `/>`)
-    );
-  });
-  const rightW = Math.max(
-    pixelTextWidth("BEST", 2),
-    pixelTextWidth(best, 2),
-    week.length * (cell + gap) - gap
-  );
-
-  const W = rightX + rightW + 16;
-  const body = frame(W, H) + parts.join("") + (lit ? sheen(W, H) : "");
+  const [cell, gap] = [12, 3];
+  const weekX = main.end + 18;
+  const w = Math.max(best.end, weekX + week.length * (cell + gap) - gap) + 18;
+  const body =
+    frame(w, H, lit ? EMBER : COLD) +
+    main.svg +
+    best.svg +
+    cells(week, weekX, 37, cell, gap, EMBER) +
+    (lit ? sheen(w, H) : "");
   const bestDays = `${fmt.format(data.longest)} day${data.longest === 1 ? "" : "s"}`;
   const title = `DevTrack: ${count}-day streak, best ${bestDays}`;
-  return wrap(W, H, title, body);
+  return wrap(w, H, title, body);
 }
 
 // ── Monthly commits ─────────────────────────────────────────────────────
@@ -212,10 +187,10 @@ const MONTHS = [
 
 /** Four pixel bars that grow in from the bottom, one after another. */
 function bars(): string {
-  const px = 4;
+  const px = PX;
   const heights = [2, 4, 6, 7];
-  const x0 = 4 + (TILE - 4 - 7 * px) / 2;
-  const bottom = (H + 7 * px) / 2;
+  const x0 = ICON_X;
+  const bottom = Math.round((H + 7 * px) / 2);
   return heights
     .map((h, i) => {
       const x = x0 + i * 2 * px;
@@ -223,7 +198,7 @@ function bars(): string {
       const y = bottom - height;
       const begin = (0.2 + i * 0.12).toFixed(2);
       return (
-        `<rect x="${x}" y="${y}" width="${px}" height="${height}" fill="${i === 3 ? "#e3ebff" : COMMIT_BLUE}">` +
+        `<rect x="${x}" y="${y}" width="${px}" height="${height}" fill="${i === 3 ? "#e3fbff" : CYAN}">` +
         `<animate attributeName="height" from="0" to="${height}" dur="0.35s" begin="${begin}s" fill="freeze"/>` +
         `<animate attributeName="y" from="${bottom}" to="${y}" dur="0.35s" begin="${begin}s" fill="freeze"/>` +
         `</rect>`
@@ -247,65 +222,47 @@ export type CommitsBadgeData =
 
 export function renderCommitsBadge(data: CommitsBadgeData): string {
   if (data.state === "rate-limited") {
-    return messageBadge(
-      bars(),
-      "#10224a",
-      "DEVTRACK",
-      "TOO MANY REQUESTS",
-      "DevTrack commits: too many requests, try again soon"
-    );
+    return messageBadge({
+      message: "TOO MANY REQUESTS",
+      title: "DevTrack commits: too many requests, try again soon",
+      icon: bars(),
+      line: CYAN,
+    });
   }
   if (data.state === "error") {
-    return messageBadge(
-      bars(),
-      "#10224a",
-      "DEVTRACK",
-      "COMMITS UNAVAILABLE",
-      "DevTrack commits: unavailable"
-    );
+    return messageBadge({
+      message: "COMMITS UNAVAILABLE",
+      title: "DevTrack commits: unavailable",
+      icon: bars(),
+      line: CYAN,
+    });
   }
 
-  const parts: string[] = [tile("#10224a"), bars()];
-  const midX = TILE + 12;
   const count = fmt.format(data.commits);
   const unit = data.commits === 1 ? "COMMIT" : "COMMITS";
-  parts.push(text("DEVTRACK", midX, 12, 2, MUTED));
-  parts.push(text(count, midX, 30, 3, WHITE));
-  const unitX = midX + pixelTextWidth(count, 3) + 8;
-  parts.push(text(unit, unitX, 37, 2, MUTED));
-  const midEnd = Math.max(
-    unitX + pixelTextWidth(unit, 2),
-    midX + pixelTextWidth("DEVTRACK", 2)
+  const main = counter(bars(), count, unit, true);
+  const month = MONTHS[data.month] ?? "???";
+  const when = column(
+    main.end + 18,
+    [{ text: "THIS MONTH", color: MUTED }],
+    [
+      { text: month, color: CYAN },
+      { text: String(data.year), color: CYAN },
+    ]
   );
-
-  const rightX = midEnd + 18;
-  const monthText = `${MONTHS[data.month] ?? "???"} ${data.year}`;
-  parts.push(text("THIS MONTH", rightX, 12, 2, MUTED));
-  parts.push(text(monthText, rightX, 28, 2, COMMIT_BLUE));
-  const rightW = Math.max(
-    pixelTextWidth("THIS MONTH", 2),
-    pixelTextWidth(monthText, 2)
-  );
-  const fill = Math.max(
-    2,
-    Math.round(rightW * Math.min(1, Math.max(0, data.monthProgress)))
-  );
-  parts.push(
-    `<rect x="${rightX}" y="44" width="${rightW}" height="8" fill="#000000"/>` +
-      `<rect x="${rightX + 1}" y="45" width="${rightW - 2}" height="6" fill="#1a2440"/>` +
-      `<rect x="${rightX + 1}" y="45" width="${Math.max(0, fill - 2)}" height="6" fill="${COMMIT_BLUE}">` +
-      `<animate attributeName="width" from="0" to="${Math.max(0, fill - 2)}" dur="1s" begin="0.2s" fill="freeze"/></rect>`
-  );
-
-  const W = rightX + rightW + 16;
-  const body = frame(W, H) + parts.join("") + sheen(W, H);
-  const title = `DevTrack: ${count} ${unit.toLowerCase()} in ${monthText.charAt(0)}${monthText.slice(1, 3).toLowerCase()} ${data.year}`;
-  return wrap(W, H, title, body);
+  const w = when.end + 18;
+  const body =
+    frame(w, H, CYAN) +
+    main.svg +
+    when.svg +
+    bar(main.x, 56, w - main.x - 18, 3, data.monthProgress, CYAN) +
+    sheen(w, H);
+  const title = `DevTrack: ${count} ${unit.toLowerCase()} in ${month.charAt(0)}${month.slice(1).toLowerCase()} ${data.year}`;
+  return wrap(w, H, title, body);
 }
 
 // ── Open source ─────────────────────────────────────────────────────────
 
-const MERGE_TILE = "#0b3324";
 const MERGE_LINE = "#22a35a";
 const MERGE_LIGHT = "#d6fbe4";
 
@@ -325,9 +282,9 @@ const MERGE = [
 
 /** Pixel "git merge" icon: the branches appear, then the trunk, then the merge commit. */
 function mergeIcon(lit: boolean): string {
-  const px = 4;
-  const x0 = 4 + (TILE - 4 - 7 * px) / 2;
-  const y0 = (H - MERGE.length * px) / 2;
+  const px = PX;
+  const x0 = ICON_X;
+  const y0 = Math.round((H - MERGE.length * px) / 2);
   const paths: Record<string, string> = { B: "", T: "", M: "", W: "", WM: "" };
   MERGE.forEach((row, ry) =>
     [...row].forEach((c, rx) => {
@@ -366,65 +323,53 @@ export type OpenSourceBadgeData =
 
 export function renderOpenSourceBadge(data: OpenSourceBadgeData): string {
   if (data.state === "rate-limited") {
-    return messageBadge(
-      mergeIcon(false),
-      MERGE_TILE,
-      "DEVTRACK",
-      "TOO MANY REQUESTS",
-      "DevTrack open source: too many requests, try again soon"
-    );
+    return messageBadge({
+      message: "TOO MANY REQUESTS",
+      title: "DevTrack open source: too many requests, try again soon",
+      icon: mergeIcon(false),
+      line: UP,
+    });
   }
   if (data.state === "error") {
-    return messageBadge(
-      mergeIcon(false),
-      MERGE_TILE,
-      "DEVTRACK",
-      "OPEN SOURCE UNAVAILABLE",
-      "DevTrack open source: unavailable"
-    );
+    return messageBadge({
+      message: "OPEN SOURCE UNAVAILABLE",
+      title: "DevTrack open source: unavailable",
+      icon: mergeIcon(false),
+      line: UP,
+    });
   }
 
   const lit = data.orgs > 0;
-  const parts: string[] = [tile(lit ? MERGE_TILE : "#1a2440"), mergeIcon(lit)];
-  const midX = TILE + 12;
+  const main = counter(
+    mergeIcon(lit),
+    fmt.format(data.orgs),
+    data.orgs === 1 ? "ORG" : "ORGS",
+    lit
+  );
+  // Right: merged PRs, and one lit block per org (up to six).
+  const merged = column(
+    main.end + 18,
+    [{ text: lit ? "MERGED PRS" : "1K+ STAR REPOS", color: MUTED }],
+    [
+      {
+        text: lit ? fmt.format(data.mergedPrs) : "NO MERGES YET",
+        color: lit ? UP : COLD_LIGHT,
+      },
+    ]
+  );
   const count = fmt.format(data.orgs);
-  const unit = data.orgs === 1 ? "ORG" : "ORGS";
-  parts.push(text("DEVTRACK", midX, 12, 2, MUTED));
-  parts.push(text(count, midX, 30, 3, lit ? WHITE : COLD_LIGHT));
-  const unitX = midX + pixelTextWidth(count, 3) + 8;
-  parts.push(text(unit, unitX, 37, 2, MUTED));
-  const midEnd = Math.max(
-    unitX + pixelTextWidth(unit, 2),
-    midX + pixelTextWidth("DEVTRACK", 2)
-  );
-
-  // Right: merged PRs, and one lit cell per org (up to six).
-  const rightX = midEnd + 18;
-  const label = lit ? "MERGED PRS" : "1K+ STAR REPOS";
-  const value = lit ? fmt.format(data.mergedPrs) : "NO MERGES YET";
-  parts.push(text(label, rightX, 12, 2, MUTED));
-  parts.push(text(value, rightX, 28, 2, lit ? UP : COLD_LIGHT));
-  const cell = 8;
-  const gap = 2;
-  const cells = Math.min(data.orgs, 6);
-  for (let i = 0; i < cells; i++) {
-    const x = rightX + i * (cell + gap);
-    const from = (0.5 + i * 0.06).toFixed(2);
-    parts.push(
-      `<rect x="${x}" y="44" width="${cell}" height="${cell}" fill="#000000"/>` +
-        `<rect x="${x + 1}" y="45" width="${cell - 2}" height="${cell - 2}" fill="${UP}">` +
-        `<animate attributeName="opacity" values="0;0;1" keyTimes="0;${from};1" dur="1s" fill="freeze"/></rect>`
-    );
-  }
-  const rightW = Math.max(
-    pixelTextWidth(label, 2),
-    pixelTextWidth(value, 2),
-    cells * (cell + gap) - gap
-  );
-
-  const W = rightX + rightW + 16;
-  const body = frame(W, H) + parts.join("") + (lit ? sheen(W, H) : "");
+  const row = Array<boolean>(Math.min(data.orgs, 6)).fill(true);
+  // The row starts after the number of merged PRs.
+  const rowX =
+    main.end + 18 + blockTextWidth(fmt.format(data.mergedPrs), 2) + 12;
+  const w = Math.max(merged.end, lit ? rowX + row.length * 11 - 3 : 0) + 18;
+  const body =
+    frame(w, H, lit ? UP : COLD) +
+    main.svg +
+    merged.svg +
+    cells(row, rowX, 39, 8, 3, UP) +
+    (lit ? sheen(w, H) : "");
   const orgs = `${count} ${data.orgs === 1 ? "org" : "orgs"}`;
   const prs = `${fmt.format(data.mergedPrs)} merged ${data.mergedPrs === 1 ? "PR" : "PRs"}`;
-  return wrap(W, H, `DevTrack: merged into ${orgs} (1k+ stars), ${prs}`, body);
+  return wrap(w, H, `DevTrack: merged into ${orgs} (1k+ stars), ${prs}`, body);
 }
