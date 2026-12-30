@@ -19,6 +19,7 @@ import {
 } from "@/lib/github-accounts";
 import { orgSearchSegment } from "@/lib/github-orgs";
 import { GITHUB_API, GitHubCommitSearchItem, CommitItem } from "@/lib/github";
+import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
   isMetricsCacheBypassed,
   METRICS_CACHE_TTL_SECONDS,
@@ -82,10 +83,6 @@ interface GitLabEvent {
   };
 }
 
-function toLocalDateStr(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 function getHourInTimezone(dateString: string, timezone: string): number {
   const hour = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone,
@@ -118,6 +115,10 @@ function githubApiErrorResponse(error: unknown): Response {
     return rateLimitResponse;
   }
 
+  if (error instanceof GitHubAuthError) {
+    return githubAuthErrorResponse();
+  }
+
   return Response.json({ error: "GitHub API error" }, { status: 502 });
 }
 
@@ -137,13 +138,16 @@ async function fetchContributionsForAccount(
   excludedOrgs: string[] = [],
   toDate?: string
 ): Promise<ContributionResponse> {
+  const today = getDateInTimezone(new Date().toISOString(), timezone);
+  const rangeFrom = fromDate ?? shiftDateKey(today, 1 - days);
+  const rangeTo = toDate ?? today;
   const key = metricsCacheKey(cacheContext.userId, "contributions", {
-    v: fromDate && toDate ? 2 : undefined,
+    v: fromDate && toDate ? 2 : 3,
     days,
     githubLogin,
     timezone,
-    from: fromDate ?? undefined,
-    to: toDate,
+    from: rangeFrom,
+    to: rangeTo,
     repo,
     includeRepoLanguages: cacheContext.includeRepoLanguages || undefined,
     orgName: orgName || undefined,
@@ -157,20 +161,11 @@ async function fetchContributionsForAccount(
       ttlSeconds: METRICS_CACHE_TTL_SECONDS.contributions,
     },
     async () => {
-      const since = new Date();
-      since.setDate(since.getDate() - days);
-
-      // A local calendar day can overlap adjacent UTC dates. Collect
-      // enough candidates before applying the exact local-date filter.
+      // Local calendar days can overlap adjacent UTC dates. Collect
+      // candidates for the whole range, then filter on the viewer's dates.
       const sinceStr =
-        fromDate && toDate && timezone !== "UTC"
-          ? customRangeSince(fromDate, timezone)
-          : (fromDate ?? toLocalDateStr(since));
-
-      const until =
-        fromDate && toDate && timezone !== "UTC"
-          ? shiftDateKey(toDate, 1)
-          : toDate;
+        timezone !== "UTC" ? customRangeSince(rangeFrom, timezone) : rangeFrom;
+      const until = timezone !== "UTC" ? shiftDateKey(rangeTo, 1) : rangeTo;
 
       const commitItems: CommitItem[] = [];
 
@@ -203,7 +198,7 @@ async function fetchContributionsForAccount(
       const edgeHours = { before9am: 0, after9pm: 0 };
       for (const item of allItems) {
         const date = getDateInTimezone(item.commit.author.date, timezone);
-        if (fromDate && toDate && (date < fromDate || date > toDate)) {
+        if (date < rangeFrom || date > rangeTo) {
           continue;
         }
         commitsByDay[date] = (commitsByDay[date] ?? 0) + 1;
@@ -637,6 +632,14 @@ export async function GET(req: NextRequest) {
     }));
 
     if (!merged) {
+      const authFailedResult = results.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected" &&
+          result.reason instanceof GitHubAuthError
+      );
+      if (authFailedResult) {
+        return githubAuthErrorResponse();
+      }
       return Response.json({ error: "All accounts failed" }, { status: 502 });
     }
 

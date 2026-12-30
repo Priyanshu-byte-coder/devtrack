@@ -10,10 +10,11 @@ import {
 } from "@/lib/gamification/badge-last-good";
 import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
 import { logError } from "@/lib/error-handler";
+import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import {
   isValidGitHubUsername,
-  isRegisteredDevTrackUser,
+  isPublicBadgeWidgetEnabled,
   invalidUsernameBadgeResponse,
   userNotFoundBadgeResponse,
 } from "@/lib/badge-validation";
@@ -38,6 +39,9 @@ async function fetchGitHubWithToken(
   }
   return githubRequest(url, { headers, cache: "no-store" });
 }
+
+/** GitHub couldn't finish counting, so its total can't be shown. */
+class IncompleteCountError extends Error {}
 
 async function fetchCommitsThisMonth(
   username: string,
@@ -64,7 +68,15 @@ async function fetchCommitsThisMonth(
     throw new Error(`GitHub commit search failed with ${searchRes.status}`);
   }
 
-  const data = (await searchRes.json()) as { total_count: number };
+  const data = (await searchRes.json()) as {
+    total_count: number;
+    incomplete_results?: boolean;
+  };
+  // Set when the search timed out, and for a login GitHub can't find, where
+  // the total is everyone's commits.
+  if (data.incomplete_results) {
+    throw new IncompleteCountError("GitHub commit search was incomplete");
+  }
   return data.total_count || 0;
 }
 
@@ -95,14 +107,16 @@ export async function GET(req: NextRequest) {
     return invalidUsernameBadgeResponse();
   }
 
-  // ── 3. DevTrack user allowlist check ────────────────────────────────────────
-  const isRegistered = await isRegisteredDevTrackUser(username);
-  if (!isRegistered) {
-    return userNotFoundBadgeResponse();
-  }
-
-  // ── 4. Fetch and render ─────────────────────────────────────────────────────
+  // ── 3. Visibility check & fetch ─────────────────────────────────────────────
   try {
+    const isVisible = await isPublicBadgeWidgetEnabled(
+      username,
+      "contributions"
+    );
+    if (!isVisible) {
+      return userNotFoundBadgeResponse();
+    }
+
     const githubToken = process.env.GITHUB_TOKEN;
     const now = new Date();
     const commits = await fetchCommitsThisMonth(username, now, githubToken);
@@ -122,10 +136,14 @@ export async function GET(req: NextRequest) {
       extraHeaders: {
         "X-RateLimit-Remaining": String(rateLimit.remaining),
         "X-RateLimit-Reset": String(rateLimit.reset),
+        ...profileCacheTagHeaders([username]),
       },
     });
   } catch (error) {
-    if (error instanceof GitHubRateLimitError) {
+    if (
+      error instanceof GitHubRateLimitError ||
+      error instanceof IncompleteCountError
+    ) {
       // Still an image with a 200, so a README (through GitHub's image proxy)
       // shows the last count or a message instead of a broken icon.
       const lastGood = await getLastGoodBadge("commits", username);
@@ -136,6 +154,7 @@ export async function GET(req: NextRequest) {
           cacheControl: RATE_LIMITED_BADGE_CACHE_CONTROL,
           extraHeaders: {
             "X-DevTrack-Badge": lastGood ? "stale" : "rate-limited",
+            ...profileCacheTagHeaders([username]),
           },
         }
       );
