@@ -141,6 +141,8 @@ export default function ProjectTutorClient() {
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":
         return t("errors.tutorUnavailable");
+      case "The AI service took too long to respond. Please try again.":
+        return t("errors.tutorTimedOut");
       default:
         return serverMessage || t(`errors.${fallbackKey}`);
     }

@@ -23,6 +23,9 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+// The AI routes record usage through Sentry. Loading the real SDK is slow enough
+// to time out the first test that imports one on a busy machine.
+vi.mock("@sentry/nextjs", () => ({ logger: { info: vi.fn() } }));
 vi.mock("@/lib/server-session", () => ({
   getServerSession: mocks.getServerSession,
 }));
@@ -293,6 +296,17 @@ describe("GET /api/personality — AI report", () => {
       { current: 1, longest: 4, totalActiveDays: 1 },
       { repos: [{ name: "devtrack", commits: 3 }] },
     ]);
+  });
+
+  it("uses the complete AI report after a JSON stats summary", async () => {
+    mocks.fetch.mockResolvedValue(
+      groqReply('Stats: {"commits":42}\nReport: ' + JSON.stringify(aiReport))
+    );
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("ai");
+    expect(body.data.archetype).toBe(aiReport.archetype);
   });
 
   it("keeps the AI report when the model adds text around the JSON", async () => {

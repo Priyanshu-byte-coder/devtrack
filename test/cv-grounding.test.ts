@@ -77,6 +77,8 @@ describe("findUngroundedClaims", () => {
     "Added 1.2K lines of code.",
     "Added 1,000+ lines of code.",
     "Shipped +1234/-210 lines across 2 repositories.",
+    "Handled two percent-encoded paths.",
+    "Won the hackathon three times.",
     "Contributed to two repositories.",
     "Merged 3 pull requests to a Python CLI tool.",
     "Authored 230 commits and conducted 6 code reviews.",
@@ -160,6 +162,8 @@ describe("findUngroundedClaims", () => {
     ["Led a team of five engineers.", ["five"]],
     ["Shipped five new projects.", ["five"]],
     ["Cut page load time by 40%.", ["40%"]],
+    ["Reduced latency by twenty percent", ["twenty"]],
+    ["Reduced latency by 20 per cent", ["20 per cent"]],
     ["Cut load time by 40 percent.", ["40 percent"]],
     ["Made the API 3x faster.", ["3x"]],
     ["Scaled the dashboard to 10,000 active users.", ["10,000"]],
@@ -316,7 +320,7 @@ describe("findUngroundedClaims", () => {
           nameWithOwner: "acme/bundler",
           url: "https://github.com/acme/bundler",
           description:
-            "CLI tool that cut build time by 60% and made queries 3x faster",
+            "CLI tool that cut build time by 60% and made queries 3x faster. Reduced latency by twenty percent.",
           detectedDomains: [],
           languages: ["TypeScript"],
           topics: [],
@@ -341,6 +345,15 @@ describe("findUngroundedClaims", () => {
       generatedAt: "2026-12-06T00:00:00.000Z",
     });
 
+    expect(findUngroundedClaims("Reduced latency by 20%", ratioFacts)).toEqual(
+      []
+    );
+    expect(
+      findUngroundedClaims("Cut build time by sixty percent", ratioFacts)
+    ).toEqual([]);
+    expect(
+      findUngroundedClaims("Reduced latency by thirty percent", ratioFacts)
+    ).toEqual(["thirty"]);
     expect(
       findUngroundedClaims(
         "Cut build time by 60% and made queries 3x faster.",

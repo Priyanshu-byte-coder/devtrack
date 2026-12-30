@@ -25,7 +25,7 @@ describe.skipIf(!live)("personality report eval (live model)", () => {
             { role: "user", content: data },
           ],
         },
-        { signal: AbortSignal.timeout(30_000) }
+        { feature: "personality", signal: AbortSignal.timeout(30_000) }
       );
 
       expect(res.ok).toBe(true);
