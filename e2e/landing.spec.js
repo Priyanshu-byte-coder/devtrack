@@ -151,7 +151,7 @@ test("[Landing E2E] landing shows footer", async ({ page }) => {
   await page.goto("/");
   // Check that the global footer is rendered (e.g. looking for the copyright text)
   await expect(
-    page.getByText(/DevTrack. Built for open-source contributors/i)
+    page.getByText(/DevTrack. Open source, MIT License/i)
   ).toBeVisible();
 });
 
