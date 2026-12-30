@@ -3,7 +3,12 @@ import { unstable_cache } from "next/cache";
 import { isSupabaseAdminAvailable, supabaseAdmin } from "@/lib/supabase-admin";
 import { groupContributionsByOwner } from "@/lib/open-source-contributions";
 import { GAMIFICATION_CACHE_TAG } from "@/lib/gamification/queries";
+import {
+  isStatPublic,
+  publicWidgetsFrom,
+} from "@/lib/gamification/stat-visibility";
 import type { Tier } from "@/lib/gamification/scoring";
+import { getSavedPlayerStats } from "@/lib/leaderboard";
 import type { HallOfFameData } from "@/lib/gamification/hall-of-fame-types";
 
 export type {
@@ -42,8 +47,8 @@ const PLAYWRIGHT_FIXTURE: HallOfFameData = {
  * already stores. Null for unknown or private profiles, so the card never
  * reveals whether a private account exists.
  *
- * Commits and PRs are lifetime totals from the all-time leaderboard; GitHub
- * only reports reviews for the last 12 months, so that track says so.
+ * Commits, PRs and reviews are lifetime totals from the all-time leaderboard.
+ * Stats covered by a widget the member hides never leave this function.
  */
 export const getHallOfFameForLogin = (login: string) =>
   unstable_cache(
@@ -133,16 +138,20 @@ export const getHallOfFameForLogin = (login: string) =>
         total = count ?? snap.rank;
       }
 
+      // Snapshots are written nightly. Until the first one, someone who joined
+      // today gets the totals saved when they were added to the boards.
+      const totals =
+        snap ??
+        (ranked ? await getSavedPlayerStats(user.github_login, "all") : null);
+
       const owners = groupContributionsByOwner(contributions.data ?? []);
       const openSourcePrs = owners.reduce(
         (sum, o) => sum + o.totalMergedPrs,
         0
       );
-      const bestRank = progress?.data?.best_rank ?? snap?.rank ?? null;
 
-      const showOpenSource =
-        !Array.isArray(user.public_widgets) ||
-        user.public_widgets.includes("opensource");
+      const widgets = publicWidgetsFrom(user.public_widgets);
+      const showOpenSource = isStatPublic("opensource", widgets);
 
       return {
         login: user.github_login,
@@ -155,16 +164,21 @@ export const getHallOfFameForLogin = (login: string) =>
         score: snap?.score_v2 ?? null,
         level: progress?.data?.level ?? null,
         stats: {
-          commits: snap?.commits ?? 0,
-          prs: snap?.prs ?? 0,
-          reviews: snap?.reviews ?? 0,
-          bestStreak: Math.max(
-            snap?.streak ?? 0,
-            peakStreak?.data?.streak ?? 0,
-            milestones.data?.streak_count ?? 0
-          ),
-          openSourcePrs,
-          bestRank,
+          ...(isStatPublic("commits", widgets) && {
+            commits: totals?.commits ?? 0,
+          }),
+          prs: totals?.prs ?? 0,
+          reviews: totals?.reviews ?? 0,
+          ...(isStatPublic("streak", widgets) && {
+            bestStreak: Math.max(
+              totals?.streak ?? 0,
+              peakStreak?.data?.streak ?? 0,
+              milestones.data?.streak_count ?? 0
+            ),
+          }),
+          ...(showOpenSource && { openSourcePrs }),
+          // Season board only: that is what best_rank records.
+          bestRank: progress?.data?.best_rank ?? null,
         },
         orgs: (showOpenSource ? owners : []).map((o) => ({
           owner: o.owner,
@@ -173,7 +187,7 @@ export const getHallOfFameForLogin = (login: string) =>
         })),
       };
     },
-    ["hall-of-fame-v2", login.toLowerCase()],
+    ["hall-of-fame-v3", login.toLowerCase()],
     {
       revalidate: TTL_SECONDS,
       tags: [GAMIFICATION_CACHE_TAG, `public-profile:${login.toLowerCase()}`],

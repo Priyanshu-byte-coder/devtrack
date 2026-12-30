@@ -295,13 +295,18 @@
 
 /* ── The trophy shelf: one plank across the page, a trophy per kind of work ── */
 .pf-shelf {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  --per-row: 6;
+  display: flex;
+  flex-wrap: wrap;
   row-gap: 44px;
 }
 
+/* They grow to fill the plank when the member hides some. The pixel less
+   keeps rounding from wrapping a full row. */
 .pf-shelf > li {
   display: flex;
+  flex: 1 0 calc(100% / var(--per-row) - 1px);
+  min-width: 0;
   flex-direction: column;
   align-items: center;
   color: var(--muted-foreground);
@@ -372,13 +377,13 @@ li[data-tier="none"] .pf-shelf__value {
 
 @media (max-width: 999px) {
   .pf-shelf {
-    grid-template-columns: repeat(3, 1fr);
+    --per-row: 3;
   }
 }
 
 @media (max-width: 599px) {
   .pf-shelf {
-    grid-template-columns: repeat(2, 1fr);
+    --per-row: 2;
     margin-inline: calc(-1 * var(--pad));
   }
 

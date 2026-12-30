@@ -32,6 +32,8 @@ export interface AchievementTrack {
   thresholds: readonly [number, number, number, number, number, number];
   /** "max": bigger is better. "min": smaller is better (leaderboard rank). */
   better: "max" | "min";
+  /** On the README cards too, which have room for six tracks. */
+  core: boolean;
 }
 
 export const ACHIEVEMENT_TRACKS: readonly AchievementTrack[] = [
@@ -44,6 +46,7 @@ export const ACHIEVEMENT_TRACKS: readonly AchievementTrack[] = [
     unit: "commits",
     thresholds: [100, 500, 1000, 2500, 5000, 10000],
     better: "max",
+    core: true,
   },
   {
     id: "prs",
@@ -54,16 +57,18 @@ export const ACHIEVEMENT_TRACKS: readonly AchievementTrack[] = [
     unit: "PRs",
     thresholds: [5, 25, 50, 100, 250, 500],
     better: "max",
+    core: true,
   },
   {
     id: "reviews",
     name: "Reviews",
     short: "REVIEWS",
     label: "REVIEWS",
-    title: "Code reviews (last 12 months)",
+    title: "Code reviews, all time",
     unit: "reviews",
     thresholds: [1, 10, 25, 50, 100, 250],
     better: "max",
+    core: true,
   },
   {
     id: "streak",
@@ -74,6 +79,7 @@ export const ACHIEVEMENT_TRACKS: readonly AchievementTrack[] = [
     unit: "days",
     thresholds: [7, 14, 30, 60, 100, 200],
     better: "max",
+    core: true,
   },
   {
     id: "opensource",
@@ -84,16 +90,18 @@ export const ACHIEVEMENT_TRACKS: readonly AchievementTrack[] = [
     unit: "merged PRs",
     thresholds: [1, 3, 10, 25, 50, 100],
     better: "max",
+    core: true,
   },
   {
     id: "rank",
     name: "Best rank",
     short: "BEST RANK",
     label: "BEST RANK",
-    title: "Best all-time leaderboard rank",
+    title: "Best rank on the season board",
     unit: "rank",
     thresholds: [100, 50, 25, 10, 3, 1],
     better: "min",
+    core: true,
   },
 ] as const;
 
@@ -175,7 +183,7 @@ export function evaluateTrack(
   };
 }
 
-function statFor(id: AchievementTrackId, stats: HallOfFameStats) {
+function statFor(id: AchievementTrackId, stats: Partial<HallOfFameStats>) {
   switch (id) {
     case "commits":
       return stats.commits;
@@ -192,11 +200,24 @@ function statFor(id: AchievementTrackId, stats: HallOfFameStats) {
   }
 }
 
-/** Every track, in catalog order. */
-export function evaluateHallOfFame(stats: HallOfFameStats): TrackResult[] {
-  return ACHIEVEMENT_TRACKS.map((track) =>
-    evaluateTrack(track, statFor(track.id, stats))
-  );
+/**
+ * Every track, in catalog order. A stat that is missing is one the member
+ * hides, so its track is left out; one that is null hasn't started yet.
+ */
+export function evaluateHallOfFame(
+  stats: Partial<HallOfFameStats>
+): TrackResult[] {
+  return ACHIEVEMENT_TRACKS.flatMap((track) => {
+    const value = statFor(track.id, stats);
+    return value === undefined ? [] : [evaluateTrack(track, value)];
+  });
+}
+
+/** The tracks the README cards draw. */
+export function evaluateCoreTracks(
+  stats: Partial<HallOfFameStats>
+): TrackResult[] {
+  return evaluateHallOfFame(stats).filter((r) => r.track.core);
 }
 
 /** Medals earned across all tracks (each unlocked step counts once). */
@@ -204,4 +225,7 @@ export function medalCount(results: TrackResult[]): number {
   return results.reduce((sum, r) => sum + r.unlocked, 0);
 }
 
-export const MAX_MEDALS = ACHIEVEMENT_TRACKS.length * TIERS.length;
+/** The most medals these tracks can give. */
+export function maxMedals(results: TrackResult[]): number {
+  return results.length * TIERS.length;
+}

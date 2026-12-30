@@ -3,6 +3,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getRankRow = vi.fn();
 const getRegistration = vi.fn();
 
+const getPublicWidgetsForLogin = vi.fn();
+const drawn = vi.hoisted(() => [] as unknown[]);
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/gamification/queries", () => ({
+  getPublicWidgetsForLogin: (...args: unknown[]) =>
+    getPublicWidgetsForLogin(...args),
+}));
+// The real card, noting what it was given to draw.
+vi.mock("@/lib/gamification/share-card", async (original) => {
+  const real = await original<typeof import("@/lib/gamification/share-card")>();
+  return {
+    ...real,
+    ShareCard: (props: Parameters<typeof real.ShareCard>[0]) => {
+      drawn.push(props.data);
+      return real.ShareCard(props);
+    },
+  };
+});
 vi.mock("@/lib/gamification/live-rank", () => ({
   getRankRow: (...args: unknown[]) => getRankRow(...args),
 }));
@@ -48,6 +67,53 @@ describe("profile share card", () => {
     getRankRow.mockReset();
     getRegistration.mockReset();
     avatarRequests.length = 0;
+    drawn.length = 0;
+    getPublicWidgetsForLogin.mockReset();
+  });
+
+  const ROW = {
+    rank: 3,
+    total: 50,
+    tier: "gold",
+    scoreV2: 640,
+    previousRank: null,
+    hasPrevious: false,
+    level: 20,
+    xp: 8000,
+    streak: 42,
+    commits: 1284,
+    prs: 96,
+  };
+
+  it("draws every stat the member shows", async () => {
+    getRankRow.mockResolvedValue(ROW);
+    getPublicWidgetsForLogin.mockResolvedValue(["streak", "contributions"]);
+
+    const res = await Image(params("octocat"));
+    expect(res.headers.get("cache-control")).toContain("s-maxage=86400");
+    await vi.waitFor(() => expect(drawn).toHaveLength(1));
+    expect(drawn[0]).toMatchObject({ streak: 42, commits: 1284, prs: 96 });
+  });
+
+  it("leaves hidden stats off the card", async () => {
+    getRankRow.mockResolvedValue(ROW);
+    getPublicWidgetsForLogin.mockResolvedValue([]);
+
+    await Image(params("octocat"));
+    await vi.waitFor(() => expect(drawn).toHaveLength(1));
+    expect(drawn[0]).toMatchObject({ rank: 3, streak: null, commits: null });
+  });
+
+  it("hides them for a few minutes when the settings can't be read", async () => {
+    getRankRow.mockResolvedValue(ROW);
+    getPublicWidgetsForLogin.mockRejectedValue(new Error("timeout"));
+
+    const res = await Image(params("octocat"));
+    expect(res.headers.get("cache-control")).toBe(
+      "public, max-age=60, s-maxage=300"
+    );
+    await vi.waitFor(() => expect(drawn).toHaveLength(1));
+    expect(drawn[0]).toMatchObject({ streak: null, commits: null });
   });
 
   it("sends people who aren't on DevTrack to the static card", async () => {

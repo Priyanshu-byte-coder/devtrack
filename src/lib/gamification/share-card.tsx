@@ -28,9 +28,10 @@ export type ShareCardData =
       xp: number | null;
       levelProgress: number | null;
       movement: RankMovement;
-      streak: number;
-      commits: number;
-      prs: number;
+      /** Null for the ones the member hides. */
+      streak: number | null;
+      commits: number | null;
+      prs: number | null;
       /** A guest's would-be rank: they haven't joined, so it's an estimate. */
       estimated?: boolean;
     }
@@ -255,9 +256,15 @@ export function ShareCard({ data }: { data: ShareCardData }) {
         {data.state === "ranked" && (
           <div style={{ display: "flex", gap: 64, marginTop: 4 }}>
             <Stat label="SCORE" value={`${data.scoreV2}/1000`} />
-            <Stat label="STREAK" value={`${data.streak}D`} />
-            <Stat label="COMMITS" value={fmt.format(data.commits)} />
-            <Stat label="PRS" value={fmt.format(data.prs)} />
+            {data.streak !== null && (
+              <Stat label="STREAK" value={`${data.streak}D`} />
+            )}
+            {data.commits !== null && (
+              <Stat label="COMMITS" value={fmt.format(data.commits)} />
+            )}
+            {data.prs !== null && (
+              <Stat label="PRS" value={fmt.format(data.prs)} />
+            )}
           </div>
         )}
       </div>

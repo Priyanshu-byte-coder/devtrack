@@ -60,6 +60,26 @@ describe("renderHallOfFameCard", () => {
     );
   });
 
+  it("drops the tracks a member hides and still fills the card", () => {
+    const { commits: _c, bestStreak: _s, ...stats } = member.stats;
+    const svg = renderHallOfFameCard(
+      { ...member, stats },
+      { avatar: null, logos: {} }
+    );
+    parse(svg);
+    expect(svg).toContain("of 24 trophy tiers");
+    expect(svg).not.toMatch(/Commits:|Best streak:/);
+    // Four plaques side by side, the last one ending at the card's padding.
+    const plaques = [...parse(svg).getElementsByTagName("rect")].filter(
+      (r) => r.getAttribute("height") === "244"
+    );
+    expect(plaques).toHaveLength(4);
+    const last = plaques[3];
+    expect(
+      Number(last.getAttribute("x")) + Number(last.getAttribute("width"))
+    ).toBe(800 - 18);
+  });
+
   it("only loads pictures from inline data URIs", () => {
     const svg = renderHallOfFameCard(member, {
       avatar: PNG,

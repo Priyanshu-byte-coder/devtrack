@@ -20,9 +20,9 @@ import {
   trophyPaths,
 } from "./trophy-sprite";
 import {
-  evaluateHallOfFame,
+  evaluateCoreTracks,
+  maxMedals,
   medalCount,
-  MAX_MEDALS,
   type TrackResult,
 } from "./achievements";
 import {
@@ -102,7 +102,6 @@ const PALETTES: Record<CardTheme, Palette> = {
 export const CARD_WIDTH = 800;
 const PAD = 18;
 const HEADER_H = 84;
-const COL_W = 124;
 const COL_H = 244;
 const COL_GAP = 4;
 const LOGO = 40;
@@ -217,15 +216,16 @@ function trophyColumn(
   r: TrackResult,
   x: number,
   y: number,
+  colW: number,
   p: Palette,
   index: number
 ) {
-  const cx = x + COL_W / 2;
+  const cx = x + colW / 2;
   const centred = (s: string, scale: number) =>
     Math.round(cx - w(s, scale) / 2);
   const parts: string[] = [
-    rect(x, y, COL_W, COL_H, p.track),
-    rect(x + 2, y + 2, COL_W - 4, COL_H - 4, p.cell),
+    rect(x, y, colW, COL_H, p.track),
+    rect(x + 2, y + 2, colW - 4, COL_H - 4, p.cell),
   ];
 
   // Earned trophies drop onto the shelf one after another.
@@ -240,8 +240,8 @@ function trophyColumn(
   }
 
   // The shelf plank.
-  parts.push(rect(x + 8, y + 102, COL_W - 16, 4, p.bevelLight));
-  parts.push(rect(x + 8, y + 106, COL_W - 16, 2, p.bevelDark));
+  parts.push(rect(x + 8, y + 102, colW - 16, 4, p.bevelLight));
+  parts.push(rect(x + 8, y + 106, colW - 16, 2, p.bevelDark));
 
   if (r.tier) {
     const style = TIER_STYLE[r.tier];
@@ -257,12 +257,12 @@ function trophyColumn(
 
   parts.push(t(r.track.short, centred(r.track.short, 2), y + 152, 2, p.muted));
   const value = valueText(r);
-  const vScale = w(value, 3) <= COL_W - 16 ? 3 : 2;
+  const vScale = w(value, 3) <= colW - 16 ? 3 : 2;
   parts.push(t(value, centred(value, vScale), y + 174, vScale, p.fg));
 
   const next = nextText(r);
   parts.push(t(next, centred(next, 2), y + 206, 2, p.muted));
-  const barW = COL_W - 28;
+  const barW = colW - 28;
   const barX = x + 14;
   parts.push(rect(barX, y + 226, barW, 6, p.track));
   const fillW = Math.round(barW * (r.next ? r.progress : 1));
@@ -304,8 +304,9 @@ export function renderHallOfFameCard(
 ): string {
   const p = PALETTES[theme];
   glyphDefs = new Map();
-  const results = evaluateHallOfFame(data.stats);
+  const results = evaluateCoreTracks(data.stats);
   const medals = medalCount(results);
+  const most = maxMedals(results);
   const parts: string[] = [];
 
   // ── Header ────────────────────────────────────────────────────────────
@@ -338,8 +339,12 @@ export function renderHallOfFameCard(
 
   // ── Trophy shelf ──────────────────────────────────────────────────────
   const shelfY = HEADER_H + 14;
+  // Six columns, or wider ones when the member hides some tracks.
+  const colW = Math.floor(
+    (CARD_WIDTH - PAD * 2 + COL_GAP) / results.length - COL_GAP
+  );
   results.forEach((r, i) => {
-    parts.push(trophyColumn(r, PAD + i * (COL_W + COL_GAP), shelfY, p, i));
+    parts.push(trophyColumn(r, PAD + i * (colW + COL_GAP), shelfY, colW, p, i));
   });
   let y = shelfY + COL_H + 18;
 
@@ -385,7 +390,7 @@ export function renderHallOfFameCard(
   parts.push(rect(PAD, y, CARD_WIDTH - PAD * 2, 2, p.track));
   y += 12;
   parts.push(t("DEVTRACK.LIVE", PAD, y, 2, p.muted));
-  const tally = `${medals}/${MAX_MEDALS} TIERS`;
+  const tally = `${medals}/${most} TIERS`;
   parts.push(t(tally, right - w(tally, 2), y, 2, p.accent));
   const height = y + 14 + PAD;
 
@@ -393,7 +398,7 @@ export function renderHallOfFameCard(
     .filter((r) => r.tier)
     .map((r) => `${r.track.title}: ${TIER_STYLE[r.tier as Tier].label}`);
   const title =
-    `DevTrack Hall of Fame for @${data.login}: ${medals} of ${MAX_MEDALS} trophy tiers` +
+    `DevTrack Hall of Fame for @${data.login}: ${medals} of ${most} trophy tiers` +
     (earned.length ? `. ${earned.join(", ")}` : "") +
     (orgs.length
       ? `. Contributed to 1k+ star projects: ${orgs.map((o) => o.owner).join(", ")}.`
