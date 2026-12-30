@@ -2,8 +2,9 @@
 
 import Link from "@/components/Link";
 import { DISCORD_INVITE_URL } from "@/lib/community-links";
+import { signInHref } from "@/lib/sign-in-href";
 import { usePathname } from "next/navigation";
-import { useSession, signIn } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ChevronDown,
@@ -167,22 +168,18 @@ export default function Footer() {
 
       <div className="ft-cols">
         <FooterGroup title="Play" label="Product links" color="var(--c-green)">
-          {PRODUCT_LINKS.map(({ label, href }) =>
-            href === "/dashboard" && status !== "authenticated" ? (
-              <button
-                key={label}
-                type="button"
-                className="ft-link"
-                onClick={() => signIn("github", { callbackUrl: "/dashboard" })}
-              >
-                {label}
-              </button>
-            ) : (
-              <FooterLink key={label} href={href}>
-                {label}
-              </FooterLink>
-            )
-          )}
+          {PRODUCT_LINKS.map(({ label, href }) => (
+            <FooterLink
+              key={label}
+              href={
+                href === "/dashboard" && status !== "authenticated"
+                  ? signInHref(href)
+                  : href
+              }
+            >
+              {label}
+            </FooterLink>
+          ))}
         </FooterGroup>
 
         <FooterGroup

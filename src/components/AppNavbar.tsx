@@ -19,6 +19,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import StripMenu from "@/components/StripMenu";
 import { useTranslations } from "next-intl";
+import { signInHref, signInReturnPath } from "@/lib/sign-in-href";
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string };
@@ -78,7 +79,6 @@ function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-const SIGN_IN_HREF = "/api/auth/signin/github?callbackUrl=/dashboard";
 const REPO_URL = "https://github.com/Priyanshu-byte-coder/devtrack";
 
 /**
@@ -139,8 +139,20 @@ export default function AppNavbar() {
   }, [mobileOpen]);
 
   const isAuthenticated = status === "authenticated" && Boolean(session);
-  const isPublicProfileRoute = pathname.startsWith("/u/");
   const isLanding = pathname === "/";
+
+  // The sign-in page already knows where to go next; its header link keeps
+  // that. Read after mounting: useSearchParams would need a Suspense boundary
+  // on every public page.
+  const [keptReturn, setKeptReturn] = useState<string | null>(null);
+  useEffect(() => {
+    setKeptReturn(
+      pathname.startsWith("/auth/")
+        ? new URLSearchParams(window.location.search).get("callbackUrl")
+        : null
+    );
+  }, [pathname]);
+  const signIn = signInHref(keptReturn ?? signInReturnPath(pathname));
 
   const navItems = useMemo<NavItem[]>(
     () => [
@@ -151,16 +163,17 @@ export default function AppNavbar() {
     [t]
   );
 
-  // The signed-in app shell provides its own navigation.
-  if (pathname === "/wrapped" || pathname.startsWith("/dashboard")) return null;
+  // The signed-in app shell provides its own navigation. On pages that are
+  // public too (leaderboard, compare, /wrapped), CSS hides this header under it.
+  if (pathname.startsWith("/dashboard")) return null;
 
   const primaryAction = isAuthenticated ? (
     <Link href="/dashboard" className="px-btn px-btn-sm">
       {t("openDashboard")}
       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
     </Link>
-  ) : isPublicProfileRoute ? null : (
-    <Link href={SIGN_IN_HREF} prefetch={false} className="px-btn px-btn-sm">
+  ) : (
+    <Link href={signIn} className="px-btn px-btn-sm">
       {t("signInCta")}
     </Link>
   );
@@ -185,7 +198,7 @@ export default function AppNavbar() {
         >
           <Link
             href={isAuthenticated ? "/dashboard" : "/"}
-            className="nd-title inline-flex select-none items-center gap-2.5 text-[var(--foreground)]"
+            className="nd-title inline-flex select-none items-center gap-2.5 text-[var(--foreground)] max-[400px]:gap-2"
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- a 4 KB SVG */}
             <img src="/favicon.svg" alt="" width={32} height={32} />
@@ -231,26 +244,37 @@ export default function AppNavbar() {
             {primaryAction}
           </div>
 
-          <button
-            ref={toggleRef}
-            type="button"
-            onClick={() => setMobileOpen((o) => !o)}
-            className="nd-line nd-menu-btn inline-flex items-center gap-2 uppercase transition-transform active:translate-y-0.5 focus-visible:outline-none md:hidden"
-            aria-expanded={mobileOpen}
-            aria-controls="app-mobile-nav"
-            aria-label={mobileOpen ? t("closeMenu") : t("openMenu")}
-          >
-            {mobileOpen ? (
-              <X className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Menu className="h-4 w-4" aria-hidden="true" />
+          <div className="flex shrink-0 items-center gap-2 md:hidden">
+            {/* The landing's first screen has its own, and so has the menu. */}
+            {!isAuthenticated && !isLanding && !mobileOpen && (
+              <Link
+                href={signIn}
+                className="px-btn px-btn-sm !min-h-[44px] !px-2 !text-[22px] max-[359px]:!hidden"
+              >
+                {t("signInShort")}
+              </Link>
             )}
-            <span aria-hidden="true">
-              {mobileOpen
-                ? t("mobileMenu.closeButton")
-                : t("mobileMenu.menuButton")}
-            </span>
-          </button>
+            <button
+              ref={toggleRef}
+              type="button"
+              onClick={() => setMobileOpen((o) => !o)}
+              className="nd-line nd-menu-btn inline-flex items-center gap-2 uppercase transition-transform active:translate-y-0.5 focus-visible:outline-none md:hidden"
+              aria-expanded={mobileOpen}
+              aria-controls="app-mobile-nav"
+              aria-label={mobileOpen ? t("closeMenu") : t("openMenu")}
+            >
+              {mobileOpen ? (
+                <X className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span aria-hidden="true">
+                {mobileOpen
+                  ? t("mobileMenu.closeButton")
+                  : t("mobileMenu.menuButton")}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -287,8 +311,7 @@ export default function AppNavbar() {
               }))}
             >
               <Link
-                href={isAuthenticated ? "/dashboard" : SIGN_IN_HREF}
-                prefetch={false}
+                href={isAuthenticated ? "/dashboard" : signIn}
                 className="nd-btn"
               >
                 {isAuthenticated ? t("openDashboard") : t("signInCta")}
