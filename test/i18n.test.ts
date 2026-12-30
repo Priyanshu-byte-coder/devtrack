@@ -306,7 +306,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(13);
+    expect(enKeys.length).toBe(11);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -376,8 +376,8 @@ describe("i18n translation lookup", () => {
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
   });
 
-  it("verifies themeMenu and buddy dictionary parity across all locales", () => {
-    for (const section of ["common", "themeMenu", "buddy"] as const) {
+  it("verifies common and buddy dictionary parity across all locales", () => {
+    for (const section of ["common", "buddy"] as const) {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const en = require("../messages/en.json")[section];
       // eslint-disable-next-line @typescript-eslint/no-require-imports

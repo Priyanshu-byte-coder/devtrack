@@ -3,7 +3,8 @@
 import Link from "@/components/Link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import PixelArt from "@/components/pixel/PixelArt";
+import { X } from "lucide-react";
+import Notice from "@/components/dashboard/Notice";
 
 const DISMISSED_KEY = "devtrack:board-welcome-dismissed";
 /** Only accounts that went public this recently see the banner. */
@@ -80,44 +81,37 @@ export default function BoardWelcome({
   if (!visible) return null;
 
   return (
-    <section
-      aria-label="You're on the leaderboard"
-      className="px-frame mb-6 flex flex-col gap-4 bg-[var(--card)] p-4 sm:flex-row sm:items-center"
+    <Notice
+      label="You're on the leaderboard"
+      title="New challenger!"
+      actions={
+        <>
+          <Link href="/leaderboard" className="nd-btn">
+            See the board
+          </Link>
+          <button
+            type="button"
+            onClick={hide}
+            disabled={hiding}
+            className="nd-btn nd-btn-alt"
+          >
+            {hiding ? "Hiding…" : "Hide me"}
+          </button>
+          <button
+            type="button"
+            onClick={dismiss}
+            aria-label="Dismiss"
+            className="dash-close"
+          >
+            <X aria-hidden="true" />
+          </button>
+        </>
+      }
     >
-      <span className="hud-icon-star shrink-0 self-start sm:self-center">
-        <PixelArt icon="star" scale={3} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]">
-          New challenger
-        </p>
-        <p className="mt-1 text-sm leading-6 text-[var(--card-foreground)]">
-          You&apos;re on the public leaderboard. Your score, tier, streak and
-          contribution totals are visible to everyone; private repository names
-          and code never are.
-        </p>
-      </div>
-      <div className="-m-1 flex shrink-0 flex-wrap items-center gap-2">
-        <Link href="/leaderboard" className="px-btn px-btn-sm">
-          See the board
-        </Link>
-        <button
-          type="button"
-          onClick={hide}
-          disabled={hiding}
-          className="px-btn px-btn-sm px-btn-ghost disabled:opacity-60"
-        >
-          {hiding ? "Hiding…" : "Hide me"}
-        </button>
-        <button
-          type="button"
-          onClick={dismiss}
-          aria-label="Dismiss"
-          className="px-2 font-pixel text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-        >
-          ✕
-        </button>
-      </div>
-    </section>
+      <p>
+        Everyone can see your score, tier, streak and contribution totals on the
+        leaderboard. Private repository names and code stay private.
+      </p>
+    </Notice>
   );
 }

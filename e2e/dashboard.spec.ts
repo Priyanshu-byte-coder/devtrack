@@ -527,7 +527,7 @@ test("[Dashboard E2E] weekly summary widget renders", async ({ page }) => {
   ).toBeVisible({ timeout: 10_000 });
 });
 
-test("[Dashboard E2E] the Contribution Heatmap date picker stays inside its card", async ({
+test("[Dashboard E2E] the Contribution Heatmap date picker stays inside the viewport", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -546,22 +546,16 @@ test("[Dashboard E2E] the Contribution Heatmap date picker stays inside its card
     await customButton.click({ timeout: 30_000 });
     await expect(picker).toBeVisible();
 
-    const { left, right, cardLeft, cardRight } = await picker.evaluate(
-      (element) => {
-        const { left, right } = element.getBoundingClientRect();
-        const card = element.closest(".px-frame");
-        if (!card)
-          throw new Error("Expected the picker inside the heatmap card");
-        const bounds = card.getBoundingClientRect();
-        return { left, right, cardLeft: bounds.left, cardRight: bounds.right };
-      }
-    );
+    const { left, right } = await picker.evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return { left, right };
+    });
     expect
       .soft(left, `picker left edge at ${width}px`)
-      .toBeGreaterThanOrEqual(cardLeft);
+      .toBeGreaterThanOrEqual(0);
     expect
       .soft(right, `picker right edge at ${width}px`)
-      .toBeLessThanOrEqual(cardRight);
+      .toBeLessThanOrEqual(width);
 
     await page.keyboard.press("Escape");
     await expect(customButton).toHaveAttribute("aria-expanded", "false");

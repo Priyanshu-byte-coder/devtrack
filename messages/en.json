@@ -45,7 +45,6 @@
       "closeButton": "Close",
       "selectStage": "Select stage",
       "signInWithGitHub": "Sign in with GitHub",
-      "theme": "Theme",
       "starOnGitHub": "Star on GitHub",
       "stages": {
         "leaderboard": {
@@ -161,9 +160,7 @@
       "modalTitle": "Keyboard Shortcuts",
       "closeAria": "Close shortcuts",
       "gotIt": "Got it",
-      "themeAnnouncement": "{name} enabled",
       "actions": {
-        "toggleTheme": "Toggle theme",
         "toggleChart": "Toggle chart",
         "reloadData": "Reload data",
         "goToDashboard": "Go to Dashboard",
@@ -339,7 +336,6 @@
       "copyStatsAriaLabel": "Copy streak stats to clipboard",
       "saveImageButton": "Save image",
       "downloadStatsAriaLabel": "Download streak stats as image",
-      "moreInfoAbout": "More info about {label}",
       "prevMonth": "← Prev",
       "nextMonth": "Next →",
       "prevMonthAriaLabel": "Previous month",
@@ -348,7 +344,6 @@
       "legendFrozen": "Frozen",
       "legendMissed": "Missed",
       "legendFuture": "Future",
-      "calendarFootnote": "Frozen days are set via the streak freeze feature above.",
       "statusFrozen": "Frozen",
       "statusCommitted": "Committed",
       "statusMissed": "Missed"
@@ -405,7 +400,7 @@
     },
     "errorScreen": {
       "title": "Something went wrong",
-      "description": "The dashboard ran into an unexpected error. Your data is safe — this is just a display issue.",
+      "description": "The dashboard ran into an unexpected error. Your data is safe; this is just a display issue.",
       "tryAgain": "Try Again",
       "tryAgainLabel": "Try loading the dashboard again"
     },
@@ -737,14 +732,11 @@
     "title": "Settings",
     "loadingLabel": "Loading settings",
     "languageTitle": "Language",
-    "languageDescription": "Choose the display language used across DevTrack.",
     "languageSelectLabel": "Display language",
     "languageSaved": "Language preference saved",
     "languageSaveFailed": "Failed to save language preference",
     "profileTitle": "Profile Settings",
     "profileDescription": "Manage your public profile, dashboard preferences, and integrations.",
-    "appearanceTitle": "Appearance",
-    "appearanceDescription": "Choose the theme that matches your workflow.",
     "weeklyDigestTitle": "Weekly Email Digest",
     "weeklyDigestDescription": "A weekly email summarizing your coding habits. On by default; turn it off here any time.",
     "notificationsTitle": "Notifications",
@@ -770,7 +762,6 @@
     "stayAndSave": "Stay and Save",
     "privacy": {
       "title": "Privacy & Data",
-      "description": "Manage your data and privacy settings",
       "exportTitle": "Export Data",
       "exportDescription": "Download a portable ZIP archive of all your DevTrack data.",
       "exportDetails": "Includes: profile & settings, goals & goal history, streak data, and contribution metrics. Sensitive credentials are never included. Rate-limited to once per hour.",
@@ -840,14 +831,14 @@
       "addWebhook": "Add Webhook",
       "cancel": "Cancel",
       "createdTitle": "Webhook Created!",
-      "createdHint": "Save this secret token — it will not be shown again. Use it to verify the <code>X-Webhook-Signature</code> header (HMAC-SHA256) on your endpoint.",
+      "createdHint": "Save this secret token: it will not be shown again. Use it to verify the <code>X-Webhook-Signature</code> header (HMAC-SHA256) on your endpoint.",
       "copy": "Copy",
       "copySecretFailed": "Failed to copy the secret. Select it and copy it manually.",
       "nameLabel": "Name",
       "namePlaceholder": "My Dashboard Integration",
       "urlLabel": "Payload URL",
       "contentTypeLabel": "Content-Type",
-      "secretTokenLabel": "Secret Token <optional>(optional — leave blank to auto-generate)</optional>",
+      "secretTokenLabel": "Secret Token <optional>(optional, leave blank to auto-generate)</optional>",
       "secretTokenPlaceholder": "my-shared-secret",
       "secretTokenHint": "DevTrack signs payloads with HMAC-SHA256. The signature is sent in the <code>X-Webhook-Signature</code> header as <code>sha256='<hex>'</code>.",
       "eventsLabel": "Which events trigger this webhook?",
@@ -1330,7 +1321,7 @@
       "themeGroupAria": "Heatmap theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
-      "themeCustom": "Theme",
+      "themeCustom": "Purple",
       "filterLabel": "Filter:",
       "filterRepoAria": "Filter by repository",
       "filterLangAria": "Filter by language",
@@ -1463,7 +1454,7 @@
       "themeGroupAria": "Chart theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
-      "themeCustom": "Theme",
+      "themeCustom": "Purple",
       "legendLess": "Less",
       "legendMore": "More",
       "errorLoading": "Failed to load productive hours data.",
@@ -1541,19 +1532,6 @@
       "description": "You have a {streak} day streak. Don't break it!",
       "viewStreak": "View streak",
       "dismiss": "Dismiss banner"
-    }
-  },
-  "themeMenu": {
-    "label": "Theme",
-    "chooseTheme": "Choose theme",
-    "triggerAria": "Theme: {name}. Choose theme",
-    "optionsAria": "Theme options",
-    "selectTheme": "Select theme",
-    "descriptions": {
-      "arcade": "Navy night, blue neon",
-      "daylight": "Light and crisp",
-      "terminal": "Green phosphor CRT",
-      "synthwave": "Purple night, pink and cyan"
     }
   },
   "buddy": {

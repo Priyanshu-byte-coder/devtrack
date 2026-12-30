@@ -45,7 +45,6 @@
       "closeButton": "Fechar",
       "selectStage": "Escolha a fase",
       "signInWithGitHub": "Entrar com GitHub",
-      "theme": "Tema",
       "starOnGitHub": "Dê uma estrela no GitHub",
       "stages": {
         "leaderboard": {
@@ -161,9 +160,7 @@
       "modalTitle": "Atalhos de teclado",
       "closeAria": "Fechar atalhos",
       "gotIt": "Entendido",
-      "themeAnnouncement": "{name} ativado",
       "actions": {
-        "toggleTheme": "Alternar tema",
         "toggleChart": "Alternar gráfico",
         "reloadData": "Recarregar dados",
         "goToDashboard": "Ir para o painel",
@@ -339,7 +336,6 @@
       "copyStatsAriaLabel": "Copiar estatísticas de sequência para a área de transferência",
       "saveImageButton": "Salvar imagem",
       "downloadStatsAriaLabel": "Baixar estatísticas de sequência como imagem",
-      "moreInfoAbout": "Mais informações sobre {label}",
       "prevMonth": "← Ant",
       "nextMonth": "Próx →",
       "prevMonthAriaLabel": "Mês anterior",
@@ -348,7 +344,6 @@
       "legendFrozen": "Congelado",
       "legendMissed": "Não comitado",
       "legendFuture": "Futuro",
-      "calendarFootnote": "Dias congelados são definidos pela função de congelamento de sequência acima.",
       "statusFrozen": "Congelado",
       "statusCommitted": "Comitado",
       "statusMissed": "Não comitado"
@@ -405,7 +400,7 @@
     },
     "errorScreen": {
       "title": "Algo deu errado",
-      "description": "O painel encontrou um erro inesperado. Seus dados estão seguros — isso é apenas um problema de exibição.",
+      "description": "O painel encontrou um erro inesperado. Seus dados estão seguros; isso é apenas um problema de exibição.",
       "tryAgain": "Tentar novamente",
       "tryAgainLabel": "Tentar carregar o painel novamente"
     },
@@ -737,14 +732,11 @@
     "title": "Configurações",
     "loadingLabel": "Carregando configurações",
     "languageTitle": "Idioma",
-    "languageDescription": "Escolha o idioma de exibição usado no DevTrack.",
     "languageSelectLabel": "Idioma de exibição",
     "languageSaved": "Preferência de idioma salva",
     "languageSaveFailed": "Falha ao salvar preferência de idioma",
     "profileTitle": "Configurações de perfil",
     "profileDescription": "Gerencie seu perfil público, preferências do painel e integrações.",
-    "appearanceTitle": "Aparência",
-    "appearanceDescription": "Escolha o tema adequado ao seu fluxo de trabalho.",
     "weeklyDigestTitle": "Resumo semanal por e-mail",
     "weeklyDigestDescription": "Um e-mail semanal resumindo seus hábitos de programação. Ativado por padrão; desative aqui quando quiser.",
     "notificationsTitle": "Notificações",
@@ -770,7 +762,6 @@
     "stayAndSave": "Ficar e salvar",
     "privacy": {
       "title": "Privacidade e dados",
-      "description": "Gerencie seus dados e configurações de privacidade",
       "exportTitle": "Exportar dados",
       "exportDescription": "Baixe um arquivo ZIP portátil de todos os seus dados do DevTrack.",
       "exportDetails": "Inclui: perfil e configurações, metas e histórico de metas, dados de ofensiva e métricas de contribuição. Credenciais confidenciais nunca são incluídas. Com limite de uma vez por hora.",
@@ -840,14 +831,14 @@
       "addWebhook": "Adicionar webhook",
       "cancel": "Cancelar",
       "createdTitle": "Webhook criado!",
-      "createdHint": "Salve este token secreto — ele não será mostrado novamente. Use-o para verificar o cabeçalho <code>X-Webhook-Signature</code> (HMAC-SHA256) em seu endpoint.",
+      "createdHint": "Salve este token secreto: ele não será mostrado novamente. Use-o para verificar o cabeçalho <code>X-Webhook-Signature</code> (HMAC-SHA256) em seu endpoint.",
       "copy": "Copiar",
       "copySecretFailed": "Falha ao copiar o segredo. Selecione-o e copie-o manualmente.",
       "nameLabel": "Nome",
       "namePlaceholder": "Minha integração de painel",
       "urlLabel": "URL de payload",
       "contentTypeLabel": "Content-Type",
-      "secretTokenLabel": "Token secreto <optional>(opcional — deixe em branco para gerar automaticamente)</optional>",
+      "secretTokenLabel": "Token secreto <optional>(opcional, deixe em branco para gerar automaticamente)</optional>",
       "secretTokenPlaceholder": "meu-segredo-compartilhado",
       "secretTokenHint": "O DevTrack assina payloads com HMAC-SHA256. A assinatura é enviada no cabeçalho <code>X-Webhook-Signature</code> como <code>sha256='<hex>'</code>.",
       "eventsLabel": "Quais eventos acionam este webhook?",
@@ -1330,7 +1321,7 @@
       "themeGroupAria": "Tema do mapa de calor",
       "themeDefault": "Padrão",
       "themeColourBlind": "Acessível para daltônicos",
-      "themeCustom": "Tema",
+      "themeCustom": "Roxo",
       "filterLabel": "Filtro:",
       "filterRepoAria": "Filtrar por repositório",
       "filterLangAria": "Filtrar por linguagem",
@@ -1463,7 +1454,7 @@
       "themeGroupAria": "Tema do gráfico",
       "themeDefault": "Padrão",
       "themeColourBlind": "Acessível para daltônicos",
-      "themeCustom": "Tema",
+      "themeCustom": "Roxo",
       "legendLess": "Menos",
       "legendMore": "Mais",
       "errorLoading": "Falha ao carregar dados de horas produtivas.",
@@ -1541,19 +1532,6 @@
       "description": "Você tem uma sequência de {streak} dias. Não a quebre!",
       "viewStreak": "Ver sequência",
       "dismiss": "Dispensar aviso"
-    }
-  },
-  "themeMenu": {
-    "label": "Tema",
-    "chooseTheme": "Escolher tema",
-    "triggerAria": "Tema: {name}. Escolher tema",
-    "optionsAria": "Opções de tema",
-    "selectTheme": "Selecionar tema",
-    "descriptions": {
-      "arcade": "Noite azul-marinho, neon azul",
-      "daylight": "Claro e nítido",
-      "terminal": "CRT fósforo verde",
-      "synthwave": "Noite roxa, rosa e ciano"
     }
   },
   "buddy": {

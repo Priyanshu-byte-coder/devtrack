@@ -15,13 +15,6 @@ import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
 
-vi.mock("../../src/components/ThemeContext", () => ({
-  useTheme: () => ({ theme: "default" }),
-  ThemeProvider: ({ children }: { children: React.ReactNode }) => (
-    <>{children}</>
-  ),
-}));
-
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

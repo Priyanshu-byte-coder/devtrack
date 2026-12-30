@@ -14,7 +14,8 @@ import {
   readStoredAiSummary,
   storeAiSummary,
 } from "@/lib/weekly-ai-summary-storage";
-import { SkeletonBlock } from "./WidgetSkeleton";
+import Facts from "@/components/dashboard/Facts";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 
 interface WeeklySummaryData {
   commits: {
@@ -130,18 +131,6 @@ function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
       ? ai.error
       : null;
 
-  const maxCommits = summary?.commits
-    ? Math.max(summary.commits.current, summary.commits.previous, 1)
-    : 1;
-
-  const maxPRs = summary?.prs
-    ? Math.max(summary.prs.thisWeek.merged, summary.prs.lastWeek.merged, 1)
-    : 1;
-
-  const maxActiveDays = summary?.activeDays
-    ? Math.max(summary.activeDays.thisWeek, summary.activeDays.lastWeek, 1)
-    : 1;
-
   const getIssuesCount = (
     val: { opened: number; closed: number } | number | undefined
   ) => {
@@ -152,10 +141,6 @@ function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
 
   const issuesThisWeek = getIssuesCount(summary?.issues?.thisWeek);
   const issuesLastWeek = getIssuesCount(summary?.issues?.lastWeek);
-
-  const maxIssues = summary?.issues
-    ? Math.max(issuesThisWeek, issuesLastWeek, 1)
-    : 1;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -351,13 +336,58 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
     return t("rateLimitMinutes", { minutes });
   })();
 
+  const scoreDelta = summary?.productivityScore
+    ? summary.productivityScore.current - summary.productivityScore.previous
+    : 0;
+  const comparisons = summary?.commits
+    ? [
+        {
+          label: t("commits"),
+          color: "var(--c-cyan)",
+          value: summary.commits.current,
+          delta: summary.commits.trend !== "same" && (
+            <span data-trend={summary.commits.trend}>
+              {summary.commits.trend === "up" ? "+" : "-"}
+              {Math.abs(summary.commits.delta)}
+            </span>
+          ),
+          now: summary.commits.current,
+          before: summary.commits.previous,
+        },
+        {
+          label: t("prsMerged"),
+          color: "var(--c-purple)",
+          value: summary.prs?.thisWeek.merged,
+          now: summary.prs?.thisWeek.merged ?? 0,
+          before: summary.prs?.lastWeek.merged ?? 0,
+        },
+        ...(summary.issues
+          ? [
+              {
+                label: t("issuesResolved"),
+                color: "var(--c-gold)",
+                value: issuesThisWeek,
+                now: issuesThisWeek,
+                before: issuesLastWeek,
+              },
+            ]
+          : []),
+        {
+          label: t("activeDays"),
+          color: "var(--c-green)",
+          value: `${summary.activeDays?.thisWeek} / 7`,
+          now: summary.activeDays?.thisWeek ?? 0,
+          before: summary.activeDays?.lastWeek ?? 0,
+        },
+      ]
+    : [];
+
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <div className="flex items-center justify-between">
-        <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          {t("title")}
-        </h2>
-        <div className="flex items-center gap-2">
+    <Widget
+      title={t("title")}
+      tone="var(--c-green)"
+      controls={
+        <>
           {summary &&
             summary.complete !== false &&
             !loading &&
@@ -367,56 +397,49 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
               <button
                 type="button"
                 onClick={handleGenerateSummary}
-                className="px-btn px-btn-sm px-btn-ghost gap-1 px-2 py-1"
+                className="nd-line nd-chip ![--line:var(--c-purple)]"
                 aria-label={t("generateAria")}
                 title={t("generateAria")}
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>{t("summarise")}</span>
+                <Sparkles className="h-5 w-5" aria-hidden="true" />
+                {t("summarise")}
               </button>
             )}
           {summary && !loading && (
             <button
               type="button"
               onClick={handleDownload}
-              className="text-sm text-[var(--muted-foreground)] transition-colors hover:text-[var(--card-foreground)]"
+              className="nd-line dash-key"
               aria-label={t("downloadAria")}
               title={t("downloadAria")}
             >
-              <Download className="h-4 w-4" />
+              <Download aria-hidden="true" />
             </button>
           )}
           <button
             type="button"
             onClick={() => setIsCollapsed((value) => !value)}
-            className="text-sm text-[var(--muted-foreground)] transition-colors hover:text-[var(--card-foreground)]"
+            className="nd-line dash-key"
             aria-expanded={!isCollapsed}
             aria-label={isCollapsed ? t("expandAria") : t("collapseAria")}
             suppressHydrationWarning
           >
-            <ChevronDown className="h-4 w-4" />
+            <ChevronDown
+              className={isCollapsed ? undefined : "rotate-180"}
+              aria-hidden="true"
+            />
           </button>
+        </>
+      }
+    >
+      {isCollapsed ? null : loading ? (
+        <div role="status" aria-live="polite" aria-busy="true">
+          <span className="sr-only">{t("loadingAria")}</span>
+          <div className="dash-wait h-[230px]" />
         </div>
-      </div>
-
-      {!isCollapsed &&
-        (loading ? (
-          <div
-            role="status"
-            aria-live="polite"
-            aria-busy="true"
-            className="mt-4 space-y-3"
-          >
-            <span className="sr-only">{t("loadingAria")}</span>
-            {[1, 2, 3, 4, 5].map((i) => (
-              <SkeletonBlock key={i} className="h-20 rounded-none" />
-            ))}
-          </div>
-        ) : githubAuthInvalid ? (
-          <div className="mt-4 px-frame bg-[var(--background)] p-6 text-center space-y-3">
-            <p className="text-sm text-[var(--muted-foreground)]">
-              {t("reconnectMessage")}
-            </p>
+      ) : githubAuthInvalid ? (
+        <WidgetMessage
+          action={
             <button
               type="button"
               onClick={() => {
@@ -424,328 +447,122 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                   void signIn("github", { callbackUrl: "/dashboard" });
                 });
               }}
-              className="px-btn px-btn-sm text-[var(--accent-foreground)]"
+              className="nd-btn"
             >
               {t("reconnectButton")}
             </button>
-          </div>
-        ) : error ? (
-          <div className="mt-4 px-frame [--px-c:var(--destructive)] bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-            {error}
-          </div>
-        ) : summary && summary.commits && summary.prs && summary.activeDays ? (
-          <div className="mt-4 space-y-4">
-            {partialDataWarning && (
-              <p
-                role="status"
-                className="text-xs text-[var(--muted-foreground)]"
-              >
-                {partialDataWarning}
-              </p>
-            )}
-
-            {ai.loading && (
-              <div
-                role="status"
-                aria-live="polite"
-                aria-busy="true"
-                className="flex items-center gap-2 bg-[var(--control)] p-4"
-              >
-                <Sparkles className="h-4 w-4 animate-pulse text-[var(--muted-foreground)]" />
-                <span className="text-sm text-[var(--muted-foreground)]">
-                  {t("generatingSummary")}
-                </span>
-              </div>
-            )}
-
-            {visibleAiError && !ai.loading && (
-              <div className="px-frame [--px-c:var(--destructive)] bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-                {visibleAiError}
-              </div>
-            )}
-
-            {rateLimitMessage && !ai.loading && (
-              <div className="border border-[var(--border)] bg-[var(--control)] p-4 text-sm text-[var(--muted-foreground)]">
-                {rateLimitMessage}
-              </div>
-            )}
-
-            {visibleAiText && !ai.loading && (
-              <div className="border border-[var(--border)] bg-[var(--control)] p-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)]">
-                    <Sparkles className="h-3.5 w-3.5" />
+          }
+        >
+          <p>{t("reconnectMessage")}</p>
+        </WidgetMessage>
+      ) : error ? (
+        <WidgetMessage error>
+          <p>{error}</p>
+        </WidgetMessage>
+      ) : summary && summary.commits && summary.prs && summary.activeDays ? (
+        <>
+          {partialDataWarning && (
+            <p role="status" className="mb-6">
+              {partialDataWarning}
+            </p>
+          )}
+          {ai.loading ? (
+            <p role="status" aria-busy="true" className="mb-8 text-lg">
+              {t("generatingSummary")}
+            </p>
+          ) : (
+            <>
+              {visibleAiError && (
+                <p role="alert" className="mb-6 text-[var(--destructive)]">
+                  {visibleAiError}
+                </p>
+              )}
+              {visibleAiText && (
+                <div className="mb-10">
+                  <h3 className="nd-h3 mb-3 text-[var(--c-purple)]">
                     {t("aiSummaryHeading")}
-                  </span>
+                  </h3>
+                  <p className="mb-4 max-w-[70ch] text-xl text-[var(--foreground)]">
+                    {visibleAiText}
+                  </p>
                   <button
                     type="button"
                     onClick={handleCopy}
-                    className="px-btn px-btn-sm px-btn-ghost gap-1 px-2 py-1"
+                    className="nd-line nd-chip"
                     aria-label={t("copyAria")}
                     title={t("copyLabel")}
                   >
                     <CopyFeedback
                       copied={isCopied()}
                       label={t("copyLabel")}
-                      iconClassName="h-3 w-3"
-                      className="gap-1"
+                      copiedClassName=""
                     />
                   </button>
                 </div>
-                <p className="text-sm leading-relaxed text-[var(--card-foreground)]">
-                  {visibleAiText}
-                </p>
-              </div>
-            )}
+              )}
+              {rateLimitMessage && <p className="mb-8">{rateLimitMessage}</p>}
+            </>
+          )}
 
-            {/* Commits Comparison */}
-            <div className="bg-[var(--control)] p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-sm text-[var(--muted-foreground)]">
-                  {t("commits")}
-                </span>
-                <span className="text-base font-semibold text-[var(--card-foreground)]">
-                  {summary.commits.current}
-                  {summary.commits.trend !== "same" && (
-                    <span
-                      className="ml-2 text-sm font-medium"
-                      style={{
-                        color:
-                          summary.commits.trend === "up"
-                            ? "var(--success)"
-                            : "var(--destructive)",
-                      }}
-                    >
-                      {summary.commits.trend === "up" ? "+" : "-"}
-                      {Math.abs(summary.commits.delta)}
-                    </span>
-                  )}
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="w-16 text-xs text-[var(--muted-foreground)]">
-                    {t("lastWeek")}
-                  </span>
-                  <div className="flex-1">
-                    <div className="h-2 overflow-hidden bg-[var(--border)]">
-                      <div
-                        className="h-full bg-[var(--muted-foreground)]"
-                        style={{
-                          width: `${((summary.commits.previous / maxCommits) * 100).toFixed(0)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-16 text-xs text-[var(--muted-foreground)]">
-                    {t("thisWeek")}
-                  </span>
-                  <div className="flex-1">
-                    <div className="h-2 overflow-hidden bg-[var(--border)]">
-                      <div
-                        className="h-full bg-[var(--success)]"
-                        style={{
-                          width: `${((summary.commits.current / maxCommits) * 100).toFixed(0)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+          <ul className="dash-versus">
+            {comparisons.map(({ label, value, delta, now, before, color }) => (
+              <li key={label} style={{ ["--tone" as string]: color }}>
+                <b>
+                  {value}
+                  {delta}
+                </b>
+                <strong>{label}</strong>
+                <Bar label={t("thisWeek")} value={now} of={before} />
+                <Bar label={t("lastWeek")} value={before} of={now} past />
+              </li>
+            ))}
+          </ul>
 
-            {/* PRs Comparison */}
-            <div className="bg-[var(--control)] p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-sm text-[var(--muted-foreground)]">
-                  {t("prsMerged")}
-                </span>
-                <span className="text-base font-semibold text-[var(--card-foreground)]">
-                  {summary.prs.thisWeek.merged}
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="w-16 text-xs text-[var(--muted-foreground)]">
-                    {t("lastWeek")}
-                  </span>
-                  <div className="flex-1">
-                    <div className="h-2 overflow-hidden bg-[var(--border)]">
-                      <div
-                        className="h-full bg-[var(--muted-foreground)]"
-                        style={{
-                          width: `${((summary.prs.lastWeek.merged / maxPRs) * 100).toFixed(0)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-16 text-xs text-[var(--muted-foreground)]">
-                    {t("thisWeek")}
-                  </span>
-                  <div className="flex-1">
-                    <div className="h-2 overflow-hidden bg-[var(--border)]">
-                      <div
-                        className="h-full bg-[var(--success)]"
-                        style={{
-                          width: `${((summary.prs.thisWeek.merged / maxPRs) * 100).toFixed(0)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+          <Facts
+            facts={[
+              ...(summary.productivityScore
+                ? [
+                    {
+                      label: t("productivityScore"),
+                      value: summary.productivityScore.current,
+                      note: `${scoreDelta >= 0 ? "+" : ""}${scoreDelta} ${t("vsLastWeek")}`,
+                    },
+                  ]
+                : []),
+              {
+                label: t("streak"),
+                value: t("dayStreak", { count: summary.streak }),
+              },
+              {
+                label: t("topRepo"),
+                value: summary.topRepo?.split("/").pop() ?? "-",
+              },
+            ]}
+          />
+        </>
+      ) : null}
+    </Widget>
+  );
+}
 
-            {/* Issues Resolved */}
-            {summary.issues && (
-              <div className="bg-[var(--control)] p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-sm text-[var(--muted-foreground)]">
-                    {t("issuesResolved")}
-                  </span>
-                  <span className="text-base font-semibold text-[var(--card-foreground)]">
-                    {issuesThisWeek}
-                  </span>
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="w-16 text-xs text-[var(--muted-foreground)]">
-                      {t("lastWeek")}
-                    </span>
-                    <div className="flex-1">
-                      <div className="h-2 overflow-hidden bg-[var(--border)]">
-                        <div
-                          className="h-full bg-[var(--muted-foreground)] opacity-50 transition-[width] duration-500 ease-out"
-                          style={{
-                            width: `${((issuesLastWeek / maxIssues) * 100).toFixed(0)}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-16 text-xs text-[var(--muted-foreground)]">
-                      {t("thisWeek")}
-                    </span>
-                    <div className="flex-1">
-                      <div className="h-2 overflow-hidden bg-[var(--border)]">
-                        <div
-                          className="h-full bg-[var(--success)]"
-                          style={{
-                            width: `${((issuesThisWeek / maxIssues) * 100).toFixed(0)}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Active Days Comparison */}
-            <div className="bg-[var(--control)] p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-sm text-[var(--muted-foreground)]">
-                  {t("activeDays")}
-                </span>
-                <span className="text-base font-semibold text-[var(--card-foreground)]">
-                  {summary.activeDays.thisWeek} / 7
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="w-16 text-xs text-[var(--muted-foreground)]">
-                    {t("lastWeek")}
-                  </span>
-                  <div className="flex-1">
-                    <div className="h-2 overflow-hidden bg-[var(--border)]">
-                      <div
-                        className="h-full bg-[var(--muted-foreground)]"
-                        style={{
-                          width: `${((summary.activeDays.lastWeek / maxActiveDays) * 100).toFixed(0)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-16 text-xs text-[var(--muted-foreground)]">
-                    {t("thisWeek")}
-                  </span>
-                  <div className="flex-1">
-                    <div className="h-2 overflow-hidden bg-[var(--border)]">
-                      <div
-                        className="h-full bg-[var(--success)]"
-                        style={{
-                          width: `${((summary.activeDays.thisWeek / maxActiveDays) * 100).toFixed(0)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Productivity Score */}
-            {summary.productivityScore && (
-              <div className="bg-[var(--control)] p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-[var(--muted-foreground)]">
-                    {t("productivityScore")}
-                  </span>
-                  <span className="text-base font-semibold text-[var(--card-foreground)]">
-                    {summary.productivityScore.current}
-                    <span
-                      className="ml-2 text-sm font-medium"
-                      style={{
-                        color:
-                          summary.productivityScore.current >=
-                          summary.productivityScore.previous
-                            ? "var(--success)"
-                            : "var(--destructive)",
-                      }}
-                    >
-                      {summary.productivityScore.current >=
-                      summary.productivityScore.previous
-                        ? "+"
-                        : ""}
-                      {summary.productivityScore.current -
-                        summary.productivityScore.previous}{" "}
-                      {t("vsLastWeek")}
-                    </span>
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Streak & Top Repo */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between bg-[var(--control)] p-4">
-                <span className="text-sm text-[var(--muted-foreground)]">
-                  {t("streak")}
-                </span>
-                <span className="text-base font-semibold text-[var(--card-foreground)]">
-                  {t("dayStreak", { count: summary.streak })}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3 bg-[var(--control)] p-4">
-                <span className="shrink-0 text-sm text-[var(--muted-foreground)]">
-                  {t("topRepo")}
-                </span>
-                <span
-                  className="min-w-0 truncate text-base font-semibold text-[var(--card-foreground)]"
-                  title={summary.topRepo ?? undefined}
-                >
-                  {summary.topRepo?.split("/").pop() ?? "-"}
-                </span>
-              </div>
-            </div>
-          </div>
-        ) : null)}
-    </div>
+/** One week's share of the bigger of the two. */
+function Bar({
+  label,
+  value,
+  of,
+  past,
+}: {
+  label: string;
+  value: number;
+  of: number;
+  past?: boolean;
+}) {
+  return (
+    <p data-past={past || undefined}>
+      <span>{label}</span>
+      <i>
+        <i style={{ width: `${(value / Math.max(value, of, 1)) * 100}%` }} />
+      </i>
+    </p>
   );
 }

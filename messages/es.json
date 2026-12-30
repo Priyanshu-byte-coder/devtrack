@@ -45,7 +45,6 @@
       "closeButton": "Cerrar",
       "selectStage": "Elige un nivel",
       "signInWithGitHub": "Iniciar sesión con GitHub",
-      "theme": "Tema",
       "starOnGitHub": "Danos una estrella en GitHub",
       "stages": {
         "leaderboard": {
@@ -161,9 +160,7 @@
       "modalTitle": "Atajos de teclado",
       "closeAria": "Cerrar atajos",
       "gotIt": "Entendido",
-      "themeAnnouncement": "{name} activado",
       "actions": {
-        "toggleTheme": "Cambiar tema",
         "toggleChart": "Alternar gráfico",
         "reloadData": "Recargar datos",
         "goToDashboard": "Ir al panel",
@@ -339,7 +336,6 @@
       "copyStatsAriaLabel": "Copiar estadísticas de racha al portapapeles",
       "saveImageButton": "Guardar imagen",
       "downloadStatsAriaLabel": "Descargar estadísticas de racha como imagen",
-      "moreInfoAbout": "Más información sobre {label}",
       "prevMonth": "← Ant",
       "nextMonth": "Sig →",
       "prevMonthAriaLabel": "Mes anterior",
@@ -348,7 +344,6 @@
       "legendFrozen": "Congelado",
       "legendMissed": "Perdido",
       "legendFuture": "Futuro",
-      "calendarFootnote": "Los días congelados se configuran mediante la opción de congelación de racha anterior.",
       "statusFrozen": "Congelado",
       "statusCommitted": "Con commit",
       "statusMissed": "Perdido"
@@ -737,14 +732,11 @@
     "title": "Configuración",
     "loadingLabel": "Cargando configuración",
     "languageTitle": "Idioma",
-    "languageDescription": "Elige el idioma de visualización usado en DevTrack.",
     "languageSelectLabel": "Idioma de visualización",
     "languageSaved": "Preferencia de idioma guardada",
     "languageSaveFailed": "No se pudo guardar la preferencia de idioma",
     "profileTitle": "Configuración del perfil",
     "profileDescription": "Gestiona tu perfil público, preferencias del panel e integraciones.",
-    "appearanceTitle": "Apariencia",
-    "appearanceDescription": "Elige el tema que se adapta a tu flujo de trabajo.",
     "weeklyDigestTitle": "Resumen semanal por correo",
     "weeklyDigestDescription": "Un correo semanal con tus hábitos de programación. Activado por defecto; desactívalo aquí cuando quieras.",
     "notificationsTitle": "Notificaciones",
@@ -770,7 +762,6 @@
     "stayAndSave": "Quedarse y guardar",
     "privacy": {
       "title": "Privacidad y datos",
-      "description": "Administra tu configuración de datos y privacidad",
       "exportTitle": "Exportar datos",
       "exportDescription": "Descarga un archivo ZIP portátil de todos tus datos de DevTrack.",
       "exportDetails": "Incluye: perfil y configuración, objetivos e historial de objetivos, datos de rachas y métricas de contribución. Las credenciales confidenciales nunca se incluyen. Limitado a una vez por hora.",
@@ -1330,7 +1321,7 @@
       "themeGroupAria": "Tema del mapa de calor",
       "themeDefault": "Predeterminado",
       "themeColourBlind": "Para daltónicos",
-      "themeCustom": "Tema",
+      "themeCustom": "Morado",
       "filterLabel": "Filtro:",
       "filterRepoAria": "Filtrar por repositorio",
       "filterLangAria": "Filtrar por lenguaje",
@@ -1463,7 +1454,7 @@
       "themeGroupAria": "Tema del gráfico",
       "themeDefault": "Predeterminado",
       "themeColourBlind": "Para daltónicos",
-      "themeCustom": "Tema",
+      "themeCustom": "Morado",
       "legendLess": "Menos",
       "legendMore": "Más",
       "errorLoading": "No se pudieron cargar los datos de horas productivas.",
@@ -1541,19 +1532,6 @@
       "description": "Tienes una racha de {streak} días. ¡No la rompas!",
       "viewStreak": "Ver racha",
       "dismiss": "Descartar aviso"
-    }
-  },
-  "themeMenu": {
-    "label": "Tema",
-    "chooseTheme": "Elegir tema",
-    "triggerAria": "Tema: {name}. Elegir tema",
-    "optionsAria": "Opciones de tema",
-    "selectTheme": "Seleccionar tema",
-    "descriptions": {
-      "arcade": "Noche azul marino, neón azul",
-      "daylight": "Claro y nítido",
-      "terminal": "CRT fósforo verde",
-      "synthwave": "Noche púrpura, rosa y cian"
     }
   },
   "buddy": {

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAccount } from "./AccountContext";
-import { useTheme } from "./ThemeContext";
 import {
   Bar,
   BarChart,
@@ -160,7 +159,6 @@ export default function RepoContributionDistribution({
   const t = useTranslations("repositories.contributionDistribution");
   const { selectedAccount } = useAccount();
   const unknownRepositoryName = t("unknownRepository");
-  const { theme } = useTheme();
   const [colors, setColors] = useState<string[]>([]);
 
   useEffect(() => {
@@ -176,7 +174,7 @@ export default function RepoContributionDistribution({
       style.getPropertyValue("--chart-8").trim() || "var(--chart-8)",
     ];
     setColors(resolvedColors);
-  }, [theme]);
+  }, []);
 
   const activeColors =
     colors.length > 0

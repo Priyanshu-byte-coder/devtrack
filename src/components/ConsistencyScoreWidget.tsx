@@ -12,8 +12,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { BarChart3 } from "lucide-react";
-import SectionHeader from "@/components/SectionHeader";
+import {
+  BlockBar,
+  CHART_AXIS,
+  CHART_GRID,
+  CHART_TOOLTIP,
+} from "@/components/dashboard/chart";
+import Facts from "@/components/dashboard/Facts";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import { useAccount } from "@/components/AccountContext";
 import {
   isRecentlyActiveFromScore,
@@ -21,102 +27,12 @@ import {
 } from "@/lib/consistency-score";
 
 const GRADE_COLORS: Record<ConsistencyScoreResult["grade"], string> = {
-  S: "bg-success/15 text-success border-success/30",
-  A: "bg-accent/15 text-accent border-accent/30",
-  B: "bg-warning/15 text-warning border-warning/30",
-  C: "bg-warning/10 text-warning border-warning/25",
-  D: "bg-destructive/15 text-destructive border-destructive/30",
+  S: "var(--c-green)",
+  A: "var(--c-cyan)",
+  B: "var(--c-gold)",
+  C: "var(--c-orange)",
+  D: "var(--c-red)",
 };
-
-const GRADE_RING_COLORS: Record<ConsistencyScoreResult["grade"], string> = {
-  S: "var(--success)",
-  A: "var(--accent)",
-  B: "var(--warning)",
-  C: "var(--warning)",
-  D: "var(--destructive)",
-};
-
-function CircularProgress({
-  score,
-  grade,
-}: {
-  score: number;
-  grade: ConsistencyScoreResult["grade"];
-}) {
-  const radius = 52;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (score / 100) * circumference;
-  const strokeColor = GRADE_RING_COLORS[grade];
-
-  return (
-    <div className="relative flex h-32 w-32 items-center justify-center">
-      <svg
-        className="h-32 w-32 -rotate-90"
-        viewBox="0 0 120 120"
-        aria-hidden="true"
-      >
-        <circle
-          cx="60"
-          cy="60"
-          r={radius}
-          fill="none"
-          stroke="var(--control)"
-          strokeWidth="10"
-        />
-        <circle
-          cx="60"
-          cy="60"
-          r={radius}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="10"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          className="transition-[stroke-dashoffset] duration-700 ease-out"
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-3xl font-bold text-[var(--card-foreground)]">
-          {score}
-        </span>
-        <span className="text-xs text-[var(--muted-foreground)]">/ 100</span>
-      </div>
-    </div>
-  );
-}
-
-function ConsistencyScoreSkeleton() {
-  const t = useTranslations("activity.consistencyScore");
-  return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label={t("loadingAria")}
-      className="px-frame bg-[var(--card)] p-6 flex flex-col h-full"
-    >
-      <div
-        className="h-6 w-40 bg-[var(--card-muted)] rounded mb-6 animate-pulse"
-        aria-hidden="true"
-      />
-      <div className="flex justify-center mb-6" aria-hidden="true">
-        <div className="h-32 w-32 rounded-full bg-[var(--card-muted)] animate-pulse" />
-      </div>
-      <div className="grid grid-cols-2 gap-4 mb-6" aria-hidden="true">
-        {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className="h-20 bg-[var(--card-muted)] rounded-lg animate-pulse"
-          />
-        ))}
-      </div>
-      <div
-        className="h-40 w-full bg-[var(--card-muted)] rounded-lg animate-pulse"
-        aria-hidden="true"
-      />
-    </div>
-  );
-}
 
 /** Formats a `yyyy-MM` month key as a short month in the UI language. */
 function formatMonth(monthKey: string, locale: string): string {
@@ -182,40 +98,37 @@ export default function ConsistencyScoreWidget() {
     fetchScore();
   }, [fetchScore]);
 
-  if (loading) {
-    return <ConsistencyScoreSkeleton />;
-  }
-
-  if (error) {
+  if (loading || error || !data) {
     return (
-      <div className="px-frame bg-[var(--card)] p-6">
-        <SectionHeader title={t("title")} />
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={() => fetchScore()}
-            className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
-          >
-            {t("tryAgain")}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="px-frame bg-[var(--card)] p-6">
-        <SectionHeader title={t("title")} />
-        <div className="flex h-[320px] flex-col items-center justify-center text-center">
-          <BarChart3
-            className="mb-3 h-8 w-8 text-[var(--muted-foreground)]"
-            aria-hidden="true"
+      <Widget title={t("title")} tone="var(--c-gold)">
+        {loading ? (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label={t("loadingAria")}
+            className="dash-wait h-[300px]"
           />
-          <p className="text-sm text-[var(--muted-foreground)]">{t("empty")}</p>
-        </div>
-      </div>
+        ) : error ? (
+          <WidgetMessage
+            error
+            action={
+              <button
+                type="button"
+                onClick={() => fetchScore()}
+                className="nd-btn nd-btn-alt"
+              >
+                {t("tryAgain")}
+              </button>
+            }
+          >
+            <p>{error}</p>
+          </WidgetMessage>
+        ) : (
+          <WidgetMessage>
+            <p>{t("empty")}</p>
+          </WidgetMessage>
+        )}
+      </Widget>
     );
   }
 
@@ -223,102 +136,67 @@ export default function ConsistencyScoreWidget() {
     ...entry,
     label: formatMonth(entry.month, locale),
   }));
-
-  const stats = [
-    {
-      label: t("weeklyConsistency"),
-      value: `${data.weeklyConsistency}%`,
-    },
-    {
-      label: t("streakQuality"),
-      value: `${Math.round(data.streakQuality * 100)}%`,
-    },
-    {
-      label: t("longestGap"),
-      value: t("days", { count: data.longestGap }),
-    },
-    {
-      label: t("recentActivity"),
-      value: isRecentlyActiveFromScore(data) ? t("active") : t("inactive"),
-    },
-  ];
+  const color = GRADE_COLORS[data.grade];
 
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <SectionHeader title={t("title")} />
-        <span
-          className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-bold ${GRADE_COLORS[data.grade]}`}
-        >
-          {data.grade}
-        </span>
-      </div>
+    <Widget title={t("title")} tone="var(--c-gold)">
+      <div className="dash-split">
+        <div>
+          <p className="dash-big">
+            <b style={{ color }}>{data.score}</b>
+            <span>/ 100</span>
+            <strong style={{ background: color }}>{data.grade}</strong>
+          </p>
+          <p className="my-8 text-lg text-[var(--foreground)]">
+            {t(`tips.${data.improvementTip}`)}
+          </p>
+          <Facts
+            facts={[
+              {
+                label: t("weeklyConsistency"),
+                value: `${data.weeklyConsistency}%`,
+              },
+              {
+                label: t("streakQuality"),
+                value: `${Math.round(data.streakQuality * 100)}%`,
+              },
+              {
+                label: t("longestGap"),
+                value: t("days", { count: data.longestGap }),
+              },
+              {
+                label: t("recentActivity"),
+                value: isRecentlyActiveFromScore(data)
+                  ? t("active")
+                  : t("inactive"),
+              },
+            ]}
+          />
+        </div>
 
-      <div className="mb-6 flex justify-center">
-        <CircularProgress score={data.score} grade={data.grade} />
+        <div className="h-[330px] min-w-0">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={monthlyTrend} barCategoryGap="14%">
+              <CartesianGrid {...CHART_GRID} />
+              <XAxis {...CHART_AXIS} dataKey="label" />
+              <YAxis {...CHART_AXIS} allowDecimals={false} width={36} />
+              <Tooltip
+                {...CHART_TOOLTIP}
+                formatter={(value: any) => [
+                  t("days", { count: Number(value) }),
+                  t("activeDays"),
+                ]}
+              />
+              <Bar
+                dataKey="activeDays"
+                fill="var(--c-gold)"
+                shape={<BlockBar />}
+                isAnimationActive={false}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
-
-      <div className="mb-6 grid grid-cols-2 gap-3">
-        {stats.map((stat) => (
-          <div key={stat.label} className="bg-[var(--control)] p-4 text-center">
-            <div className="text-lg font-bold text-[var(--accent)]">
-              {stat.value}
-            </div>
-            <div className="mt-1 text-xs text-[var(--muted-foreground)]">
-              {stat.label}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="mb-4 h-44 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={monthlyTrend}
-            margin={{ top: 4, right: 4, left: -16, bottom: 0 }}
-          >
-            <CartesianGrid
-              strokeDasharray="3 3"
-              stroke="var(--border)"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="label"
-              tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <YAxis
-              allowDecimals={false}
-              tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <Tooltip
-              cursor={{ fill: "var(--control)" }}
-              contentStyle={{
-                backgroundColor: "var(--card)",
-                border: "1px solid var(--border)",
-                borderRadius: "8px",
-                color: "var(--card-foreground)",
-              }}
-              formatter={(value: any) => [
-                t("days", { count: Number(value) }),
-                t("activeDays"),
-              ]}
-            />
-            <Bar
-              dataKey="activeDays"
-              fill="var(--accent)"
-              radius={[4, 4, 0, 0]}
-            />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-sm text-[var(--muted-foreground)]">
-        {t(`tips.${data.improvementTip}`)}
-      </div>
-    </div>
+    </Widget>
   );
 }

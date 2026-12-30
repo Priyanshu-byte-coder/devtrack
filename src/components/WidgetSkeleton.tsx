@@ -13,7 +13,7 @@ export default function WidgetSkeleton({
 }: WidgetSkeletonProps) {
   return (
     <div
-      className={`px-frame bg-[var(--card)] p-4 sm:p-6 ${className}`}
+      className={`border-t-8 border-[var(--control-hover)] pt-5 ${className}`}
       role="status"
       aria-live="polite"
       aria-busy="true"
@@ -25,5 +25,5 @@ export default function WidgetSkeleton({
 }
 
 export function SkeletonBlock({ className = "" }: { className?: string }) {
-  return <div className={`skeleton-shimmer rounded ${className}`} />;
+  return <div className={`animate-pulse bg-[var(--control)] ${className}`} />;
 }

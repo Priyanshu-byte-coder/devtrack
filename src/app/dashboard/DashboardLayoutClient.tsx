@@ -32,14 +32,15 @@ function TokenRevokedBanner({
   const t = useTranslations("dashboard.layoutBanners");
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-4 bg-destructive px-6 py-3 text-destructive-foreground shadow-lg">
-      <div className="flex items-center gap-3">
-        <span className="text-xl">⚠️</span>
-        <p className="text-sm font-medium">{t("tokenRevokedMessage")}</p>
-      </div>
+    <div
+      role="alert"
+      className="fixed inset-x-0 top-0 z-[60] flex flex-wrap items-center justify-between gap-4 bg-[var(--c-red)] px-[var(--pad)] py-3 text-[17px] font-semibold text-[#05070f]"
+    >
+      <p>{t("tokenRevokedMessage")}</p>
       <button
+        type="button"
         onClick={onReauthenticate}
-        className="rounded-lg bg-card px-4 py-2 text-sm font-semibold text-destructive hover:bg-destructive-muted transition-colors"
+        className="nd-btn nd-btn-alt"
       >
         {t("reauthenticate")}
       </button>
@@ -47,7 +48,11 @@ function TokenRevokedBanner({
   );
 }
 
-export default function DashboardLayoutClient({ children }: { children: ReactNode }) {
+export default function DashboardLayoutClient({
+  children,
+}: {
+  children: ReactNode;
+}) {
   const router = useRouter();
   const t = useTranslations("dashboard.layoutBanners");
   // The dashboard page redirects signed-out visitors on the server. Client-side

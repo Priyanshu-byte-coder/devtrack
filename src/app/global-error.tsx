@@ -2,12 +2,6 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
-import {
-  DEFAULT_THEME,
-  getThemeDefinition,
-  LIGHT_THEME,
-  resolveThemeId,
-} from "@/lib/themes";
 import { Silkscreen } from "next/font/google";
 import "./globals.css";
 
@@ -29,27 +23,15 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     Sentry.captureException(error);
-
-    // Restore the saved theme because the root layout is unavailable.
-    try {
-      const stored = resolveThemeId(localStorage.getItem("theme"));
-      const theme =
-        stored ??
-        (window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? DEFAULT_THEME
-          : LIGHT_THEME);
-      const isDark = getThemeDefinition(theme).mode === "dark";
-
-      document.documentElement.dataset.theme = theme;
-      document.documentElement.classList.toggle("dark", isDark);
-      document.documentElement.style.colorScheme = isDark ? "dark" : "light";
-    } catch {
-      // Keep the default CSS theme if localStorage is unavailable.
-    }
   }, [error]);
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-theme="arcade"
+      className="dark"
+      style={{ colorScheme: "dark" }}
+    >
       <body
         className={`${pixel.variable} min-h-screen bg-background text-foreground antialiased`}
       >

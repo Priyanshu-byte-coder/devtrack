@@ -9,25 +9,28 @@ import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
-import { useKeepInViewport } from "@/hooks/useKeepInViewport";
+import CustomRange from "@/components/dashboard/CustomRange";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
 import type { CommitItem } from "@/lib/github";
-import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
-import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
-import { nativeSelectClass } from "@/components/ui/select";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import {
-  BarChart,
-  Bar,
-  LineChart,
-  Line,
-  AreaChart,
+  BlockBar,
+  CHART_AXIS,
+  CHART_GRID,
+  CHART_TOOLTIP,
+  chartDay,
+} from "@/components/dashboard/chart";
+import {
   Area,
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
 } from "recharts";
 
 interface DayData {
@@ -197,7 +200,6 @@ export default function ContributionGraph() {
   const [appliedFrom, setAppliedFrom] = useState("");
   const [appliedTo, setAppliedTo] = useState("");
   const [showPopover, setShowPopover] = useState(false);
-  const popoverBoxRef = useKeepInViewport<HTMLDivElement>(showPopover);
   const [customLabel, setCustomLabel] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -515,74 +517,55 @@ export default function ContributionGraph() {
     ? getTotalCommits(data)
     : getTotalCommits(displayData as DayData[]);
 
-  if (loading) {
-    return (
-      <WidgetSkeleton
-        title={t("commitsChart.title")}
-        className="transition-[opacity,transform] duration-300 fade-in-up"
-      >
-        <div className="flex justify-between items-center mb-4">
-          <SkeletonBlock className="h-6 w-32" />
-          <SkeletonBlock className="h-8 w-64" />
-        </div>
-        <SkeletonBlock className="h-[220px] w-full" />
-      </WidgetSkeleton>
-    );
-  }
+  const formatDay = chartDay(locale);
+  const series = hasFriendData
+    ? [
+        {
+          key: "you",
+          color: "var(--c-cyan)",
+          name: t("commitsChart.youSeries"),
+        },
+        { key: "friend", color: "var(--c-gold)", name: `${compareUser}` },
+      ]
+    : [
+        {
+          key: compareMode ? "you" : "commits",
+          color: "var(--c-cyan)",
+          name: t("commitsChart.title"),
+        },
+      ];
+
+  const chip = "nd-line nd-chip";
 
   return (
-    <div
+    <Widget
       id="contribution-activity"
-      className="px-frame bg-[var(--card)] p-4 sm:p-6 fade-in-up"
-    >
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            {compareMode && compareUser
-              ? t("commitsChart.compareTitle", { user: compareUser })
-              : t("commitsChart.title")}
-          </h2>
-          {compareMode && compareError && (
-            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              {compareError}
-            </p>
-          )}
-          {compareMode && compareLoading && (
-            <p className="text-xs text-[var(--muted-foreground)] mt-1">
-              {t("commitsChart.loadingFriend")}
-            </p>
-          )}
-          {!compareMode && !loading && !error && (
-            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              {t("commitsChart.totalCommits", { count: totalCommits })}
-              {partialReason && (
-                <span className="block mt-1" role="status">
-                  {t("commitsChart.partialHistory", { reason: partialReason })}
-                </span>
-              )}
-            </p>
-          )}
-        </div>
+      tone="var(--c-cyan)"
+      busy={loading}
+      title={
+        compareMode && compareUser
+          ? t("commitsChart.compareTitle", { user: compareUser })
+          : t("commitsChart.title")
+      }
+      controls={
+        <>
+          <span className={`${chip} dash-select`}>
+            <select
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+              aria-label="Filter by repository"
+            >
+              <option value="all">{t("commitsChart.allRepos")}</option>
+              {repoOptions.map((r) => (
+                <option key={r} value={r}>
+                  {r.split("/")[1]}
+                </option>
+              ))}
+            </select>
+          </span>
 
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-          {/* Repo Filter */}
-          <select
-            value={repo}
-            onChange={(e) => setRepo(e.target.value)}
-            aria-label="Filter by repository"
-            className={`${nativeSelectClass} h-10 px-2.5 text-xs hover:bg-[var(--control-hover)]`}
-          >
-            <option value="all">{t("commitsChart.allRepos")}</option>
-            {repoOptions.map((r) => (
-              <option key={r} value={r}>
-                {r.split("/")[1]}
-              </option>
-            ))}
-          </select>
-
-          {/* Range buttons */}
           <div
-            className={arcadeToggleBarClass}
+            className="dash-choice"
             role="group"
             aria-label={t("commitsChart.rangeGroupAria")}
           >
@@ -593,105 +576,59 @@ export default function ContributionGraph() {
                 onClick={() => handleRangeChange(r.days)}
                 aria-label={t("commitsChart.rangeAria", { days: r.days })}
                 aria-pressed={days === r.days && !customLabel}
-                className={arcadeTabClass(days === r.days && !customLabel)}
+                className={chip}
               >
                 {r.label}
               </button>
             ))}
-          </div>
-
-          {/* Custom date range */}
-          <div className={`relative ${arcadeToggleBarClass}`} ref={popoverRef}>
-            <button
-              type="button"
-              onClick={() => setShowPopover((v) => !v)}
-              aria-label={
+            <CustomRange
+              open={showPopover}
+              onToggle={() => setShowPopover((v) => !v)}
+              boxRef={popoverRef}
+              chip={customLabel ?? t("commitsChart.customButton")}
+              chipLabel={
                 customLabel
                   ? t("commitsChart.customAriaWithLabel", {
                       label: customLabel,
                     })
                   : t("commitsChart.customAria")
               }
-              aria-expanded={showPopover}
-              className={arcadeTabClass(Boolean(customLabel))}
-            >
-              {customLabel ?? t("commitsChart.customButton")}
-            </button>
-
-            {showPopover && (
-              <div
-                ref={popoverBoxRef}
-                className="absolute right-0 top-full z-50 mt-1.5 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg"
-              >
-                <p className="text-sm font-medium text-[var(--foreground)] mb-3">
-                  {t("commitsChart.customTitle")}
-                </p>
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("commitsChart.startDate")}
-                    <input
-                      type="date"
-                      value={customFrom}
-                      max={today}
-                      onChange={(e) => {
-                        setCustomFrom(e.target.value);
-                        if (!customTo) {
-                          setCustomTo(today);
-                        }
-                      }}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                    />
-                  </label>
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("commitsChart.endDate")}
-                    <input
-                      type="date"
-                      value={customTo}
-                      max={today}
-                      onChange={(e) => setCustomTo(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                    />
-                  </label>
-                  {customError && (
-                    <p className="text-xs text-[var(--destructive)]">
-                      {customError}
-                    </p>
-                  )}
-                  {customLabel && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCustomLabel(null);
-                        setCustomFrom("");
-                        setCustomTo("");
-                        setAppliedFrom("");
-                        setAppliedTo("");
-                        setCustomError(null);
-                        setShowPopover(false);
-                      }}
-                      className="w-full rounded-md border border-[var(--border)] py-1.5 text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                    >
-                      {t("commitsChart.clear")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleCustomApply}
-                    className="mt-1 w-full rounded-md bg-[var(--accent)] py-1.5 text-sm font-medium text-[var(--background)] hover:opacity-90 transition-opacity active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                  >
-                    {t("commitsChart.apply")}
-                  </button>
-                </div>
-              </div>
-            )}
+              active={customLabel !== null}
+              title={t("commitsChart.customTitle")}
+              from={customFrom}
+              to={customTo}
+              max={today}
+              onFrom={setCustomFrom}
+              onTo={setCustomTo}
+              error={customError}
+              onApply={handleCustomApply}
+              onClear={
+                customLabel
+                  ? () => {
+                      setCustomLabel(null);
+                      setCustomFrom("");
+                      setCustomTo("");
+                      setAppliedFrom("");
+                      setAppliedTo("");
+                      setCustomError(null);
+                      setShowPopover(false);
+                    }
+                  : undefined
+              }
+              labels={{
+                start: t("commitsChart.startDate"),
+                end: t("commitsChart.endDate"),
+                apply: t("commitsChart.apply"),
+                clear: t("commitsChart.clear"),
+              }}
+            />
           </div>
 
-          {/* Chart Toggle Buttons */}
-          {displayData.length > 0 && !error && (
+          {(loading || displayData.length > 0) && !error && (
             <div
               role="group"
               aria-label={t("commitsChart.chartTypeAria")}
-              className={arcadeToggleBarClass}
+              className="dash-choice [&>*]:![--line:var(--c-purple)]"
             >
               {charts.map((chart) => (
                 <button
@@ -699,7 +636,7 @@ export default function ContributionGraph() {
                   type="button"
                   onClick={() => setChartType(chart.key)}
                   aria-pressed={chartType === chart.key}
-                  className={arcadeTabClass(chartType === chart.key)}
+                  className={chip}
                 >
                   {t(`commitsChart.${chart.labelKey}`)}
                 </button>
@@ -707,226 +644,116 @@ export default function ContributionGraph() {
             </div>
           )}
 
-          {/* Clear compare button */}
           {compareMode && (
             <button
               type="button"
               onClick={handleClearCompare}
               aria-label={t("commitsChart.clearCompareAria")}
-              className={arcadeTabClass(
-                false,
-                "border border-[var(--border)] bg-[var(--background)]"
-              )}
+              className={`${chip} ![--line:var(--c-gold)]`}
             >
               {t("commitsChart.clear")}
             </button>
           )}
-        </div>
-      </div>
+        </>
+      }
+    >
+      {compareMode && compareError && <p role="status">{compareError}</p>}
+      {compareMode && compareLoading && (
+        <p role="status">{t("commitsChart.loadingFriend")}</p>
+      )}
 
-      {error ? (
-        <div className="flex h-[220px] items-center rounded-lg border border-[var(--border)] bg-[var(--background)] px-4">
-          <p className="text-sm text-[var(--muted-foreground)]">
+      {loading ? (
+        <div role="status" className="dash-wait h-[300px]">
+          <span className="sr-only">Loading {t("commitsChart.title")}…</span>
+        </div>
+      ) : error ? (
+        <WidgetMessage error>
+          <p>
             {error} {t("commitsChart.tryRefreshing")}
           </p>
-        </div>
+        </WidgetMessage>
       ) : displayData.length === 0 ? (
-        <p className="flex h-[220px] items-center justify-center rounded-lg border border-dashed border-[var(--border)] bg-[var(--background)] px-4 text-sm text-[var(--muted-foreground)]">
-          {t("commitsChart.emptyState", { days })}
-        </p>
+        <WidgetMessage>
+          <p>{t("commitsChart.emptyState", { days })}</p>
+        </WidgetMessage>
       ) : (
-        <div className="h-[220px] w-full overflow-hidden">
+        <div className="h-[300px]">
           <ResponsiveContainer width="100%" height="100%">
-            {chartType === "bar" ? (
-              <BarChart data={displayData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey={compareMode ? "date" : "day"} hide />
-                <YAxis stroke="var(--muted-foreground)" allowDecimals={false} />
-                <Tooltip
-                  trigger={tooltipTrigger}
-                  contentStyle={{
-                    background: "var(--card)",
-                    color: "var(--foreground)",
-                    border: "1px solid var(--border)",
-                    borderRadius: "8px",
-                  }}
-                  labelStyle={{
-                    color: "var(--foreground)",
-                    fontSize: "12px",
-                  }}
-                  cursor={false}
-                />
-                {hasFriendData && (
-                  <Legend
-                    wrapperStyle={{
-                      color: "var(--muted-foreground)",
-                      fontSize: "12px",
-                    }}
-                    className="hidden sm:block"
-                  />
-                )}
-
-                {compareMode && hasFriendData ? (
-                  <>
-                    <Bar
-                      dataKey="you"
-                      fill="var(--accent)"
-                      radius={[4, 4, 0, 0]}
-                      name={t("commitsChart.youSeries")}
-                    />
-                    <Bar
-                      dataKey="friend"
-                      fill="var(--muted-foreground)"
-                      radius={[4, 4, 0, 0]}
-                      name={`${compareUser}`}
-                    />
-                  </>
-                ) : (
+            <ComposedChart data={displayData} barCategoryGap="14%">
+              <CartesianGrid {...CHART_GRID} />
+              <XAxis
+                {...CHART_AXIS}
+                dataKey={compareMode ? "date" : "day"}
+                tickFormatter={formatDay}
+                minTickGap={36}
+              />
+              <YAxis {...CHART_AXIS} allowDecimals={false} width={40} />
+              <Tooltip
+                {...CHART_TOOLTIP}
+                trigger={tooltipTrigger}
+                labelFormatter={formatDay}
+              />
+              {hasFriendData && <Legend iconType="square" />}
+              {series.map(({ key, color, name }) =>
+                chartType === "bar" ? (
                   <Bar
-                    dataKey="commits"
-                    fill="var(--accent)"
-                    radius={[4, 4, 0, 0]}
+                    key={key}
+                    dataKey={key}
+                    name={name}
+                    fill={color}
+                    shape={<BlockBar />}
+                    isAnimationActive={false}
                   />
-                )}
-              </BarChart>
-            ) : chartType === "line" ? (
-              <LineChart data={displayData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey={compareMode ? "date" : "day"} hide />
-                <YAxis stroke="var(--muted-foreground)" allowDecimals={false} />
-                <Tooltip
-                  trigger={tooltipTrigger}
-                  contentStyle={{
-                    background: "var(--card)",
-                    color: "var(--foreground)",
-                    border: "1px solid var(--border)",
-                    borderRadius: "8px",
-                  }}
-                  labelStyle={{
-                    color: "var(--foreground)",
-                    fontSize: "12px",
-                  }}
-                  cursor={false}
-                />
-
-                {hasFriendData && (
-                  <Legend
-                    wrapperStyle={{
-                      color: "var(--muted-foreground)",
-                      fontSize: "12px",
-                    }}
-                    className="hidden sm:block"
-                  />
-                )}
-
-                {compareMode && hasFriendData ? (
-                  <>
-                    <Line
-                      type="monotone"
-                      dataKey="you"
-                      stroke="var(--accent)"
-                      strokeWidth={2}
-                      dot={false}
-                      name={t("commitsChart.youSeries")}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="friend"
-                      stroke="var(--muted-foreground)"
-                      strokeWidth={2}
-                      strokeDasharray="4 4"
-                      dot={false}
-                      name={`${compareUser}`}
-                    />
-                  </>
-                ) : (
+                ) : chartType === "line" ? (
                   <Line
-                    type="monotone"
-                    dataKey="commits"
-                    stroke="var(--accent)"
-                    strokeWidth={2}
+                    key={key}
+                    type="step"
+                    dataKey={key}
+                    name={name}
+                    stroke={color}
+                    strokeWidth={4}
                     dot={false}
                   />
-                )}
-              </LineChart>
-            ) : (
-              <AreaChart data={displayData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey={compareMode ? "date" : "day"} hide />
-                <YAxis stroke="var(--muted-foreground)" allowDecimals={false} />
-                <Tooltip
-                  contentStyle={{
-                    background: "var(--card)",
-                    color: "var(--foreground)",
-                    border: "1px solid var(--border)",
-                    borderRadius: "8px",
-                  }}
-                  labelStyle={{
-                    color: "var(--foreground)",
-                    fontSize: "12px",
-                  }}
-                  cursor={false}
-                />
-
-                {hasFriendData && (
-                  <Legend
-                    wrapperStyle={{
-                      color: "var(--muted-foreground)",
-                      fontSize: "12px",
-                    }}
-                    className="hidden sm:block"
-                  />
-                )}
-
-                {compareMode && hasFriendData ? (
-                  <>
-                    <Area
-                      type="monotone"
-                      dataKey="you"
-                      stroke="var(--accent)"
-                      fill="var(--accent)"
-                      fillOpacity={0.3}
-                      name={t("commitsChart.youSeries")}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="friend"
-                      stroke="var(--muted-foreground)"
-                      fill="var(--muted-foreground)"
-                      fillOpacity={0.3}
-                      name={`${compareUser}`}
-                    />
-                  </>
                 ) : (
                   <Area
-                    type="monotone"
-                    dataKey="commits"
-                    stroke="var(--accent)"
-                    fill="var(--accent)"
-                    fillOpacity={0.3}
+                    key={key}
+                    type="step"
+                    dataKey={key}
+                    name={name}
+                    stroke={color}
+                    strokeWidth={4}
+                    fill={color}
+                    fillOpacity={hasFriendData ? 0.35 : 1}
                   />
-                )}
-              </AreaChart>
-            )}
+                )
+              )}
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
       )}
 
-      {updatedLabel && !compareMode && (
-        <p className="mt-2 text-right text-xs text-[var(--muted-foreground)]">
-          {updatedLabel}
-        </p>
-      )}
-
-      {compareMode && compareUser && !compareLoading && !compareError && (
-        <p className="mt-2 text-right text-xs text-[var(--muted-foreground)]">
-          {t("commitsChart.comparingWith", { user: compareUser })}
+      {!loading && !error && (
+        <p className="mt-4 flex flex-wrap justify-between gap-x-6 gap-y-1">
+          <span>
+            {compareMode
+              ? compareUser &&
+                !compareLoading &&
+                !compareError &&
+                t("commitsChart.comparingWith", { user: compareUser })
+              : t("commitsChart.totalCommits", { count: totalCommits })}
+          </span>
+          {partialReason && !compareMode && (
+            <span role="status">
+              {t("commitsChart.partialHistory", { reason: partialReason })}
+            </span>
+          )}
+          {!compareMode && <span>{updatedLabel}</span>}
         </p>
       )}
 
       {!compareMode && (
         <CommitSearchPanel commits={commits} loading={loading} />
       )}
-    </div>
+    </Widget>
   );
 }

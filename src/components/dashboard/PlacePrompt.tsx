@@ -2,7 +2,7 @@
 
 import Link from "@/components/Link";
 import { useEffect, useState } from "react";
-import PixelArt from "@/components/pixel/PixelArt";
+import Notice from "@/components/dashboard/Notice";
 import { boardWelcomePending } from "@/components/dashboard/BoardWelcome";
 import { countryName, placeLabel } from "@/lib/places";
 
@@ -160,80 +160,60 @@ export default function PlacePrompt({
 
   if (state.kind === "none") return null;
 
-  return (
-    <section
-      aria-label="Place leaderboards"
-      className="px-frame mb-6 flex flex-col gap-4 bg-[var(--card)] p-4 sm:flex-row sm:items-center"
-    >
-      <span className="hud-icon-gem shrink-0 self-start sm:self-center">
-        <PixelArt icon="gem" scale={3} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]">
-          New: place boards
-        </p>
-        {state.kind === "filled" ? (
-          <p className="mt-1 break-words text-sm leading-6 text-[var(--card-foreground)]">
-            We filled in your place from your GitHub profile:{" "}
-            <strong className="font-semibold">
-              {[state.place, state.college].filter(Boolean).join(" · ")}
-            </strong>
-            . You now also rank on those boards.{" "}
-            {state.college
-              ? "Wrong? Change it in Settings."
-              : "Wrong, or want to add your college? Change it in Settings."}
-          </p>
-        ) : (
-          <p className="mt-1 break-words text-sm leading-6 text-[var(--card-foreground)]">
-            See how you rank in your country, state, city and college.
-            {state.hint ? (
-              <>
-                {" "}
-                Your GitHub profile says{" "}
-                <strong className="font-semibold">{state.hint}</strong>.
-              </>
-            ) : null}{" "}
-            Set your place to join those boards.
-          </p>
-        )}
-      </div>
-      <div className="-m-1 flex shrink-0 flex-wrap items-center gap-2">
-        {state.kind === "filled" ? (
+  if (state.kind === "filled")
+    return (
+      <Notice
+        label="Place leaderboards"
+        tone="var(--c-cyan)"
+        title="Is this where you play?"
+        actions={
           <>
-            <button
-              type="button"
-              onClick={dismiss}
-              className="px-btn px-btn-sm"
-            >
+            <button type="button" onClick={dismiss} className="nd-btn">
               Looks right
             </button>
             <Link
               href={SETTINGS_HREF}
               onClick={openSettings}
-              className="px-btn px-btn-sm px-btn-ghost"
+              className="nd-btn nd-btn-alt"
             >
               Change
             </Link>
           </>
-        ) : (
+        }
+      >
+        <p>
+          <b>{[state.place, state.college].filter(Boolean).join(" · ")}</b>,
+          from your GitHub profile. You now rank on those boards too.
+          {!state.college && " You can also add your college."}
+        </p>
+      </Notice>
+    );
+
+  return (
+    <Notice
+      label="Place leaderboards"
+      tone="var(--c-cyan)"
+      title="Join your city's board"
+      actions={
+        <>
+          <Link href={SETTINGS_HREF} onClick={openSettings} className="nd-btn">
+            Set my place
+          </Link>
+          <button type="button" onClick={dismiss} className="nd-btn nd-btn-alt">
+            Not now
+          </button>
+        </>
+      }
+    >
+      <p>
+        See how you rank in your country, state, city and college.
+        {state.hint && (
           <>
-            <Link
-              href={SETTINGS_HREF}
-              onClick={openSettings}
-              className="px-btn px-btn-sm"
-            >
-              Set my place
-            </Link>
-            <button
-              type="button"
-              onClick={dismiss}
-              className="px-btn px-btn-sm px-btn-ghost"
-            >
-              Not now
-            </button>
+            {" "}
+            GitHub says you&apos;re in <b>{state.hint}</b>.
           </>
         )}
-      </div>
-    </section>
+      </p>
+    </Notice>
   );
 }
