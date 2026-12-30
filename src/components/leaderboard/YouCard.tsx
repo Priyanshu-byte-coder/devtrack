@@ -1,10 +1,12 @@
 import Link from "@/components/Link";
+import RankWatcher from "@/components/gamification/RankWatcher";
 import { countryName } from "@/lib/places";
 import {
   placeFilterKey,
   type MyRank,
   type PlaceFilter,
 } from "@/lib/leaderboard-places";
+import type { LeaderboardMembership } from "@/lib/leaderboard-membership";
 import { SCOPE_LABELS } from "@/components/leaderboard/PlaceScope";
 
 const fmt = new Intl.NumberFormat("en-US");
@@ -82,6 +84,7 @@ export default function YouCard({
   chase,
   wouldBe,
   filtered = false,
+  membership = "out",
 }: {
   /** The open board's name: "World", "Gujarat, India". */
   board: string;
@@ -97,7 +100,22 @@ export default function YouCard({
   wouldBe: { rank: number; total: number } | null;
   /** A language or period filter is on: missing may mean filtered out. */
   filtered?: boolean;
+  /** For someone with no rank: whether one is coming. */
+  membership?: LeaderboardMembership;
 }) {
+  if (ranks.length === 0 && !filtered && membership !== "out") {
+    return (
+      <section aria-label="Your rank" className="lb-you">
+        <div className="lb-you__slab">
+          <RankWatcher
+            board="all"
+            start={membership === "new" ? "counting" : "late"}
+            titleClass="nd-h3"
+          />
+        </div>
+      </section>
+    );
+  }
   if (ranks.length === 0) {
     return (
       <section aria-label="Your rank" className="lb-you">
@@ -111,7 +129,7 @@ export default function YouCard({
             <p>
               {filtered
                 ? "Clear the filters to see your rank."
-                : "Make your profile public and your rank shows up with the next daily update."}
+                : "Make your profile public and your rank shows up in about a minute."}
             </p>
           </div>
           {!filtered && (

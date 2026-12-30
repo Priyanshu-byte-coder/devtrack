@@ -94,6 +94,7 @@ import StagePlayers, {
 } from "@/components/leaderboard/stagePlayers";
 import TierBoard from "@/components/leaderboard/TierBoard";
 import TierSteps from "@/components/leaderboard/TierSteps";
+import { leaderboardMembership } from "@/lib/leaderboard-membership";
 import YouCard, { type YouChase } from "@/components/leaderboard/YouCard";
 import { COLLAPSED_ROWS } from "@/components/leaderboard/bar";
 import type { Tier } from "@/lib/gamification/scoring";
@@ -325,6 +326,11 @@ async function LeaderboardTable({
           viewerPlace
         )
       : [];
+  const youFiltered = Boolean(filters.lang) || filters.period !== "all";
+  const membership =
+    leaderboard && viewer && !followingView && !youFiltered && !ranks.length
+      ? await leaderboardMembership({ login: viewer.login })
+      : "out";
   if (leaderboard && placed) {
     const placeLogins = await loadPlacePlayers(filters.place).catch(() => null);
     if (viewer && placeLogins) {
@@ -555,7 +561,8 @@ async function LeaderboardTable({
                 })
               }
               hasPlace={viewerPlace !== null}
-              filtered={Boolean(filters.lang) || filters.period !== "all"}
+              filtered={youFiltered}
+              membership={membership}
               chase={myBoardRank ? youChase : null}
               wouldBe={
                 placeRank && !placeRank.inPlace

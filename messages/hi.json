@@ -270,7 +270,8 @@
       "rankLateDescription": "GitHub थोड़ा समय ले रहा है। आपकी रैंक कुछ घंटों में यहाँ होगी।",
       "rankPrivateTitle": "आपकी प्रोफ़ाइल प्राइवेट है",
       "rankPrivateDescription": "रैंक सिर्फ़ लीडरबोर्ड पर मौजूद सार्वजनिक प्रोफ़ाइलों को मिलती है।",
-      "checkRankAgain": "फिर से देखें"
+      "checkRankAgain": "फिर से देखें",
+      "openSettings": "सेटिंग्स खोलें"
     },
     "nextTier": {
       "title": "अगले टियर की क्वेस्ट",

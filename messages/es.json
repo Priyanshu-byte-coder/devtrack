@@ -270,7 +270,8 @@
       "rankLateDescription": "GitHub se está tomando su tiempo. Tu puesto estará aquí en unas horas.",
       "rankPrivateTitle": "Tu perfil es privado",
       "rankPrivateDescription": "Solo los perfiles públicos en la clasificación tienen puesto.",
-      "checkRankAgain": "Comprobar de nuevo"
+      "checkRankAgain": "Comprobar de nuevo",
+      "openSettings": "Abrir Ajustes"
     },
     "nextTier": {
       "title": "Misión: siguiente nivel",

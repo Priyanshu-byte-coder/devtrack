@@ -226,6 +226,7 @@ All metrics routes need a session. Most accept `accountId` (a linked account, or
 | Method | Route                      | Auth                              | Description                                                                                                           |
 | ------ | -------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/api/leaderboard`         | Public                            | Leaderboard rankings. 20 requests/min per IP                                                                          |
+| GET    | `/api/leaderboard/me`      | Session                           | Whether your rank is ready: `ready`, `pending` or `private` (`?board=all\|month`). 30 requests/min per user           |
 | GET    | `/api/score-preview`       | Public                            | Where any GitHub user would rank (`?user=`); powers the home-page score attack. 12 requests/min per IP, cached 30 min |
 | GET    | `/api/leaderboard/refresh` | Cron                              | Rebuild the leaderboard cache                                                                                         |
 | POST   | `/api/leaderboard/rebuild` | `x-devtrack-rebuild-token` header | Rebuild all three boards and store them in the `leaderboard_cache` table (`LEADERBOARD_REBUILD_TOKEN`)                |

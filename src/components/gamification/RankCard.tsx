@@ -1,5 +1,6 @@
 import Link from "@/components/Link";
-import { getUserByGithubId, supabaseAdmin } from "@/lib/supabase";
+import { getUserByGithubId } from "@/lib/supabase";
+import { leaderboardMembership } from "@/lib/leaderboard-membership";
 import { getLeaderboardData } from "@/lib/leaderboard";
 import { rankEntriesByScoreV2, rankMovement } from "@/lib/gamification/ranking";
 import {
@@ -7,30 +8,13 @@ import {
   getProgressForUser,
 } from "@/lib/gamification/queries";
 import { TIER_STYLE } from "./tier-style";
+import RankWatcher from "./RankWatcher";
 import XpBar from "./XpBar";
 import RankMovementBadge from "./RankMovementBadge";
 import LevelUpCelebration from "./LevelUpCelebration";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import ShowOnScreen from "@/components/dashboard/cabinet/ShowOnScreen";
 import { getLocale, getTranslations } from "next-intl/server";
-
-/**
- * Whether this member has turned the leaderboard on (public profile and
- * opted in). Someone who has, but isn't on the saved board yet, just joined:
- * telling them to "join" sent them to settings that were already on.
- */
-async function hasJoinedLeaderboard(userId: string): Promise<boolean> {
-  try {
-    const { data } = await supabaseAdmin
-      .from("users")
-      .select("is_public, leaderboard_opt_in")
-      .eq("id", userId)
-      .maybeSingle();
-    return data?.is_public === true && data?.leaderboard_opt_in === true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * The signed-in user's season standing: rank on the month board (that's what
@@ -60,27 +44,45 @@ export default async function RankCard({ githubId }: { githubId?: string }) {
   const me = user ? ranked.find((e) => e.id === user.id) : undefined;
 
   if (!me) {
-    const joining =
-      user && !isPlaywright ? await hasJoinedLeaderboard(user.id) : false;
+    const membership =
+      user && !isPlaywright
+        ? await leaderboardMembership({ id: user.id })
+        : "out";
     return (
       <section
         className="hq-rank nd-bleed [--tier:var(--c-cyan)]"
         aria-labelledby="rank-card-title"
       >
         <div className="hq-rank__invite">
-          <h2 id="rank-card-title" className="nd-h2">
-            {joining
-              ? t("season.joiningLeaderboardTitle")
-              : t("season.notOnLeaderboardTitle")}
-          </h2>
-          <p>
-            {joining
-              ? t("season.joiningLeaderboardDescription")
-              : t("season.notOnLeaderboardDescription")}
-          </p>
+          {membership === "out" ? (
+            <>
+              <h2 id="rank-card-title" className="nd-h2">
+                {t("season.notOnLeaderboardTitle")}
+              </h2>
+              <p>{t("season.notOnLeaderboardDescription")}</p>
+            </>
+          ) : (
+            <RankWatcher
+              board="month"
+              start={membership === "new" ? "counting" : "late"}
+              titleId="rank-card-title"
+              labels={{
+                countingTitle: t("season.joiningLeaderboardTitle"),
+                countingText: t("season.joiningLeaderboardDescription"),
+                readyTitle: t("season.rankReadyTitle"),
+                readyText: t("season.rankReadyDescription"),
+                lateTitle: t("season.rankLateTitle"),
+                lateText: t("season.rankLateDescription"),
+                privateTitle: t("season.rankPrivateTitle"),
+                privateText: t("season.rankPrivateDescription"),
+                again: t("season.checkRankAgain"),
+                settings: t("season.openSettings"),
+              }}
+            />
+          )}
         </div>
         <div className="nd-row">
-          {!joining && (
+          {membership === "out" && (
             <Link href="/claim" className="nd-btn">
               {t("season.joinLeaderboard")}
             </Link>

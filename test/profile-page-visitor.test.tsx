@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   session: null as { githubLogin: string } | null,
+  membership: "out",
   lookup: null as unknown,
   sharedStreak: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   notFound: () => {
     throw new Error("not found");
   },
@@ -22,6 +23,9 @@ vi.mock("@/lib/server-session", () => ({
   getServerSession: async () => mocks.session,
 }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
+vi.mock("@/lib/leaderboard-membership", () => ({
+  leaderboardMembership: async () => mocks.membership,
+}));
 vi.mock("@/lib/supabase", () => ({ getUserByGithubId: vi.fn() }));
 vi.mock("@/lib/leaderboard", () => ({ getLeaderboardData: vi.fn() }));
 vi.mock("@/lib/public-profile-cache", () => ({
@@ -170,6 +174,23 @@ describe("profile page", () => {
       expect(band()).toBeNull();
     }
   );
+
+  it("counts a new player's rank on their own profile only", async () => {
+    const heading = () =>
+      screen.queryByRole("heading", { name: "Counting your year" });
+    mocks.membership = "new";
+    mocks.session = { githubLogin: "someone-else" };
+    const { unmount } = await renderPage();
+    expect(heading()).toBeNull();
+    expect(screen.getByText("Not ranked yet")).toBeTruthy();
+    unmount();
+
+    mocks.session = { githubLogin: "dev" };
+    await renderPage();
+    expect(heading()).not.toBeNull();
+    expect(screen.getByText("Counting it now")).toBeTruthy();
+    mocks.membership = "out";
+  });
 
   it("links to DevTrack's home page in the same tab", async () => {
     await renderPage();

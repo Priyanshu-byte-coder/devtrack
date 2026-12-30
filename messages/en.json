@@ -270,7 +270,8 @@
       "rankLateDescription": "GitHub is taking its time. Your rank will be here within a few hours.",
       "rankPrivateTitle": "Your profile is private",
       "rankPrivateDescription": "Only public profiles on the leaderboard get a rank.",
-      "checkRankAgain": "Check again"
+      "checkRankAgain": "Check again",
+      "openSettings": "Open Settings"
     },
     "nextTier": {
       "title": "Next tier quest",

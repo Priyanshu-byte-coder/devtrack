@@ -270,7 +270,8 @@
       "rankLateDescription": "O GitHub está demorando. Sua posição estará aqui em algumas horas.",
       "rankPrivateTitle": "Seu perfil é privado",
       "rankPrivateDescription": "Só perfis públicos na classificação têm posição.",
-      "checkRankAgain": "Verificar de novo"
+      "checkRankAgain": "Verificar de novo",
+      "openSettings": "Abrir Configurações"
     },
     "nextTier": {
       "title": "Missão: próximo nível",
