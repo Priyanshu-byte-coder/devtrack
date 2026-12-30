@@ -189,7 +189,7 @@ Most API routes return user-specific data and set no shared caching. Public rout
 | `/api/badge/commits`, `streak-shield`, `opensource` | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400` |
 | `/api/score-preview`                                | `public, max-age=300, s-maxage=1800, stale-while-revalidate=86400` |
 | `/api/users/{login}/open-source`                    | `public, s-maxage=300, stale-while-revalidate=600`                 |
-| `/api/og/user`, `/api/wrapped/og`                   | `public, max-age=86400, s-maxage=31536000, immutable`              |
+| `/api/og/user`, `/api/wrapped/og` (redirects)       | `public, max-age=3600, s-maxage=86400`                             |
 
 Only `/api/public-page` sets `Netlify-CDN-Cache-Control` explicitly; these routes rely on `Cache-Control` alone. Netlify caches them from that header too: a badge request on devtrack.live comes back as a `Netlify Durable` hit (checked 2026-12-09).
 

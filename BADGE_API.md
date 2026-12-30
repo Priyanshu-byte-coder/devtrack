@@ -67,11 +67,11 @@ Implementation: `src/app/api/badge/streak-shield/route.ts`, `src/app/api/badge/c
 
 `GET /api/badge/opensource?user=<login>`
 
-A flat badge: how many owners (organizations or users) have merged your PRs into their repositories with 1,000+ stars.
+How many owners (organizations or users) have merged your PRs into their repositories with 1,000+ stars.
 
 - Reads the `open_source_contributions` table filled by the daily `/api/cron/open-source` job, not the GitHub API.
 - Non-members, and members who hid the open-source widget on their profile, get the "user not found" badge.
-- Shares the per-IP rate limit with the streak and commits badges.
+- Shares the per-IP limit for stored-data images with the Hall of Fame card (see below).
 
 Implementation: `src/app/api/badge/opensource/route.ts`.
 
@@ -94,7 +94,8 @@ A full card: avatar, tier, six trophy tracks (commits, pull requests, code revie
 
 - Built only from stored DevTrack data, so it never calls the GitHub API; project logos come from the avatar CDN. The project list fills in as the daily `/api/cron/open-source` job reaches you, which can take a few days for a new player.
 - Unknown and private profiles get a "No public DevTrack profile" card (status `404`); a missing or invalid `user` gets status `400`.
-- Shares the per-IP rate limit with the streak, commits and open-source badges.
+- Shares the per-IP limit for stored-data images with the open-source badge (see below).
+- The arcade themes are its card colors: `arcade` is black, `daylight` white, `terminal` green and `synthwave` purple.
 
 Implementation: `src/app/api/badge/hall-of-fame/route.ts`, rendered by `src/lib/gamification/hall-of-fame-card.ts` (arcade) and `hall-of-fame-classic.ts` (classic).
 
@@ -114,7 +115,7 @@ Expect a change to show up within a few minutes on DevTrack, and a little longer
 
 ## Rate limits
 
-The streak, commits, open-source and Hall of Fame badges share one limit of **20 requests per minute per IP**, then return `429`. The rank badge has no per-IP limit. Details, headers and environment variables: [docs/badge-rate-limits.md](./docs/badge-rate-limits.md).
+The streak and commits badges call GitHub, so they share a limit of **20 requests per minute per IP**, then return `429`. The open-source badge and Hall of Fame card are drawn from stored data and share their own limit of **120 requests per minute per IP**; over it they return an uncached "try again" image with status `200`, because GitHub's image proxy shows a broken icon for anything else. The rank badge has no per-IP limit. Details, headers and environment variables: [docs/badge-rate-limits.md](./docs/badge-rate-limits.md).
 
 ## Self-hosting
 

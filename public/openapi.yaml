@@ -326,11 +326,11 @@ paths:
               - dark
               - light
           description: >-
-            Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style
-            takes dark (default) or light
+            Card color. arcade style takes arcade (black, default), daylight (white), terminal (green) or
+            synthwave (purple); classic style takes dark (default) or light
       responses:
         '200':
-          description: SVG card
+          description: SVG card, or an uncached message card when rate limited (120 a minute per IP)
           content:
             image/svg+xml:
               schema:
@@ -339,19 +339,31 @@ paths:
           description: Missing or invalid login (SVG message card)
         '404':
           description: No public DevTrack profile (SVG message card)
-        '429':
-          description: Rate limited (SVG message card)
       security: []
   /api/badge/opensource:
     get:
       operationId: get_api_badge_opensource
-      summary: GET /api/badge/opensource
+      summary: Open source README badge (SVG)
       tags:
         - badge
+      parameters:
+        - name: user
+          in: query
+          required: true
+          schema:
+            type: string
+          description: GitHub login of a DevTrack member
       responses:
         '200':
-          description: Successful response. See the route contract for the returned JSON fields.
-      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+          description: SVG badge, or an uncached message badge when rate limited (120 a minute per IP)
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        '400':
+          description: Missing or invalid login (SVG message badge)
+        '404':
+          description: No such member, or the open source widget is hidden (SVG message badge)
       security: []
   /api/badge/rank:
     get:
@@ -1747,13 +1759,19 @@ paths:
   /api/og/user:
     get:
       operationId: get_api_og_user
-      summary: GET /api/og/user
+      summary: Old profile image link
       tags:
         - og
+      parameters:
+        - name: username
+          in: query
+          required: false
+          schema:
+            type: string
+          description: GitHub login
       responses:
-        '200':
-          description: Successful response. See the route contract for the returned JSON fields.
-      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+        '308':
+          description: Redirect to the profile's live share image, or to the site's image without a valid username
       security: []
   /api/personality:
     get:
@@ -2444,13 +2462,12 @@ paths:
   /api/wrapped/og:
     get:
       operationId: get_api_wrapped_og
-      summary: GET /api/wrapped/og
+      summary: Old Year in Code image link
       tags:
         - wrapped
       responses:
-        '200':
-          description: Successful response. See the route contract for the returned JSON fields.
-      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+        '308':
+          description: Redirect to the live Year in Code share image
       security: []
   /api/wrapped:
     get:

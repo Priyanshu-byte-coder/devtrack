@@ -33,7 +33,7 @@ flowchart LR
     publicApi["/api/public/[username]\npublic profile JSON"]
     leaderboardApi["/api/leaderboard/*\n/api/score-preview"]
     badges["/api/badge/*\nREADME badges"]
-    ogRoutes["/api/og/user, /api/wrapped/og\nshare images"]
+    ogRoutes["/api/og/user, /api/wrapped/og\nold image links, redirect"]
     aiRoutes["/api/personality, /api/ai/*,\n/api/ai-insights, /api/project-tutor"]
     cvRoutes["/api/cv/*"]
     webhooks["/api/webhooks/*\nGitHub and custom webhooks"]
@@ -163,6 +163,8 @@ DevTrack uses the Next.js App Router under `src/app`.
 
 The dashboard pages are composed from widgets registered in `src/components/dashboard/widgets.tsx` (`slot()` adds the error boundary, lazy loading and accessible region). Widgets call focused API routes rather than sharing a large client-side data store. The menu lives in `src/components/shell/nav.ts`.
 
+Share images (`opengraph-image` routes, `/og/site.png`) are drawn by `src/lib/og/card-response.tsx` from the layouts in `src/lib/gamification/share-card.tsx`, `duel-card.tsx` and `src/lib/og/site-card.tsx`. The block pictures behind them are files in `public/og/art/`; `node scripts/generate-share-art.mjs [names]` redraws them and `--guest-card` redraws `public/og/whats-this-devs-score.png`. The renderer only reads TrueType, so `public/fonts/jersey-10.ttf` and `chakra-petch-600.ttf` are the site's own woff2 fonts converted with fontTools.
+
 UI text is translated into `en`, `es`, `hi` and `pt-BR` (`messages/*.json`, `src/i18n/`). There are four themes: arcade, daylight, terminal and synthwave.
 
 ## Request pipeline (`src/proxy.ts`)
@@ -190,7 +192,7 @@ Route handlers live in `src/app/api`. There are about 100 routes; [api.md](./api
 | `/api/public/[username]`, `/api/users/*`                                                            | Public profile data, user search, open-source contributions                             |
 | `/api/leaderboard/*`, `/api/score-preview`                                                          | Leaderboard, rebuild endpoints, "where would I rank" preview                            |
 | `/api/badge/*`                                                                                      | README badges: rank, streak, commits, open source                                       |
-| `/api/og/user`, `/api/wrapped/og`                                                                   | Open Graph share images                                                                 |
+| `/api/og/user`, `/api/wrapped/og`                                                                   | Old share image links; redirect to the live `opengraph-image` cards                     |
 | `/api/wrapped`                                                                                      | Year in Code data                                                                       |
 | `/api/personality`, `/api/ai-insights`                                                              | AI Code Personality Report and AI mentor insights (Groq, with deterministic fallbacks)  |
 | `/api/ai/roast`, `/api/ai/weekly-summary`                                                           | AI roast/hype (Gemini) and AI weekly summary (Anthropic)                                |
