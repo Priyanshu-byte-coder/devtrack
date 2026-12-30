@@ -513,7 +513,7 @@
     "permissions": {
       "repositories": {
         "name": "Repositórios",
-        "use": "Conta seus commits, pull requests e linguagens, inclusive os privados."
+        "use": "Conta seus commits, pull requests e linguagens, inclusive os privados. O tutor de projetos lê os arquivos dos repositórios públicos que você escolher."
       },
       "organizations": {
         "name": "Organizações",

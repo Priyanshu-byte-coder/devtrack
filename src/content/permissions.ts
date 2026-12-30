@@ -9,7 +9,7 @@ export const PERMISSIONS = [
     id: "repositories",
     scope: "repo",
     name: "Repositories",
-    use: "Counts your commits, pull requests and languages, private ones included.",
+    use: "Counts your commits, pull requests and languages, private ones included. The project tutor reads the files of public repositories you pick.",
   },
   {
     id: "organizations",
