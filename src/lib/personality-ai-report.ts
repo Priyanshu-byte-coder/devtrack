@@ -54,10 +54,9 @@ export function parsePersonalityAiReport(
       return true;
     })
     .slice(0, MAX_STRENGTHS);
-  
+
   if (!archetype || !tagline || !description || !funFact || !strengths.length) {
     return null;
   }
-
   return { archetype, tagline, description, strengths, funFact };
 }
