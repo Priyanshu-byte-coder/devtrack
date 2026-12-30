@@ -159,6 +159,40 @@
   .nd .cmp-form .nd-btn {
     width: 100%;
   }
+
+  /* The whole form, FIGHT included, fits on the first screen. */
+  .cmp-hero:has(.cmp-form) {
+    gap: 14px;
+  }
+
+  .cmp-hero:has(.cmp-form) .nd-stage {
+    height: clamp(150px, 27svh, 300px);
+  }
+
+  .cmp-hero:has(.cmp-form) h1 {
+    font-size: clamp(48px, 14vw, 62px);
+  }
+
+  .nd .cmp-field {
+    padding-block: 9px 6px;
+  }
+
+  .cmp-field__label {
+    font-size: 24px;
+  }
+
+  .nd .cmp-field input {
+    height: 46px;
+  }
+
+  .cmp-vs {
+    font-size: 44px;
+  }
+
+  .nd .cmp-form .nd-btn {
+    min-height: 62px;
+    font-size: 40px;
+  }
 }
 
 /* ── Fighters: two bars across the top, the score where they meet ── */
@@ -467,6 +501,58 @@
     height: 76px;
     font-size: clamp(46px, 14vw, 60px);
   }
+}
+
+/* Guests: the way in, then the rounds it opens. */
+.cmp-unlock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 2vw, 30px);
+  margin-top: 6px;
+  padding: clamp(20px, 2.6vw, 38px) 20px;
+  background: var(--c-green);
+  color: #04060d;
+  font-size: clamp(18px, 1.5vw, 22px);
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.cmp-unlock:hover {
+  background: #fff;
+}
+
+.cmp-unlock:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: -8px;
+}
+
+.cmp-unlock svg {
+  flex: none;
+  width: clamp(40px, 5vw, 76px);
+  height: auto;
+  stroke-width: 2.6;
+}
+
+.nd .cmp-unlock b {
+  display: block;
+  color: inherit;
+  font: 400 clamp(38px, 5.4vw, 84px) / 0.86 var(--font-game);
+}
+
+.cmp-rounds--locked {
+  margin-top: 6px;
+}
+
+.cmp-rounds--locked .cmp-round__side {
+  justify-content: center;
+  color: var(--side);
+}
+
+.cmp-rounds--locked svg {
+  width: clamp(28px, 3vw, 44px);
+  height: auto;
 }
 
 .cmp-languages {
