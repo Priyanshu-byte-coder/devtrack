@@ -365,6 +365,7 @@ export const createMonument: CreateProp<MonumentData> = (
         figure.update(t, facing, cheer);
       });
       object.updateWorldMatrix(true, true);
+      tags.measure();
       if (view)
         for (const { tag, root: feet, height } of figures)
           tag.follow(feet, height, view, feet.visible && age > 2.2);
