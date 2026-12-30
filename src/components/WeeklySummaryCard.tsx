@@ -285,7 +285,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
           setAi((prev) => ({
             ...prev,
             loading: false,
-            error: body.error ?? t("generateFailed"),
+            error: serverMessage(locale, body.error, t("generateFailed")),
             errorIdentity: identity,
           }));
           return;
@@ -320,6 +320,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
     ai.loading,
     ai.rateLimitReset,
     githubLogin,
+    locale,
     t,
   ]);
 
