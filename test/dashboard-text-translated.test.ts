@@ -24,11 +24,6 @@ const ALLOWED = new Set([
   "DELETE",
 ]);
 
-/** Still in English. Take a file off this list once it is translated. */
-const NOT_TRANSLATED_YET = [
-  "src/components/gamification/LevelUpCelebration.tsx",
-];
-
 /**
  * Objects whose words are English on purpose: the exported report, and the
  * menu's labels for items without a message key.
@@ -209,12 +204,7 @@ describe("dashboard and settings text", () => {
   });
 
   it("comes from the messages files", () => {
-    const files = dashboardFiles().filter(
-      (file) =>
-        !NOT_TRANSLATED_YET.includes(
-          path.relative(ROOT, file).replace(/\\/g, "/")
-        )
-    );
+    const files = dashboardFiles();
     expect(files.length).toBeGreaterThan(100);
     expect(
       files.flatMap((file) => hardcodedText(file, readFileSync(file, "utf8")))
