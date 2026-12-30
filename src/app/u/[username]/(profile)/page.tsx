@@ -514,7 +514,7 @@ export default async function PublicProfilePage({
         <div className="mb-8">
           <ShareProfileSection
             username={profile.username}
-            streak={profile.streak.current}
+            streak={showStreak ? (profile.streak?.current ?? 0) : 0}
             profileUrl={profileUrl}
             isOwner={isOwner}
             rank={
