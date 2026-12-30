@@ -29,6 +29,16 @@ const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const arch = (x: number) =>
   4.6 * Math.sin(Math.PI * Math.min(1, (x + 1) / (W + 4)) ** 0.62) + 0.4;
 
+/** The same for the middle of every block: they're all placed every frame. */
+const ARCH = Array.from({ length: W }, (_, x) => arch(x));
+
+/**
+ * Where block `i` of a flat page is in its mesh: last one first, so the rows
+ * nearest the camera are drawn before the ones they cover, and a hidden pixel
+ * is never lit. The pages fill much of the screen, so that's most of the cost.
+ */
+const flatSlot = (i: number) => W * D - 1 - i;
+
 const DIGITS = [
   ["###", "#.#", "#.#", "#.#", "###"],
   [".#.", "##.", ".#.", ".#.", "###"],
@@ -117,9 +127,13 @@ export const createBook: CreateProp<string[]> = (
     text: drawText(slug, i + 1, random),
   }));
 
-  // Left page, right page, and the sheet that turns between them.
-  const left = createBlocks(W * D);
+  // The two flat pages, and the sheet that turns between them. LessDepth and
+  // the right one first: that way drawing the blocks in reverse (flatSlot)
+  // changes nothing, not even where two of them touch.
   const right = createBlocks(W * D);
+  const left = createBlocks(W * D);
+  right.mesh.material.depthFunc = THREE.LessDepth;
+  left.mesh.material.depthFunc = THREE.LessDepth;
   const sheet = createBlocks(W * D);
   const pages = [left, right, sheet];
   pages.forEach(({ mesh }) => {
@@ -129,7 +143,9 @@ export const createBook: CreateProp<string[]> = (
     object.add(mesh);
   });
   const paint = (target: typeof left, page: Page) => {
-    page.colors.forEach((c, i) => target.mesh.setColorAt(i, c));
+    page.colors.forEach((c, i) =>
+      target.mesh.setColorAt(target === sheet ? i : flatSlot(i), c)
+    );
     if (target.mesh.instanceColor) target.mesh.instanceColor.needsUpdate = true;
   };
 
@@ -270,11 +286,15 @@ export const createBook: CreateProp<string[]> = (
             : false;
         matrix.makeTranslation(
           px,
-          arch(out) + (printed ? 0.35 : 0) + close * 0.9 - (1 - rise) * 14,
+          ARCH[out] + (printed ? 0.35 : 0) + close * 0.9 - (1 - rise) * 14,
           pz
         );
-        mesh.setMatrixAt(i, matrix);
-        glow.setX(i, page.glow[i] + close * 0.3 + (read && printed ? 0.7 : 0));
+        const slot = flatSlot(i);
+        mesh.setMatrixAt(slot, matrix);
+        glow.setX(
+          slot,
+          page.glow[i] + close * 0.3 + (read && printed ? 0.7 : 0)
+        );
       }
     mesh.instanceMatrix.needsUpdate = true;
     glow.needsUpdate = true;
@@ -344,7 +364,7 @@ export const createBook: CreateProp<string[]> = (
             lean.makeRotationZ(a);
             matrix.makeTranslation(
               Math.cos(a) * r,
-              Math.sin(a) * r + arch(x) * flat + 1.2,
+              Math.sin(a) * r + ARCH[x] * flat + 1.2,
               z - D / 2 + 0.5
             );
             sheet.mesh.setMatrixAt(i, matrix.multiply(lean));
