@@ -24,7 +24,7 @@ export const FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "Can I see someone's GitHub stats without them signing up?",
-    a: "Yes. Every GitHub user has a page at devtrack.live/u/username built from their public activity, including where they would rank if they joined. If it's your page, you can claim it to join the leaderboard.",
+    a: "Yes. Every GitHub user has a page at devtrack.live/u/username built from their public activity: streak, contributions, tier and level. Rank unlocks when you sign in: if it's your page, claim it to see your rank and join the leaderboard.",
   },
   {
     q: "How do I add a DevTrack badge to my GitHub README?",
