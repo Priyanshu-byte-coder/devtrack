@@ -18,8 +18,10 @@ const limiter = createMemoryFixedWindowRateLimiter({ windowMs: 60_000 });
 const LIMIT_PER_MINUTE = 12;
 
 /**
- * The landing page's "score attack": where any GitHub user would land,
- * without signing up. Same data and privacy rules as compare duels.
+ * The landing page's "score attack": any GitHub user's tier, level and stats,
+ * without signing up. Same data and privacy rules as compare duels. Members
+ * get their board rank; for everyone else the rank is null, because seeing it
+ * is what signing up unlocks.
  */
 export async function GET(req: NextRequest) {
   const login = normalizeGitHubUsername(
