@@ -30,24 +30,17 @@ describe("HeroSignInCta", () => {
     render(<HeroSignInCta />);
 
     expect(
-      screen.getByRole("link", { name: "Sign in with GitHub" })
+      screen.getByRole("link", { name: "Sign up with GitHub" })
     ).toHaveAttribute("href", SIGN_IN_HREF);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("swaps sign-in for the leaderboard and a notice in demo mode", () => {
+  it("opens our own sign-in page in demo mode", () => {
     vi.stubEnv("NEXT_PUBLIC_DEVTRACK_DEMO", "true");
 
     render(<HeroSignInCta />);
 
     expect(
-      screen.queryByRole("link", { name: /sign in with github/i })
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Explore the leaderboard" })
-    ).toHaveAttribute("href", "/leaderboard");
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Demo mode: sign-in is off"
-    );
+      screen.getByRole("link", { name: "Sign up with GitHub" })
+    ).toHaveAttribute("href", "/auth/signin");
   });
 });

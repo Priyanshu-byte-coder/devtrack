@@ -424,7 +424,7 @@ export function mountStage({
         x: wide ? 0.25 : 0,
         y: wide ? 1.35 : y,
         z: 0,
-        scale: (halfW * (wide ? 1.78 : 1.86)) / 53,
+        scale: (halfW * (wide ? 1.78 : 1.8)) / (wide ? 53 : 27),
         ry: wide ? -0.2 : -0.12,
         rx: -0.22,
       };
@@ -447,6 +447,16 @@ export function mountStage({
         scale: wide ? fit(4.2, halfW * 1.06) : fit(h * 0.8, halfW * 1.95),
         ry: 0,
         rx: 0,
+      };
+    // Over Bit's head, while he answers.
+    if (form === "question" && wide)
+      return {
+        x: halfW - 2.3,
+        y: 1.05,
+        z: 0,
+        scale: fit(3.7, halfW * 0.6),
+        ry: -0.3,
+        rx: 0.04,
       };
     // The FAQ is longer than a phone screen: its object scrolls away with it.
     const scrolled =
@@ -502,6 +512,16 @@ export function mountStage({
       spinTarget += Math.PI * 2;
     },
     on
+  );
+
+  // He hops as he answers a question. `toggle` doesn't bubble.
+  root.addEventListener(
+    "toggle",
+    (e) => {
+      if (e.target instanceof HTMLDetailsElement && e.target.open)
+        jumpAt = seconds();
+    },
+    { ...on, capture: true }
   );
 
   const features = $$("[data-feature]");
@@ -610,9 +630,14 @@ export function mountStage({
         e.wave === undefined
           ? 0
           : Math.max(0, Math.sin(t * 1.3 - e.wave * 0.16)) ** 6 * 1.6;
-      v.set(e.x, e.y, e.z + lift)
-        .multiplyScalar(group.scale)
-        .applyQuaternion(groupQ);
+      v.set(e.x, e.y, e.z + lift);
+      // Narrow screens stack the year's two halves, so its days stay big.
+      if (e.wave !== undefined && !wide) {
+        const second = e.x > 0;
+        v.x += second ? -14 : 13;
+        v.y += second ? -4.5 : 4.5;
+      }
+      v.multiplyScalar(group.scale).applyQuaternion(groupQ);
       v.x += group.x;
       v.y += group.y;
       v.z += group.z;
@@ -787,8 +812,12 @@ export function mountStage({
         x = group.x;
         y = group.y - (group.scale * BIT_HEIGHT) / 2 + Math.sin(t * 1.1) * 0.08;
         scale = group.scale;
-      } else if (name === "question" && !wide) {
-        y = FLOOR - 2.4; // out of the way of the long copy
+      } else if (name === "question") {
+        // Next to his answer, or out of the way of the long copy.
+        if (wide) {
+          x = halfW - 1.3;
+          scale = 2.2 / BIT_HEIGHT;
+        } else y = FLOOR - 2.4;
       }
       pose.x = damp(pose.x, x, 7, dt);
       pose.y = damp(pose.y, y, 9, dt);
@@ -969,7 +998,7 @@ export function mountStage({
     });
     shift -= scrolled * 2.2;
     const offTrack =
-      name === "tiers" || name === "orbit" || (name === "question" && !wide);
+      name === "tiers" || name === "orbit" || name === "question";
     trackOn = damp(trackOn, away > 0.6 && !offTrack ? 1 : 0, 5, dt);
     if (track) {
       track.material.uniforms.from.value = 1 - trackOn;

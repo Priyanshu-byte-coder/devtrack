@@ -33,7 +33,7 @@ export function Leaders({ board }: { board: Promise<LandingBoard> }) {
           </Suspense>
           <nav aria-label="More leaderboards" className="lp-chips">
             {BOARDS.map((item) => (
-              <Link key={item.label} href={item.href}>
+              <Link key={item.label} href={item.href} className="nd-line">
                 {item.label}
               </Link>
             ))}

@@ -6,7 +6,7 @@ test("[Landing E2E] page renders GitHub sign-in entrypoint", async ({
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Sign in with GitHub" }).first()
+    page.getByRole("link", { name: "Sign up with GitHub" }).first()
   ).toHaveAttribute(
     "href",
     /\/api\/auth\/signin\/github\?callbackUrl=\/dashboard/
@@ -22,7 +22,7 @@ test("[Landing E2E] dashboard stays protected for unauthenticated users", async 
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/$/);
   await expect(
-    page.getByRole("link", { name: "Sign in with GitHub" }).first()
+    page.getByRole("link", { name: "Sign up with GitHub" }).first()
   ).toBeVisible();
 });
 
@@ -126,6 +126,25 @@ test("[Landing E2E] features and FAQ sections are present", async ({
   await expect(
     page.getByText(/blends four signals: consistency/)
   ).toBeVisible();
+});
+
+test("[Landing E2E] phone menu lists the pages and closes on Escape", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
+  const menu = page.getByRole("dialog");
+  await expect(menu.getByRole("link", { name: /Leaderboard/ })).toHaveAttribute(
+    "href",
+    "/leaderboard"
+  );
+  await expect(menu.getByRole("link", { name: /Duel/ })).toHaveAttribute(
+    "href",
+    "/compare"
+  );
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
 });
 
 test("[Landing E2E] landing shows footer", async ({ page }) => {

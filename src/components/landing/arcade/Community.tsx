@@ -108,11 +108,10 @@ export function Faq() {
       aria-labelledby="faq-heading"
       className="lp-faq"
       data-scene="question"
-      data-line="Ask me anything. I'm 365 blocks deep in this."
     >
       <div className="lp-pin">
         <div className="lp-copy" data-copy>
-          <h2 id="faq-heading">Questions</h2>
+          <h2 id="faq-heading">Ask Bit</h2>
           <div>
             {FAQ.map((item, i) => (
               <details key={item.q} name="faq" open={i === 0}>
@@ -125,7 +124,7 @@ export function Faq() {
           </div>
           <nav aria-label="Guides" className="lp-chips">
             {GUIDES.map((guide) => (
-              <Link key={guide.href} href={guide.href}>
+              <Link key={guide.href} href={guide.href} className="nd-line">
                 {guide.label}
               </Link>
             ))}

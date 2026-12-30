@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 /**
  * auth.spec.ts
- * Covers: landing page loads, "Sign in with GitHub" button present,
+ * Covers: landing page loads, "Sign up with GitHub" button present,
  * OAuth redirect fires, and unauthenticated dashboard protection.
  */
 
@@ -12,22 +12,22 @@ test("[Auth E2E] landing page loads with H1 heading", async ({ page }) => {
   await expect(page).toHaveTitle(/DevTrack/i);
 });
 
-test("[Auth E2E] Sign in with GitHub button is visible on landing", async ({
+test("[Auth E2E] Sign up with GitHub button is visible on landing", async ({
   page,
 }) => {
   await page.goto("/");
   const signInBtn = page
-    .getByRole("link", { name: /sign in with github/i })
+    .getByRole("link", { name: /sign up with github/i })
     .first();
   await expect(signInBtn).toBeVisible();
 });
 
-test("[Auth E2E] Sign in with GitHub button points to NextAuth GitHub provider", async ({
+test("[Auth E2E] Sign up with GitHub button points to NextAuth GitHub provider", async ({
   page,
 }) => {
   await page.goto("/");
   const signInBtn = page
-    .getByRole("link", { name: /sign in with github/i })
+    .getByRole("link", { name: /sign up with github/i })
     .first();
   await expect(signInBtn).toHaveAttribute(
     "href",
@@ -48,7 +48,7 @@ test("[Auth E2E] OAuth redirect fires when Sign in link is clicked", async ({
 
   await page.goto("/");
   const signInBtn = page
-    .getByRole("link", { name: /sign in with github/i })
+    .getByRole("link", { name: /sign up with github/i })
     .first();
 
   const [response] = await Promise.all([

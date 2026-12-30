@@ -111,7 +111,7 @@ export default function HeroStage({
           />
           <button
             type="submit"
-            className="nd-btn"
+            className="nd-btn nd-btn-cyan"
             disabled={state.kind === "loading"}
           >
             See score

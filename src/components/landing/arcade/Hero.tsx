@@ -27,7 +27,7 @@ export default function Hero() {
             }
             links={
               <div className="lp-row">
-                <HeroSignInCta className="lp-plain" />
+                <HeroSignInCta />
                 <a
                   href={REPO_URL}
                   target="_blank"

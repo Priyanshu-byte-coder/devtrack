@@ -190,20 +190,28 @@ html.stage-on .lp-pin {
 
 .lp-chips a {
   padding: 7px 13px;
-  background: #13151f;
-  color: var(--foreground);
   font-size: 16px;
-  clip-path: var(--step);
+  font-weight: 600;
 }
 
-.lp-chips a:hover {
-  background: #2b3044;
+.lp-chips a:nth-child(6n + 2) {
+  --line: #ffbe2e;
 }
 
-.lp-chips a:focus-visible {
-  outline: 0;
-  background: var(--focus-ring);
-  color: #020204;
+.lp-chips a:nth-child(6n + 3) {
+  --line: #2fdc6c;
+}
+
+.lp-chips a:nth-child(6n + 4) {
+  --line: #b061ff;
+}
+
+.lp-chips a:nth-child(6n + 5) {
+  --line: #ff7a2b;
+}
+
+.lp-chips a:nth-child(6n + 6) {
+  --line: #ff4f6d;
 }
 
 /* ── Hero ── */
@@ -452,6 +460,11 @@ html.stage-on .lp-duel {
   height: 52px;
 }
 
+/* The players' colours: the V and the S. */
+.lp-versus .nd-field:first-child {
+  --line: #ff7a2b;
+}
+
 .lp-versus > :is(button, p) {
   grid-column: 1 / -1;
 }
@@ -607,26 +620,16 @@ html.stage-on .lp-coop {
 }
 
 /* ── FAQ ── */
-html.stage-on .lp-faq {
-  padding-bottom: 20vh;
-}
-
 html.stage-on .lp-faq .lp-pin {
   position: relative;
 }
 
-.lp-faq details {
-  border-bottom: 2px solid #1a1d28;
-}
-
 .lp-faq summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 13px 0;
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.3;
+  position: relative;
+  width: fit-content;
+  padding: 3px 0 5px 1.1em;
+  font: 400 clamp(25px, 3.6vh, 38px) / 1 var(--font-game);
+  text-transform: uppercase;
   list-style: none;
   cursor: pointer;
 }
@@ -635,23 +638,103 @@ html.stage-on .lp-faq .lp-pin {
   display: none;
 }
 
-.lp-faq summary::after {
-  content: "+";
-  color: #22d8ff;
-  font: 400 34px / 0.7 var(--font-game);
-}
-
-.lp-faq details[open] summary::after {
-  content: "-";
+/* The arcade menu's pointer. */
+.lp-faq summary::before {
+  content: ">";
+  position: absolute;
+  left: 0.2em;
+  color: var(--accent);
 }
 
 .lp-faq summary:hover {
-  color: #22d8ff;
+  color: var(--accent);
 }
 
-.lp-faq details p {
-  padding: 0 34px 18px 0;
-  font-size: 17px;
+.lp-faq details[open] summary {
+  padding-right: 14px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.lp-faq details[open] summary::before {
+  color: inherit;
+}
+
+/* Bit's answer, in a game's dialogue box. */
+.lp .lp-faq details p {
+  max-width: none;
+  margin: 10px 0 18px;
+  padding: 18px 22px 20px;
+  background: var(--foreground);
+  color: #0a0f22;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.45;
+  clip-path: var(--step);
+}
+
+.lp-faq details p::before {
+  content: "Bit";
+  display: block;
+  color: #0b7a3b;
+  font: 400 28px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+/* With room for it: one screen, the questions as a menu, and the open answer
+   in a box along the bottom with Bit standing next to it (see stage.ts). */
+@media (min-aspect-ratio: 6 / 5) and (min-height: 600px) {
+  html.stage-on .lp-faq {
+    height: 170vh;
+  }
+
+  html.stage-on .lp-faq .lp-pin {
+    position: sticky;
+    justify-content: flex-end;
+    padding-block: 84px 33vh;
+  }
+
+  html.stage-on .lp-faq .lp-copy {
+    width: 66vw;
+  }
+
+  html.stage-on .lp-faq h2 {
+    font-size: clamp(44px, 9vh, 104px);
+  }
+
+  html.stage-on .lp-faq .lp-copy > * + * {
+    margin-top: 2vh;
+  }
+
+  /* One answer is always up. */
+  html.stage-on .lp-faq details[open] summary {
+    pointer-events: none;
+  }
+
+  html.stage-on .lp-faq details p {
+    position: absolute;
+    right: 28vh;
+    bottom: 9.5vh;
+    left: var(--pad);
+    min-height: 21vh;
+    margin: 0;
+    padding: 2.4vh 32px;
+    font-size: clamp(17px, 2.4vh, 22px);
+    animation: lp-say 0.3s steps(6);
+  }
+
+  html.stage-on .lp-faq .lp-chips {
+    position: absolute;
+    bottom: 1.8vh;
+    left: var(--pad);
+  }
+}
+
+@keyframes lp-say {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
 }
 
 /* ── Continue? ── */
@@ -867,7 +950,8 @@ html.stage-on .lp-continue {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lp h1 span {
+  .lp h1 span,
+  html.stage-on .lp-faq details p {
     animation: none;
   }
 }
