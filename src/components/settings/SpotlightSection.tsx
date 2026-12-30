@@ -1,6 +1,9 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import { SettingRow } from "@/components/settings/SettingsParts";
 import type { UserSettings } from "@/components/settings/types";
 
 interface SpotlightSectionProps {
@@ -27,155 +30,106 @@ export default function SpotlightSection({
   onUnpinRepo,
   onMovePin,
 }: SpotlightSectionProps) {
-  const handlePinRepo = onPinRepo;
-  const handleUnpinRepo = onUnpinRepo;
-  const handleMovePin = onMovePin;
+  const pinned = settings.pinned_repos || [];
+  const query = repoSearchQuery.toLowerCase();
+  const matches = userRepos
+    .filter(
+      (repo) => !pinned.includes(repo) && repo.toLowerCase().includes(query)
+    )
+    .slice(0, 5);
 
   return (
-    <div
-      id="settings-spotlight"
-      className="mt-6 scroll-mt-24 px-frame bg-[var(--card)] p-6"
-    >
-      <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Repository Spotlight 🚀
-      </h2>
-      <p className="mt-1 text-sm text-[var(--muted-foreground)] mb-6">
-        Pin up to 3 repositories to showcase on your dashboard and public
-        profile.
-      </p>
-
-      {/* Currently Pinned */}
-      <div className="mb-6">
-        <h3 className="text-sm font-semibold text-[var(--card-foreground)] mb-3">
-          Pinned Repositories ({(settings.pinned_repos || []).length}/3)
-        </h3>
-        {(settings.pinned_repos || []).length === 0 ? (
-          <div className="border border-[var(--border)] bg-[var(--control)] p-4 text-sm text-[var(--muted-foreground)] text-center">
-            No repositories pinned yet. Use the search below to spotlight your
-            best projects!
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {(settings.pinned_repos || []).map((repoName, index) => (
-              <div
-                key={repoName}
-                className="flex items-center justify-between border border-[var(--border)] bg-[var(--control)] p-4"
-              >
-                <div className="min-w-0 flex-1 pr-4">
-                  <span className="text-sm font-semibold text-[var(--card-foreground)] truncate block">
-                    {repoName}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {/* Reorder Buttons */}
+    <Widget id="settings-spotlight" title="Repository Spotlight">
+      <h3 className="nd-h3">Pinned Repositories ({pinned.length}/3)</h3>
+      {pinned.length === 0 ? (
+        <WidgetMessage>
+          Pin your best projects to your dashboard and public profile.
+        </WidgetMessage>
+      ) : (
+        <ol className="mt-2">
+          {pinned.map((repoName, index) => (
+            <li key={repoName}>
+              <SettingRow title={<b>{repoName}</b>}>
+                <div className="nd-row">
                   <button
                     type="button"
-                    onClick={() => handleMovePin(index, "up")}
+                    onClick={() => onMovePin(index, "up")}
                     disabled={index === 0 || saving}
                     title="Move Up"
                     aria-label={`Move ${repoName} up`}
-                    className="p-1.5 border border-[var(--border)] hover:bg-[var(--control-hover)] text-[var(--card-foreground)] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="dash-key nd-line"
                   >
-                    ↑
+                    <ArrowUp aria-hidden="true" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleMovePin(index, "down")}
-                    disabled={
-                      index === (settings.pinned_repos || []).length - 1 ||
-                      saving
-                    }
+                    onClick={() => onMovePin(index, "down")}
+                    disabled={index === pinned.length - 1 || saving}
                     title="Move Down"
                     aria-label={`Move ${repoName} down`}
-                    className="p-1.5 border border-[var(--border)] hover:bg-[var(--control-hover)] text-[var(--card-foreground)] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="dash-key nd-line"
                   >
-                    ↓
+                    <ArrowDown aria-hidden="true" />
                   </button>
-
-                  {/* Unpin Button */}
                   <button
                     type="button"
-                    onClick={() => handleUnpinRepo(repoName)}
+                    onClick={() => onUnpinRepo(repoName)}
                     disabled={saving}
                     aria-label={`Unpin ${repoName}`}
-                    className="ml-2 border border-[var(--destructive-muted-border)] hover:bg-[var(--destructive-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--destructive)] disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="nd-line nd-chip"
+                    style={{ ["--line" as string]: "var(--c-red)" }}
                   >
                     Unpin
                   </button>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+              </SettingRow>
+            </li>
+          ))}
+        </ol>
+      )}
 
-      {/* Pin New Repos (Search) */}
-      {(settings.pinned_repos || []).length < 3 && (
-        <div className="border-t border-border/60 pt-6">
-          <h3 className="text-sm font-semibold text-[var(--card-foreground)] mb-3">
-            Search & Pin Repositories
-          </h3>
-          <input
-            type="search"
-            name="repoSearchQuery"
-            autoComplete="off"
-            spellCheck={false}
-            value={repoSearchQuery}
-            onChange={(e) => setRepoSearchQuery(e.target.value)}
-            disabled={saving}
-            placeholder="Type to search your repositories…"
-            aria-label="Search repositories to pin"
-            className="w-full border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
-          />
+      {pinned.length < 3 && (
+        <div className="set-group">
+          <h3 className="nd-h3">Search & Pin Repositories</h3>
+          <div className="nd-field">
+            <input
+              type="search"
+              name="repoSearchQuery"
+              autoComplete="off"
+              spellCheck={false}
+              value={repoSearchQuery}
+              onChange={(e) => setRepoSearchQuery(e.target.value)}
+              disabled={saving}
+              placeholder="Type a repository name"
+              aria-label="Search repositories to pin"
+            />
+          </div>
 
           {loadingRepos ? (
-            <div className="text-center py-4 text-xs text-[var(--muted-foreground)]">
-              Loading your repositories…
-            </div>
+            <p role="status">Loading your repositories…</p>
+          ) : matches.length === 0 ? (
+            <p>No repositories available to pin.</p>
           ) : (
-            <div className="max-h-48 overflow-y-auto space-y-2 scrollbar-thin">
-              {userRepos
-                .filter(
-                  (repoName) =>
-                    !(settings.pinned_repos || []).includes(repoName) &&
-                    repoName
-                      .toLowerCase()
-                      .includes(repoSearchQuery.toLowerCase())
-                )
-                .slice(0, 5)
-                .map((repoName) => (
-                  <div
-                    key={repoName}
-                    className="flex items-center justify-between border border-[var(--border)] bg-control/40 hover:bg-[var(--control)] px-4 py-2 transition-colors"
-                  >
-                    <span className="text-xs font-medium text-[var(--card-foreground)] truncate">
-                      {repoName}
-                    </span>
+            <ul>
+              {matches.map((repoName) => (
+                <li key={repoName}>
+                  <SettingRow title={repoName}>
                     <button
                       type="button"
-                      onClick={() => handlePinRepo(repoName)}
+                      onClick={() => onPinRepo(repoName)}
                       disabled={saving}
                       aria-label={`Pin ${repoName}`}
-                      className="bg-[var(--accent)] text-[var(--accent-foreground)] px-3 py-1 text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="nd-line nd-chip"
                     >
                       Pin
                     </button>
-                  </div>
-                ))}
-              {userRepos.filter(
-                (repoName) =>
-                  !(settings.pinned_repos || []).includes(repoName) &&
-                  repoName.toLowerCase().includes(repoSearchQuery.toLowerCase())
-              ).length === 0 && (
-                <div className="text-center py-4 text-xs text-[var(--muted-foreground)]">
-                  No repositories available to pin.
-                </div>
-              )}
-            </div>
+                  </SettingRow>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       )}
-    </div>
+    </Widget>
   );
 }

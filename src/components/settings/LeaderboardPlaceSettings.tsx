@@ -2,9 +2,8 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { nativeSelectClass } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { WidgetMessage } from "@/components/dashboard/Widget";
+import { Field } from "@/components/settings/SettingsParts";
 import {
   INDIA_STATES,
   MAX_COLLEGE_LENGTH,
@@ -40,9 +39,6 @@ type PlaceResponse =
     };
 
 const EMPTY: Place = { country: "", region: "", city: "", college: "" };
-
-const fieldClass =
-  "px-frame h-9 w-full bg-[var(--control)] px-2.5 text-sm text-[var(--card-foreground)] hover:bg-[var(--control-hover)]";
 
 /**
  * Country, state, city and college for the place leaderboards. When
@@ -160,59 +156,37 @@ export default function LeaderboardPlaceSettings() {
     }
   }
 
-  if (status === "loading") {
-    return <p className="text-sm text-[var(--muted-foreground)]">Loading…</p>;
-  }
+  if (status === "loading") return <p role="status">Loading…</p>;
   if (status === "unavailable") return null;
   if (status === "error") {
     return (
-      <p className="text-sm text-[var(--muted-foreground)]">
+      <WidgetMessage error>
         Couldn&apos;t load your place. Refresh to try again.
-      </p>
+      </WidgetMessage>
     );
   }
 
+  const set = (part: Partial<Place>) =>
+    setPlace((prev) => ({ ...prev, ...part }));
   const india = place.country === "IN";
 
   return (
-    <div>
-      <h3 className="font-pixel text-xs uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Your place
-      </h3>
-      <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-        Rank on your country&apos;s, state&apos;s, city&apos;s and
-        college&apos;s boards. Shown on the public leaderboard while you&apos;re
-        on it. All optional.
-      </p>
+    <div className="set-group">
+      <h3 className="nd-h3">Your place</h3>
       {suggested && (
-        <p
-          role="status"
-          className="mt-3 text-sm text-[var(--accent-secondary)]"
-        >
+        <p role="status" className="text-[17px] text-[var(--c-gold)]">
           Filled in from your GitHub profile. Check it, then save.
         </p>
       )}
 
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="min-w-0">
-          <label
-            htmlFor={`${id}-country`}
-            className="block font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-          >
-            Country
-          </label>
+      <div className="set-fields">
+        <Field label="Country" htmlFor={`${id}-country`}>
           <select
             id={`${id}-country`}
             value={place.country}
             onChange={(event) =>
-              setPlace((prev) => ({
-                ...prev,
-                country: event.target.value,
-                region: "",
-                city: "",
-              }))
+              set({ country: event.target.value, region: "", city: "" })
             }
-            className={cn(nativeSelectClass, fieldClass, "mt-1")}
           >
             <option value="">Not set</option>
             {countries.map((country) => (
@@ -221,23 +195,17 @@ export default function LeaderboardPlaceSettings() {
               </option>
             ))}
           </select>
-        </div>
+        </Field>
 
-        <div className="min-w-0">
-          <label
-            htmlFor={`${id}-region`}
-            className="block font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-          >
-            {india ? "State" : "State or region"}
-          </label>
+        <Field
+          label={india ? "State" : "State or region"}
+          htmlFor={`${id}-region`}
+        >
           {india ? (
             <select
               id={`${id}-region`}
               value={place.region}
-              onChange={(event) =>
-                setPlace((prev) => ({ ...prev, region: event.target.value }))
-              }
-              className={cn(nativeSelectClass, fieldClass, "mt-1")}
+              onChange={(event) => set({ region: event.target.value })}
             >
               <option value="">Not set</option>
               {INDIA_STATES.map((state) => (
@@ -254,21 +222,12 @@ export default function LeaderboardPlaceSettings() {
               disabled={!place.country}
               maxLength={MAX_REGION_LENGTH}
               placeholder={place.country ? "e.g. California" : "Pick a country"}
-              onChange={(event) =>
-                setPlace((prev) => ({ ...prev, region: event.target.value }))
-              }
-              className={cn(fieldClass, "mt-1 disabled:opacity-60")}
+              onChange={(event) => set({ region: event.target.value })}
             />
           )}
-        </div>
+        </Field>
 
-        <div className="min-w-0">
-          <label
-            htmlFor={`${id}-city`}
-            className="block font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-          >
-            City
-          </label>
+        <Field label="City" htmlFor={`${id}-city`}>
           <input
             id={`${id}-city`}
             type="text"
@@ -277,25 +236,16 @@ export default function LeaderboardPlaceSettings() {
             disabled={!place.country}
             maxLength={MAX_REGION_LENGTH}
             placeholder={place.country ? "e.g. Ahmedabad" : "Pick a country"}
-            onChange={(event) =>
-              setPlace((prev) => ({ ...prev, city: event.target.value }))
-            }
-            className={cn(fieldClass, "mt-1 disabled:opacity-60")}
+            onChange={(event) => set({ city: event.target.value })}
           />
           <datalist id={`${id}-cities`}>
             {cityOptions.map((city) => (
               <option key={city} value={city} />
             ))}
           </datalist>
-        </div>
+        </Field>
 
-        <div className="min-w-0">
-          <label
-            htmlFor={`${id}-college`}
-            className="block font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-          >
-            College
-          </label>
+        <Field label="College" htmlFor={`${id}-college`}>
           <input
             id={`${id}-college`}
             type="text"
@@ -303,40 +253,39 @@ export default function LeaderboardPlaceSettings() {
             value={place.college}
             maxLength={MAX_COLLEGE_LENGTH}
             placeholder="e.g. Nirma University"
-            onChange={(event) =>
-              setPlace((prev) => ({ ...prev, college: event.target.value }))
-            }
-            className={cn(fieldClass, "mt-1")}
+            onChange={(event) => set({ college: event.target.value })}
           />
           <datalist id={`${id}-colleges`}>
             {colleges.map((college) => (
               <option key={college} value={college} />
             ))}
           </datalist>
-        </div>
+        </Field>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button
+      <p className="nd-note">
+        All optional. Shown on the public leaderboard while you&apos;re on it.
+      </p>
+      <div className="nd-row">
+        <button
           type="button"
-          size="sm"
           onClick={save}
           disabled={saving || !changed}
+          className="nd-btn"
         >
           {saving ? "Saving…" : "Save place"}
-        </Button>
+        </button>
         {changed && !saving && (
-          <Button
+          <button
             type="button"
-            size="sm"
-            variant="ghost"
             onClick={() => {
               setPlace(saved);
               setSuggested(false);
             }}
+            className="nd-btn nd-btn-alt"
           >
             Undo
-          </Button>
+          </button>
         )}
       </div>
     </div>

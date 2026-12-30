@@ -2,10 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Eye, Power, Trash2 } from "lucide-react";
 import ConfirmModal from "@/components/ConfirmModal";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import {
+  CheckRow,
+  Field,
+  SettingRow,
+} from "@/components/settings/SettingsParts";
 import { useTranslations } from "next-intl";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
-import { nativeSelectClass } from "@/components/ui/select";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
 interface WebhookConfig {
@@ -331,17 +337,9 @@ export default function WebhookManager() {
 
   if (loading) {
     return (
-      <div className="px-frame bg-[var(--card)] p-6">
-        <div className="h-6 w-40 bg-[var(--card-muted)] animate-pulse mb-4" />
-        <div className="space-y-3">
-          {[1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-20 bg-[var(--card-muted)] animate-pulse"
-            />
-          ))}
-        </div>
-      </div>
+      <Widget id="settings-webhooks" title={t("title")} busy>
+        <div className="dash-wait h-40" />
+      </Widget>
     );
   }
 
@@ -351,288 +349,169 @@ export default function WebhookManager() {
   const otherEvents = availableEvents.filter(
     (e) => e.group !== "Activity Alerts"
   );
+  const eventChecks = (events: typeof availableEvents) => (
+    <div className="set-checks">
+      {events.map((event) => (
+        <CheckRow
+          key={event.value}
+          name="events"
+          value={event.value}
+          label={event.label}
+          note={event.description}
+          checked={formEvents.includes(event.value)}
+          onChange={() => toggleEvent(event.value)}
+          disabled={creating}
+        />
+      ))}
+    </div>
+  );
 
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            {t("title")}
-          </h2>
-          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            {t("description")}
-          </p>
-        </div>
-
+    <Widget
+      id="settings-webhooks"
+      title={t("title")}
+      controls={
         <button
+          type="button"
           onClick={() => {
             setShowCreateForm(!showCreateForm);
             setNewSecret(null);
             setCreatingError(null);
           }}
-          className="px-btn px-btn-sm"
+          className="nd-btn nd-btn-alt"
         >
           {showCreateForm ? t("cancel") : t("addWebhook")}
         </button>
-      </div>
-
+      }
+    >
       {newSecret && (
-        <div className="mx-1 mb-6 px-frame [--px-c:var(--success)] bg-success/10 p-4">
-          <p className="text-sm font-semibold text-[var(--success)]">
-            {t("createdTitle")}
-          </p>
-          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+        <div
+          className="nd-panel set-group mb-10"
+          style={{ ["--line" as string]: "var(--c-green)" }}
+        >
+          <p className="nd-title">{t("createdTitle")}</p>
+          <p>
             {t.rich("createdHint", {
-              code: (chunks) => (
-                <code className="font-mono text-xs">{chunks}</code>
-              ),
+              code: (chunks) => <code className="break-all">{chunks}</code>,
             })}
           </p>
-          <div className="mt-2 flex items-center gap-2">
-            <code className="flex-1 block bg-[var(--control)] p-2 font-mono text-xs break-all">
-              {newSecret}
-            </code>
+          <div className="set-code">
+            <code>{newSecret}</code>
             <button
               type="button"
               onClick={() => copySecret(newSecret)}
-              className="px-btn px-btn-sm px-btn-ghost flex-shrink-0"
+              className="nd-btn"
             >
-              <CopyFeedback copied={isCopied()} label={t("copy")} />
+              <CopyFeedback
+                copied={isCopied()}
+                label={t("copy")}
+                copiedClassName=""
+              />
             </button>
           </div>
         </div>
       )}
 
       {showCreateForm && (
-        <form
-          onSubmit={handleCreate}
-          className="mb-6 border border-[var(--border)] bg-[var(--control)] p-4 space-y-4"
-        >
-          <div>
-            <label
-              htmlFor="webhook-name"
-              className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
-            >
-              {t("nameLabel")}
-            </label>
-            <input
-              id="webhook-name"
-              name="name"
-              type="text"
-              autoComplete="off"
-              value={formName}
-              onChange={(e) => setFormName(e.target.value)}
-              placeholder={t("namePlaceholder")}
-              required
-              disabled={creating}
-              className="w-full border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
-            />
-          </div>
+        <form onSubmit={handleCreate} className="set-group mb-12">
+          <div className="set-fields">
+            <Field label={t("nameLabel")} htmlFor="webhook-name">
+              <input
+                id="webhook-name"
+                name="name"
+                type="text"
+                autoComplete="off"
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder={t("namePlaceholder")}
+                required
+                disabled={creating}
+              />
+            </Field>
 
-          <div>
-            <label
-              htmlFor="webhook-url"
-              className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
-            >
-              {t("urlLabel")}
-            </label>
-            <input
-              id="webhook-url"
-              name="url"
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              spellCheck={false}
-              value={formUrl}
-              onChange={(e) => setFormUrl(e.target.value)}
-              placeholder="https://your-server.com/webhook"
-              required
-              disabled={creating}
-              className="w-full border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
-            />
-          </div>
+            <Field label={t("urlLabel")} htmlFor="webhook-url">
+              <input
+                id="webhook-url"
+                name="url"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                value={formUrl}
+                onChange={(e) => setFormUrl(e.target.value)}
+                placeholder="https://your-server.com/webhook"
+                required
+                disabled={creating}
+              />
+            </Field>
 
-          <div>
-            <label
-              htmlFor="webhook-content-type"
-              className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
-            >
-              {t("contentTypeLabel")}
-            </label>
-            <select
-              id="webhook-content-type"
-              name="contentType"
-              value={formContentType}
-              onChange={(e) => setFormContentType(e.target.value)}
-              disabled={creating}
-              className={`${nativeSelectClass} w-full px-3 py-2 text-sm`}
-            >
-              {CONTENT_TYPES.map((ct) => (
-                <option key={ct.value} value={ct.value}>
-                  {ct.label}
-                </option>
-              ))}
-            </select>
-          </div>
+            <Field label={t("contentTypeLabel")} htmlFor="webhook-content-type">
+              <select
+                id="webhook-content-type"
+                name="contentType"
+                value={formContentType}
+                onChange={(e) => setFormContentType(e.target.value)}
+                disabled={creating}
+              >
+                {CONTENT_TYPES.map((ct) => (
+                  <option key={ct.value} value={ct.value}>
+                    {ct.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
 
-          <div>
-            <label
-              htmlFor="webhook-secret-token"
-              className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
-            >
-              {t.rich("secretTokenLabel", {
+            <Field
+              label={t.rich("secretTokenLabel", {
                 optional: (chunks) => (
-                  <span className="normal-case font-normal text-[var(--muted-foreground)]">
+                  <span className="font-normal text-[var(--muted-foreground)]">
                     {chunks}
                   </span>
                 ),
               })}
-            </label>
-            <input
-              id="webhook-secret-token"
-              name="secretToken"
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              value={formSecretToken}
-              onChange={(e) => setFormSecretToken(e.target.value)}
-              placeholder={t("secretTokenPlaceholder")}
-              disabled={creating}
-              className="w-full border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)] font-mono"
-            />
-            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              {t.rich("secretTokenHint", {
-                code: (chunks) => <code className="font-mono">{chunks}</code>,
+              htmlFor="webhook-secret-token"
+              hint={t.rich("secretTokenHint", {
+                code: (chunks) => <code className="break-all">{chunks}</code>,
               })}
-            </p>
+            >
+              <input
+                id="webhook-secret-token"
+                name="secretToken"
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                value={formSecretToken}
+                onChange={(e) => setFormSecretToken(e.target.value)}
+                placeholder={t("secretTokenPlaceholder")}
+                disabled={creating}
+              />
+            </Field>
           </div>
 
-          <div>
-            <label className="mb-2 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
-              {t("eventsLabel")}
-            </label>
-
-            <div className="mb-3">
-              <p className="mb-2 text-xs font-semibold text-[var(--accent)] uppercase tracking-wide flex items-center gap-1">
-                <span>🔔</span>
-                <span>{t("activityAlerts")}</span>
-              </p>
-              <div className="space-y-1">
-                {activityAlertEvents.map((event) => (
-                  <label
-                    key={event.value}
-                    className={`flex items-start gap-3 p-2.5 border cursor-pointer transition-colors text-sm ${
-                      formEvents.includes(event.value)
-                        ? "border-[var(--accent)] bg-accent/10 text-[var(--foreground)]"
-                        : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-accent/50"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      name="events"
-                      value={event.value}
-                      aria-label={event.label}
-                      checked={formEvents.includes(event.value)}
-                      onChange={() => toggleEvent(event.value)}
-                      disabled={creating}
-                      className="sr-only"
-                    />
-                    <span
-                      className={`mt-0.5 h-4 w-4 flex-shrink-0 border flex items-center justify-center ${
-                        formEvents.includes(event.value)
-                          ? "bg-[var(--accent)] border-[var(--accent)]"
-                          : "border-[var(--border)]"
-                      }`}
-                    >
-                      {formEvents.includes(event.value) && (
-                        <svg
-                          className="h-3 w-3 text-[var(--accent-foreground)]"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={3}
-                            d="M5 13l4 4L19 7"
-                          />
-                        </svg>
-                      )}
-                    </span>
-                    <span className="flex-1">
-                      <span className="block font-medium">{event.label}</span>
-                      <span className="block text-xs text-[var(--muted-foreground)]">
-                        {event.description}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-2 text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
-                {t("otherEvents")}
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {otherEvents.map((event) => (
-                  <label
-                    key={event.value}
-                    className={`flex items-center gap-2 p-2 border cursor-pointer transition-colors text-sm ${
-                      formEvents.includes(event.value)
-                        ? "border-[var(--accent)] bg-accent/10 text-[var(--foreground)]"
-                        : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-accent/50"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      name="events"
-                      value={event.value}
-                      aria-label={event.label}
-                      checked={formEvents.includes(event.value)}
-                      onChange={() => toggleEvent(event.value)}
-                      disabled={creating}
-                      className="sr-only"
-                    />
-                    <span
-                      className={`h-4 w-4 border flex items-center justify-center ${
-                        formEvents.includes(event.value)
-                          ? "bg-[var(--accent)] border-[var(--accent)]"
-                          : "border-[var(--border)]"
-                      }`}
-                    >
-                      {formEvents.includes(event.value) && (
-                        <svg
-                          className="h-3 w-3 text-[var(--accent-foreground)]"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={3}
-                            d="M5 13l4 4L19 7"
-                          />
-                        </svg>
-                      )}
-                    </span>
-                    <span>{event.label}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          </div>
+          <h3 className="nd-h3 mt-6">{t("eventsLabel")}</h3>
+          <fieldset>
+            <legend className="mb-2 text-[17px] font-semibold text-[var(--c-gold)]">
+              {t("activityAlerts")}
+            </legend>
+            {eventChecks(activityAlertEvents)}
+          </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-[17px] font-semibold text-[var(--c-cyan)]">
+              {t("otherEvents")}
+            </legend>
+            {eventChecks(otherEvents)}
+          </fieldset>
 
           {creatingError && (
-            <p className="text-sm text-[var(--destructive)]">{creatingError}</p>
+            <p role="alert" className="set-result" data-error>
+              {creatingError}
+            </p>
           )}
 
           <button
             type="submit"
             disabled={creating || formEvents.length === 0}
-            className="px-btn w-[calc(100%-8px)] disabled:cursor-not-allowed disabled:opacity-60"
+            className="nd-btn"
           >
             {creating ? t("creating") : t("createWebhook")}
           </button>
@@ -640,201 +519,140 @@ export default function WebhookManager() {
       )}
 
       {loadFailed ? (
-        <div className="border border-[var(--border)] bg-[var(--control)] p-6 text-center">
-          <p role="alert" className="mb-4 text-sm text-[var(--destructive)]">
-            {t("loadFailed")}
-          </p>
-          <button
-            type="button"
-            onClick={() => void loadWebhooks()}
-            className="px-btn px-btn-sm px-btn-ghost"
-          >
-            {t("tryAgain")}
-          </button>
-        </div>
-      ) : webhooks.length === 0 ? (
-        <div className="border border-[var(--border)] bg-[var(--control)] p-6 text-center">
-          <p className="text-sm text-[var(--muted-foreground)]">{t("empty")}</p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {webhooks.map((webhook) => (
-            <div
-              key={webhook.id}
-              className="border border-[var(--border)] bg-[var(--control)] p-4"
+        <WidgetMessage
+          error
+          action={
+            <button
+              type="button"
+              onClick={() => void loadWebhooks()}
+              className="nd-btn nd-btn-alt"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-[var(--foreground)] truncate">
+              {t("tryAgain")}
+            </button>
+          }
+        >
+          <p role="alert">{t("loadFailed")}</p>
+        </WidgetMessage>
+      ) : webhooks.length === 0 ? (
+        <WidgetMessage>
+          <p>{t("empty")}</p>
+          <p className="nd-note mt-2">{t("description")}</p>
+        </WidgetMessage>
+      ) : (
+        <ul>
+          {webhooks.map((webhook) => {
+            const switchLabel = webhook.is_enabled
+              ? t("disableWebhook")
+              : t("enableWebhook");
+            return (
+              <li key={webhook.id}>
+                <SettingRow
+                  title={
+                    <h3 className="text-lg font-bold">
                       {webhook.name}
+                      {!webhook.is_enabled && (
+                        <span className="ml-3 text-base font-semibold text-[var(--c-red)]">
+                          {t("disabled")}
+                        </span>
+                      )}
                     </h3>
-                    {!webhook.is_enabled && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-muted-foreground/20 text-[var(--muted-foreground)]">
-                        {t("disabled")}
+                  }
+                  note={
+                    <>
+                      <span className="block break-all">{webhook.url}</span>
+                      <span className="mt-1 block text-[var(--foreground)]">
+                        {webhook.events.map(getEventLabel).join(", ")}
                       </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs text-[var(--muted-foreground)] truncate">
-                    {webhook.url}
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {webhook.events.map((event) => (
-                      <span
-                        key={event}
-                        className="text-xs px-2 py-0.5 rounded-full bg-accent/10 text-[var(--accent)]"
-                      >
-                        {getEventLabel(event)}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <button
-                    onClick={() =>
-                      handleToggleEnabled(webhook.id, webhook.is_enabled)
-                    }
-                    className="p-2 border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
-                    title={
-                      webhook.is_enabled
-                        ? t("disableWebhook")
-                        : t("enableWebhook")
-                    }
-                    aria-label={
-                      webhook.is_enabled
-                        ? t("disableWebhook")
-                        : t("enableWebhook")
-                    }
-                  >
-                    {webhook.is_enabled ? (
-                      <svg
-                        className="h-4 w-4"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                        />
-                      </svg>
-                    ) : (
-                      <svg
-                        className="h-4 w-4"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
-                        />
-                      </svg>
-                    )}
-                  </button>
-                  <button
-                    onClick={() => viewDetails(webhook.id)}
-                    className="p-2 border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
-                    title={t("viewDetails")}
-                    aria-label={t("viewDetails")}
-                  >
-                    <svg
-                      className="h-4 w-4"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
+                    </>
+                  }
+                >
+                  <div className="nd-row">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleToggleEnabled(webhook.id, webhook.is_enabled)
+                      }
+                      title={switchLabel}
+                      aria-label={switchLabel}
+                      className="dash-key nd-line"
+                      style={{
+                        ["--line" as string]: webhook.is_enabled
+                          ? "var(--c-green)"
+                          : "#8790b5",
+                      }}
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                      />
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                      />
-                    </svg>
-                  </button>
-                  <button
-                    onClick={() => handleTest(webhook.id)}
-                    disabled={testingId === webhook.id}
-                    className="px-3 py-1.5 border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-accent/10 transition-colors disabled:opacity-60"
-                    title={t("sendTestPayload")}
-                  >
-                    {testingId === webhook.id ? t("testing") : t("test")}
-                  </button>
-                  <button
-                    onClick={() => setPendingDeleteId(webhook.id)}
-                    className="p-2 border border-destructive/30 text-[var(--destructive)] hover:bg-destructive/10 transition-colors"
-                    title={t("deleteWebhook")}
-                    aria-label={t("deleteWebhook")}
-                  >
-                    <svg
-                      className="h-4 w-4"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
+                      <Power aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => viewDetails(webhook.id)}
+                      title={t("viewDetails")}
+                      aria-label={t("viewDetails")}
+                      className="dash-key nd-line"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                      />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+                      <Eye aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteId(webhook.id)}
+                      title={t("deleteWebhook")}
+                      aria-label={t("deleteWebhook")}
+                      className="dash-key nd-line"
+                      style={{ ["--line" as string]: "var(--c-red)" }}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTest(webhook.id)}
+                      disabled={testingId === webhook.id}
+                      title={t("sendTestPayload")}
+                      className="nd-line nd-chip"
+                    >
+                      {testingId === webhook.id ? t("testing") : t("test")}
+                    </button>
+                  </div>
+                </SettingRow>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {testResult && (
-        <div
-          className={`mt-4 border p-4 ${
-            testResult.success
-              ? "border-success/30 bg-success/10 text-[var(--success)]"
-              : "border-destructive/30 bg-destructive/10 text-[var(--destructive)]"
-          }`}
+        <p
+          role="status"
+          data-error={!testResult.success || undefined}
+          className="set-result mt-6"
         >
           {testResult.message}
-        </div>
+        </p>
       )}
 
-      {detailsLoading && (
-        <div className="mt-4 p-4 border border-[var(--border)]">
-          <div className="h-20 bg-[var(--card-muted)] animate-pulse" />
-        </div>
-      )}
+      {detailsLoading && <div className="dash-wait mt-8 h-32" />}
 
       {webhookDetails && !detailsLoading && (
-        <div className="mt-6 border border-[var(--border)] p-4">
-          <h3 className="font-semibold text-[var(--card-foreground)] mb-4">
+        <div className="set-group mt-12">
+          <h3 className="nd-h3">
             {t("detailsTitle", { name: webhookDetails.config.name })}
           </h3>
 
-          <div className="flex gap-2 mb-4">
+          <div className="nd-row">
             <button
+              type="button"
               onClick={() => handleTest(webhookDetails.config.id)}
               disabled={testingId === webhookDetails.config.id}
-              className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
+              className="nd-btn nd-btn-alt"
             >
               {testingId === webhookDetails.config.id
                 ? t("sending")
                 : t("sendTest")}
             </button>
             <button
+              type="button"
               onClick={() => setPendingRotateId(webhookDetails.config.id)}
-              className="px-btn px-btn-sm px-btn-ghost"
+              className="nd-btn nd-btn-alt"
+              style={{ ["--line" as string]: "var(--c-gold)" }}
             >
               {t("rotateSecret")}
             </button>
@@ -842,39 +660,34 @@ export default function WebhookManager() {
 
           {webhookDetails.deliveries.length > 0 ? (
             <div>
-              <h4 className="text-sm font-medium text-[var(--muted-foreground)] mb-2">
-                {t("recentDeliveries")}
-              </h4>
-              <div className="space-y-2 max-h-64 overflow-y-auto">
+              <h4 className="text-lg font-semibold">{t("recentDeliveries")}</h4>
+              <ul className="mt-2 max-h-72 overflow-y-auto">
                 {webhookDetails.deliveries.map((delivery) => (
-                  <div
+                  <li
                     key={delivery.id}
-                    className="flex items-center gap-3 p-2 bg-[var(--control)] text-sm"
+                    className="flex flex-wrap items-center gap-x-5 gap-y-1 py-3 pr-3"
                   >
-                    <span
-                      className={`h-2 w-2 rounded-full ${
+                    <b
+                      className={
                         delivery.success
-                          ? "bg-[var(--success)]"
-                          : "bg-[var(--destructive)]"
-                      }`}
-                    />
-                    <span className="flex-1 text-[var(--foreground)]">
+                          ? "!text-[var(--success)]"
+                          : "!text-[var(--destructive)]"
+                      }
+                    >
+                      {delivery.status_code || t("deliveryError")}
+                    </b>
+                    <span className="min-w-0 flex-1 basis-48">
                       {getEventLabel(delivery.event)}
                     </span>
-                    <span className="text-[var(--muted-foreground)] text-xs">
-                      {delivery.status_code || t("deliveryError")}
-                    </span>
-                    <span className="text-[var(--muted-foreground)] text-xs">
+                    <span className="nd-note">
                       {formatDate(delivery.delivered_at)}
                     </span>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           ) : (
-            <p className="text-sm text-[var(--muted-foreground)]">
-              {t("noDeliveries")}
-            </p>
+            <p className="nd-note">{t("noDeliveries")}</p>
           )}
         </div>
       )}
@@ -901,6 +714,6 @@ export default function WebhookManager() {
         }}
         onCancel={() => setPendingRotateId(null)}
       />
-    </div>
+    </Widget>
   );
 }

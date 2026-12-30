@@ -10,7 +10,6 @@ import SettingsNav, {
 } from "@/components/settings/SettingsNav";
 import { useTranslations } from "next-intl";
 import ProfileSection from "@/components/settings/ProfileSection";
-import AppearanceSection from "@/components/settings/AppearanceSection";
 import LanguageSection from "@/components/settings/LanguageSection";
 import LeaderboardSection from "@/components/settings/LeaderboardSection";
 import SpotlightSection from "@/components/settings/SpotlightSection";
@@ -22,13 +21,12 @@ import DiscordSection from "@/components/settings/DiscordSection";
 import {
   SettingsLoadError,
   SettingsLoadingState,
-  SettingsPageFallback,
 } from "@/components/settings/SettingsPageStates";
 import { useSettingsPageController } from "@/hooks/useSettingsPageController";
+import "@/components/settings/settings.css";
 
 const SETTINGS_SECTIONS: SettingsNavItem[] = [
   { id: "settings-profile", label: "Profile" },
-  { id: "settings-appearance", label: "Appearance" },
   { id: "settings-language", label: "Language" },
   { id: "settings-leaderboard", label: "Leaderboard" },
   { id: "settings-spotlight", label: "Spotlight" },
@@ -133,25 +131,19 @@ function SettingsPageContent() {
 
   return (
     <>
-      <PageHeader
-        title="Settings"
-        description="Manage your profile and preferences."
-      />
-      <div className="lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
+      <PageHeader title={t("title")} />
+      {statusMessage && (
+        <p
+          role="status"
+          data-error={statusMessage.kind === "error" || undefined}
+          className="set-result mb-8"
+        >
+          {statusMessage.message}
+        </p>
+      )}
+      <div className="set-page">
         <SettingsNav items={SETTINGS_SECTIONS} />
-        <div className="min-w-0 max-w-3xl">
-          {statusMessage && (
-            <div
-              className={`mb-6 rounded-xl border p-4 text-sm ${
-                statusMessage.kind === "success"
-                  ? "border-success/30 bg-success/10 text-[var(--success)]"
-                  : "border-destructive/30 bg-destructive/10 text-[var(--error)]"
-              }`}
-            >
-              {statusMessage.message}
-            </div>
-          )}
-
+        <div className="set-list dash-stack">
           <ProfileSection
             settings={settings}
             setSettings={setSettings}
@@ -176,8 +168,6 @@ function SettingsPageContent() {
             isDirty={isDirty}
             setIsDirty={setIsDirty}
           />
-
-          <AppearanceSection />
 
           <LanguageSection
             preferredLocale={preferredLocale}
@@ -252,13 +242,9 @@ function SettingsPageContent() {
             onUnmuteDiscord={handleUnmuteDiscord}
           />
 
-          <div id="settings-privacy" className="scroll-mt-24">
-            <PrivacySettings />
-          </div>
+          <PrivacySettings />
 
-          <div id="settings-webhooks" className="mt-6 scroll-mt-24">
-            <WebhookManager />
-          </div>
+          <WebhookManager />
 
           <ConfirmModal
             isOpen={showConfirmModal}
@@ -277,7 +263,7 @@ function SettingsPageContent() {
 
 export default function SettingsPage() {
   return (
-    <Suspense fallback={<SettingsPageFallback />}>
+    <Suspense fallback={<SettingsLoadingState />}>
       <SettingsPageContent />
     </Suspense>
   );

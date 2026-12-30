@@ -1,0 +1,361 @@
+/* The settings page: a lit list of sections beside the settings themselves.
+   Without room for both, the list is a row that stays under the top bar. */
+.set-nav {
+  position: sticky;
+  top: 72px;
+  z-index: 20;
+  margin-bottom: 32px;
+  background: var(--background);
+}
+
+.set-nav ul {
+  display: flex;
+  overflow-x: auto;
+  padding: 4px var(--bleed) 10px;
+  scrollbar-width: none;
+}
+
+.nd .set-nav a {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 16px 3px;
+  font: 400 27px / 1 var(--font-game);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.set-nav a:hover {
+  background: var(--control-hover);
+}
+
+.nd .set-nav a[aria-current] {
+  background: var(--tone);
+  color: #05070f;
+}
+
+.set-list {
+  max-width: 900px;
+  padding-top: 0;
+}
+
+/* Each section and its link in the list share a colour. */
+:is(.set-nav li, .set-list > *):nth-child(5n + 1) {
+  --tone: var(--c-cyan);
+}
+
+:is(.set-nav li, .set-list > *):nth-child(5n + 2) {
+  --tone: var(--c-gold);
+}
+
+:is(.set-nav li, .set-list > *):nth-child(5n + 3) {
+  --tone: #d9a6ff;
+}
+
+:is(.set-nav li, .set-list > *):nth-child(5n + 4) {
+  --tone: var(--c-green);
+}
+
+:is(.set-nav li, .set-list > *):nth-child(5n) {
+  --tone: #7aa7ff;
+}
+
+.set-list > [id] {
+  scroll-margin-top: 150px;
+}
+
+@media (max-width: 767px) {
+  .set-nav {
+    top: 64px;
+  }
+}
+
+@media (min-width: 1180px) {
+  .set-page {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: clamp(40px, 5vw, 88px);
+  }
+
+  .set-nav {
+    top: 96px;
+    align-self: start;
+    margin: 0;
+  }
+
+  .set-nav ul {
+    display: block;
+    padding: 0;
+  }
+
+  .set-list > [id] {
+    scroll-margin-top: 90px;
+  }
+}
+
+/* ── Parts of a section ── */
+.set-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.set-group > .nd-btn {
+  justify-self: start;
+}
+
+.dash-widget__head ~ * + .set-group {
+  margin-top: 48px;
+}
+
+.nd .set-list .nd-btn {
+  min-height: 48px;
+  padding-inline: 20px;
+  font-size: 27px;
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+  padding-block: 16px;
+}
+
+.set-row + .set-row,
+li + li > .set-row {
+  border-top: 2px solid var(--control-hover);
+}
+
+.set-row > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.set-row b {
+  font-size: 18px;
+}
+
+.set-row > .nd-row {
+  flex: none;
+  gap: 8px;
+}
+
+.set-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 22px 24px;
+}
+
+.set-field > label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--foreground);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.set-field > .nd-note {
+  margin-top: 10px;
+}
+
+.nd .set-list .nd-field {
+  width: 100%;
+  min-height: 52px;
+}
+
+.set-list .nd-field:has(:disabled) {
+  opacity: 0.6;
+}
+
+.set-list .nd-field :is(select, textarea) {
+  flex: 1;
+  min-width: 0;
+  padding: 0 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  outline: 0;
+}
+
+.set-list .nd-field select {
+  margin-right: 14px;
+  cursor: pointer;
+}
+
+.set-list .nd-field textarea {
+  min-height: 150px;
+  padding-block: 14px;
+  resize: vertical;
+}
+
+.set-list option {
+  background: #0a0c14;
+  color: #f1f4ff;
+}
+
+/* ── Switch: a block that slides along a slot, lit when on ── */
+.nd .set-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  font: 400 30px / 1 var(--font-game);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.set-toggle > div {
+  width: 78px;
+  height: 42px;
+  padding: 6px;
+  background: var(--control-hover);
+  clip-path: var(--step);
+}
+
+.set-toggle > div::after {
+  content: "";
+  display: block;
+  width: 30px;
+  height: 30px;
+  background: #8790b5;
+  transition: transform 0.14s steps(4);
+}
+
+.set-toggle > :checked + div {
+  background: var(--c-green);
+}
+
+.set-toggle > :checked + div::after {
+  background: #05070f;
+  transform: translateX(36px);
+}
+
+.set-toggle:has(:focus-visible) {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+.set-toggle:has(:disabled) {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ── Checkbox: a square that fills in ── */
+.set-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: 4px 24px;
+}
+
+.set-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-height: 44px;
+  padding: 10px;
+  cursor: pointer;
+}
+
+.set-check:hover {
+  background: var(--control);
+}
+
+.set-check b {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.set-check input {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 3px solid #8790b5;
+  appearance: none;
+  cursor: inherit;
+}
+
+.set-check input:checked {
+  border-color: var(--c-green);
+  background: var(--c-green);
+  box-shadow: inset 0 0 0 4px #05070f;
+}
+
+/* ── Heatmap colours: each choice shows its own blocks ── */
+.set-ramps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.nd .set-ramps label {
+  flex: 1 1 220px;
+  padding: 14px 18px 18px;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nd .set-ramps label:has(:checked) {
+  background: var(--line);
+  color: #05070f;
+}
+
+.set-ramps label:has(:checked)::before {
+  opacity: 0;
+}
+
+.nd .set-ramps label:has(:focus-visible) {
+  --line: var(--focus-ring);
+}
+
+.set-ramps label > span {
+  display: flex;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 6px;
+  background: #05070f;
+}
+
+.set-ramps i {
+  flex: 1;
+  height: 26px;
+}
+
+/* ── A strip that says how something went ── */
+.set-result {
+  padding: 14px 18px;
+  background: var(--c-green);
+  color: #05070f;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.set-result[data-error] {
+  background: var(--c-red);
+}
+
+.set-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.set-code code {
+  flex: 1 1 260px;
+  padding: 14px 16px;
+  background: #05070f;
+  color: var(--foreground);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .set-row:has(> .nd-row) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

@@ -93,6 +93,17 @@
   color: inherit;
 }
 
+/* Short laptop screens: every page still fits without scrolling. */
+@media (max-height: 800px) {
+  .dash-side li a {
+    min-height: 33px;
+  }
+
+  .dash-side li a[aria-current] {
+    min-height: 44px;
+  }
+}
+
 .dash-side li .dash-star {
   width: 18px;
   height: 18px;
@@ -652,6 +663,7 @@
   min-width: 0;
   max-width: 230px;
   height: 44px;
+  margin-right: 8px;
   padding: 0 12px;
   background: none;
   color: inherit;
@@ -1041,6 +1053,6 @@
   font-size: 17px;
 }
 
-.nd .nd-btn[data-danger] {
+.nd .nd-btn[data-danger]:not(:disabled) {
   background: var(--c-red);
 }
