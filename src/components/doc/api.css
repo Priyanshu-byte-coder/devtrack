@@ -1,0 +1,360 @@
+/* Swagger's explorer in DevTrack's colours: it ships for white pages only. */
+.doc-body.api {
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 64px);
+}
+
+.nd .api .swagger-ui,
+.nd
+  .api
+  .swagger-ui
+  :is(p, li, label, table, td, th, h4, h5, small, span, div, button, a) {
+  font-family: var(--font-body);
+}
+
+.nd
+  .api
+  .swagger-ui
+  :is(.wrapper, .info, .scheme-container, .information-container) {
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+/* Everything that is written, in readable ink. */
+.nd
+  .api
+  .swagger-ui
+  :is(
+    p,
+    li,
+    label,
+    td,
+    th,
+    h4,
+    h5,
+    .markdown,
+    .parameter__name,
+    .parameter__type,
+    .parameter__in,
+    .response-col_status,
+    .response-col_links,
+    .tab li button,
+    .model,
+    .model-title,
+    .prop-type,
+    .prop-format,
+    .opblock-description-wrapper,
+    .opblock-title_normal,
+    .json-schema-2020-12,
+    .json-schema-2020-12__title,
+    .json-schema-2020-12-property,
+    .json-schema-2020-12-accordion,
+    .json-schema-2020-12-expand-deep-button,
+    .json-schema-2020-12-keyword
+  ) {
+  color: #dfe3f1;
+  font-size: 16px;
+}
+
+.nd .api .swagger-ui :is(svg, .arrow) {
+  color: #dfe3f1;
+  fill: #dfe3f1;
+  opacity: 1;
+}
+
+.nd .api .swagger-ui a:not(.nostyle) {
+  color: #8fb4ff;
+}
+
+.nd .api .swagger-ui .parameter__name.required::after,
+.nd .api .swagger-ui .parameter__name.required span {
+  color: #ff8a9d;
+}
+
+/* ── The top: what this API is, which server, sign-in ── */
+.nd .api .swagger-ui .info {
+  margin: 0 0 26px;
+}
+
+.nd .api .swagger-ui .info .title {
+  color: var(--foreground);
+  font: 400 clamp(38px, 3.6vw, 54px) / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd .api .swagger-ui .info .title small {
+  top: -4px;
+  margin-left: 8px;
+  padding: 4px 9px;
+  border-radius: 0;
+  background: #1b2338;
+}
+
+.nd .api .swagger-ui .info .title small pre {
+  color: #dfe3f1;
+  font: 600 15px / 1.2 var(--font-body);
+}
+
+.nd .api .swagger-ui .scheme-container {
+  padding-block: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.nd .api .swagger-ui .scheme-container .schemes {
+  align-items: end;
+  gap: 16px;
+}
+
+.nd .api .swagger-ui .servers-title {
+  color: #dfe3f1;
+  font-size: 16px;
+}
+
+.nd
+  .api
+  .swagger-ui
+  :is(select, input[type="text"], input[type="password"], textarea) {
+  min-height: 48px;
+  max-width: 100%;
+  border: 2px solid #41507e;
+  border-radius: 0;
+  background-color: #0a0c14;
+  box-shadow: none;
+  color: var(--foreground);
+  font: 500 16px / 1.4 var(--font-body);
+}
+
+.nd .api .swagger-ui select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M0 0h4v2h4V0h4v2h-2v2H8v2H4V4H2V2H0z' fill='%23dfe3f1'/%3E%3C/svg%3E");
+  background-position: right 14px center;
+  background-size: 14px;
+}
+
+.nd .api .swagger-ui .btn {
+  min-height: 44px;
+  border: 2px solid var(--c-cyan);
+  border-radius: 0;
+  background: #0a0c14;
+  box-shadow: none;
+  color: var(--foreground);
+  font: 600 16px / 1 var(--font-body);
+}
+
+.nd .api .swagger-ui .btn:hover {
+  background: var(--c-cyan);
+  color: #05060c;
+}
+
+.nd .api .swagger-ui .btn:hover svg {
+  fill: #05060c;
+}
+
+.nd .api .swagger-ui .btn.execute {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #05060c;
+}
+
+.nd .api .swagger-ui .btn.cancel {
+  border-color: var(--c-red);
+}
+
+/* ── Groups and endpoints ── */
+.nd .api .swagger-ui .opblock-tag {
+  /* Jumps put the group's top at the top of the window: clear the header. */
+  margin: 88px 0 14px;
+  padding: 6px 0 10px;
+  border-bottom: 3px solid var(--line);
+  color: var(--foreground);
+  /* As written: "Goals" and "goals" are two groups. */
+  font: 400 40px / 0.9 var(--font-game);
+  text-transform: none;
+}
+
+.nd .api .swagger-ui .opblock-tag :is(a, span) {
+  color: inherit;
+  font: inherit;
+}
+
+.nd .api .swagger-ui .opblock-tag:hover {
+  background: none;
+  color: #8fb4ff;
+}
+
+.nd .api .swagger-ui .opblock {
+  --verb: var(--c-blue);
+  margin: 0 0 8px;
+  border: 0;
+  border-radius: 0;
+  border-left: 6px solid var(--verb);
+  background: #0c0f1a;
+  box-shadow: none;
+}
+
+.nd .api .swagger-ui .opblock-post {
+  --verb: var(--c-green);
+}
+
+.nd .api .swagger-ui :is(.opblock-put, .opblock-patch) {
+  --verb: var(--c-gold);
+}
+
+.nd .api .swagger-ui .opblock-delete {
+  --verb: var(--c-red);
+}
+
+.nd .api .swagger-ui .opblock .opblock-summary {
+  min-height: 56px;
+  padding: 6px 12px;
+  border: 0;
+}
+
+.nd .api .swagger-ui .opblock.is-open .opblock-summary {
+  background: #161c30;
+}
+
+.nd .api .swagger-ui .opblock .opblock-summary-method {
+  min-width: 88px;
+  padding: 7px 0 9px;
+  border-radius: 0;
+  background: var(--verb);
+  color: #05060c;
+  font: 400 25px / 0.9 var(--font-game);
+  text-shadow: none;
+}
+
+.nd .api .swagger-ui .opblock .opblock-summary-path,
+.nd .api .swagger-ui .opblock .opblock-summary-path * {
+  max-width: none;
+  color: var(--foreground);
+  font: 600 17px / 1.35 var(--font-body);
+}
+
+.nd .api .swagger-ui .opblock .opblock-summary-description {
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+
+.nd .api .swagger-ui .opblock .opblock-section-header {
+  min-height: 52px;
+  background: #161c30;
+  box-shadow: none;
+}
+
+.nd .api .swagger-ui .opblock .opblock-section-header h4 {
+  font-size: 18px;
+}
+
+.nd .api .swagger-ui table thead tr :is(td, th) {
+  border-color: #2b3557;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+
+.nd .api .swagger-ui :is(.highlight-code, .example) > pre,
+.nd .api .swagger-ui .microlight {
+  border-radius: 0;
+  background: #05060c;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.nd .api .swagger-ui .body-param__text {
+  min-height: 240px;
+}
+
+.nd .api .swagger-ui .response-control-media-type__accept-message {
+  color: var(--c-green);
+}
+
+/* ── Models ── */
+.nd .api .swagger-ui section.models {
+  margin-top: 56px;
+  border: 0;
+}
+
+.nd .api .swagger-ui section.models h4 {
+  padding: 6px 0 10px;
+  border-bottom: 3px solid var(--line);
+}
+
+.nd .api .swagger-ui section.models h4 button {
+  color: var(--foreground);
+  font: 400 40px / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd
+  .api
+  .swagger-ui
+  section.models
+  :is(.model-container, .model-box, .json-schema-2020-12) {
+  margin-inline: 0;
+  border-radius: 0;
+  background: #0c0f1a;
+}
+
+/* ── Sign-in window ── */
+.nd .api .swagger-ui .dialog-ux .modal-ux {
+  border: 3px solid var(--line);
+  border-radius: 0;
+  background: #0a0c14;
+}
+
+.nd .api .swagger-ui .dialog-ux :is(.modal-ux-header, .auth-container) {
+  border-color: #2b3557;
+}
+
+.nd .api .swagger-ui .dialog-ux :is(h3, h4, h6, p, code) {
+  color: #dfe3f1;
+  font-size: 17px;
+}
+
+.nd .api .swagger-ui .dialog-ux .backdrop-ux {
+  background: rgba(0, 0, 3, 0.86);
+}
+
+.nd .api .swagger-ui .errors-wrapper {
+  border-radius: 0;
+  background: #1c0a0f;
+}
+
+@media (max-width: 899px) {
+  .api .doc-menu {
+    position: static;
+  }
+
+  /* The method, then the address and what it does on lines of their own. */
+  .nd .api .swagger-ui .opblock .opblock-summary-control {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .nd .api .swagger-ui .opblock .opblock-summary-path-description-wrapper {
+    flex-direction: column;
+    align-items: flex-start;
+    flex: 1 1 100%;
+    order: 2;
+    gap: 2px;
+    padding: 0;
+  }
+
+  .nd .api .swagger-ui .opblock .opblock-summary-path {
+    overflow-wrap: anywhere;
+  }
+
+  .nd .api .swagger-ui .opblock .opblock-summary-description {
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .nd .api .swagger-ui .opblock .opblock-summary {
+    padding-block: 10px;
+  }
+
+  .nd .api .swagger-ui .opblock-body {
+    overflow-x: auto;
+  }
+}

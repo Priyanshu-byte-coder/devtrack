@@ -14,29 +14,22 @@ const slug = (title: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^[0-9-]+|-$/g, "");
 
-/**
- * A page to read: a band in the page's own colour with a picture, a menu that
- * follows along, and large text. For the rules and the legal pages.
- */
-export default function DocPage({
-  title,
-  intro,
-  color,
-  art,
-  sections,
-}: {
+interface FrameProps {
   title: string;
   intro: ReactNode;
   color: string;
   /** A pixel picture: "#" is ink, "o" is white. */
   art: string[];
-  sections: DocSection[];
-}) {
-  const items = sections.map((section) => ({
-    ...section,
-    id: slug(section.title),
-  }));
+}
 
+/** The band in the page's own colour, with a picture. Put a `.doc-body` in it. */
+export function DocFrame({
+  title,
+  intro,
+  color,
+  art,
+  children,
+}: FrameProps & { children: ReactNode }) {
   return (
     <main className="nd-frame doc" style={{ "--line": color } as CSSProperties}>
       <header className="doc-band nd-bleed">
@@ -66,6 +59,26 @@ export default function DocPage({
         </svg>
       </header>
 
+      {children}
+    </main>
+  );
+}
+
+/**
+ * A page to read: the band, a menu that follows along, and large text. For
+ * the rules and the legal pages.
+ */
+export default function DocPage({
+  sections,
+  ...frame
+}: FrameProps & { sections: DocSection[] }) {
+  const items = sections.map((section) => ({
+    ...section,
+    id: slug(section.title),
+  }));
+
+  return (
+    <DocFrame {...frame}>
       <div className="doc-body">
         <SectionMenu items={items.map(({ id, title }) => ({ id, title }))} />
         <div>
@@ -81,6 +94,6 @@ export default function DocPage({
           ))}
         </div>
       </div>
-    </main>
+    </DocFrame>
   );
 }
