@@ -261,6 +261,106 @@ describe("formatActivity", () => {
     });
   });
 
+  describe("links when GitHub omits html_url", () => {
+    const base = {
+      created_at: "2024-01-01T10:00:00Z",
+      repo: { name: "owner/repo" },
+    };
+
+    it.each([
+      [
+        "a pull request",
+        {
+          id: "l1",
+          type: "PullRequestEvent",
+          payload: { action: "opened", pull_request: { number: 42 } },
+        },
+        "https://github.com/owner/repo/pull/42",
+      ],
+      [
+        "a merged pull request",
+        {
+          id: "l2",
+          type: "PullRequestEvent",
+          payload: {
+            action: "closed",
+            pull_request: { number: 43, merged: true },
+          },
+        },
+        "https://github.com/owner/repo/pull/43",
+      ],
+      [
+        "a PR review",
+        {
+          id: "l3",
+          type: "PullRequestReviewEvent",
+          payload: { pull_request: { number: 7 } },
+        },
+        "https://github.com/owner/repo/pull/7",
+      ],
+      [
+        "an issue",
+        {
+          id: "l4",
+          type: "IssuesEvent",
+          payload: { action: "opened", issue: { number: 10 } },
+        },
+        "https://github.com/owner/repo/issues/10",
+      ],
+      [
+        "a discussion",
+        {
+          id: "l5",
+          type: "DiscussionEvent",
+          payload: { action: "created", discussion: { number: 5 } },
+        },
+        "https://github.com/owner/repo/discussions/5",
+      ],
+      [
+        "a discussion comment",
+        {
+          id: "l6",
+          type: "DiscussionCommentEvent",
+          payload: { discussion: { number: 6 } },
+        },
+        "https://github.com/owner/repo/discussions/6",
+      ],
+    ] as [string, Omit<RawEvent, "created_at" | "repo">, string][])(
+      "links %s to its own page by number",
+      (_label, event, expectedUrl) => {
+        expect(formatActivity({ ...base, ...event })!.url).toBe(expectedUrl);
+      }
+    );
+
+    it("keeps the repository link when there is neither a URL nor a number", () => {
+      const result = formatActivity({
+        ...base,
+        id: "l7",
+        type: "PullRequestEvent",
+        payload: { action: "opened", pull_request: {} },
+      });
+      expect(result!.url).toBe("https://github.com/owner/repo");
+    });
+
+    it("prefers the html_url GitHub sends over a built one", () => {
+      const result = formatActivity({
+        ...base,
+        id: "l8",
+        type: "PullRequestEvent",
+        payload: {
+          action: "opened",
+          pull_request: {
+            number: 42,
+            html_url: "https://github.com/owner/repo/pull/42#issuecomment-1",
+          },
+        },
+      });
+      expect(result!.url).toBe(
+        "https://github.com/owner/repo/pull/42#issuecomment-1"
+      );
+    });
+  });
+
   describe("CreateEvent", () => {
     it("formats branch creation", () => {
       const event: RawEvent = {
