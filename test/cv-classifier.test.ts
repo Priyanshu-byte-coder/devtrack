@@ -398,6 +398,17 @@ describe("mentionsTech", () => {
     expect(mentionsTech("upgrade Next.js", "Next.js")).toBe(true);
   });
 
+  it("matches a version number stuck to the technology name", () => {
+    expect(mentionsTech("port to C++17", "C++")).toBe(true);
+    expect(mentionsTech("upgrade to C#12", "C#")).toBe(true);
+    expect(mentionsTech("migrate to Java17", "Java")).toBe(true);
+    expect(mentionsTech("Python3.11 scripts", "Python")).toBe(true);
+    expect(mentionsTech("HTML5 canvas", "HTML")).toBe(true);
+    // The version must end the token: a word glued on after it is not a match.
+    expect(mentionsTech("Java17Script only", "Java")).toBe(false);
+    expect(mentionsTech("Python3x scripts", "Python")).toBe(false);
+  });
+
   it("never matches single-letter or common-word languages in text", () => {
     expect(mentionsTech("Written in C", "C")).toBe(false);
     expect(mentionsTech("R analysis", "R")).toBe(false);
