@@ -26,8 +26,10 @@ describe("goal sharing helpers", () => {
 
   it("calculates clamped goal progress percentage", () => {
     expect(getGoalProgressPercent(40, 100)).toBe(40);
+    expect(getGoalProgressPercent(23, 40)).toBe(58);
     expect(getGoalProgressPercent(120, 100)).toBe(100);
     expect(getGoalProgressPercent(-10, 100)).toBe(0);
     expect(getGoalProgressPercent(10, 0)).toBe(0);
   });
+  
 });
