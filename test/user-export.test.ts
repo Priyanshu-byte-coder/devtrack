@@ -446,7 +446,12 @@ describe("GET /api/user/export", () => {
   it("includes repository scope in portable goals", async () => {
     setupSupabase();
     const original = mocks.supabaseFrom.getMockImplementation()!;
-    const goal = { id: "g1", repo: "owner/repo" };
+    const goal = {
+      id: "g1",
+      repo: "owner/repo",
+      category: "side-project",
+      is_public: false,
+    };
     const select = vi
       .fn()
       .mockReturnValue(buildChain({ data: [goal], error: null }).chain);
@@ -457,6 +462,9 @@ describe("GET /api/user/export", () => {
     const res = await GET(makeRequest());
     const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
     expect(select).toHaveBeenCalledWith(expect.stringContaining("repo"));
+    expect(select).toHaveBeenCalledWith(
+      expect.stringContaining("category, is_public")
+    );
     expect(JSON.parse(strFromU8(zip["goals.json"])).goals).toEqual([goal]);
   });
   it("includes public widget preferences in profile.json", async () => {

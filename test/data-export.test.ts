@@ -806,3 +806,30 @@ it("lets only one of two concurrent exports through the hourly limit", async () 
   // Only the winning export leaves an audit row behind.
   expect(rows).toHaveLength(1);
 });
+
+it("selects category and sharing flags for JSON goal exports", async () => {
+  mocks.getServerSession.mockResolvedValue({
+    githubId: "101",
+    githubLogin: "alice",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+  setupSupabase();
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+  const { chain } = buildChain({
+    data: [{ id: "g1", category: "side-project", is_public: false }],
+    error: null,
+  });
+  const select = vi.fn().mockReturnValue(chain);
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "goals" ? { select } : original(table)
+  );
+  const { GET } = await import("@/app/api/user/data-export/route");
+  const response = await GET(makeRequest());
+  expect(response.status).toBe(200);
+  expect(select).toHaveBeenCalledWith(
+    expect.stringContaining("category, is_public")
+  );
+  expect((await response.json()).sections.goals).toEqual([
+    { id: "g1", category: "side-project", is_public: false },
+  ]);
+});
