@@ -882,6 +882,7 @@
       "namePlaceholder": "Minha integração de painel",
       "urlLabel": "URL de payload",
       "contentTypeLabel": "Content-Type",
+      "contentTypeDefault": "{type} (padrão)",
       "secretTokenLabel": "Token secreto <optional>(opcional, deixe em branco para gerar automaticamente)</optional>",
       "secretTokenPlaceholder": "meu-segredo-compartilhado",
       "secretTokenHint": "O DevTrack assina payloads com HMAC-SHA256. A assinatura é enviada no cabeçalho <code>X-Webhook-Signature</code> como <code>sha256='<hex>'</code>.",
@@ -1616,6 +1617,7 @@
       "consistency": "Consistência",
       "weeklyConsistency": "{score}% de consistência semanal",
       "productivity": "Produtividade",
+      "productivityLevel": "Nível de produtividade: {level}",
       "dailyAverage": "Média diária",
       "commitsPerDay": "{count} commits/dia",
       "bestDay": "Melhor dia",
@@ -1664,6 +1666,12 @@
     }
   },
   "hq": {
+    "range": {
+      "30d": "30 d",
+      "90d": "90 d",
+      "6mo": "6 meses",
+      "1yr": "1 ano"
+    },
     "loading": "Carregando seu QG",
     "loadingItem": "Carregando {title}…",
     "titles": {

@@ -34,12 +34,10 @@ interface WebhookDelivery {
   delivered_at: string;
 }
 
+const DEFAULT_CONTENT_TYPE = "application/json";
 const CONTENT_TYPES = [
-  { value: "application/json", label: "application/json (default)" },
-  {
-    value: "application/x-www-form-urlencoded",
-    label: "application/x-www-form-urlencoded",
-  },
+  DEFAULT_CONTENT_TYPE,
+  "application/x-www-form-urlencoded",
 ];
 
 export default function WebhookManager() {
@@ -461,9 +459,11 @@ export default function WebhookManager() {
                 onChange={(e) => setFormContentType(e.target.value)}
                 disabled={creating}
               >
-                {CONTENT_TYPES.map((ct) => (
-                  <option key={ct.value} value={ct.value}>
-                    {ct.label}
+                {CONTENT_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type === DEFAULT_CONTENT_TYPE
+                      ? t("contentTypeDefault", { type })
+                      : type}
                   </option>
                 ))}
               </select>

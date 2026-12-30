@@ -155,6 +155,17 @@ export default function CodingActivityInsightsCard() {
     const formatCommits = (count: number) =>
       count === 1 ? t("commitCount", { count }) : t("commitsCount", { count });
 
+    const productivityLevel =
+      data.productivityLevel === "Excellent"
+        ? t("productivityLevels.Excellent")
+        : data.productivityLevel === "Very Good"
+          ? t("productivityLevels.Very Good")
+          : data.productivityLevel === "Good"
+            ? t("productivityLevels.Good")
+            : data.productivityLevel === "Moderate"
+              ? t("productivityLevels.Moderate")
+              : t("productivityLevels.Low");
+
     const rows: Fact[] = [
       {
         label: t("mostActive"),
@@ -179,17 +190,11 @@ export default function CodingActivityInsightsCard() {
 
       {
         label: t("productivity"),
-        value:
-          data.productivityLevel === "Excellent"
-            ? t("productivityLevels.Excellent")
-            : data.productivityLevel === "Very Good"
-              ? t("productivityLevels.Very Good")
-              : data.productivityLevel === "Good"
-                ? t("productivityLevels.Good")
-                : data.productivityLevel === "Moderate"
-                  ? t("productivityLevels.Moderate")
-                  : t("productivityLevels.Low"),
-        valueLabel: `${t("productivity")} level: ${data.productivityLevel ?? "Low"}`,
+        value: productivityLevel,
+        // Without the coloured dot that starts each level.
+        valueLabel: t("productivityLevel", {
+          level: productivityLevel.replace(/^[^\p{L}]+/u, ""),
+        }),
       },
 
       {

@@ -29,12 +29,26 @@ const NOT_TRANSLATED_YET = [
   "src/components/gamification/LevelUpCelebration.tsx",
 ];
 
+/**
+ * Objects whose words are English on purpose: the exported report, and the
+ * menu's labels for items without a message key.
+ */
+const ENGLISH_OBJECTS = [
+  "src/components/ExportButton.tsx",
+  "src/components/shell/nav.ts",
+];
+
 const TEXT_ATTRIBUTES =
   /^(aria-label|title|placeholder|alt|label|description)$/;
+
+/** The same for objects a component renders: `{ label: "Close" }`. */
+const TEXT_PROPERTIES =
+  /^(label|\w+Label|title|heading|subtitle|description|note|hint|tooltip|placeholder|text|message)$/;
 
 const hasWords = (text: string) =>
   /\p{L}{2}/u.test(text.replace(/&[a-z]+;/g, "")) &&
   !text.startsWith("https://") &&
+  !text.startsWith("var(--") &&
   !ALLOWED.has(text.trim());
 
 function resolveImport(from: string, specifier: string) {
@@ -110,11 +124,15 @@ function hardcodedText(file: string, source: string) {
     true,
     file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   );
+  const name = path.relative(ROOT, file).replace(/\\/g, "/");
+  // Objects in src/lib are data and server errors, not what a page shows.
+  const checkObjects =
+    /^src\/(app|components|hooks|[^/]+$)/.test(name) &&
+    !ENGLISH_OBJECTS.includes(name);
   const found: string[] = [];
   const check = (node: ts.Node, texts: string[]) => {
     for (const text of texts.filter(hasWords)) {
       const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-      const name = path.relative(ROOT, file).replace(/\\/g, "/");
       found.push(`${name}:${line} ${text.replace(/\s+/g, " ").trim()}`);
     }
   };
@@ -137,6 +155,13 @@ function hardcodedText(file: string, source: string) {
       !ts.isJsxAttribute(node.parent)
     ) {
       check(node, typedText(node.expression));
+    }
+    if (
+      checkObjects &&
+      ts.isPropertyAssignment(node) &&
+      TEXT_PROPERTIES.test(node.name.getText().replace(/["']/g, ""))
+    ) {
+      check(node, typedText(node.initializer));
     }
     if (
       ts.isCallExpression(node) &&
@@ -166,7 +191,11 @@ describe("dashboard and settings text", () => {
         Hello {name} {busy ? "Saving" : t("save")}
         <b className="big">{t("ok")}</b>
       </p>;
-      toast.error(data.error || "It failed");`
+      toast.error(data.error || "It failed");
+      const facts = [
+        { id: "Not shown", label: "Best day", color: "red" },
+        { label: t("level"), valueLabel: \`\${t("level")} level: \${level}\` },
+      ];`
     );
     expect(found.map((line) => line.replace(/^\S+ /, ""))).toEqual([
       "Close",
@@ -174,6 +203,8 @@ describe("dashboard and settings text", () => {
       "Hello",
       "Saving",
       "It failed",
+      "Best day",
+      "level:",
     ]);
   });
 

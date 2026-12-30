@@ -882,6 +882,7 @@
       "namePlaceholder": "मेरा डैशबोर्ड एकीकरण",
       "urlLabel": "पेलोड URL",
       "contentTypeLabel": "Content-Type",
+      "contentTypeDefault": "{type} (डिफ़ॉल्ट)",
       "secretTokenLabel": "गुप्त टोकन <optional>(वैकल्पिक, स्वतः उत्पन्न करने के लिए खाली छोड़ें)</optional>",
       "secretTokenPlaceholder": "मेरा-साझा-गुप्त-टोकन",
       "secretTokenHint": "DevTrack पेलोड पर HMAC-SHA256 के साथ हस्ताक्षर करता है। हस्ताक्षर <code>X-Webhook-Signature</code> हेडर में <code>sha256='<hex>'</code> के रूप में भेजा जाता है।",
@@ -1616,6 +1617,7 @@
       "consistency": "निरंतरता",
       "weeklyConsistency": "{score}% साप्ताहिक निरंतरता",
       "productivity": "उत्पादकता",
+      "productivityLevel": "उत्पादकता स्तर: {level}",
       "dailyAverage": "दैनिक औसत",
       "commitsPerDay": "{count} कमिट/दिन",
       "bestDay": "सर्वश्रेष्ठ दिन",
@@ -1664,6 +1666,12 @@
     }
   },
   "hq": {
+    "range": {
+      "30d": "30 दिन",
+      "90d": "90 दिन",
+      "6mo": "6 महीने",
+      "1yr": "1 साल"
+    },
     "loading": "आपका HQ लोड हो रहा है",
     "loadingItem": "{title} लोड हो रहा है…",
     "titles": {

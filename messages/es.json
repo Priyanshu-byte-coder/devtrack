@@ -882,6 +882,7 @@
       "namePlaceholder": "Mi integración de panel",
       "urlLabel": "URL de carga útil",
       "contentTypeLabel": "Content-Type",
+      "contentTypeDefault": "{type} (predeterminado)",
       "secretTokenLabel": "Token secreto <optional>(opcional: dejar en blanco para generar automáticamente)</optional>",
       "secretTokenPlaceholder": "mi-secreto-compartido",
       "secretTokenHint": "DevTrack firma las cargas útiles con HMAC-SHA256. La firma se envía en el encabezado <code>X-Webhook-Signature</code> como <code>sha256='<hex>'</code>.",
@@ -1616,6 +1617,7 @@
       "consistency": "Constancia",
       "weeklyConsistency": "{score}% de constancia semanal",
       "productivity": "Productividad",
+      "productivityLevel": "Nivel de productividad: {level}",
       "dailyAverage": "Promedio diario",
       "commitsPerDay": "{count} commits/día",
       "bestDay": "Mejor día",
@@ -1664,6 +1666,12 @@
     }
   },
   "hq": {
+    "range": {
+      "30d": "30 d",
+      "90d": "90 d",
+      "6mo": "6 meses",
+      "1yr": "1 año"
+    },
     "loading": "Cargando tu sede",
     "loadingItem": "Cargando {title}…",
     "titles": {
@@ -1786,7 +1794,7 @@
         "copy": "Copiar",
         "privateNote": "Nadie puede abrir este enlace hasta que hagas público tu perfil.",
         "publicSince": "Público desde el {date}.",
-        "goalsTitle": "Progreso de los metas semanales",
+        "goalsTitle": "Progreso de las metas semanales",
         "goalsNote": "Muestra cuánto has completado de tus metas semanales.",
         "goalsToggle": "Mostrar u ocultar el progreso semanal en el perfil",
         "widgetsTitle": "Widgets visibles",

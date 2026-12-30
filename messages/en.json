@@ -882,6 +882,7 @@
       "namePlaceholder": "My Dashboard Integration",
       "urlLabel": "Payload URL",
       "contentTypeLabel": "Content-Type",
+      "contentTypeDefault": "{type} (default)",
       "secretTokenLabel": "Secret Token <optional>(optional, leave blank to auto-generate)</optional>",
       "secretTokenPlaceholder": "my-shared-secret",
       "secretTokenHint": "DevTrack signs payloads with HMAC-SHA256. The signature is sent in the <code>X-Webhook-Signature</code> header as <code>sha256='<hex>'</code>.",
@@ -1616,6 +1617,7 @@
       "consistency": "Consistency",
       "weeklyConsistency": "{score}% weekly consistency",
       "productivity": "Productivity",
+      "productivityLevel": "Productivity level: {level}",
       "dailyAverage": "Daily Average",
       "commitsPerDay": "{count} commits/day",
       "bestDay": "Best day",
@@ -1664,6 +1666,12 @@
     }
   },
   "hq": {
+    "range": {
+      "30d": "30d",
+      "90d": "90d",
+      "6mo": "6mo",
+      "1yr": "1yr"
+    },
     "loading": "Loading your HQ",
     "loadingItem": "Loading {title}…",
     "titles": {

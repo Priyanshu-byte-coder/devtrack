@@ -14,10 +14,10 @@ const DEFAULT_DAYS = 90;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 const PRESET_RANGES = [
-  { label: "30d", days: 30 },
-  { label: "90d", days: 90 },
-  { label: "6mo", days: 180 },
-  { label: "1yr", days: 365 },
+  { key: "30d", days: 30 },
+  { key: "90d", days: 90 },
+  { key: "6mo", days: 180 },
+  { key: "1yr", days: 365 },
 ] as const;
 
 interface HourlyCell {
@@ -50,6 +50,7 @@ function formatDateKey(d: Date): string {
 
 export default function ProductiveHoursWidget() {
   const t = useTranslations("activity.productiveHours");
+  const hq = useTranslations("hq");
   const { selectedAccount } = useAccount();
   const locale = useLocale();
   const { themeConfig } = useHeatmapTheme();
@@ -277,7 +278,7 @@ export default function ProductiveHoursWidget() {
               aria-pressed={selectedDays === r.days && !customLabel}
               className="nd-line nd-chip"
             >
-              {r.label}
+              {hq(`range.${r.key}`)}
             </button>
           ))}
           <CustomRange
