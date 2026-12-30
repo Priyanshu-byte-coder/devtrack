@@ -171,6 +171,10 @@ export const createCabinet: CreateProp = ({ random, onClick }) => {
   let beat = -1;
   onClick(() => (hopAt = clock));
 
+  /** Seconds until the last block has dropped into place. */
+  const settledAt = Math.max(...units.map((u) => u.delay)) + 0.6;
+  let settled = false;
+
   const matrix = new THREE.Matrix4();
   const rotation = new THREE.Quaternion();
   const position = new THREE.Vector3();
@@ -192,17 +196,21 @@ export const createCabinet: CreateProp = ({ random, onClick }) => {
       const hop = Math.sin(clamp01(since / 0.55) * Math.PI);
 
       units.forEach((u, i) => {
+        if (u.glow) {
+          // The gold edging chases upwards, faster after a hit.
+          const chase = Math.max(0, Math.sin(u.y * 0.5 - t * 2.4)) ** 6;
+          blocks.glow.setX(i, u.glow + chase * 0.7 + hop);
+        }
+        if (settled) return;
         const rise = easeOut(clamp01((age - u.delay) / 0.6));
         position.set(u.x, u.y + 0.5 + (1 - rise) * 10, u.z);
         blocks.mesh.setMatrixAt(
           i,
           matrix.compose(position, rotation, size.setScalar(0.96 * rise))
         );
-        // The gold edging chases upwards, faster after a hit.
-        const chase = Math.max(0, Math.sin(u.y * 0.5 - t * 2.4)) ** 6;
-        blocks.glow.setX(i, u.glow ? u.glow + chase * 0.7 + hop : 0);
       });
-      blocks.mesh.instanceMatrix.needsUpdate = true;
+      blocks.mesh.instanceMatrix.needsUpdate = !settled;
+      settled = age > settledAt;
       blocks.glow.needsUpdate = true;
 
       // Switches on like an old tube: a line, then the picture.

@@ -1,35 +1,46 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
-import type { BuddyPose } from "./bitStage";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import type { BitStage, BuddyPose } from "./bitStage";
 
 /** Bit in 3D. Calls `onReady(false)` when this browser can't draw him. */
 export default function BitCanvas({
   pose,
+  away,
   onReady,
 }: {
   pose: RefObject<BuddyPose>;
+  /** He's in the page's own scene, and this canvas is hidden. */
+  away: boolean;
   onReady: (ready: boolean) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<BitStage | null>(null);
+  const latestAway = useRef(away);
+
+  useLayoutEffect(() => {
+    latestAway.current = away;
+    stage.current?.setAway(away);
+  }, [away]);
 
   useEffect(() => {
     let cancelled = false;
-    let dispose: (() => void) | undefined;
     import("./bitStage")
       .then(({ mountBit }) => {
         if (cancelled || !canvas.current) return;
-        dispose = mountBit(
+        stage.current = mountBit(
           canvas.current,
           () => pose.current!,
           () => onReady(false)
         );
+        stage.current.setAway(latestAway.current);
         onReady(true);
       })
       .catch(() => !cancelled && onReady(false));
     return () => {
       cancelled = true;
-      dispose?.();
+      stage.current?.dispose();
+      stage.current = null;
     };
   }, [pose, onReady]);
 

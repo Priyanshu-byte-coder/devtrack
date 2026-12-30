@@ -3,6 +3,16 @@ import * as THREE from "three";
 /** Avatars are redrawn this many pixels wide, so faces look built of blocks. */
 const FACE = 32;
 
+/** Lit from inside a little, so a face is never in the dark. */
+export const createFaceMaterial = (map: THREE.Texture) =>
+  new THREE.MeshStandardMaterial({
+    map,
+    emissive: "#ffffff",
+    emissiveMap: map,
+    emissiveIntensity: 0.22,
+    roughness: 0.6,
+  });
+
 /** A player's avatar as a block texture, plain `color` until it has loaded. */
 export function createFace(avatarUrl: string, color: string) {
   const canvas = document.createElement("canvas");
@@ -20,14 +30,7 @@ export function createFace(avatarUrl: string, color: string) {
     map.needsUpdate = true;
   };
   image.src = avatarUrl;
-  // Lit from inside a little, so a face is never in the dark.
-  const material = new THREE.MeshStandardMaterial({
-    map,
-    emissive: "#ffffff",
-    emissiveMap: map,
-    emissiveIntensity: 0.22,
-    roughness: 0.6,
-  });
+  const material = createFaceMaterial(map);
   return {
     material,
     dispose() {

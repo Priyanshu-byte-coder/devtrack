@@ -13,8 +13,18 @@ export function createTags(canvas: HTMLCanvasElement) {
   const layer = document.createElement("div");
   layer.className = "lb-signs";
   canvas.parentElement!.append(layer);
+  let width = 0;
+  let height = 0;
 
   return {
+    /**
+     * Before the first `follow` of a frame: reading the size after moving a tag
+     * would make the browser lay out the page again for every one of them.
+     */
+    measure() {
+      width = layer.clientWidth;
+      height = layer.clientHeight;
+    },
     /** `kind` sets the look: "1" to "3", "fan" (shows on hover) or "guest". */
     add(player: StagePlayer, kind: string) {
       const link = document.createElement("a");
@@ -46,8 +56,8 @@ export function createTags(canvas: HTMLCanvasElement) {
           if (!shown) return;
           at.set(0, up, 0);
           object.localToWorld(at).project(camera);
-          const x = ((at.x + 1) / 2) * layer.clientWidth;
-          const y = ((1 - at.y) / 2) * layer.clientHeight;
+          const x = ((at.x + 1) / 2) * width;
+          const y = ((1 - at.y) / 2) * height;
           link.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
         },
         remove: () => link.remove(),

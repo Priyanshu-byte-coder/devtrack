@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
@@ -11,6 +10,8 @@ import {
   gradeShader,
 } from "@/components/landing/arcade/stage/world";
 import { compileScene } from "./compileScene";
+import { createComposer } from "./composer";
+import { releaseRenderer } from "./releaseRenderer";
 
 const FOV = 32;
 export const CAMERA_Z = 14;
@@ -142,13 +143,7 @@ export function mountProp<D>(
   const floor = createFloor(light ? 384 : 768);
   scene.add(key, rimCyan, rimOrange, backdrop.mesh, floor.mesh);
 
-  const composer = new EffectComposer(
-    renderer,
-    new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
-      samples: light ? 2 : 4,
-    })
-  );
+  const composer = createComposer(renderer, light ? 2 : 4);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.7, 1);
   const setBloomSize = bloom.setSize.bind(bloom);
   bloom.setSize = (w, h) => setBloomSize(w / 2, h / 2); // blur needs no detail
@@ -319,6 +314,6 @@ export function mountProp<D>(
     });
     composer.passes.forEach((pass) => pass.dispose());
     composer.dispose();
-    renderer.dispose();
+    releaseRenderer(renderer);
   };
 }

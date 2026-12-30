@@ -13,7 +13,7 @@ export async function compileScene(
 ): Promise<void> {
   // Shaders differ by target, and the composer never draws to the screen.
   const target = renderer.getRenderTarget();
-  renderer.setRenderTarget(composer.renderTarget1);
+  renderer.setRenderTarget(composer.renderTarget2);
   try {
     const compiled = renderer.compileAsync(scene, camera);
     renderer.setRenderTarget(target);

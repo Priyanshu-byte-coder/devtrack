@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
@@ -20,6 +19,8 @@ import {
 import { createTapeMaker, type Tape, type TapeOptions } from "./tape";
 import { createTokens } from "./tokens";
 import { compileScene } from "@/components/nd/stage/compileScene";
+import { createComposer } from "@/components/nd/stage/composer";
+import { releaseRenderer } from "@/components/nd/stage/releaseRenderer";
 import {
   FLOOR,
   createBackdrop,
@@ -205,13 +206,7 @@ export function mountStage({
     tokens.group
   );
 
-  const composer = new EffectComposer(
-    renderer,
-    new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
-      samples: light ? 2 : 4,
-    })
-  );
+  const composer = createComposer(renderer, light ? 2 : 4);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.7, 1);
   const setBloomSize = bloom.setSize.bind(bloom);
   bloom.setSize = (w, h) => setBloomSize(w / 2, h / 2); // blur needs no detail
@@ -462,7 +457,7 @@ export function mountStage({
     // The FAQ is longer than a phone screen: its object scrolls away with it.
     const scrolled =
       form === "question" && !wide
-        ? Math.max(0, (scrollY - top) / vh) * HALF_H * 2
+        ? Math.max(0, (scroll - top) / vh) * HALF_H * 2
         : 0;
     return {
       x: wide ? halfW * 0.47 : 0,
@@ -548,7 +543,7 @@ export function mountStage({
 
   /** The page keeps score: scrolling to the end takes you to Legend. */
   const updateHud = () => {
-    const score = Math.round(clamp(scrollY / scrollRange, 0, 1) * 1000);
+    const score = Math.round(clamp(scroll / scrollRange, 0, 1) * 1000);
     if (!hud || score === shownScore) return;
     shownScore = score;
     hudParts.value!.textContent = String(score).padStart(4, "0");
@@ -576,11 +571,19 @@ export function mountStage({
   const euler = new THREE.Euler();
   const matrix = new THREE.Matrix4();
   const size = new THREE.Vector3();
-  const color = new THREE.Color();
+  /** Parsing a colour string takes a while, and there are 365 a frame. */
+  const parsed = new Map<string, THREE.Color>();
+  const colorOf = (hex: string) => {
+    let known = parsed.get(hex);
+    if (!known) parsed.set(hex, (known = new THREE.Color(hex)));
+    return known;
+  };
   const pose = { x: 0, y: 6, scale: 0.4, ry: 0, hopAt: -9, aloft: 0 };
   let started = 0;
   let last = 0;
-  let lastScroll = scrollY;
+  /** Read once a frame: after the page has been written to it costs a layout. */
+  let scroll = scrollY;
+  let lastScroll = scroll;
   let velocity = 0;
   let stride = 0;
   let shift = 0;
@@ -742,7 +745,7 @@ export function mountStage({
         dt
       );
       u.glow = damp(u.glow, e.glow + boost, 6, dt);
-      u.color.lerp(color.set(e.color), 1 - Math.exp(-7 * dt));
+      u.color.lerp(colorOf(e.color), 1 - Math.exp(-7 * dt));
       blocks.mesh.setMatrixAt(
         u.index,
         matrix.compose(u.p, u.q, size.setScalar(u.size))
@@ -759,7 +762,7 @@ export function mountStage({
   const moveBit = (now: number, t: number, dt: number, age: number) => {
     const section = sections[active];
     const { name } = section;
-    const away = smooth(scrollY / (vh * 0.85));
+    const away = smooth(scroll / (vh * 0.85));
     const intro = reduced
       ? 1
       : 1 - Math.pow(1 - clamp((age - 0.1) / 1.3, 0, 1), 4);
@@ -774,7 +777,7 @@ export function mountStage({
 
     if (name === "tiers") {
       const progress = clamp(
-        (scrollY - section.top) / Math.max(1, section.height - vh),
+        (scroll - section.top) / Math.max(1, section.height - vh),
         0,
         1
       );
@@ -915,7 +918,7 @@ export function mountStage({
   const pickForm = (now: number) => {
     let index = 0;
     sections.forEach((s, i) => {
-      if (scrollY + vh * 0.55 >= s.top) index = i;
+      if (scroll + vh * 0.55 >= s.top) index = i;
     });
     if (index !== active) {
       active = index;
@@ -924,7 +927,7 @@ export function mountStage({
     const s = sections[active];
     if (s.name === "icons") {
       const progress = clamp(
-        (scrollY - s.top) / Math.max(1, s.height - vh),
+        (scroll - s.top) / Math.max(1, s.height - vh),
         0,
         1
       );
@@ -960,9 +963,10 @@ export function mountStage({
   const frame = (ms: number) => {
     frameId = requestAnimationFrame(frame);
     const now = ms / 1000;
+    scroll = scrollY;
     if (!started) {
       started = last = now;
-      lastScroll = scrollY;
+      lastScroll = scroll;
     }
     const elapsed = Math.max(now - last, 0.001);
     const dt = Math.min(elapsed, 1 / 8);
@@ -971,8 +975,8 @@ export function mountStage({
     last = now;
     adapt(elapsed, age);
 
-    const scrolled = (scrollY - lastScroll) / vh;
-    lastScroll = scrollY;
+    const scrolled = (scroll - lastScroll) / vh;
+    lastScroll = scroll;
     velocity = damp(velocity, clamp(scrolled / elapsed, -4, 4), 9, dt);
     if (!reduced) {
       eased.x = damp(eased.x, mouse.x, 4, dt);
@@ -984,7 +988,7 @@ export function mountStage({
     const { away, name } = moveBit(now, t, dt, age);
 
     // Hero tapes draw themselves in, then run off as you leave.
-    const leave = smooth((scrollY / vh - 0.04) / 0.72);
+    const leave = smooth((scroll / vh - 0.04) / 0.72);
     heroTapes.forEach((tape, i) => {
       const u = tape.material.uniforms;
       const drawn = reduced ? 1 : smooth((age - 0.3 - i * 0.25) / 1.5);
@@ -1010,8 +1014,8 @@ export function mountStage({
     updateHud();
 
     const fade = 1 - Math.exp(-2.4 * dt);
-    backdrop.uniforms.horizon.value.lerp(color.set(HAZE[name][0]), fade);
-    backdrop.uniforms.core.value.lerp(color.set(HAZE[name][1]), fade);
+    backdrop.uniforms.horizon.value.lerp(colorOf(HAZE[name][0]), fade);
+    backdrop.uniforms.core.value.lerp(colorOf(HAZE[name][1]), fade);
     backdrop.uniforms.time.value = t;
     const centred = !wide || ["vs", "graph", "tiers"].includes(name);
     backdrop.uniforms.center.value = damp(
@@ -1096,6 +1100,6 @@ export function mountStage({
     });
     composer.passes.forEach((pass) => pass.dispose());
     composer.dispose();
-    renderer.dispose();
+    releaseRenderer(renderer);
   };
 }

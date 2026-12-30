@@ -9,7 +9,9 @@ import {
 import { FLOOR } from "@/components/landing/arcade/stage/world";
 import { bringBuddyHome, getTrip } from "@/components/buddy/flight";
 import { getStageCast, type StagePlayer } from "../stagePlayers";
+import { createFaceMaterial } from "./face";
 import { createFan } from "./fan";
+import { PILLAR_DEPTH, PILLAR_WIDTH, pickPillar } from "./pickPillar";
 import { createPlayer } from "./player";
 import { createTags, type Tag } from "./tags";
 import { getTierFocus, lightTier, pickTier } from "../tiers";
@@ -80,8 +82,12 @@ const hash = (n: number) => {
 
 /** Dark glass pillars: `glow` lights the top, `spill` runs down the sides. */
 export function createPillars(count: number) {
-  const geometry = new THREE.BoxGeometry(0.93, 3, 0.93);
-  geometry.translate(0, -1.5, 0);
+  const geometry = new THREE.BoxGeometry(
+    PILLAR_WIDTH,
+    PILLAR_DEPTH,
+    PILLAR_WIDTH
+  );
+  geometry.translate(0, -PILLAR_DEPTH / 2, 0);
   const attribute = () =>
     new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(
       THREE.DynamicDrawUsage
@@ -156,7 +162,10 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
   const index = new Map(cells.map(({ x, z }, i) => [`${x},${z}`, i]));
   const pillars = createPillars(cells.length);
   const color = new THREE.Color();
+  const matrix = new THREE.Matrix4();
   const units = cells.map(({ x, z, step }, i) => {
+    // Only their height changes from here on.
+    pillars.mesh.setMatrixAt(i, matrix.makeTranslation(x, 0, z));
     pillars.mesh.setColorAt(i, color.set(TIER_COLORS[STEPS[step]]));
     const outX = Math.abs(x) === step ? Math.sign(x) : 0;
     const outZ = Math.abs(z) === step ? Math.sign(z) : 0;
@@ -228,6 +237,29 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
     getComputedStyle(document.body).getPropertyValue("--font-game").trim() ||
     "monospace";
   const tapes = createTapeMaker(font, 8);
+  // The players and the ticker come later, when the board has loaded. Hidden
+  // stand-ins get their shaders built with the scene's, not halfway through its
+  // entrance. (Bodies use the same shader as Bit's eyes.)
+  const standIns = [
+    new THREE.Mesh(
+      new THREE.BoxGeometry(),
+      createFaceMaterial(new THREE.Texture())
+    ),
+    tapes.make({
+      points: [
+        [0, 0, 0],
+        [1, 0, 0],
+      ],
+      width: 1,
+      text: " ",
+      background: "#000000",
+      ink: "#000000",
+    }),
+  ];
+  standIns.forEach((mesh) => {
+    mesh.visible = false;
+    root.add(mesh);
+  });
   const tags = createTags(canvas);
   let players: Array<ReturnType<typeof createPlayer> & { tag: Tag }> = [];
   let fans: Fan[] = [];
@@ -360,8 +392,7 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
   const pillarAt = (x: number, y: number) => {
     if (!view) return null;
     raycaster.setFromCamera(spot.set(x, y), view);
-    const [hit] = raycaster.intersectObject(pillars.mesh);
-    return hit?.instanceId === undefined ? null : units[hit.instanceId];
+    return units[pickPillar(raycaster.ray, pillars.mesh)] ?? null;
   };
   onClick((x, y) => {
     hopAt = clock;
@@ -371,7 +402,6 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
   const lastPointer = new THREE.Vector2();
   let under: (typeof units)[number] | null = null;
 
-  const matrix = new THREE.Matrix4();
   const target = new THREE.Vector3();
   const topOf = (x: number, z: number) => {
     const pillar = units[index.get(`${x},${z}`) ?? 0];
@@ -394,6 +424,7 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
       camera.lookAt(target.set(0, wide ? 1.85 : 1.7, 0));
       camera.updateMatrixWorld();
       object.updateWorldMatrix(true, true);
+      tags.measure();
       players.forEach((player) =>
         player.tag.follow(
           player.root,
@@ -430,6 +461,8 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
         hopAt = clock;
       }
 
+      const placed = pillars.mesh.instanceMatrix;
+      let moved = false;
       units.forEach((u, i) => {
         const beat = Math.floor(t * 0.22 + u.phase);
         const on = u.step < 2 || hash(beat + i * 3.7) < u.share;
@@ -446,12 +479,15 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
         const lift = near * 0.75 + (lit ? 0 : climb * 0.22);
         u.lift += (lift - u.lift) * ease;
         const rise = easeOut(clamp01((age - u.delay) / 0.8));
-        matrix.makeTranslation(u.x, u.y + u.lift - (1 - rise) * 6, u.z);
-        pillars.mesh.setMatrixAt(i, matrix);
+        const y = Math.fround(u.y + u.lift - (1 - rise) * 6);
+        if (placed.array[i * 16 + 13] !== y) {
+          placed.array[i * 16 + 13] = y;
+          moved = true;
+        }
         pillars.glow.setX(i, u.glow);
       });
       units.forEach((u, i) => pillars.spill.setX(i, units[u.foot].glow));
-      pillars.mesh.instanceMatrix.needsUpdate = true;
+      if (moved) placed.needsUpdate = true;
       pillars.glow.needsUpdate = true;
       pillars.spill.needsUpdate = true;
 

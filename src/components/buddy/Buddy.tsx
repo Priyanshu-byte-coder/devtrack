@@ -99,6 +99,8 @@ export default function Buddy() {
   });
   const trip = useSyncExternalStore(subscribeTrip, getTrip, getServerTrip);
   const away = trip.away;
+  /** The flat sprite, which needs its frames picked here; the 3D Bit doesn't. */
+  const flat = !canvasOn || solid === false;
 
   const typing = open && typed < text.length;
 
@@ -247,14 +249,14 @@ export default function Buddy() {
 
   // Animation clock, only while there's something to animate.
   useEffect(() => {
-    if (reduced || (mode !== "run" && !typing)) return;
+    if (!flat || reduced || (mode !== "run" && !typing)) return;
     const id = window.setInterval(() => setTick((t) => t + 1), 120);
     return () => window.clearInterval(id);
-  }, [mode, typing, reduced]);
+  }, [flat, mode, typing, reduced]);
 
   // Blink now and then.
   useEffect(() => {
-    if (!enabled || hidden || reduced) return;
+    if (!flat || !enabled || hidden || reduced) return;
     let off: number | undefined;
     const id = window.setInterval(() => {
       setBlink(true);
@@ -264,7 +266,7 @@ export default function Buddy() {
       window.clearInterval(id);
       window.clearTimeout(off);
     };
-  }, [enabled, hidden, reduced]);
+  }, [flat, enabled, hidden, reduced]);
 
   // Typewriter.
   useEffect(() => {
@@ -352,7 +354,7 @@ export default function Buddy() {
   return (
     <div
       className="buddy-dock fixed bottom-4 right-24 z-40 flex flex-col items-end"
-      data-solid={canvasOn && solid !== false ? "" : undefined}
+      data-solid={flat ? undefined : ""}
       data-away={away ? "" : undefined}
     >
       <p role="status" className="sr-only">
@@ -392,10 +394,10 @@ export default function Buddy() {
           </span>
         )}
         <span className={`block ${motionClass}`}>
-          {canvasOn && solid !== false ? (
-            <BitCanvas pose={pose} onReady={setSolid} />
-          ) : (
+          {flat ? (
             <PixelSprite frame={frame} scale={3} flip={facingLeft} />
+          ) : (
+            <BitCanvas pose={pose} away={away} onReady={setSolid} />
           )}
         </span>
         {mode === "run" && <span className="buddy-dust" aria-hidden="true" />}

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { StagePlayer } from "../stagePlayers";
 import { createFace } from "./face";
+import { createHeadGeometry } from "./headGeometry";
 
 const MEDALS = ["#ffc52e", "#cdd8ee", "#f0883e"];
 
@@ -8,7 +9,7 @@ function box(
   parent: THREE.Object3D,
   size: [number, number, number],
   at: [number, number, number],
-  material: THREE.Material | THREE.Material[]
+  material: THREE.Material
 ) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
   mesh.position.set(...at);
@@ -43,12 +44,9 @@ export function createPlayer(player: StagePlayer, place: number) {
     player.avatarUrl,
     MEDALS[place - 1]
   );
-  const head = box(
-    body,
-    [2.3, 2.3, 2.3],
-    [0, 3.2, 0],
-    [face, face, dark, dark, face, face]
-  );
+  const head = new THREE.Mesh(createHeadGeometry(2.3), [face, dark]);
+  head.position.set(0, 3.2, 0);
+  body.add(head);
 
   if (place === 1) {
     const gold = new THREE.MeshStandardMaterial({

@@ -225,6 +225,13 @@ export const createGlobe: CreateProp<GlobeCountry[]> = (
     hopAt = clock;
   });
 
+  /** Seconds until the last block, of Earth and of the towers, is in place. */
+  const settledAt = Math.max(
+    ...units.map((u) => u.delay + 0.7),
+    ...lights.map((spot) => 1.7 + spot.n * 0.03 + spot.level * 0.09)
+  );
+  let settled = false;
+
   const matrix = new THREE.Matrix4();
   const still = new THREE.Quaternion();
   const position = new THREE.Vector3();
@@ -251,6 +258,9 @@ export const createGlobe: CreateProp<GlobeCountry[]> = (
         home + turned + 2.4 * arrived + (reduced ? 0 : pointer.x * 0.5);
 
       units.forEach((u, i) => {
+        const twinkle = Math.max(0, Math.sin(t * 0.7 + u.phase)) ** 30;
+        earth.glow.setX(i, 0.1 + twinkle * 0.5);
+        if (settled) return;
         const rise = easeOut(clamp01((age - u.delay) / 0.7));
         const far = 1 + (1 - rise) * 1.2;
         position.set(u.x * far, u.y * far, u.z * far);
@@ -258,13 +268,18 @@ export const createGlobe: CreateProp<GlobeCountry[]> = (
           i,
           matrix.compose(position, still, size.setScalar(0.96 * rise))
         );
-        const twinkle = Math.max(0, Math.sin(t * 0.7 + u.phase)) ** 30;
-        earth.glow.setX(i, 0.1 + twinkle * 0.5);
       });
-      earth.mesh.instanceMatrix.needsUpdate = true;
+      earth.mesh.instanceMatrix.needsUpdate = !settled;
       earth.glow.needsUpdate = true;
 
       lights.forEach((spot, i) => {
+        // A pulse runs up each tower.
+        const pulse = Math.max(
+          0,
+          Math.sin(t * 2.2 - spot.level * 0.8 + spot.n)
+        );
+        towers.glow.setX(i, 0.55 + pulse * 0.6);
+        if (settled) return;
         const grown = easeOut(
           clamp01((age - 1.3 - spot.n * 0.03 - spot.level * 0.09) / 0.4)
         );
@@ -273,14 +288,9 @@ export const createGlobe: CreateProp<GlobeCountry[]> = (
           i,
           matrix.compose(position, spot.turn, size.setScalar(0.86 * grown))
         );
-        // A pulse runs up each tower.
-        const pulse = Math.max(
-          0,
-          Math.sin(t * 2.2 - spot.level * 0.8 + spot.n)
-        );
-        towers.glow.setX(i, 0.55 + pulse * 0.6);
       });
-      towers.mesh.instanceMatrix.needsUpdate = true;
+      towers.mesh.instanceMatrix.needsUpdate = !settled;
+      settled = age > settledAt;
       towers.glow.needsUpdate = true;
 
       const landed = easeOut(clamp01((age - 1.5) / 0.6));
