@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import ReadmeGuideBody from "@/components/guides/ReadmeGuideBody";
 import type { ReactNode } from "react";
 import {
   SELF_MERGED_PR_CREDIT,
@@ -219,7 +220,8 @@ export const GUIDES: Guide[] = [
         <ol>
           <li>
             Look yourself up: every GitHub user has a page at{" "}
-            <code>devtrack.live/u/username</code> showing where they would rank.
+            <code>devtrack.live/u/username</code> with their streak, tier and
+            level.
           </li>
           <li>
             Sign in with GitHub to join the board. New players are listed
@@ -266,7 +268,7 @@ export const GUIDES: Guide[] = [
       },
       {
         q: "How can I see my GitHub rank?",
-        a: "Open devtrack.live/u/your-username to see where you would rank on the DevTrack global leaderboard, then sign in with GitHub to join it. You can filter by language and see weekly and monthly seasons.",
+        a: "Open devtrack.live/u/your-username to see your streak, tier and level, then sign in with GitHub to see your rank and join the DevTrack global leaderboard. You can filter by language and see weekly and monthly seasons.",
       },
       {
         q: "Who are the top GitHub developers in my country?",
@@ -303,12 +305,7 @@ export const GUIDES: Guide[] = [
           leaderboard, which you can turn on in Settings.
         </p>
         <h2>3. Paste the badges</h2>
-        <p>
-          Replace <code>YOUR_LOGIN</code> with your GitHub username:
-        </p>
-        <Code>{`[![DevTrack rank](${SITE}/api/badge/rank?user=YOUR_LOGIN)](${SITE}/u/YOUR_LOGIN)
-[![Coding streak](${SITE}/api/badge/streak-shield?user=YOUR_LOGIN)](${SITE}/u/YOUR_LOGIN)
-[![Commits this month](${SITE}/api/badge/commits?user=YOUR_LOGIN)](${SITE}/u/YOUR_LOGIN)`}</Code>
+        <ReadmeGuideBody />
         <p>
           The rank badge also takes <code>&amp;board=month</code> or{" "}
           <code>&amp;board=week</code> to show this month&apos;s or this

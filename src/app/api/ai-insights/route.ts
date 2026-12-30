@@ -83,6 +83,7 @@ interface StreakApiResponse {
   current?: number;
   longest?: number;
   activeDays90d?: number;
+  totalActiveDays?: number;
 }
 
 interface RepoSummary {
@@ -350,7 +351,7 @@ export async function GET(request: Request) {
       current: streakRaw.current ?? 0,
       longest: streakRaw.longest ?? 0,
       // The 90-day count, to match the 90-day commits it is shown beside.
-      activeDays: streakRaw.activeDays90d ?? 0,
+      activeDays: streakRaw.activeDays90d ?? streakRaw.totalActiveDays ?? 0,
     },
     repos: (reposRaw.repos ?? []).map((r) => ({
       name: r.name,
@@ -370,11 +371,13 @@ export async function GET(request: Request) {
   if (aiAttempted) {
     const topRepoName = metrics.repos[0]?.name ?? null;
     const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-    const trendLabel = trend.fromZero
-      ? "up from zero commits"
-      : trend.direction === "up"
-        ? `+${trend.percentage}%`
-        : `-${trend.percentage}%`;
+    const trendLabel = trend.noData
+      ? "no commits in the last 90 days"
+      : trend.fromZero
+        ? "up from zero commits"
+        : trend.direction === "up"
+          ? `+${trend.percentage}%`
+          : `-${trend.percentage}%`;
 
     const { system, data } = weeklyProductivityPrompt({
       activeDays: metrics.streak.activeDays,
@@ -402,6 +405,7 @@ export async function GET(request: Request) {
     // Set when this request's quota check charged a unit, so a summary that
     // never arrives (Groq error, timeout, empty reply) can give it back.
     let charged = false;
+    let answered = false;
     try {
       // Same numbers and language as the last summary (the row above
       // expired, but nothing moved): reuse it without a Groq call or any AI
@@ -419,6 +423,7 @@ export async function GET(request: Request) {
         },
         generate: async () => {
           const groqRes = await groqChatCompletion(groqRequest, {
+            feature: "ai_mentor",
             signal: AbortSignal.timeout(15_000),
           });
           if (!groqRes.ok) {
@@ -433,6 +438,7 @@ export async function GET(request: Request) {
             await groqRes.json(),
             "ai-insights"
           );
+          answered = content.trim() !== "";
           // A reply cut off at max_tokens is still shown, trimmed to whole
           // sentences, without storing it in the 7-day AI cache; the outer
           // cache keeps it briefly so repeated visits don't hammer Groq.
@@ -450,7 +456,7 @@ export async function GET(request: Request) {
     } catch (err) {
       console.error("Groq API error — falling back to rule-based summary", err);
     }
-    if (charged && aiSummary === null) await refundAiQuota(quotaUser);
+    if (charged && !answered) await refundAiQuota(quotaUser);
   }
 
   const payload = {

@@ -215,6 +215,7 @@ describe("GET /api/metrics/diff-trend", () => {
 
     expect(res.status).toBe(200);
     expect(body.repos).toEqual(["dev/app"]);
+    expect(body.unavailable).toEqual(["dev/skipped"]);
     expect(body.weeks.at(-1)).toMatchObject({ additions: 8, deletions: 2 });
   });
 
@@ -332,5 +333,29 @@ describe("GET /api/metrics/diff-trend", () => {
       additions: 50,
       deletions: 20,
     });
+  });
+  it("caches unavailable repositories for the normal TTL", async () => {
+    commits = [{ repo: "dev/app", count: 2 }];
+    stats = {
+      "dev/app": {
+        status: 200,
+        body: [contributors("dev", [{ w: CURRENT, a: 0, d: 0, c: 2 }])],
+      },
+    };
+    const first = await (await GET(request())).json();
+    expect(first.unavailable).toEqual(["dev/app"]);
+    expect(first.repos).toEqual([]);
+    stats["dev/app"] = {
+      status: 200,
+      body: [contributors("dev", [{ w: CURRENT, a: 9, d: 1, c: 2 }])],
+    };
+    vi.advanceTimersByTime(65_000);
+    const cached = await (await GET(request())).json();
+    expect(cached.unavailable).toEqual(["dev/app"]);
+
+    vi.advanceTimersByTime(30 * 60_000);
+    const second = await (await GET(request())).json();
+    expect(second.unavailable).toBeUndefined();
+    expect(second.weeks.at(-1)).toMatchObject({ additions: 9, deletions: 1 });
   });
 });

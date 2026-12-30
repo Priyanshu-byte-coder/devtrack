@@ -7,6 +7,7 @@ import {
   GitPullRequest,
   GraduationCap,
   LayoutDashboard,
+  MapPin,
   Settings,
   Sparkles,
   Swords,
@@ -52,6 +53,12 @@ export const APP_NAV: NavSection[] = [
         label: "Leaderboard",
         key: "leaderboard",
         icon: Trophy,
+      },
+      {
+        href: "/leaderboard/places",
+        label: "Places",
+        key: "places",
+        icon: MapPin,
       },
       {
         href: "/compare",
@@ -136,10 +143,24 @@ export const APP_NAV: NavSection[] = [
   },
 ];
 
-export function isNavItemActive(item: NavItem, pathname: string): boolean {
+function matchesPath(item: NavItem, pathname: string): boolean {
   if (item.href === "/dashboard") return pathname === "/dashboard";
   return [item.href, ...(item.match ?? [])].some(
     (href) => pathname === href || pathname.startsWith(`${href}/`)
+  );
+}
+
+export function isNavItemActive(item: NavItem, pathname: string): boolean {
+  if (!matchesPath(item, pathname)) return false;
+  // An item under another one wins on its own pages: Places, not
+  // Leaderboard, on /leaderboard/places.
+  return !APP_NAV.some((section) =>
+    section.items.some(
+      (other) =>
+        other !== item &&
+        other.href.startsWith(`${item.href}/`) &&
+        matchesPath(other, pathname)
+    )
   );
 }
 

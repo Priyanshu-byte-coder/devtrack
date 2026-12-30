@@ -24,6 +24,12 @@ vi.mock("@/lib/leaderboard", () => ({
   refreshLeaderboardCache: mocks.refresh,
   savedLeaderboard: mocks.saved,
 }));
+vi.mock("@/lib/leaderboard-chunked-build", () => ({
+  rebuildLeaderboardStep: async (period: string) => {
+    await mocks.refresh({ period });
+    return { nextCursor: null };
+  },
+}));
 vi.mock("@/lib/supabase-admin", () => ({
   supabaseAdmin: {
     from: (table: string) => ({

@@ -1,6 +1,6 @@
 import { safeWebhookFetch } from "@/lib/safe-webhook-fetch";
 const DISCORD_WEBHOOK_REGEX =
-  /^https:\/\/discord\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+  /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 const MAX_RETRIES = 1;
 
 /** Shared check so routes and the sender accept exactly the same URLs. */

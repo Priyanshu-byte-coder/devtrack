@@ -1,8 +1,13 @@
+import {
+  LEADERBOARD_COHORT_ORDER,
+  MAX_LEADERBOARD_PLAYERS,
+} from "@/lib/leaderboard-cohort";
 import { githubRequest } from "@/lib/github-request";
 import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 import { legacyLeaderboardScore } from "@/lib/gamification/ranking";
 import {
   cacheGet,
@@ -18,6 +23,12 @@ import {
 import { unstable_cache, revalidateTag } from "next/cache";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
+  DEMO_PLAYERS,
+  demoAvatar,
+  demoStats,
+  isLeaderboardDemo,
+} from "@/lib/leaderboard-demo";
+import {
   levelFromXp,
   scoreCohort,
   tierForScore,
@@ -25,6 +36,8 @@ import {
   type ActivityStats,
   type Tier,
 } from "@/lib/gamification/scoring";
+
+export { MAX_LEADERBOARD_PLAYERS } from "@/lib/leaderboard-cohort";
 
 /**
  * How often a board is rebuilt from saved player stats. Each player's GitHub
@@ -153,13 +166,6 @@ function validateUserConcurrency(value: string | undefined): number {
 const USER_CONCURRENCY = validateUserConcurrency(
   process.env.LEADERBOARD_USER_CONCURRENCY
 );
-
-/**
- * Most players a board is built from, oldest accounts first. A player whose
- * stats aren't cached costs a GitHub request per period, so this bounds the
- * work of a cold build rather than who can play.
- */
-export const MAX_LEADERBOARD_PLAYERS = 1000;
 
 /** Reading cached stats is cheap, so a build walks players faster than it calls GitHub. */
 const CACHE_READ_CONCURRENCY = 25;
@@ -340,6 +346,62 @@ export async function clearLeaderboardCache({
 }
 
 /**
+ * Puts a player who just joined onto the saved boards straight away, so they
+ * see their rank on the dashboard, the leaderboard and their profile without
+ * waiting for the refresh job (it runs a few times a day, up to ~10 hours
+ * apart overnight). Only the new player's stats are fetched; everyone else's
+ * row is reused and score v2 is recomputed for the cohort the way a full
+ * build does it. The boards stay outdated, so the refresh job still rebuilds
+ * them in full. A period with no saved board, or one the player is already
+ * on, is left alone.
+ */
+export async function addPlayerToBoards(player: PublicUser): Promise<void> {
+  let changed = false;
+  await Promise.all(
+    LEADERBOARD_PERIODS.map(async (period) => {
+      const key = getLeaderboardCacheKey(period);
+      let saved: LeaderboardPayload | null = null;
+      try {
+        saved = await cacheGet<LeaderboardPayload>(key);
+      } catch {
+        return; // Redis down: the refresh job adds them.
+      }
+      if (!saved) return;
+
+      // Every list holds every player; one is enough. Keep the first row for
+      // an id, like the site does.
+      const seen = new Set<string>();
+      const others = saved.leaders.commits.filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      if (seen.has(player.id)) return;
+
+      const [row] = await leaderboardPlayerRows([player], period);
+      if (!row) return;
+      const rows = [...others.map((r) => ({ ...r })), row];
+      const payload: LeaderboardPayload = {
+        ...assembleLeaderboard(rows, period, new Date(saved.generatedAt)),
+        ...(saved.uncheckedPlayers === undefined
+          ? {}
+          : { uncheckedPlayers: saved.uncheckedPlayers }),
+        outdated: true,
+      };
+      try {
+        await cacheSet(key, payload, LEADERBOARD_KEEP_SECONDS);
+        changed = true;
+      } catch {
+        // Not saved: the refresh job adds them.
+      }
+    })
+  );
+  if (!changed) return;
+  _memoryCache.clear();
+  revalidateTag("leaderboard", { expire: 0 });
+}
+
+/**
  * Maps `items` with at most `concurrency` mappers running at once.
  *
  * With a `deadline`, no item starts after it (except the first, so every
@@ -430,13 +492,16 @@ function calculateCurrentStreak(commitDates: string[]): number {
   return latest.end === today || latest.end === yesterday ? latest.length : 0;
 }
 
-function getPeriodSince(period: LeaderboardPeriod): string | undefined {
+function getPeriodSince(
+  period: LeaderboardPeriod,
+  asOf = Date.now()
+): string | undefined {
   if (period === "all") {
     return undefined;
   }
 
-  const days = period === "week" ? 6 : 29;
-  return toDateStr(new Date(Date.now() - days * 86400000));
+  if (period === "week") return leaderboardWeekStart(asOf);
+  return toDateStr(new Date(asOf - 29 * 86400000));
 }
 
 export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
@@ -454,20 +519,14 @@ export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
  * approved it. Only the newest 100 PRs of the period are read, so merged PRs
  * are missed only behind 100 newer ones, and the impact target is far lower.
  */
-const CONTRIBUTIONS_QUERY = `
+const contributionsQuery = (yearAgo: string) => `
 query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $prOutcomes: Boolean!) {
   user(login: $login) {
     year: contributionsCollection(from: $yearAgo) {
       contributionYears
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
-      commitContributionsByRepository(maxRepositories: 10) {
-        repository { nameWithOwner }
-        contributions(first: 100, orderBy: { field: OCCURRED_AT, direction: DESC }) {
-          totalCount
-          nodes { occurredAt commitCount }
-        }
-      }
     }
+    ${readmeWindowFields(yearAgo)}
     period: contributionsCollection(from: $from) {
       totalCommitContributions
       totalPullRequestContributions
@@ -547,6 +606,54 @@ export type RepoCommitContributions = {
 };
 
 /**
+ * GitHub lists at most 100 days of commits per repository, so a year is read
+ * in four windows shorter than that. Together they cover 368 days: the year,
+ * today, and the day ahead that time zones east of UTC can be on.
+ */
+const README_WINDOW_DAYS = 92;
+const README_WINDOWS = [0, 1, 2, 3] as const;
+
+export type ReadmeWindows = {
+  [alias in `readme${(typeof README_WINDOWS)[number]}`]?: {
+    commitContributionsByRepository: RepoCommitContributions[];
+  };
+};
+
+/**
+ * GraphQL fields of `user` with the year's commits by repository, for
+ * readmeWindowRepos. GitHub can't filter them to one repository, so each
+ * window asks for the most it allows, 100: a README edited by hand is often
+ * outside the busiest ten (#5512).
+ */
+export function readmeWindowFields(yearAgo: string): string {
+  const windowMs = README_WINDOW_DAYS * 86400000;
+  return README_WINDOWS.map((i) => {
+    // Whole UTC days, so no day falls in two windows.
+    const start = Date.parse(yearAgo.slice(0, 10)) + i * windowMs;
+    const from = new Date(start).toISOString();
+    const to = new Date(start + windowMs - 1000).toISOString();
+    return `readme${i}: contributionsCollection(from: "${from}", to: "${to}") {
+      commitContributionsByRepository(maxRepositories: 100) {
+        repository { nameWithOwner }
+        contributions(first: 100, orderBy: { field: OCCURRED_AT, direction: DESC }) {
+          totalCount
+          nodes { occurredAt commitCount }
+        }
+      }
+    }`;
+  }).join("\n    ");
+}
+
+/** Every window's repositories; one appears once per window it has commits in. */
+export function readmeWindowRepos(
+  user: ReadmeWindows
+): RepoCommitContributions[] {
+  return README_WINDOWS.flatMap(
+    (i) => user[`readme${i}`]?.commitContributionsByRepository ?? []
+  );
+}
+
+/**
  * Commits to the player's profile README (`login/login`), per day.
  *
  * That repo is a showcase page, and "auto-update my README" workflows commit
@@ -554,10 +661,7 @@ export type RepoCommitContributions = {
  * README commits, so they don't count as coding: not as commits, not as a
  * repository, and a day with only README commits doesn't keep a streak alive.
  *
- * Read from the same request as the calendar (no extra API call). GitHub
- * lists the repositories with the most commits first, so a scheduled README
- * job is always among the ten; only the newest 100 README days are seen,
- * which covers every week and month board.
+ * Read from the same request as the calendar (no extra API call).
  */
 export function profileReadmeCommits(
   login: string,
@@ -565,12 +669,12 @@ export function profileReadmeCommits(
 ): Map<string, number> {
   const byDay = new Map<string, number>();
   const readme = `${login}/${login}`.toLowerCase();
-  const entry = repos?.find(
-    (r) => r.repository.nameWithOwner.toLowerCase() === readme
-  );
-  for (const node of entry?.contributions.nodes ?? []) {
-    const day = node.occurredAt.slice(0, 10);
-    byDay.set(day, (byDay.get(day) ?? 0) + node.commitCount);
+  for (const { repository, contributions } of repos ?? []) {
+    if (repository.nameWithOwner.toLowerCase() !== readme) continue;
+    for (const node of contributions.nodes) {
+      const day = node.occurredAt.slice(0, 10);
+      byDay.set(day, (byDay.get(day) ?? 0) + node.commitCount);
+    }
   }
   return byDay;
 }
@@ -613,23 +717,24 @@ async function fetchUserStats(
 ): Promise<UserStats | null> {
   const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString();
   const data = await githubGraphQLData<{
-    user: {
-      year: {
-        contributionYears: number[];
-        contributionCalendar: {
-          weeks: Array<{
-            contributionDays: Array<{
-              date: string;
-              contributionCount: number;
-            }>;
-          }>;
-        };
-        commitContributionsByRepository?: RepoCommitContributions[];
-      };
-      period: Totals;
-    } | null;
+    user:
+      | ({
+          year: {
+            contributionYears: number[];
+            contributionCalendar: {
+              weeks: Array<{
+                contributionDays: Array<{
+                  date: string;
+                  contributionCount: number;
+                }>;
+              }>;
+            };
+          };
+          period: Totals;
+        } & ReadmeWindows)
+      | null;
   }>(
-    CONTRIBUTIONS_QUERY,
+    contributionsQuery(yearAgo),
     {
       login: username,
       yearAgo,
@@ -643,7 +748,7 @@ async function fetchUserStats(
 
   const readmeByDay = profileReadmeCommits(
     username,
-    data.user.year.commitContributionsByRepository
+    readmeWindowRepos(data.user)
   );
   // A day counts when there was more than README commits on it.
   const activeDays = data.user.year.contributionCalendar.weeks
@@ -724,11 +829,44 @@ async function fetchUserStats(
   };
 }
 
-/** Without any token only cheap count queries are made; streaks need contribution data. */
+const NO_STATS: UserStats = {
+  streak: 0,
+  commits: 0,
+  prs: 0,
+  activeDays: 0,
+  reviews: 0,
+  repos: 0,
+};
+
+/**
+ * Without any token only cheap count queries are made; streaks need
+ * contribution data.
+ *
+ * The login is checked first. For a login GitHub can't find (a deleted or
+ * renamed account), commit search drops the author: qualifier instead of
+ * failing once a date qualifier is present, and counts every public commit on
+ * GitHub since that date. Three deleted accounts topped the week and month
+ * boards with 115-452 million commits that way (2026-12-27).
+ */
 async function fetchSearchCounts(
   username: string,
   since?: string
 ): Promise<{ stats: UserStats; retry: boolean }> {
+  let missing = false;
+  let checkFailed = false;
+  const account = await fetchGitHubJson<{ login: string }>(
+    `/users/${encodeURIComponent(username)}`,
+    undefined,
+    (status) => {
+      if (status === 404) missing = true;
+      else checkFailed = true;
+    }
+  );
+  // Gone for good: zeros, kept like any other search answer.
+  if (missing) return { stats: { ...NO_STATS }, retry: false };
+  // Couldn't tell: searching might count all of GitHub, so ask again later.
+  if (!account || checkFailed) return { stats: { ...NO_STATS }, retry: true };
+
   // Set when a count is missing for now rather than for good.
   let retry = false;
   const dateFilter = (field: string) => (since ? ` ${field}:>=${since}` : "");
@@ -927,13 +1065,14 @@ async function playerStats(
 
 /** Everyone on the boards, oldest accounts first. */
 export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
-  const { data: users, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from("users")
     .select("id, github_login, is_sponsor")
     .eq("is_public", true)
-    .eq("leaderboard_opt_in", true)
-    .order("created_at", { ascending: true })
-    .limit(MAX_LEADERBOARD_PLAYERS);
+    .eq("leaderboard_opt_in", true);
+  for (const column of LEADERBOARD_COHORT_ORDER)
+    query = query.order(column, { ascending: true });
+  const { data: users, error } = await query.limit(MAX_LEADERBOARD_PLAYERS);
 
   if (error) {
     console.error("[Leaderboard] Supabase error:", error);
@@ -952,9 +1091,9 @@ export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
 export async function leaderboardPlayerRows(
   users: PublicUser[],
   period: LeaderboardPeriod,
-  { deadline }: { deadline?: number } = {}
+  { deadline, asOf }: { deadline?: number; asOf?: number } = {}
 ): Promise<LeaderboardEntry[]> {
-  const periodStart = getPeriodSince(period);
+  const periodStart = getPeriodSince(period, asOf);
   const userTokens = await loadUserTokens(users.map((user) => user.id));
   // The GitHub App installation token when configured (its own rate-limit
   // bucket), else the GITHUB_TOKEN PAT.
@@ -1260,10 +1399,54 @@ function playwrightLeaderboard(period: LeaderboardPeriod): LeaderboardPayload {
       tier,
     })
   );
+  if (isLeaderboardDemo()) return withDemoPlayers(entries, period);
   return {
     generatedAt: "2026-01-01T00:00:00.000Z",
     refreshSeconds: 3600,
     leaders: { streak: entries, commits: entries, prs: entries },
+  };
+}
+
+/** The fixture board plus the demo players, each board in its own order. */
+function withDemoPlayers(
+  fixtures: LeaderboardEntry[],
+  period: LeaderboardPeriod
+): LeaderboardPayload {
+  const demo: LeaderboardEntry[] = DEMO_PLAYERS.map((player) => {
+    const { commits, prs } = demoStats(player, period);
+    return {
+      id: `demo-${player.login}`,
+      rank: 0,
+      username: player.login,
+      avatarUrl: demoAvatar(player.login),
+      profileUrl: `/u/${player.login}`,
+      streak: player.streak,
+      commits,
+      prs,
+      score: commits + prs * 10,
+      isSponsor: false,
+      scoreV2: player.score,
+      tier: tierForScore(player.score),
+    };
+  });
+  const everyone = [...fixtures, ...demo];
+  const board = (metric: "streak" | "commits" | "prs") =>
+    [...everyone]
+      .sort(
+        (a, b) =>
+          b[metric] - a[metric] ||
+          (b.scoreV2 ?? 0) - (a.scoreV2 ?? 0) ||
+          a.username.localeCompare(b.username)
+      )
+      .map((entry, index) => ({ ...entry, rank: index + 1 }));
+  return {
+    generatedAt: "2026-01-01T00:00:00.000Z",
+    refreshSeconds: 3600,
+    leaders: {
+      streak: board("streak"),
+      commits: board("commits"),
+      prs: board("prs"),
+    },
   };
 }
 
@@ -1389,6 +1572,11 @@ export async function filterLeaderboardByLanguage(
       "dev-three": ["typescript", "go"],
       "dev-four": ["rust"],
     };
+    if (isLeaderboardDemo()) {
+      for (const player of DEMO_PLAYERS) {
+        fixtureLanguages[player.login] = player.languages;
+      }
+    }
     for (const entry of players.values()) {
       if (
         fixtureLanguages[entry.username.toLowerCase()]?.includes(

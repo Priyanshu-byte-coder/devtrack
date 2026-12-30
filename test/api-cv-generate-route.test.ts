@@ -19,7 +19,11 @@ const mocks = vi.hoisted(() => ({
   upstashLimit: vi.fn(),
   resolveAppUser: vi.fn(),
   analysisGte: vi.fn(),
+  /** Where AI usage records go (src/lib/ai-usage.ts). */
+  loggerInfo: vi.fn(),
 }));
+
+vi.mock("@sentry/nextjs", () => ({ logger: { info: mocks.loggerInfo } }));
 
 vi.mock("@/lib/server-session", () => ({
   getServerSession: mocks.getServerSession,
@@ -635,7 +639,7 @@ describe("POST /api/cv/generate", () => {
 });
 
 describe("POST /api/cv/generate Groq model fallback cache TTL", () => {
-  const PRIMARY = "llama-3.3-70b-versatile";
+  const PRIMARY = "openai/gpt-oss-120b";
   type Failure = 404 | 429 | 503 | "network";
 
   const jsonResponse = (data: unknown, status = 200) =>
@@ -777,6 +781,18 @@ describe("POST /api/cv/generate Groq model fallback cache TTL", () => {
     expect(savedCacheTtlMs()).toBe(DAY);
     expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId, 4);
     expect(mocks.refundAiQuota).not.toHaveBeenCalled();
+  });
+
+  it("adds one AI usage record for each of the four sections, under ai_resume", async () => {
+    await routePost(request({ role: ROLE }));
+
+    expect(
+      mocks.loggerInfo.mock.calls.map(([, { feature, model, outcome }]) => [
+        feature,
+        model,
+        outcome,
+      ])
+    ).toEqual(Array(4).fill(["ai_resume", PRIMARY, "success"]));
   });
 
   it.each([429, 503, "network"] as const)(

@@ -3,7 +3,9 @@ import {
   safeParseJSON,
 } from "../../../src/lib/cv/cv-ai-generator";
 import {
+  buildBulletGroundingFacts,
   buildGroundingFacts,
+  buildProjectGroundingFacts,
   findUngroundedClaims,
 } from "../../../src/lib/cv/cv-grounding";
 import {
@@ -116,12 +118,18 @@ export function gradeResumeContent(
         failures.push(`bullet[${idx}] unsupported technology: ${tech}`);
       }
     }
-    for (const claim of findUngroundedClaims(text, facts)) {
-      failures.push(`bullet[${idx}] ungrounded claim: ${claim}`);
-    }
     const resolvedRepo = bullet.repository
       ? resolveRepo(classification, bullet.repository)
       : null;
+    const bulletFacts = buildBulletGroundingFacts(
+      text,
+      resolvedRepo,
+      facts,
+      classification.repositoryAnalyses.length
+    );
+    for (const claim of findUngroundedClaims(text, bulletFacts)) {
+      failures.push(`bullet[${idx}] ungrounded claim: ${claim}`);
+    }
     for (const claim of findUnsupportedQualitativeClaims(
       text,
       qualitativeFacts,
@@ -147,7 +155,13 @@ export function gradeResumeContent(
     seenProjects.add(fullName);
 
     const matchedRepo = resolveRepo(classification, project.nameWithOwner);
-    for (const claim of findUngroundedClaims(project.description, facts)) {
+    const projectFacts = matchedRepo
+      ? buildProjectGroundingFacts(matchedRepo, facts)
+      : facts;
+    for (const claim of findUngroundedClaims(
+      project.description,
+      projectFacts
+    )) {
       failures.push(`project[${idx}] description ungrounded claim: ${claim}`);
     }
     for (const claim of findUnsupportedQualitativeClaims(
@@ -164,7 +178,7 @@ export function gradeResumeContent(
         failures.push(`project[${idx}].highlights[${hIdx}] is blank`);
         continue;
       }
-      for (const claim of findUngroundedClaims(highlight, facts)) {
+      for (const claim of findUngroundedClaims(highlight, projectFacts)) {
         failures.push(
           `project[${idx}].highlights[${hIdx}] ungrounded claim: ${claim}`
         );

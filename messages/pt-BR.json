@@ -16,7 +16,12 @@
     "cancel": "Cancelar",
     "language": "Idioma",
     "updatedJustNow": "Atualizado agora mesmo",
-    "updatedMinAgo": "Atualizado há {minutes} min"
+    "updatedMinAgo": "Atualizado há {minutes} min",
+    "addBadgesToReadme": "Adicione badges ao seu README",
+    "allBadges": "Todos os badges",
+    "copyAll": "Copiar tudo",
+    "copyReadmeSnippet": "Copiar trecho do README",
+    "copyMarkdownFailed": "Falha ao copiar o Markdown. Copie-o manualmente."
   },
   "navigation": {
     "main": "Navegação principal",
@@ -78,6 +83,7 @@
     "items": {
       "hq": "QG",
       "leaderboard": "Classificação",
+      "places": "Lugares",
       "duel": "Desafiar um amigo",
       "topDevs": "Top devs",
       "yearInCode": "Ano em código",
@@ -249,6 +255,8 @@
       "monthSeason": "Temporada de {month}",
       "notOnLeaderboardTitle": "Você ainda não está na classificação",
       "notOnLeaderboardDescription": "Torne seu perfil público e entre na classificação para conquistar um nível, ganhar XP e ver sua posição global.",
+      "joiningLeaderboardTitle": "Você está entrando na classificação",
+      "joiningLeaderboardDescription": "Estamos adicionando suas estatísticas. Sua posição, nível e pontuação aparecerão aqui em breve.",
       "joinLeaderboard": "Entrar na classificação",
       "seeWhosOnIt": "Ver participantes",
       "addToReadme": "Adicionar ao seu README →",
@@ -323,6 +331,7 @@
       "freezeStreakButton": "Congelar Sequência",
       "freezeCooldownNote": "Próximo congelamento disponível em {date}",
       "freezeCooldownError": "Os congelamentos de sequência são limitados a um a cada 7 dias. Seu próximo congelamento estará disponível em {date}.",
+      "freezeRefreshError": "A alteração do seu congelamento foi salva, mas não foi possível atualizar sua sequência. Tente novamente em instantes.",
       "freezeModalTitle": "❄️ Usar Congelamento de Sequência?",
       "freezeModalMessage": "Isso consumirá 1 dos seus congelamentos disponíveis. Sua sequência estará protegida por hoje.",
       "freezeModalConfirm": "Sim, congelar",
@@ -881,6 +890,12 @@
       "creating": "Criando…",
       "createWebhook": "Criar webhook",
       "createFailed": "Falha ao criar webhook",
+      "loadFailed": "Não foi possível carregar seus webhooks. Tente novamente.",
+      "tryAgain": "Tentar novamente",
+      "deleteFailed": "Não foi possível excluir o webhook. Tente novamente.",
+      "updateFailed": "Não foi possível atualizar o webhook. Tente novamente.",
+      "rotateFailed": "Não foi possível girar o segredo. Tente novamente.",
+      "detailsFailed": "Não foi possível carregar os detalhes do webhook. Tente novamente.",
       "empty": "Nenhum webhook configurado ainda",
       "disabled": "Desativado",
       "disableWebhook": "Desativar webhook",
@@ -1032,8 +1047,6 @@
     "prStatsSampled": "As estatísticas usam as 300 solicitações de alteração mais recentes porque o período excede o limite de páginas.",
     "prStatsIncomplete": "As estatísticas de PR estão indisponíveis porque não foi possível obter todo o período. Elas não entram nesta pontuação.",
     "explorer": {
-      "backToDashboard": "Voltar ao painel",
-      "dashboard": "Painel",
       "title": "Explorador de Saúde do Repositório",
       "description": "Detalhamento interativo de saúde para seus repositórios mais ativos",
       "analysisWindow": "Janela de análise",
@@ -1050,8 +1063,8 @@
       "repositories": "Repositórios",
       "noRepos": "Nenhum repositório encontrado para este período. Tente uma janela de análise mais ampla.",
       "detailAria": "Detalhes de saúde do repositório",
-      "selectPromptTitle": "Selecione um repositório",
-      "selectPromptDesc": "Escolha um repositório da lista à esquerda para ver o detalhamento completo de saúde e recomendações."
+      "rateLimited": "O limite da API do GitHub foi atingido. Tente novamente em alguns minutos.",
+      "rateLimitedWithReset": "O limite da API do GitHub foi atingido. Tente novamente após {time}."
     },
     "card": {
       "selectAria": "Selecionar {repo} — pontuação de saúde {score}, {label}",
@@ -1060,8 +1073,7 @@
     "detail": {
       "openOnGithub": "Abrir {repo} no GitHub",
       "github": "GitHub",
-      "gradeAria": "Nota: {letter}, {label}",
-      "scoreLabel": "Pontuação: {score}/{max}"
+      "gradeAria": "Nota: {letter}, {label}"
     },
     "grades": {
       "green": "Saudável",
@@ -1088,7 +1100,7 @@
     "breakdown": {
       "sectionAria": "Detalhamento da pontuação",
       "heading": "Detalhamento da Pontuação",
-      "footer": "Passe o cursor sobre os nomes das métricas para limites de destino. Peso total: 100 pts.",
+      "footer": "Sinais sem dados ficam de fora, e a pontuação é ajustada para 100.",
       "measuredValueAria": "Valor medido: {value}",
       "pointsAria": "{earned} de {max} pontos",
       "metrics": {
@@ -1121,7 +1133,8 @@
           "today": "Hoje",
           "daysAgo": "há {days}d"
         }
-      }
+      },
+      "notMeasured": "Não medido"
     },
     "insights": {
       "heading": "Recomendações",
@@ -1135,7 +1148,7 @@
         },
         "lowCommits": {
           "title": "Baixa frequência de commits",
-          "description": "Apenas {count} commit(s) na janela de análise. Mire em 10 ou mais por período para alcançar uma pontuação completa de commits."
+          "description": "Apenas {count, plural, one {# commit} other {# commits}} na janela de análise. Mire em 10 ou mais por período para alcançar uma pontuação completa de commits."
         },
         "goodCommits": {
           "title": "Forte atividade de commits",
@@ -1151,7 +1164,7 @@
         },
         "slowPrs": {
           "title": "Ciclo longo de revisão de PR",
-          "description": "O tempo médio de abertura de PR é de {days} dia(s). Revisões mais rápidas reduzem o risco de integração e aumentam a velocidade."
+          "description": "O tempo médio de abertura de PR é de {days, plural, one {# dia} other {# dias}}. Revisões mais rápidas reduzem o risco de integração e aumentam a velocidade."
         },
         "moderatePrs": {
           "title": "Tempo de revisão de PR acima da média",
@@ -1188,7 +1201,7 @@
         "activeRepo": {
           "title": "Mantido ativamente",
           "descriptionToday": "O último commit foi hoje — excelente sinal de recência.",
-          "descriptionDays": "O último commit foi há {days} dia(s) — excelente sinal de recência."
+          "descriptionDays": "O último commit foi há {days, plural, one {# dia} other {# dias}} — excelente sinal de recência."
         }
       },
       "metricNames": {
@@ -1201,6 +1214,24 @@
     }
   },
   "projectTutor": {
+    "fallbackQuestions": {
+      "project": "este projeto",
+      "pair": "{tech} e {second}",
+      "purpose": "O que {name} faz e que problema resolve?",
+      "technology": "Para que serve {tech} em {name}?",
+      "entry": "Pela estrutura de arquivos, qual é o ponto de entrada principal de {name}?",
+      "setup": "Com base no README, como você faria {name} rodar em uma máquina nova?",
+      "file": "Como o arquivo {topFile} está organizado em {name} e qual é sua função?",
+      "structure": "Como o código de {name} está organizado segundo a estrutura de arquivos?",
+      "stack": "Como o uso de {stack} se integra a {name}?",
+      "dependencies": "Quais partes de {name} dependem umas das outras e por quê?",
+      "design": "Qual é a decisão de projeto mais importante em {name} e quais foram as vantagens e desvantagens?",
+      "scaleTech": "Como você escalaria o uso de {tech} em {name} se a demanda aumentasse dez vezes?",
+      "scale": "Como você escalaria {name} se a demanda aumentasse dez vezes?",
+      "secure": "Como você garantiria o uso seguro de {tech} em {name}?",
+      "failures": "Quais são as principais falhas possíveis em {name} e como você lidaria com elas?",
+      "maintain": "O que você mudaria em {name} para facilitar a manutenção?"
+    },
     "title": "Tutor de projetos",
     "description": "Cole um repositório do GitHub para obter uma visão geral, possíveis perguntas de entrevista e um tutor para tirar dúvidas.",
     "repoUrlLabel": "URL do repositório do GitHub",
@@ -1243,6 +1274,7 @@
       "analyzeFailed": "Falha ao analisar o repositório. Tente novamente.",
       "chatFailed": "Falha ao obter uma resposta. Tente novamente.",
       "tutorUnavailable": "O tutor está indisponível no momento.",
+      "tutorTimedOut": "O serviço de IA demorou muito para responder. Tente novamente.",
       "unauthorized": "Não autorizado",
       "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
       "githubRateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",
@@ -1568,43 +1600,8 @@
     "healthPanel": {
       "title": "Detalhamento de saúde",
       "closePanel": "Fechar painel",
-      "footer": "Pontuação baseada na atividade dos últimos 30 dias. Atualiza ao recarregar a página.",
-      "fullAnalysis": "Análise completa →",
-      "notMeasured": "Não medido",
-      "dimensions": {
-        "commits": {
-          "label": "Atividade de commits",
-          "lowTip": "Busque pelo menos 10 commits por mês.",
-          "goodTip": "Boa frequência de commits!"
-        },
-        "prs": {
-          "lowTip": "Revise e feche pull requests desatualizados.",
-          "goodTip": "Taxa de merge saudável."
-        },
-        "prTime": {
-          "lowTip": "Tente revisar e mesclar PRs mais rápido.",
-          "goodTip": "Os PRs estão avançando rapidamente."
-        },
-        "issues": {
-          "label": "Carga de issues",
-          "lowTip": "Faça a triagem e feche issues desatualizadas.",
-          "goodTip": "O backlog de issues parece gerenciável."
-        },
-        "recency": {
-          "lowTip": "O último commit foi há {days} dias.",
-          "goodTip": "O repo é mantido ativamente."
-        },
-        "contributors": {
-          "label": "Atividade de contribuidores",
-          "lowTip": "Incentive mais contribuidores.",
-          "goodTip": "Atividade de contribuidores saudável."
-        },
-        "documentation": {
-          "label": "Qualidade da documentação",
-          "lowTip": "Melhore o README e a documentação.",
-          "goodTip": "A documentação está boa."
-        }
-      }
+      "footer": "Pontuação baseada na atividade dos últimos {days} dias.",
+      "fullAnalysis": "Análise completa →"
     },
     "pageTitle": "Repositórios",
     "pageDescription": "Para onde vai seu trabalho, quais linguagens você usa e o que precisa de atenção.",
@@ -1638,6 +1635,7 @@
       "computingStats": "Calculando estatísticas… O GitHub está preparando as contagens de linhas dos seus repositórios. Verifique novamente em um minuto.",
       "rateLimited": "O GitHub está limitando sua conta agora. Tente novamente em alguns minutos.",
       "failedToLoad": "Não foi possível carregar suas alterações de linhas agora. Tente novamente em um momento.",
+      "unavailable": "As contagens de linhas não estão disponíveis para {repos}. O gráfico pode estar incompleto.",
       "noChanges": "Sem alterações de linhas nas últimas {weeks} semanas.",
       "stillComputingPending": "Ainda calculando estatísticas de {repos}. Verifique novamente em um minuto.",
       "addedStat": "Adicionadas",
@@ -2235,6 +2233,8 @@
     }
   },
   "aiMentorWidget": {
+    "retry": "Tentar novamente",
+    "retryIn": "Tentar novamente em {seconds}s",
     "title": "Mentor de IA",
     "loading": "Carregando informações do mentor de IA",
     "unavailable": "As informações da IA não estão disponíveis agora. Tente novamente mais tarde.",
@@ -2450,7 +2450,10 @@
       "ariaLabel": "Plano de programação de hoje",
       "autoSave": "Salvo automaticamente",
       "yesterdayPrompt": "Ontem você planejou:",
-      "yesterdayEmpty": "Nenhum plano de ontem"
+      "yesterdayEmpty": "Nenhum plano de ontem",
+      "loadFailed": "Não foi possível carregar seu plano. Tente novamente.",
+      "saveFailed": "Não foi possível salvar seu plano. Tente novamente.",
+      "tryAgain": "Tentar novamente"
     }
   }
 }

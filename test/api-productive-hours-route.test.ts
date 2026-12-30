@@ -219,6 +219,218 @@ describe("GET /api/metrics/productive-hours", () => {
     expect(istBody.peak).toMatchObject({ day: 1, hour: 6, count: 1 });
   });
 
+  it("includes local first-day commits and excludes next-day commits for a positive-offset custom range", async () => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        makeCommit("2025-12-31T21:30:00.000Z"), // Jan 1 03:00 IST (Thursday)
+        makeCommit("2026-01-01T06:30:00.000Z"), // Jan 1 12:00 IST (Thursday)
+        makeCommit("2026-01-01T21:30:00.000Z"), // Jan 2 03:00 IST (Friday)
+      ],
+      total: 3,
+    });
+
+    const res = await GET(
+      makeRequest("?from=2026-01-01&to=2026-01-01&tz=Asia%2FKolkata")
+    );
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.total).toBe(2);
+    expect(body.peak).toEqual({ day: 4, hour: 3, count: 1, avg: 1 });
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 4 && c.hour === 3
+      )?.count
+    ).toBe(1);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 4 && c.hour === 12
+      )?.count
+    ).toBe(1);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 5 && c.hour === 3
+      )?.count
+    ).toBe(0);
+    expect(mocks.collectAuthorCommits).toHaveBeenCalledWith(
+      "octocat",
+      "2025-12-31",
+      "gho_token",
+      expect.objectContaining({ searchUntil: "2026-01-02" })
+    );
+    expect(mocks.metricsCacheKey).toHaveBeenCalledWith(
+      "gh-1",
+      "productive-hours",
+      expect.objectContaining({
+        v: 2,
+        from: "2026-01-01",
+        to: "2026-01-01",
+      })
+    );
+  });
+
+  it("excludes prior-day evening commits and includes final-day evening commits for a negative-offset custom range", async () => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        makeCommit("2026-01-01T03:00:00.000Z"), // Dec 31 22:00 EST (Wednesday)
+        makeCommit("2026-01-01T17:00:00.000Z"), // Jan 1 12:00 EST (Thursday)
+        makeCommit("2026-01-02T03:00:00.000Z"), // Jan 1 22:00 EST (Thursday)
+      ],
+      total: 3,
+    });
+
+    const res = await GET(
+      makeRequest("?from=2026-01-01&to=2026-01-01&tz=America%2FNew_York")
+    );
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.total).toBe(2);
+    expect(body.peak).toEqual({ day: 4, hour: 12, count: 1, avg: 1 });
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 3 && c.hour === 22
+      )?.count
+    ).toBe(0);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 4 && c.hour === 12
+      )?.count
+    ).toBe(1);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 4 && c.hour === 22
+      )?.count
+    ).toBe(1);
+    expect(mocks.collectAuthorCommits).toHaveBeenCalledWith(
+      "octocat",
+      "2026-01-01",
+      "gho_token",
+      expect.objectContaining({ searchUntil: "2026-01-02" })
+    );
+  });
+
+  it("handles spring-forward DST days for a custom range", async () => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        makeCommit("2026-03-08T04:30:00.000Z"), // Mar 7 23:30 EST (Saturday)
+        makeCommit("2026-03-08T05:00:00.000Z"), // Mar 8 00:00 EST (Sunday)
+        makeCommit("2026-03-09T03:30:00.000Z"), // Mar 8 23:30 EDT (Sunday)
+        makeCommit("2026-03-09T04:00:00.000Z"), // Mar 9 00:00 EDT (Monday)
+      ],
+      total: 4,
+    });
+
+    const res = await GET(
+      makeRequest("?from=2026-03-08&to=2026-03-08&tz=America%2FNew_York")
+    );
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.total).toBe(2);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 0 && c.hour === 0
+      )?.count
+    ).toBe(1);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 0 && c.hour === 23
+      )?.count
+    ).toBe(1);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 6 && c.hour === 23
+      )?.count
+    ).toBe(0);
+  });
+
+  it("handles fall-back DST days for a custom range", async () => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        makeCommit("2026-11-01T03:30:00.000Z"), // Oct 31 23:30 EDT (Saturday)
+        makeCommit("2026-11-01T04:00:00.000Z"), // Nov 1 00:00 EDT (Sunday)
+        makeCommit("2026-11-02T04:30:00.000Z"), // Nov 1 23:30 EST (Sunday)
+        makeCommit("2026-11-02T05:00:00.000Z"), // Nov 2 00:00 EST (Monday)
+      ],
+      total: 4,
+    });
+
+    const res = await GET(
+      makeRequest("?from=2026-11-01&to=2026-11-01&tz=America%2FNew_York")
+    );
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.total).toBe(2);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 0 && c.hour === 0
+      )?.count
+    ).toBe(1);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 0 && c.hour === 23
+      )?.count
+    ).toBe(1);
+    expect(
+      body.grid.find(
+        (c: { day: number; hour: number }) => c.day === 6 && c.hour === 23
+      )?.count
+    ).toBe(0);
+  });
+
+  it("keeps UTC custom-range boundaries unchanged", async () => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        makeCommit("2025-12-31T23:59:59.000Z"),
+        makeCommit("2026-01-01T00:00:00.000Z"),
+        makeCommit("2026-01-01T23:59:59.000Z"),
+        makeCommit("2026-01-02T00:00:00.000Z"),
+      ],
+      total: 4,
+    });
+
+    const res = await GET(makeRequest("?from=2026-01-01&to=2026-01-01&tz=UTC"));
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.total).toBe(2);
+    expect(body.peak).toEqual({ day: 4, hour: 0, count: 1, avg: 1 });
+    expect(mocks.collectAuthorCommits).toHaveBeenCalledWith(
+      "octocat",
+      "2026-01-01",
+      "gho_token",
+      expect.objectContaining({ searchUntil: "2026-01-01" })
+    );
+  });
+
+  it("falls back to UTC custom-range boundaries for an invalid timezone", async () => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        makeCommit("2025-12-31T23:59:59.000Z"),
+        makeCommit("2026-01-01T12:00:00.000Z"),
+        makeCommit("2026-01-02T00:00:00.000Z"),
+      ],
+      total: 3,
+    });
+
+    const res = await GET(
+      makeRequest("?from=2026-01-01&to=2026-01-01&tz=Mars%2FOlympus")
+    );
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.timezone).toBe("UTC");
+    expect(body.total).toBe(1);
+    expect(mocks.collectAuthorCommits).toHaveBeenCalledWith(
+      "octocat",
+      "2026-01-01",
+      "gho_token",
+      expect.objectContaining({ searchUntil: "2026-01-01" })
+    );
+  });
+
   it("falls back to UTC when tz is invalid and filters by repo case-insensitively", async () => {
     mocks.collectAuthorCommits.mockResolvedValueOnce({
       items: [

@@ -136,9 +136,10 @@ describe("RepoHealthExplorer", () => {
         expect(selected.getAttribute("aria-label")).toContain(expectedRepo);
         expect(screen.getByText(expectedRepo)).toBeInTheDocument();
       } else {
-        const empty = en.repoHealth.explorer.selectPromptTitle;
-        await screen.findByRole("heading", { name: empty });
+        await screen.findByText(en.repoHealth.explorer.noRepos);
         expect(screen.queryByText("shared/selected")).not.toBeInTheDocument();
+        // One empty message, not a "pick a repository" prompt beside it.
+        expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
       }
     }
   );
@@ -302,5 +303,115 @@ describe("RepoHealthExplorer", () => {
       await screen.findByText(es.repoHealth.explorer.loadError)
     ).toBeInTheDocument();
     expect(screen.queryByText("Unauthorized")).toBeNull();
+  });
+
+  it("keeps the repository on screen when Refresh fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          reply([health("o/top", 90), health("o/low", 40)])
+        )
+        .mockResolvedValueOnce({ ok: false, status: 502 })
+    );
+    renderExplorer();
+    await waitFor(() => expect(detailTitle("top")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /o\/low/ }));
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Refresh health scores" })
+      );
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      en.repoHealth.explorer.loadError
+    );
+    expect(detailTitle("low")).toBeInTheDocument();
+  });
+
+  it("shows only the error, with no empty list or prompt, when nothing loaded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, status: 502 }))
+    );
+    renderExplorer();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      en.repoHealth.explorer.loadError
+    );
+    expect(
+      screen.queryByRole("complementary", {
+        name: en.repoHealth.explorer.repoListAria,
+      })
+    ).toBeNull();
+    expect(screen.queryByText(en.repoHealth.explorer.noRepos)).toBeNull();
+  });
+
+  it("says when GitHub's rate limit was reached, with the reset time", async () => {
+    const resetAt = new Date(Date.now() + 20 * 60_000);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 429,
+        json: async () => ({
+          error: "GITHUB_RATE_LIMITED",
+          message: "API rate limit exceeded",
+          rateLimit: { resetAt: resetAt.toISOString() },
+        }),
+      }))
+    );
+    renderExplorer();
+    const time = resetAt.toLocaleTimeString("en", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `GitHub's API limit was reached. Try again after ${time}.`
+    );
+    expect(screen.queryByText(/API rate limit exceeded/)).toBeNull();
+  });
+
+  it("asks for the saved window only, not 30 days first", async () => {
+    localStorage.setItem("devtrack_health_range", "90");
+    const fetchScores = vi.fn(async () => reply([health("o/top", 90)]));
+    vi.stubGlobal("fetch", fetchScores);
+    renderExplorer();
+    await waitFor(() => expect(detailTitle("top")).toBeInTheDocument());
+    expect(fetchScores).toHaveBeenCalledTimes(1);
+    expect(fetchScores).toHaveBeenCalledWith(
+      "/api/metrics/repo-health?days=90"
+    );
+  });
+
+  it("opens the repository named in ?repo= when it is in the results", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/dashboard/repo-health?repo=o%2Flow"
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => reply([health("o/top", 90), health("o/low", 40)]))
+    );
+    try {
+      renderExplorer();
+      await waitFor(() => expect(detailTitle("low")).toBeInTheDocument());
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("notes when PR statistics are sampled", async () => {
+    const sampled = health("o/big", 80);
+    sampled.signals.prStatsSampled = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => reply([sampled]))
+    );
+    renderExplorer();
+    expect(
+      await screen.findByText(en.repoHealth.prStatsSampled)
+    ).toBeInTheDocument();
   });
 });

@@ -89,6 +89,47 @@ describe("CI Metrics Route Helpers", () => {
       expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
+    it("retains the valid duration sample count and total for account merges", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation(async (url: string) => ({
+          ok: true,
+          json: async () =>
+            url.includes("/search/commits")
+              ? {
+                  items: [
+                    {
+                      repository: { full_name: "user/repo-a" },
+                      commit: { author: { date: new Date().toISOString() } },
+                    },
+                  ],
+                  total_count: 1,
+                }
+              : {
+                  workflow_runs: [
+                    {
+                      conclusion: "success",
+                      name: "CI",
+                      run_started_at: "2026-05-20T10:00:00Z",
+                      updated_at: "2026-05-20T10:10:00Z",
+                    },
+                    {
+                      conclusion: "startup_failure",
+                      name: "CI",
+                      run_started_at: null,
+                      updated_at: "2026-05-20T10:10:00Z",
+                    },
+                  ],
+                },
+        }))
+      );
+      const result = await fetchCIAnalyticsForAccount("fake-token", "user");
+      expect(result.totalRuns).toBe(2);
+      expect(result.durationSampleCount).toBe(1);
+      expect(result.durationTotalMinutes).toBe(10);
+      expect(result.averageDurationMinutes).toBe(10);
+    });
+
     it("aggregates runs across pages but caps requests at three per repo", async () => {
       const requestUrls: string[] = [];
       const mockFetch = vi.fn().mockImplementation((url: string) => {

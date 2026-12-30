@@ -136,6 +136,29 @@ test("upstashTryAcquireLock returns true only when SET succeeds", async () => {
   }
 });
 
+test("upstashTryAcquireLock returns null when Redis gives no answer", async () => {
+  process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+
+  const originalFetch = globalThis.fetch;
+  try {
+    // Over the request quota: HTTP 400 for the whole pipeline.
+    globalThis.fetch = async () => ({ ok: false, async json() { return {}; } });
+    assert.equal(await upstashTryAcquireLock({ key: "lock", ttlSeconds: 30 }), null);
+
+    // A per-command error inside a 200 pipeline reply.
+    globalThis.fetch = async () => ({
+      ok: true,
+      async json() {
+        return [{ error: "ERR max requests limit exceeded" }];
+      },
+    });
+    assert.equal(await upstashTryAcquireLock({ key: "lock", ttlSeconds: 30 }), null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("upstashReleaseLock deletes lock only when owner token matches", async () => {
   process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
   process.env.UPSTASH_REDIS_REST_TOKEN = "token";

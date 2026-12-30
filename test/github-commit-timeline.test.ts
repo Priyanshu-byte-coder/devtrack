@@ -10,6 +10,7 @@ import {
   resetCommitTimelines,
   scopeCommits,
 } from "@/lib/github-search";
+import { customRangeSince } from "@/lib/request-time-zone";
 
 const daysAgo = (n: number) =>
   new Date(Date.now() - n * 86_400_000).toISOString();
@@ -74,7 +75,17 @@ describe("collectAuthorCommits GraphQL timeline", () => {
       const data: Record<string, unknown> = {};
       for (let i = 0; variables[`o${i}`] !== undefined; i++) {
         const name = `${variables[`o${i}`]}/${variables[`n${i}`]}`;
-        const page = variables[`a${i}`] ? 1 : 0;
+        const cursor = variables[`a${i}`];
+        const page =
+          cursor === null
+            ? 0
+            : pages[name].findIndex(
+                (entry) =>
+                  entry?.defaultBranchRef.target.history.pageInfo.endCursor ===
+                  cursor
+              ) + 1;
+        if (cursor !== null && page === 0)
+          throw new Error(`Unexpected history cursor: ${cursor}`);
         const entry = pages[name][page];
         data[`r${i}`] = entry && {
           nameWithOwner: name,
@@ -143,6 +154,37 @@ describe("collectAuthorCommits GraphQL timeline", () => {
     expect(result.items).toHaveLength(1);
   });
 
+  it("preserves incomplete coverage when an older quiet repo masks a busy repo's truncated history", async () => {
+    const now = Date.now();
+    const busyDates = Array.from({ length: 2_000 }, (_, i) =>
+      new Date(now - 86_400_000 - i * 60_000).toISOString()
+    );
+    const unreadDate = daysAgo(10);
+    const archiveDate = daysAgo(120);
+    serve(["alice/archive", "alice/monorepo"], {
+      "alice/archive": [history([archiveDate])],
+      "alice/monorepo": [
+        ...Array.from({ length: 20 }, (_, i) =>
+          history(busyDates.slice(i * 100, (i + 1) * 100), `cursor-${i + 1}`)
+        ),
+        history([unreadDate]),
+      ],
+    });
+
+    const result = await collectAuthorCommits("alice", dateOnly(30), "tok");
+
+    expect(result.complete).toBe(false);
+    expect(result.partialReason).toBe(
+      "Commit history exceeds the per-request page budget"
+    );
+    expect(result.total).toBe(2_000);
+    expect(result.items.map((item) => item.commit.author.date)).toEqual(
+      busyDates
+    );
+    // One discovery request plus twenty history rounds; the final page remains unread.
+    expect(fetchMock).toHaveBeenCalledTimes(21);
+  });
+
   it("serves every window from one timeline", async () => {
     serve(["a/one"], { "a/one": [history([daysAgo(1), daysAgo(200)])] });
 
@@ -159,6 +201,25 @@ describe("collectAuthorCommits GraphQL timeline", () => {
     await collectAuthorCommits("alice", dateOnly(90), "tok");
     for (const [url] of fetchMock.mock.calls)
       expect(String(url)).toBe("https://api.github.com/graphql");
+  });
+
+  it("preserves a local-first-day commit when the since date is padded for a positive offset", async () => {
+    const fromDate = dateOnly(30);
+    // 21:30 UTC the previous day is 03:00 on `fromDate` in Asia/Kolkata.
+    const boundary = `${dateOnly(31)}T21:30:00Z`;
+    serve(["a/one"], { "a/one": [history([boundary, daysAgo(10)])] });
+
+    const paddedSince = customRangeSince(fromDate, "Asia/Kolkata");
+    const padded = await collectAuthorCommits("alice", paddedSince, "tok");
+    expect(padded.items.map((item) => item.commit.author.date)).toContain(
+      boundary
+    );
+
+    resetCommitTimelines();
+    const raw = await collectAuthorCommits("alice", fromDate, "tok");
+    expect(raw.items.map((item) => item.commit.author.date)).not.toContain(
+      boundary
+    );
   });
 });
 

@@ -1,4 +1,9 @@
 import "server-only";
+import {
+  recordAiUsage,
+  type AiFeature,
+  type AiUsageRecord,
+} from "@/lib/ai-usage";
 import { markTemporaryFallback } from "@/lib/groq-response";
 
 export const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -13,9 +18,14 @@ export const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
  * so the same applies.
  */
 const CANDIDATE_MODELS = [
-  "llama-3.3-70b-versatile",
+  // Groq shut down llama-3.3-70b-versatile and llama-3.1-8b-instant on
+  // 2026-08-16 (https://console.groq.com/docs/deprecations); calls to them
+  // only return model_not_found. These are Groq's listed replacements.
   "openai/gpt-oss-120b",
-  "llama-3.1-8b-instant",
+  "openai/gpt-oss-20b",
+  // A preview model, so last: if Groq retires it, the model_not_found
+  // handling below skips it like any other unavailable model.
+  "qwen/qwen3.8-27b",
 ];
 
 let workingModel: string | null = null;
@@ -60,6 +70,69 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
   return MODEL_UNAVAILABLE.test(body);
 }
 
+/** How one attempt ended: the parts of a usage record that depend on it. */
+type AttemptResult = Omit<
+  AiUsageRecord,
+  "feature" | "provider" | "model" | "attempt" | "latencyMs"
+> & { model?: string };
+
+/**
+ * An attempt that got no (complete) reply. Every caller's signal is an
+ * AbortSignal.timeout, so an aborted one means the deadline passed. Anything
+ * else is a transport failure, which fetch reports as a plain TypeError.
+ */
+function noReply(signal?: AbortSignal): AttemptResult {
+  return {
+    outcome: "error",
+    errorKind: signal?.aborted ? "timeout" : "network",
+  };
+}
+
+/**
+ * Reads from an ok reply which model wrote it, what it cost and whether it is
+ * complete. Reads a clone, so the caller still gets the reply unread. Never
+ * throws: a body that can't be read here fails the caller's own read too, and
+ * callers already handle that.
+ */
+async function describeReply(
+  res: Response,
+  signal?: AbortSignal
+): Promise<AttemptResult> {
+  let body: string;
+  try {
+    body = await res.clone().text();
+  } catch {
+    return noReply(signal);
+  }
+
+  let reply: {
+    model?: string;
+    choices?: Array<{
+      finish_reason?: string | null;
+      message?: { content?: unknown };
+    }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  } | null;
+  try {
+    reply = JSON.parse(body);
+  } catch {
+    return { outcome: "unusable" };
+  }
+
+  const choice = reply?.choices?.[0];
+  const content = choice?.message?.content;
+  const hasText = typeof content === "string" && content.trim() !== "";
+  return {
+    outcome:
+      hasText && choice?.finish_reason !== "length" ? "success" : "unusable",
+    model: reply?.model,
+    inputTokens: reply?.usage?.prompt_tokens,
+    // Includes the tokens gpt-oss models spend on reasoning.
+    outputTokens: reply?.usage?.completion_tokens,
+    stopReason: choice?.finish_reason ?? undefined,
+  };
+}
+
 /**
  * POSTs a chat completion, moving to the next candidate model when Groq says
  * the model is unavailable, rate limited, failing with a 5xx, or rejecting with
@@ -76,16 +149,30 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
  * use some of the models gets model_not_found from the others on every call,
  * so that says nothing about why this request failed, and returning it would
  * hide a rate limit's status and Retry-After from the caller.
+ *
+ * Every attempt adds one usage record under `init.feature` (see ai-usage.ts),
+ * so a fallback shows up as the failed model followed by the one that answered.
  */
 export async function groqChatCompletion(
   request: ChatRequest,
-  init: { signal?: AbortSignal } = {}
+  init: { feature: AiFeature; signal?: AbortSignal }
 ): Promise<Response> {
   let last: Response | null = null;
   let hasError = false;
   let lastError: unknown;
   let temporaryFailure = false;
-  for (const model of candidates()) {
+  for (const [index, model] of candidates().entries()) {
+    const startedAt = Date.now();
+    const record = (result: AttemptResult) =>
+      recordAiUsage({
+        ...result,
+        feature: init.feature,
+        provider: "groq",
+        model: result.model ?? model,
+        attempt: index + 1,
+        latencyMs: Date.now() - startedAt,
+      });
+
     let res: Response;
     try {
       res = await fetch(GROQ_API_URL, {
@@ -98,6 +185,7 @@ export async function groqChatCompletion(
         body: JSON.stringify(buildRequestBody(model, request)),
       });
     } catch (err) {
+      record(noReply(init.signal));
       if (init.signal?.aborted) throw err;
       // Transport errors (e.g. socket reset, DNS/TLS hiccup) are temporary:
       // try the next candidate, keep the preferred model first later, and only
@@ -108,6 +196,11 @@ export async function groqChatCompletion(
       temporaryFailure = true;
       continue;
     }
+    record(
+      res.ok
+        ? await describeReply(res, init.signal)
+        : { outcome: "error", errorKind: "http", errorStatus: res.status }
+    );
     if (await isModelUnavailable(res)) {
       if (workingModel === model) workingModel = null;
       // Keep an earlier temporary failure: it is the real reason this request

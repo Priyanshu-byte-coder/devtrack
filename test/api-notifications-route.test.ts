@@ -167,6 +167,39 @@ describe("/api/notifications route", () => {
       expect(body).toEqual({ notifications: [], unreadCount: 0 });
     });
 
+    it("returns 500 when user lookup hits a non-PGRST116 database error", async () => {
+      setupSupabase({
+        userData: null,
+        userError: { code: "08006", message: "Connection failure" },
+      });
+
+      const res = await GET();
+      expect(res.status).toBe(500);
+
+      const body = await res.json();
+      expect(body).toEqual({ error: "Internal server error" });
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("users");
+      expect(mocks.supabaseFrom).not.toHaveBeenCalledWith("notifications");
+    });
+
+    it("returns 500 when user lookup throws unexpectedly", async () => {
+      mocks.supabaseFrom.mockImplementationOnce(() => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockRejectedValue(new Error("Socket closed")),
+          }),
+        }),
+      }));
+
+      const res = await GET();
+      expect(res.status).toBe(500);
+
+      const body = await res.json();
+      expect(body).toEqual({ error: "Internal server error" });
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("users");
+      expect(mocks.supabaseFrom).not.toHaveBeenCalledWith("notifications");
+    });
+
     it("returns 500 when Supabase notifications query fails", async () => {
       setupSupabase({
         notificationsError: { message: "Database connection failed" },
@@ -246,6 +279,39 @@ describe("/api/notifications route", () => {
       expect(body).toEqual({ success: true });
     });
 
+    it("returns 500 when user lookup hits a non-PGRST116 database error", async () => {
+      setupSupabase({
+        userData: null,
+        userError: { code: "08006", message: "Connection failure" },
+      });
+
+      const res = await PATCH();
+      expect(res.status).toBe(500);
+
+      const body = await res.json();
+      expect(body).toEqual({ error: "Internal server error" });
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("users");
+      expect(mocks.supabaseFrom).not.toHaveBeenCalledWith("notifications");
+    });
+
+    it("returns 500 when user lookup throws unexpectedly", async () => {
+      mocks.supabaseFrom.mockImplementationOnce(() => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockRejectedValue(new Error("Socket closed")),
+          }),
+        }),
+      }));
+
+      const res = await PATCH();
+      expect(res.status).toBe(500);
+
+      const body = await res.json();
+      expect(body).toEqual({ error: "Internal server error" });
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("users");
+      expect(mocks.supabaseFrom).not.toHaveBeenCalledWith("notifications");
+    });
+
     it("returns 500 when Supabase update fails", async () => {
       setupSupabase({
         patchError: { message: "Database update error" },
@@ -311,6 +377,39 @@ describe("/api/notifications route", () => {
 
       const body = await res.json();
       expect(body).toEqual({ success: true });
+    });
+
+    it("returns 500 when user lookup hits a non-PGRST116 database error", async () => {
+      setupSupabase({
+        userData: null,
+        userError: { code: "08006", message: "Connection failure" },
+      });
+
+      const res = await DELETE();
+      expect(res.status).toBe(500);
+
+      const body = await res.json();
+      expect(body).toEqual({ error: "Internal server error" });
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("users");
+      expect(mocks.supabaseFrom).not.toHaveBeenCalledWith("notifications");
+    });
+
+    it("returns 500 when user lookup throws unexpectedly", async () => {
+      mocks.supabaseFrom.mockImplementationOnce(() => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockRejectedValue(new Error("Socket closed")),
+          }),
+        }),
+      }));
+
+      const res = await DELETE();
+      expect(res.status).toBe(500);
+
+      const body = await res.json();
+      expect(body).toEqual({ error: "Internal server error" });
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("users");
+      expect(mocks.supabaseFrom).not.toHaveBeenCalledWith("notifications");
     });
 
     it("returns 500 when Supabase delete fails", async () => {

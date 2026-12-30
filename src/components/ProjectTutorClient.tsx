@@ -111,6 +111,8 @@ export default function ProjectTutorClient() {
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":
         return t("errors.tutorUnavailable");
+      case "The AI service took too long to respond. Please try again.":
+        return t("errors.tutorTimedOut");
       default:
         return serverMessage || t(`errors.${fallbackKey}`);
     }
@@ -294,14 +296,14 @@ export default function ProjectTutorClient() {
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-16 animate-pulse rounded-xl bg-[var(--card-muted)]"
+              className="h-16 animate-pulse bg-[var(--card-muted)]"
             />
           ))}
         </div>
       )}
 
       {!loading && !hasResults && !error && (
-        <div className="mt-6 rounded-xl border border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted-foreground)]">
+        <div className="mt-6 border border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted-foreground)]">
           {t("emptyState")}
         </div>
       )}

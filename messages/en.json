@@ -16,7 +16,12 @@
     "cancel": "Cancel",
     "language": "Language",
     "updatedJustNow": "Updated just now",
-    "updatedMinAgo": "Updated {minutes} min ago"
+    "updatedMinAgo": "Updated {minutes} min ago",
+    "addBadgesToReadme": "Add badges to your README",
+    "allBadges": "All badges",
+    "copyAll": "Copy all",
+    "copyReadmeSnippet": "Copy README snippet",
+    "copyMarkdownFailed": "Failed to copy Markdown. Please copy it manually."
   },
   "navigation": {
     "main": "Main navigation",
@@ -78,6 +83,7 @@
     "items": {
       "hq": "HQ",
       "leaderboard": "Leaderboard",
+      "places": "Places",
       "duel": "Duel a friend",
       "topDevs": "Top devs",
       "yearInCode": "Year in Code",
@@ -249,6 +255,8 @@
       "monthSeason": "{month} season",
       "notOnLeaderboardTitle": "You're not on the leaderboard yet",
       "notOnLeaderboardDescription": "Make your profile public and join the leaderboard to get a tier, earn XP and see how you rank against developers worldwide.",
+      "joiningLeaderboardTitle": "You're joining the leaderboard",
+      "joiningLeaderboardDescription": "We're adding your stats now. Your rank, tier and score will show up here shortly.",
       "joinLeaderboard": "Join the leaderboard",
       "seeWhosOnIt": "See who's on it",
       "addToReadme": "Add to your README →",
@@ -323,6 +331,7 @@
       "freezeStreakButton": "Freeze Streak",
       "freezeCooldownNote": "Next freeze available on {date}",
       "freezeCooldownError": "Streak freezes are limited to one every 7 days. Your next freeze is available on {date}.",
+      "freezeRefreshError": "Your freeze change was saved, but your streak couldn't be refreshed. Please try again in a moment.",
       "freezeModalTitle": "❄️ Use a Streak Freeze?",
       "freezeModalMessage": "This will consume 1 of your available freezes. Your streak will be protected for today.",
       "freezeModalConfirm": "Yes, Freeze",
@@ -881,6 +890,12 @@
       "creating": "Creating…",
       "createWebhook": "Create Webhook",
       "createFailed": "Failed to create webhook",
+      "loadFailed": "Couldn't load your webhooks. Try again.",
+      "tryAgain": "Try again",
+      "deleteFailed": "Couldn't delete the webhook. Try again.",
+      "updateFailed": "Couldn't update the webhook. Try again.",
+      "rotateFailed": "Couldn't rotate the secret. Try again.",
+      "detailsFailed": "Couldn't load the webhook's details. Try again.",
       "empty": "No webhooks configured yet",
       "disabled": "Disabled",
       "disableWebhook": "Disable webhook",
@@ -1032,8 +1047,6 @@
     "prStatsSampled": "PR statistics use the newest 300 pull requests because the reporting period exceeds the page limit.",
     "prStatsIncomplete": "PR statistics are unavailable because the full reporting period could not be retrieved. They are excluded from this score.",
     "explorer": {
-      "backToDashboard": "Back to dashboard",
-      "dashboard": "Dashboard",
       "title": "Repository Health Explorer",
       "description": "Interactive health breakdown for your most active repositories",
       "analysisWindow": "Analysis window",
@@ -1050,8 +1063,8 @@
       "repositories": "Repositories",
       "noRepos": "No repositories found for this period. Try a wider analysis window.",
       "detailAria": "Repository health detail",
-      "selectPromptTitle": "Select a repository",
-      "selectPromptDesc": "Choose a repository from the list on the left to see its full health breakdown and recommendations."
+      "rateLimited": "GitHub's API limit was reached. Try again in a few minutes.",
+      "rateLimitedWithReset": "GitHub's API limit was reached. Try again after {time}."
     },
     "card": {
       "selectAria": "Select {repo} — health score {score}, {label}",
@@ -1060,8 +1073,7 @@
     "detail": {
       "openOnGithub": "Open {repo} on GitHub",
       "github": "GitHub",
-      "gradeAria": "Grade: {letter}, {label}",
-      "scoreLabel": "Score: {score}/{max}"
+      "gradeAria": "Grade: {letter}, {label}"
     },
     "grades": {
       "green": "Healthy",
@@ -1088,7 +1100,7 @@
     "breakdown": {
       "sectionAria": "Score breakdown",
       "heading": "Score Breakdown",
-      "footer": "Hover metric names for target thresholds. Total weight: 100 pts.",
+      "footer": "Signals with no data are left out, and the score is scaled to 100.",
       "measuredValueAria": "Measured value: {value}",
       "pointsAria": "{earned} of {max} points",
       "metrics": {
@@ -1121,7 +1133,8 @@
           "today": "Today",
           "daysAgo": "{days}d ago"
         }
-      }
+      },
+      "notMeasured": "Not measured"
     },
     "insights": {
       "heading": "Recommendations",
@@ -1135,7 +1148,7 @@
         },
         "lowCommits": {
           "title": "Low commit frequency",
-          "description": "Only {count} commit(s) in the analysis window. Aim for 10 or more per period to reach a full commit score."
+          "description": "Only {count, plural, one {# commit} other {# commits}} in the analysis window. Aim for 10 or more per period to reach a full commit score."
         },
         "goodCommits": {
           "title": "Strong commit activity",
@@ -1151,7 +1164,7 @@
         },
         "slowPrs": {
           "title": "Long PR review cycle",
-          "description": "Average PR open time is {days} day(s). Faster reviews reduce integration risk and improve velocity."
+          "description": "Average PR open time is {days, plural, one {# day} other {# days}}. Faster reviews reduce integration risk and improve velocity."
         },
         "moderatePrs": {
           "title": "PR review time above average",
@@ -1188,7 +1201,7 @@
         "activeRepo": {
           "title": "Actively maintained",
           "descriptionToday": "Last commit was today — excellent recency signal.",
-          "descriptionDays": "Last commit was {days} day(s) ago — excellent recency signal."
+          "descriptionDays": "Last commit was {days, plural, one {# day} other {# days}} ago — excellent recency signal."
         }
       },
       "metricNames": {
@@ -1201,6 +1214,24 @@
     }
   },
   "projectTutor": {
+    "fallbackQuestions": {
+      "project": "this project",
+      "pair": "{tech} and {second}",
+      "purpose": "What does {name} do, and what problem does it solve?",
+      "technology": "What is {tech} used for in {name}?",
+      "entry": "What is the main entry point of {name}, based on its file tree?",
+      "setup": "How would you get {name} running on a new machine, based on its README?",
+      "file": "How is {topFile} structured in {name}, and what does it own?",
+      "structure": "How is the codebase of {name} organised, based on its file tree?",
+      "stack": "How do {stack} fit together in {name}?",
+      "dependencies": "Which parts of {name} depend on each other, and why?",
+      "design": "What is the most important design decision in {name}, and what tradeoff did it involve?",
+      "scaleTech": "How would you scale {name}'s use of {tech} if its usage grew 10x?",
+      "scale": "How would you scale {name} if its usage grew 10x?",
+      "secure": "How would you secure {name}'s use of {tech}?",
+      "failures": "What are the main failure modes in {name}, and how would you handle them?",
+      "maintain": "What would you change in {name} to make it easier to maintain?"
+    },
     "title": "Project tutor",
     "description": "Paste a GitHub repository to get an overview, likely interview questions and a tutor you can quiz.",
     "repoUrlLabel": "GitHub repository URL",
@@ -1243,6 +1274,7 @@
       "analyzeFailed": "Failed to analyze repository. Please try again.",
       "chatFailed": "Failed to get a response. Please try again.",
       "tutorUnavailable": "The tutor is unavailable right now.",
+      "tutorTimedOut": "The AI service took too long to respond. Please try again.",
       "unauthorized": "Unauthorized",
       "rateLimitExceeded": "Rate limit exceeded. Try again later.",
       "githubRateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
@@ -1568,43 +1600,8 @@
     "healthPanel": {
       "title": "Health Breakdown",
       "closePanel": "Close panel",
-      "footer": "Score based on activity in the last 30 days. Updates on page refresh.",
-      "fullAnalysis": "Full Analysis →",
-      "notMeasured": "Not measured",
-      "dimensions": {
-        "commits": {
-          "label": "Commit Activity",
-          "lowTip": "Aim for at least 10 commits per month.",
-          "goodTip": "Good commit frequency!"
-        },
-        "prs": {
-          "lowTip": "Review and close stale pull requests.",
-          "goodTip": "Healthy merge rate."
-        },
-        "prTime": {
-          "lowTip": "Try to review and merge PRs faster.",
-          "goodTip": "PRs are moving quickly."
-        },
-        "issues": {
-          "label": "Issue Load",
-          "lowTip": "Triage and close outdated issues.",
-          "goodTip": "Issue backlog looks manageable."
-        },
-        "recency": {
-          "lowTip": "Last commit was {days} days ago.",
-          "goodTip": "Repo is actively maintained."
-        },
-        "contributors": {
-          "label": "Contributor Activity",
-          "lowTip": "Encourage more contributors.",
-          "goodTip": "Healthy contributor activity."
-        },
-        "documentation": {
-          "label": "Documentation Quality",
-          "lowTip": "Improve README and documentation.",
-          "goodTip": "Documentation looks good."
-        }
-      }
+      "footer": "Score based on activity in the last {days} days.",
+      "fullAnalysis": "Full Analysis →"
     },
     "pageTitle": "Repositories",
     "pageDescription": "Where your work goes, which languages you use and what needs attention.",
@@ -1638,6 +1635,7 @@
       "computingStats": "Computing stats… GitHub is preparing line counts for your repositories. Check again in a minute.",
       "rateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
       "failedToLoad": "We couldn't load your line changes right now. Please try again in a moment.",
+      "unavailable": "Line counts are unavailable for {repos}. The chart may be incomplete.",
       "noChanges": "No line changes in the last {weeks} weeks.",
       "stillComputingPending": "Still computing stats for {repos}. Check again in a minute.",
       "addedStat": "Added",
@@ -2235,6 +2233,8 @@
     }
   },
   "aiMentorWidget": {
+    "retry": "Retry",
+    "retryIn": "Retry in {seconds}s",
     "title": "AI Mentor",
     "loading": "Loading AI Mentor insights",
     "unavailable": "AI insights are unavailable right now. Please try again later.",
@@ -2450,7 +2450,10 @@
       "ariaLabel": "Today's coding plan",
       "autoSave": "Auto-saves automatically",
       "yesterdayPrompt": "Yesterday you planned to:",
-      "yesterdayEmpty": "No plan from yesterday"
+      "yesterdayEmpty": "No plan from yesterday",
+      "loadFailed": "Couldn't load your plan. Try again.",
+      "saveFailed": "Couldn't save your plan. Try again.",
+      "tryAgain": "Try again"
     }
   }
 }

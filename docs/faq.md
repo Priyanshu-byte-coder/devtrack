@@ -5,9 +5,11 @@ Answers to questions new contributors and self-hosters ask most often. For deepe
 ## How do I configure GitHub OAuth?
 
 1. Go to [GitHub → Settings → Developer Settings → OAuth Apps](https://github.com/settings/applications/new) and create a new OAuth App.
-2. Set the **Authorization callback URL** to:
+2. Set the **Authorization callback URLs** to:
    - Local dev: `http://localhost:3000/api/auth/callback/github`
+   - Local dev (secondary GitHub link): `http://localhost:3000/api/auth/link-github/callback`
    - Production: `https://<your-domain>/api/auth/callback/github`
+   - Production (secondary GitHub link): `https://<your-domain>/api/auth/link-github/callback`
 3. Copy the generated **Client ID** and **Client Secret** into `GITHUB_ID` and `GITHUB_SECRET` in `.env.local`.
 4. Make sure `NEXTAUTH_URL` matches the base URL you're running on, and `NEXTAUTH_SECRET` is set (generate one with `openssl rand -base64 32`).
 

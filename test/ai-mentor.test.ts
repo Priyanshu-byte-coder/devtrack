@@ -266,6 +266,30 @@ describe("ai-mentor utility functions", () => {
       expect(trend.direction).toBe("down");
       expect(trend.percentage).toBe(80);
     });
+
+    it.each([
+      [8, 1, 13],
+      [200, 1, 1],
+      [40, 23, 58], // 23 / 40 * 100 falls just short of 57.5.
+    ])("rounds %i ± %i commits symmetrically", (base, delta, percentage) => {
+      const trend = (count: number) =>
+        computeTrends(
+          {
+            commits: [
+              { date: "2026-05-01", count: base },
+              { date: "2026-05-02", count },
+            ],
+            prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+            streak: { current: 0, longest: 0, activeDays: 0 },
+            repos: [],
+          },
+          now
+        );
+
+      expect(trend(base - delta)).toEqual({ direction: "down", percentage });
+      expect(trend(base + delta)).toEqual({ direction: "up", percentage });
+    });
+
     it("flags a trend that starts from zero instead of reporting +0%", () => {
       const metrics: DeveloperMetrics = {
         commits: [

@@ -26,7 +26,9 @@ import {
   type ResumePrompts,
 } from "@/lib/cv/cv-prompts";
 import {
+  buildBulletGroundingFacts,
   buildGroundingFacts,
+  buildProjectGroundingFacts,
   findUngroundedClaims,
   type GroundingFacts,
 } from "@/lib/cv/cv-grounding";
@@ -79,7 +81,7 @@ async function callGroqAPI(
         max_tokens: MAX_TOKENS,
         messages: [{ role: "user", content: prompt }],
       },
-      { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+      { feature: "ai_resume", signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
     );
 
     if (!res.ok) {
@@ -113,17 +115,30 @@ async function callGroqAPI(
  * Safely parses a JSON string that may be wrapped in markdown fences or
  * conversational prose. Returns `null` on failure so callers can fall back.
  */
-export function safeParseJSON<T>(raw: string): T | null {
-  return extractJson<T>(raw);
+export function safeParseJSON<T>(
+  raw: string,
+  options: { expect?: "object" | "array" } = {}
+): T | null {
+  return extractJson<T>(raw, options);
 }
 
-/** Removes "Here is a summary:" style preambles and wrapping quotes. */
+/**
+ * Removes "Here is a summary:" style preambles and wrapping quotes.
+ *
+ * Models often write the preamble with a typographic apostrophe ("Here’s"),
+ * open with "Certainly!" or "Of course," or put the label on its own as a
+ * Markdown heading ("## Professional Summary"). Each of those would otherwise
+ * be shown at the top of the user's resume.
+ */
 export function cleanPlainText(raw: string): string {
   return raw
     .replace(/^```[a-z]*\s*|```$/gi, "")
     .trim()
-    .replace(/^(?:sure[,!.]?\s*)?here(?:'s| is)[^:\n]*:\s*/i, "")
-    .replace(/^\**(?:professional )?summary\**:?\**\s*/i, "")
+    .replace(
+      /^(?:(?:sure|certainly|of course|absolutely)[,!.]?\s*)?here(?:['’]s| is)[^:\n]*:\s*/i,
+      ""
+    )
+    .replace(/^(?:#{1,6}[ \t]+)?\**(?:professional )?summary\**:?\**\s*/i, "")
     .trim()
     .replace(/^["“]([\s\S]*)["”]$/, "$1")
     .trim();
@@ -289,9 +304,15 @@ function validateBulletPoints(
     const resolvedRepo = repository.trim()
       ? resolveRepo(classification, repository)
       : null;
+    const bulletFacts = buildBulletGroundingFacts(
+      candidate.text,
+      resolvedRepo,
+      facts,
+      classification.repositoryAnalyses.length
+    );
 
     if (
-      !isGrounded(candidate.text, facts, "bullet") ||
+      !isGrounded(candidate.text, bulletFacts, "bullet") ||
       !isQualitativelyGrounded(
         candidate.text,
         qualitativeFacts,
@@ -344,7 +365,7 @@ function validateProjectDescriptions(
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
-  const facts = buildGroundingFacts(classification);
+  const profileFacts = buildGroundingFacts(classification);
   const qualitativeFacts = buildQualitativeFacts(classification);
   const listedRepos = new Set<string>();
   const reposByFullName = new Map(
@@ -387,6 +408,7 @@ function validateProjectDescriptions(
     }
     listedRepos.add(match.nameWithOwner);
 
+    const facts = buildProjectGroundingFacts(match, profileFacts);
     const description =
       typeof candidate.description === "string"
         ? candidate.description.trim()
@@ -457,7 +479,7 @@ function fallbackBulletPoints(
 
     if (prs > 0) {
       bullets.push({
-        text: `Contributed ${prs} merged pull request${prs > 1 ? "s" : ""} to ${repo.name}${adds > 0 ? `, adding ${adds.toLocaleString()} lines` : ""}${langs ? ` in ${langs}` : ""}.`,
+        text: `Contributed ${prs} merged pull request${prs > 1 ? "s" : ""} to ${repo.name}${adds > 0 ? `, adding ${repo.partialLines ? "at least " : ""}${adds.toLocaleString()} lines` : ""}${langs ? ` in ${langs}` : ""}.`,
         repository: repo.name,
         confidence: 90,
         technologies: repo.languages.slice(0, 3),
@@ -487,7 +509,7 @@ function fallbackBulletPoints(
         ? ` with an average size of ${contributionScores.avgPRSize.toLocaleString()} changed lines`
         : "";
     bullets.push({
-      text: `Merged ${count(contributionScores.totalPRsMerged, "pull request")} across ${count(contributionScores.totalReposContributed, "repository", "repositories")}${avgSize}.`,
+      text: `Merged ${count(contributionScores.totalPRsMerged, "pull request")}${avgSize}.`,
       repository: repos[0]?.name ?? "various",
       confidence: 95,
       technologies: contributionScores.topLanguages.slice(0, 3),
@@ -518,7 +540,7 @@ function fallbackProjectDescriptions(
             ? `${count(repo.prsMerged, "pull request")} merged`
             : null,
           repo.totalAdditions > 0
-            ? `${repo.totalAdditions.toLocaleString()} lines added`
+            ? `${repo.partialLines ? "At least " : ""}${repo.totalAdditions.toLocaleString()} lines added`
             : null,
           repo.topics.length > 0
             ? `Topics: ${repo.topics.slice(0, 4).join(", ")}`
@@ -616,7 +638,7 @@ async function generateBulletPoints(
     };
   }
 
-  const parsed = safeParseJSON<unknown>(raw);
+  const parsed = safeParseJSON<unknown>(raw, { expect: "array" });
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn("Failed to parse bullet points from AI — using fallback");
     return {
@@ -656,7 +678,7 @@ async function generateProjectDescriptions(
     };
   }
 
-  const parsed = safeParseJSON<unknown>(raw);
+  const parsed = safeParseJSON<unknown>(raw, { expect: "array" });
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn(
       "Failed to parse project descriptions from AI — using fallback"
@@ -742,7 +764,7 @@ async function generateSkillSummary(
     return { data: fallbackSkillSummary(classification), usedFallback: true };
   }
 
-  const parsed = safeParseJSON<unknown>(raw);
+  const parsed = safeParseJSON<unknown>(raw, { expect: "object" });
   if (
     !isRecord(parsed) ||
     typeof parsed.summary !== "string" ||

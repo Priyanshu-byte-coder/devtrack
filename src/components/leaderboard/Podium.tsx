@@ -23,7 +23,7 @@ export interface PodiumPlace {
 
 /** Where the viewer stands relative to the podium. */
 export type PodiumChase =
-  | { kind: "signed-out" }
+  | { kind: "signed-out"; place?: string }
   | { kind: "off-board" }
   | { kind: "on-podium"; rank: number }
   | {
@@ -285,7 +285,7 @@ function Step({ place, index }: { place: PodiumPlace; index: number }) {
           </span>
           <span
             title={place.username}
-            className="podium-plate mt-4 block max-w-full truncate px-3 py-1 font-mono text-[11px] font-bold sm:px-4 sm:text-sm group-hover:brightness-110 group-focus-visible:underline"
+            className="podium-plate mt-4 block max-w-full break-all px-2 py-1 font-mono text-[11px] font-bold sm:px-4 sm:text-sm group-hover:brightness-110 group-focus-visible:underline"
             style={{ background: medal.face, color: medal.dark }}
           >
             @{place.username}
@@ -373,7 +373,8 @@ function Chase({ chase }: { chase: PodiumChase }) {
             Could this be you?
           </p>
           <p className="mt-1 text-xs text-[#a9a3c9]">
-            Sign in with GitHub to see where you&apos;d land.
+            Sign in with GitHub to see where you&apos;d land
+            {chase.place ? ` in ${chase.place}` : ""}.
           </p>
         </div>
         <a href={SIGN_IN_HREF} className="px-btn px-btn-sm">
@@ -453,8 +454,9 @@ function Chase({ chase }: { chase: PodiumChase }) {
  * The top three as an arcade victory screen: a night stage under a marquee
  * of chasing bulbs, rays turning behind the champion, fireworks, confetti
  * and a cheering pixel crowd, with bright blocks 2nd, 1st and 3rd from the
- * left on a finish-line floor. Underneath, the viewer's distance to third
- * place. Everything carries data-reveal and the loops are switched off in
+ * left on a finish-line floor. Underneath, for a signed-out visitor, a way
+ * in (signed in, YouCard shows their distance to third place instead).
+ * Everything carries data-reveal and the loops are switched off in
  * globals.css for reduced motion, so it reads correctly at rest.
  */
 export default function Podium({
@@ -464,7 +466,8 @@ export default function Podium({
 }: {
   places: PodiumPlace[];
   caption: string;
-  chase: PodiumChase;
+  /** Left out when the page shows the viewer's rank elsewhere (YouCard). */
+  chase?: PodiumChase;
 }) {
   return (
     <section
@@ -481,7 +484,7 @@ export default function Podium({
         <span className="podium-sign font-pixel text-sm uppercase tracking-[0.12em] sm:text-lg">
           Hall of fame
         </span>
-        <span className="truncate font-pixel text-[10px] uppercase tracking-[0.14em] text-[#a9a3c9]">
+        <span className="min-w-0 text-right font-pixel text-[10px] uppercase tracking-[0.14em] text-[#a9a3c9]">
           {caption}
         </span>
       </header>
@@ -498,9 +501,11 @@ export default function Podium({
       {/* Stage floor: a strip of finish-line checks. */}
       <div aria-hidden="true" className="podium-floor relative h-4" />
 
-      <div className="relative bg-[#0a0720] px-4 py-4 sm:px-6">
-        <Chase chase={chase} />
-      </div>
+      {chase && (
+        <div className="relative bg-[#0a0720] px-4 py-4 sm:px-6">
+          <Chase chase={chase} />
+        </div>
+      )}
     </section>
   );
 }

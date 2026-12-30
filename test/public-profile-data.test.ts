@@ -246,6 +246,43 @@ describe("public-profile-data", () => {
 
       await expect(fetchPublicStreak("failed-user")).rejects.toThrow();
     });
+
+    it.each(["Mars/Olympus", ""])(
+      "falls back to UTC when member timezone is %j",
+      async (timezone) => {
+        vi.mocked(supabaseAdmin.from).mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        } as never);
+
+        const today = new Date().toISOString().slice(0, 10);
+        const yesterday = new Date(Date.now() - 86400000)
+          .toISOString()
+          .slice(0, 10);
+
+        const mockFetch = vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            total_count: 2,
+            items: [
+              { commit: { author: { date: today } } },
+              { commit: { author: { date: yesterday } } },
+            ],
+          }),
+        });
+        vi.stubGlobal("fetch", mockFetch);
+
+        const username = timezone ? "invalid-tz-user" : "empty-tz-user";
+        const streak = await fetchPublicStreak(username, {
+          id: "u1",
+          timezone,
+        });
+        expect(streak.current).toBe(2);
+        expect(streak.longest).toBe(2);
+        expect(streak.complete).toBe(true);
+      }
+    );
   });
 
   describe("fetchTopLanguage", () => {

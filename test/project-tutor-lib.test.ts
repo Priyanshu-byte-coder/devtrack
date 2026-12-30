@@ -5,6 +5,7 @@ import {
   buildTutorMessages,
   FALLBACK_QUESTIONS,
   isTutorAction,
+  listSourceFiles,
   parseGitHubRepoUrl,
   parseInterviewQuestions,
   parseInterviewQuestionsStrict,
@@ -267,6 +268,27 @@ describe("grounded context in buildRepoContext", () => {
 });
 
 describe("selectKeyFiles", () => {
+  it("selects JS and TS modules while skipping declarations and minified bundles", () => {
+    const sources = [
+      "src/main.mjs",
+      "src/util.cjs",
+      "src/db.mts",
+      "server.cts",
+    ];
+    const paths = [
+      "src/types.d.mts",
+      "src/types.d.cts",
+      "src/app.min.mjs",
+      "src/app.min.cjs",
+      "dist/out.mjs",
+      "package.json",
+      ...sources,
+    ];
+
+    const tree = paths.map((path, index) => ({ path, size: 100 - index }));
+    expect(selectKeyFiles(tree)).toEqual(["package.json", ...sources]);
+  });
+
   it("prefers package.json, then the largest src/ files, capped at 5", () => {
     const picked = selectKeyFiles([
       { path: "README.md", size: 5000 },
@@ -312,6 +334,102 @@ describe("selectKeyFiles", () => {
     expect(picked).toContain("src/dist.ts");
     expect(picked).toContain("lib/distance/index.ts");
   });
+
+  it.each([
+    ["C", ["src/main.c", "src/list.h"]],
+    ["C++", ["src/engine.cpp", "src/engine.hpp", "main.cc"]],
+    ["C#", ["Program.cs"]],
+    ["Kotlin", ["src/Main.kt"]],
+    ["Swift", ["ContentView.swift"]],
+    ["Dart", ["main.dart"]],
+    ["Vue", ["src/App.vue"]],
+    ["Svelte", ["src/App.svelte"]],
+  ])("picks %s source files", (_language, sources) => {
+    const picked = selectKeyFiles(
+      ["README.md", "styles.css", ...sources].map((path) => ({
+        path,
+        size: 100,
+      }))
+    );
+
+    expect([...picked].sort()).toEqual([...sources].sort());
+  });
+
+  it("skips generated C# and Dart files, even when they are the largest", () => {
+    const picked = selectKeyFiles([
+      { path: "Form1.Designer.cs", size: 90000 },
+      { path: "Form1.cs", size: 400 },
+      { path: "src/user.g.dart", size: 80000 },
+      { path: "src/user.dart", size: 300 },
+    ]);
+
+    expect(picked).toEqual(["src/user.dart", "Form1.cs"]);
+  });
+
+  it("reads hand-written code before tests, translations and very large files", () => {
+    const picked = selectKeyFiles([
+      { path: "app/src/test/java/acme/CartTest.java", size: 90000 },
+      { path: "internal/cart/cart_test.go", size: 80000 },
+      { path: "web/locales/ru.ts", size: 95000 },
+      { path: "web/static/assets/index-DrSzx.js", size: 797000 },
+      { path: "app/src/main/java/acme/Cart.java", size: 4000 },
+      { path: "internal/cart/cart.go", size: 3000 },
+      { path: "web/contest/latest.ts", size: 2000 },
+    ]);
+
+    expect(picked).toEqual([
+      "app/src/main/java/acme/Cart.java",
+      "internal/cart/cart.go",
+      "web/contest/latest.ts",
+      "web/static/assets/index-DrSzx.js",
+      "web/locales/ru.ts",
+    ]);
+  });
+
+  it.each([
+    "lib/models/user.freezed.dart",
+    "app/src/Strings.g.kt",
+    "api/cart.pb.go",
+    "api/cart_pb2_grpc.py",
+    "lib/cart_services_pb.rb",
+    "web/routeTree.gen.ts",
+    "public/build/assets/app.js",
+  ])("skips generated file %s", (generated) => {
+    const picked = selectKeyFiles([
+      { path: generated, size: 9000 },
+      { path: "lib/cart.rb", size: 100 },
+    ]);
+
+    expect(picked).toEqual(["lib/cart.rb"]);
+  });
+});
+
+describe("listSourceFiles", () => {
+  it("lists hand-written source files, those in src/ and larger ones first", () => {
+    expect(
+      listSourceFiles([
+        { path: "package.json", size: 800 },
+        { path: "README.md", size: 5000 },
+        { path: "server/app.py", size: 900 },
+        { path: "src/small.ts", size: 100 },
+        { path: "src/big.ts", size: 3000 },
+        { path: "src/big.test.ts", size: 4000 },
+        { path: "src/locales/hi.ts", size: 4000 },
+        { path: "src/data.ts", size: 200_000 },
+        { path: "node_modules/react/index.js", size: 700 },
+      ])
+    ).toEqual(["src/big.ts", "src/small.ts", "server/app.py"]);
+  });
+
+  it("keeps the stored list short in a very large project", () => {
+    const tree = Array.from({ length: 501 }, (_, i) => ({
+      path: `src/file-${i}.ts`,
+      size: 1000 - i,
+    }));
+    const listed = listSourceFiles(tree);
+    expect(listed).toHaveLength(500);
+    expect(listed).not.toContain("src/file-500.ts");
+  });
 });
 
 describe("parseInterviewQuestionsStrict", () => {
@@ -320,6 +438,19 @@ describe("parseInterviewQuestionsStrict", () => {
     medium: ["Medium one?", "Medium two?", "Medium three?"],
     advanced: ["Advanced one?", "Advanced two?", "Advanced three?"],
   };
+
+  it("applies each parser’s own rules before choosing a candidate", () => {
+    const partial = { easy: ["a"], medium: ["b"], advanced: ["c"] };
+    const raw = [partial, valid].map((item) => JSON.stringify(item)).join("\n");
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(partial);
+  });
+
+  it("accepts questions wrapped in a JSON array", () => {
+    const raw = JSON.stringify([valid]);
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(valid);
+  });
 
   it("accepts valid 3/3/3 JSON", () => {
     expect(parseInterviewQuestionsStrict(JSON.stringify(valid))).toEqual(valid);
@@ -402,6 +533,27 @@ describe("parseInterviewQuestionsStrict", () => {
     ).toBeNull();
   });
 
+  it.each(["Easy  one?", "EASY\none?", "Easy\tone?"])(
+    "rejects a duplicate with different whitespace: %j",
+    (duplicate) => {
+      const raw = JSON.stringify({
+        ...valid,
+        advanced: [duplicate, ...valid.advanced.slice(1)],
+      });
+      expect(parseInterviewQuestionsStrict(raw)).toBeNull();
+    }
+  );
+
+  it("preserves internal spacing in distinct questions", () => {
+    const questions = {
+      ...valid,
+      easy: ["What does a  b mean?", ...valid.easy.slice(1)],
+    };
+    expect(parseInterviewQuestionsStrict(JSON.stringify(questions))).toEqual(
+      questions
+    );
+  });
+
   it("rejects duplicated questions across levels", () => {
     expect(
       parseInterviewQuestionsStrict(
@@ -416,8 +568,8 @@ describe("parseInterviewQuestionsStrict", () => {
 });
 
 describe("buildRepoSpecificFallbackQuestions", () => {
-  it("names the repo and its real tech, never the generic list", () => {
-    const questions = buildRepoSpecificFallbackQuestions(
+  it("names the repo and its real tech, never the generic list", async () => {
+    const questions = await buildRepoSpecificFallbackQuestions(
       "Agent Approval Gateway",
       ["TypeScript", "Python"],
       "src/gateway.ts"
@@ -440,8 +592,35 @@ describe("buildRepoSpecificFallbackQuestions", () => {
     ]);
   });
 
-  it("still names the repo when no tech stack is known", () => {
-    const questions = buildRepoSpecificFallbackQuestions("demo", []);
+  it.each([
+    ["es", "este proyecto", " y "],
+    ["hi", "यह प्रोजेक्ट", " और "],
+    ["pt-BR", "este projeto", " e "],
+  ] as const)(
+    "handles missing metadata and preserves identifiers in %s",
+    async (locale, project, joiner) => {
+      const missing = await buildRepoSpecificFallbackQuestions(
+        "",
+        [],
+        undefined,
+        locale
+      );
+      for (const question of Object.values(missing).flat()) {
+        expect(question).toContain(project);
+      }
+      const questions = await buildRepoSpecificFallbackQuestions(
+        "repo-1",
+        ["C++", "C#"],
+        "src/{id}/index.ts",
+        locale
+      );
+      expect(questions.medium[0]).toContain("src/{id}/index.ts");
+      expect(questions.medium[1]).toContain(`C++${joiner}C#`);
+    }
+  );
+
+  it("still names the repo when no tech stack is known", async () => {
+    const questions = await buildRepoSpecificFallbackQuestions("demo", []);
     const all = [...questions.easy, ...questions.medium, ...questions.advanced];
     expect(all).toHaveLength(9);
     for (const q of all) {

@@ -6,7 +6,8 @@
  * Per README: 4 questions answered near the start, 3 answered past the old
  * cutoff, and 3 the README does not answer (`evidence: null`). Each README
  * also has 8 chat follow-ups that only make sense after an earlier question
- * and 3 changes of topic, for retrieval that uses the chat history.
+ * and 3 changes of topic, for retrieval that uses the chat history, and 4
+ * everyday questions answered by a late section whose heading uses other words.
  */
 
 export interface RetrievalQuestion {
@@ -29,11 +30,18 @@ export interface FollowUpQuestion {
   kind: "follow-up" | "topic-switch";
 }
 
+export interface RewordedQuestion {
+  question: string;
+  /** Text the excerpt must contain; it appears in exactly one section. */
+  evidence: string;
+}
+
 export interface RetrievalCase {
   name: string;
   readme: string;
   questions: RetrievalQuestion[];
   followUps: FollowUpQuestion[];
+  reworded: RewordedQuestion[];
 }
 
 const STUDYLOG_README = `# StudyLog
@@ -216,6 +224,15 @@ export const README_RETRIEVAL_CASES: RetrievalCase[] = [
         kind: "undocumented",
       },
     ],
+    reworded: [
+      {
+        question: "What are the setup steps?",
+        evidence: "pnpm prisma migrate dev",
+      },
+      { question: "How do I launch it?", evidence: "pnpm prisma migrate dev" },
+      { question: "How do I configure it?", evidence: "REPORT_DAY" },
+      { question: "How do I put it in production?", evidence: "pg_dump" },
+    ],
     followUps: [
       {
         earlier: ["How do I run the end-to-end tests?"],
@@ -340,6 +357,18 @@ export const README_RETRIEVAL_CASES: RetrievalCase[] = [
         kind: "undocumented",
       },
     ],
+    reworded: [
+      { question: "How do I set it up?", evidence: "pip install queuekit" },
+      { question: "How do I get started?", evidence: "pip install queuekit" },
+      {
+        question: "How do I get it running locally?",
+        evidence: "pip install queuekit",
+      },
+      {
+        question: "How do I start using it?",
+        evidence: "pip install queuekit",
+      },
+    ],
     followUps: [
       {
         earlier: ["How do I start a worker?"],
@@ -411,5 +440,51 @@ export const README_RETRIEVAL_CASES: RetrievalCase[] = [
         kind: "topic-switch",
       },
     ],
+  },
+];
+
+export interface SingleSectionRetrievalCase {
+  name: string;
+  readme: string;
+  question: string;
+  evidence: string;
+  followUp: {
+    earlier: string[];
+    question: string;
+    evidence: string;
+  };
+  undocumentedQuestion: string;
+}
+
+const SINGLE_SECTION_PADDING =
+  "This service stores encrypted configuration bundles for internal tools and keeps an audit trail for every release. ".repeat(
+    24
+  );
+
+export const SINGLE_SECTION_RETRIEVAL_CASES: SingleSectionRetrievalCase[] = [
+  {
+    name: "keyvault (single heading)",
+    readme: `# KeyVault\n\n${SINGLE_SECTION_PADDING}\n\nTo rotate the signing credentials without downtime, run \`pnpm rotate-secret --env prod\` and verify the active key version.\n`,
+    question: "How do I rotate the signing credentials?",
+    evidence: "pnpm rotate-secret --env prod",
+    followUp: {
+      earlier: ["How do I rotate the signing credentials?"],
+      question: "Is it safe to do?",
+      evidence: "verify the active key version",
+    },
+    undocumentedQuestion: "Does it expose a GraphQL federation endpoint?",
+  },
+  {
+    name: "ledger-cli (no headings)",
+    readme: `${SINGLE_SECTION_PADDING}\n\nIf a schema migration fails mid-run, roll it back with \`pnpm db:rollback --steps 1\` before replaying queued events.\n`,
+    question: "How do I roll back a failed schema migration?",
+    evidence: "pnpm db:rollback --steps 1",
+    followUp: {
+      earlier: ["How do I roll back a failed schema migration?"],
+      question: "What should happen after that?",
+      evidence: "replaying queued events",
+    },
+    undocumentedQuestion:
+      "How do I configure Kubernetes horizontal autoscaling?",
   },
 ];

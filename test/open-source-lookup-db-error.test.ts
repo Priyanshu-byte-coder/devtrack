@@ -40,26 +40,46 @@ const ROW = {
   last_merged_at: "2026-11-01T00:00:00Z",
 };
 
-/** The open_source_contributions read: from().select().eq().order(). */
-function contributionsRead(result: { data: unknown; error: unknown }) {
-  const order = vi.fn().mockResolvedValue(result);
-  const eq = vi.fn(() => ({ order }));
-  const select = vi.fn(() => ({ eq }));
+const DB_ERROR = { data: null, error: { code: "57014", message: "timeout" } };
+
+const VISIBLE_WIDGETS = {
+  data: { public_widgets: ["streak", "contributions", "opensource"] },
+  error: null,
+};
+
+/**
+ * Mock the two reads the lookup performs: users.public_widgets and
+ * open_source_contributions. Defaults to a visible member with contributions.
+ */
+function lookupReads({
+  widgets = VISIBLE_WIDGETS,
+  contributions = { data: [ROW], error: null },
+}: {
+  widgets?: { data: unknown; error: unknown };
+  contributions?: { data: unknown; error: unknown };
+} = {}) {
   mocks.supabaseFrom.mockImplementation((table: string) => {
-    if (table !== "open_source_contributions") {
-      throw new Error(`unexpected table ${table}`);
+    if (table === "users") {
+      const single = vi.fn().mockResolvedValue(widgets);
+      const eq = vi.fn(() => ({ single }));
+      const select = vi.fn(() => ({ eq }));
+      return { select };
     }
-    return { select };
+    if (table === "open_source_contributions") {
+      const order = vi.fn().mockResolvedValue(contributions);
+      const eq = vi.fn(() => ({ order }));
+      const select = vi.fn(() => ({ eq }));
+      return { select };
+    }
+    throw new Error(`unexpected table ${table}`);
   });
 }
-
-const DB_ERROR = { data: null, error: { code: "57014", message: "timeout" } };
 
 function title(svg: string) {
   return svg.match(/<title>(.*?)<\/title>/)?.[1];
 }
 
-describe("open-source lookup when the contributions read fails", () => {
+describe("open-source lookup when a database read fails", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getUserByUsername.mockResolvedValue({
@@ -69,7 +89,7 @@ describe("open-source lookup when the contributions read fails", () => {
   });
 
   it("rejects instead of reporting a member with no contributions", async () => {
-    contributionsRead(DB_ERROR);
+    lookupReads({ contributions: DB_ERROR });
 
     await expect(getOpenSourceContributionsForUser("octocat")).rejects.toEqual(
       DB_ERROR.error
@@ -77,7 +97,7 @@ describe("open-source lookup when the contributions read fails", () => {
   });
 
   it("still groups the rows when the read succeeds", async () => {
-    contributionsRead({ data: [ROW], error: null });
+    lookupReads();
 
     const result = await getOpenSourceContributionsForUser("octocat");
 
@@ -90,7 +110,7 @@ describe("open-source lookup when the contributions read fails", () => {
   });
 
   it("badge shows the short-lived error badge, not a cached 0 ORGS badge", async () => {
-    contributionsRead(DB_ERROR);
+    lookupReads({ contributions: DB_ERROR });
 
     const res = await getBadge(
       new NextRequest("http://localhost/api/badge/opensource?user=octocat")
@@ -104,7 +124,46 @@ describe("open-source lookup when the contributions read fails", () => {
   });
 
   it("owners API returns an uncached 500, not an empty list cached for 5 minutes", async () => {
-    contributionsRead(DB_ERROR);
+    lookupReads({ contributions: DB_ERROR });
+
+    const res = await getOwners(
+      new NextRequest("http://localhost/api/users/octocat/open-source"),
+      { params: Promise.resolve({ login: "octocat" }) }
+    );
+
+    expect(res.status).toBe(500);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.json()).not.toHaveProperty("owners");
+    expect(mocks.logError).toHaveBeenCalledOnce();
+  });
+
+  it("rejects instead of treating a member as visible when the widgets read fails", async () => {
+    lookupReads({ widgets: DB_ERROR });
+
+    await expect(getOpenSourceContributionsForUser("octocat")).rejects.toThrow(
+      "Public widgets unavailable"
+    );
+    expect(mocks.supabaseFrom).not.toHaveBeenCalledWith(
+      "open_source_contributions"
+    );
+  });
+
+  it("badge shows the short-lived error badge when the widgets read fails", async () => {
+    lookupReads({ widgets: DB_ERROR });
+
+    const res = await getBadge(
+      new NextRequest("http://localhost/api/badge/opensource?user=octocat")
+    );
+    const body = await res.text();
+
+    expect(res.status).toBe(500);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(title(body)).toBe("DevTrack open source: unavailable");
+    expect(body).not.toContain("merged into");
+  });
+
+  it("owners API returns an uncached 500 when the widgets read fails", async () => {
+    lookupReads({ widgets: DB_ERROR });
 
     const res = await getOwners(
       new NextRequest("http://localhost/api/users/octocat/open-source"),

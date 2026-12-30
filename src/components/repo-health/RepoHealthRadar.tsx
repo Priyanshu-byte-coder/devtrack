@@ -10,17 +10,12 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import type { RadarDatum } from "@/lib/repo-health-insights";
+import { GRADE_COLOR } from "@/components/repo-health/grade-tone";
 
 interface Props {
   data: RadarDatum[];
   grade: "green" | "yellow" | "red";
 }
-
-const GRADE_COLOR: Record<string, string> = {
-  green: "var(--accent)",
-  yellow: "#ca8a04",
-  red: "var(--destructive)",
-};
 
 const METRIC_KEY_MAP: Record<
   string,

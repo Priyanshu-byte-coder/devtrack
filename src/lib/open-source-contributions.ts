@@ -1064,6 +1064,8 @@ export async function syncAllMembersOpenSourceContributions(
   hasMore?: boolean;
   /** True when GitHub refused more requests; the cursor is kept for later. */
   rateLimited?: boolean;
+  /** True when no server GitHub token could be resolved; the cursor is kept. */
+  noToken?: boolean;
 }> {
   const usersTable = supabaseAdmin.from("users");
   if (typeof usersTable?.select !== "function") {
@@ -1082,7 +1084,9 @@ export async function syncAllMembersOpenSourceContributions(
   const { data: users, error } = await query;
   if (error || !users) {
     console.error("[open-source-sync] failed to list users:", error?.message);
-    return { syncedUsers: 0, failedUsers: 0, nextCursor: cursor };
+    throw new Error(
+      error?.message || "Failed to list users for open-source sync"
+    );
   }
 
   let syncedUsers = 0;
@@ -1090,6 +1094,7 @@ export async function syncAllMembersOpenSourceContributions(
   let lastId: string | null = null;
   let hitRateLimit = false;
   let outOfTime = false;
+  let missingToken = false;
 
   for (const user of users) {
     if (deadline !== undefined && Date.now() > deadline) {
@@ -1103,8 +1108,11 @@ export async function syncAllMembersOpenSourceContributions(
     try {
       const token = await resolveServerGitHubToken();
       if (!token) {
-        lastId = user.id;
-        continue;
+        // Without a token nobody can be synced. Leave the cursor before this
+        // member, so the batch is not counted as done and tried again later.
+        console.warn("[open-source-sync] no server GitHub token, stopping");
+        missingToken = true;
+        break;
       }
       await syncOpenSourceContributionsForUser(
         { id: user.id, github_login: user.github_login },
@@ -1132,7 +1140,8 @@ export async function syncAllMembersOpenSourceContributions(
     }
   }
 
-  const reachedEnd = !hitRateLimit && !outOfTime && users.length < batchSize;
+  const reachedEnd =
+    !hitRateLimit && !outOfTime && !missingToken && users.length < batchSize;
   const nextCursor = reachedEnd ? null : (lastId ?? cursor);
 
   return {
@@ -1141,6 +1150,7 @@ export async function syncAllMembersOpenSourceContributions(
     nextCursor,
     ...(outOfTime ? { hasMore: true } : {}),
     ...(hitRateLimit ? { rateLimited: true } : {}),
+    ...(missingToken ? { noToken: true } : {}),
   };
 }
 
@@ -1156,9 +1166,18 @@ export async function getOpenSourceContributionsForUser(
     return { isMember: false, hidden: false, owners: [] };
   }
 
-  const widgets = (user as { public_widgets?: Record<string, boolean> })
-    .public_widgets;
-  if (widgets && widgets.opensource === false) {
+  // Which widgets the member shows on their public profile. Throw rather than
+  // falling back to "shown": the API and badge are cached, so a failed read
+  // would keep serving contributions the member hid.
+  const { data: widgetsRow, error: widgetsError } = await supabaseAdmin
+    .from("users")
+    .select("public_widgets")
+    .eq("id", user.id)
+    .single();
+  if (widgetsError) throw new Error("Public widgets unavailable");
+
+  const widgets = widgetsRow?.public_widgets;
+  if (Array.isArray(widgets) && !widgets.includes("opensource")) {
     return { isMember: true, hidden: true, owners: [] };
   }
 

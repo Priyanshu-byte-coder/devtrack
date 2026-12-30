@@ -4,6 +4,7 @@ import { DELETE } from "@/app/api/user/github-accounts/[githubId]/route";
 import { NextRequest } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { resolveAppUser } from "@/lib/resolve-user";
+import { invalidateUserMetricsCache } from "@/lib/metrics-cache";
 
 // Mock next-auth
 vi.mock("@/lib/server-session", () => ({
@@ -13,6 +14,11 @@ vi.mock("@/lib/server-session", () => ({
 // Mock resolve-user
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: vi.fn(),
+}));
+
+// Mock metrics-cache
+vi.mock("@/lib/metrics-cache", () => ({
+  invalidateUserMetricsCache: vi.fn(),
 }));
 
 // Mock Supabase admin client methods
@@ -72,6 +78,8 @@ describe("GitHub Accounts API Endpoints", () => {
       github_id: "12345",
       github_login: "primary-user",
     });
+
+    vi.mocked(invalidateUserMetricsCache).mockResolvedValue(undefined);
   });
 
   describe("GET /api/user/github-accounts", () => {
@@ -125,6 +133,7 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: "999"  }) });
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: "Unauthorized" });
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 400 when githubId parameter is empty", async () => {
@@ -132,6 +141,7 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: ""  }) });
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Invalid githubId parameter" });
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 400 when githubId parameter is non-numeric", async () => {
@@ -139,6 +149,7 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: "abc"  }) });
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Invalid githubId parameter" });
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 400 when githubId parameter has spaces or special characters", async () => {
@@ -146,6 +157,7 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: " 123 "  }) });
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Invalid githubId parameter" });
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 401 when authenticated session user is not found in database", async () => {
@@ -155,6 +167,7 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: "999"  }) });
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: "Unauthorized" });
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 400 when trying to remove the primary account", async () => {
@@ -162,6 +175,7 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: "12345"  }) });
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Cannot remove primary account" });
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 500 when database deletion query fails", async () => {
@@ -180,6 +194,7 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: "999"  }) });
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({ error: "Delete failed" });
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 404 when the account to delete is not found", async () => {
@@ -198,6 +213,26 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: "999"  }) });
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: "Account not found" });
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
+    });
+
+    it("returns 404 when deletedRows is null", async () => {
+      mockDelete.mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockResolvedValue({
+              data: null,
+              error: null,
+            }),
+          }),
+        }),
+      });
+
+      const req = new NextRequest("http://localhost/api/user/github-accounts/999", { method: "DELETE" });
+      const res = await DELETE(req, { params: Promise.resolve({ githubId: "999"  }) });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Account not found" });
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("successfully deletes the secondary linked account", async () => {
@@ -205,6 +240,46 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: "999"  }) });
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ success: true });
+      expect(invalidateUserMetricsCache).toHaveBeenCalledTimes(2);
+      expect(invalidateUserMetricsCache).toHaveBeenCalledWith("user-uuid-123");
+      expect(invalidateUserMetricsCache).toHaveBeenCalledWith("12345");
+    });
+
+    it("invalidates both cache keys only after deletion completes", async () => {
+      let markDeleteStarted!: () => void;
+      const deleteStarted = new Promise<void>((resolve) => {
+        markDeleteStarted = resolve;
+      });
+      let resolveDelete!: (value: { data: { github_id: string }[]; error: null }) => void;
+      const deletePromise = new Promise<{ data: { github_id: string }[]; error: null }>((resolve) => {
+        resolveDelete = resolve;
+      });
+
+      mockDelete.mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockImplementation(() => {
+              markDeleteStarted();
+              return deletePromise;
+            }),
+          }),
+        }),
+      });
+
+      const req = new NextRequest("http://localhost/api/user/github-accounts/999", { method: "DELETE" });
+      const resPromise = DELETE(req, { params: Promise.resolve({ githubId: "999" }) });
+
+      await deleteStarted;
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
+
+      resolveDelete({ data: [{ github_id: "999" }], error: null });
+      const res = await resPromise;
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ success: true });
+      expect(invalidateUserMetricsCache).toHaveBeenCalledTimes(2);
+      expect(invalidateUserMetricsCache).toHaveBeenCalledWith("user-uuid-123");
+      expect(invalidateUserMetricsCache).toHaveBeenCalledWith("12345");
     });
   });
 });

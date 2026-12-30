@@ -3,6 +3,7 @@ import { svgBadgeResponse } from "@/lib/gamification/badge-response";
 import { renderOpenSourceBadge } from "@/lib/gamification/stat-badge";
 import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
 import { logError } from "@/lib/error-handler";
+import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import {
   isValidGitHubUsername,
@@ -57,7 +58,10 @@ export async function GET(req: NextRequest) {
       orgs: owners.length,
       mergedPrs: owners.reduce((sum, o) => sum + o.totalMergedPrs, 0),
     });
-    return svgBadgeResponse(svg, req, { cacheControl: CACHE_CONTROL });
+    return svgBadgeResponse(svg, req, {
+      cacheControl: CACHE_CONTROL,
+      extraHeaders: profileCacheTagHeaders([username]),
+    });
   } catch (error) {
     logError(error, {
       endpoint: "/api/badge/opensource",

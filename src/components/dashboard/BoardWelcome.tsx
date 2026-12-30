@@ -15,6 +15,16 @@ export function isNewPlayer(publicSince: string | null, now = Date.now()) {
   return Number.isFinite(since) && now - since < NEW_PLAYER_DAYS * 86_400_000;
 }
 
+/** Whether the welcome banner will show (so other banners can wait). */
+export function boardWelcomePending(publicSince: string | null) {
+  if (!isNewPlayer(publicSince)) return false;
+  try {
+    return !localStorage.getItem(DISMISSED_KEY);
+  } catch {
+    return true;
+  }
+}
+
 /**
  * New accounts start on the public leaderboard. This tells them once, on
  * the dashboard, with a one-click way out.

@@ -19,13 +19,19 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
 
-export type AiFeature = "weekly_summary";
-export type AiProvider = "anthropic";
+export type AiFeature =
+  | "weekly_summary"
+  | "ai_mentor"
+  | "personality"
+  | "project_tutor"
+  | "ai_resume";
+export type AiProvider = "anthropic" | "groq";
 
 /**
- * - `success`: the reply was used.
- * - `unusable`: the provider answered, but the reply was cut off, refused or
- *   empty, so the caller fell back.
+ * - `success`: a complete reply came back. Groq's is recorded before the
+ *   feature reads it, so the feature can still reject it (e.g. invalid JSON).
+ * - `unusable`: the provider answered, but the reply was cut off, refused,
+ *   empty or unreadable.
  * - `error`: the request failed (HTTP error, timeout or network failure).
  */
 export type AiUsageOutcome = "success" | "unusable" | "error";
@@ -37,13 +43,13 @@ export interface AiUsageRecord {
   provider: AiProvider;
   /** The model that answered, or the one requested when the call failed. */
   model: string;
-  /** 1 for the first try, 2 for the first retry, and so on. */
+  /** 1 for the first try, 2 for the first retry or fallback model, and so on. */
   attempt: number;
   latencyMs: number;
   outcome: AiUsageOutcome;
   inputTokens?: number;
   outputTokens?: number;
-  /** The provider's own stop reason, e.g. "end_turn" or "max_tokens". */
+  /** The provider's own stop reason, e.g. "max_tokens" or Groq's "length". */
   stopReason?: string;
   errorStatus?: number;
   errorKind?: AiErrorKind;

@@ -1,9 +1,11 @@
+import { after } from "next/server";
 import { githubRequest } from "@/lib/github-request";
 import { type NextAuthOptions } from "next-auth";
 import GitHubProvider from "next-auth/providers/github";
 import { syncGitHubAchievementsForUser } from "./github-achievements";
 import { supabaseAdmin, isSupabaseAdminAvailable } from "./supabase";
 import { encryptToken } from "./crypto";
+import { autofillPlaceFromGitHub } from "./place-autofill";
 
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 const SESSION_UPDATE_AGE = 24 * 60 * 60;
@@ -48,13 +50,33 @@ async function enrolNewPlayer(userId: string, login: string) {
       console.error("[auth] Could not enrol new player:", error.code);
       return;
     }
-    // Mark the boards outdated so the refresh job adds them, and tell search
-    // engines about the new public profile.
-    const [{ clearLeaderboardCache }, { submitToIndexNow }] = await Promise.all(
-      [import("@/lib/leaderboard"), import("@/lib/indexnow")]
-    );
+    // Mark the boards outdated so the refresh job rebuilds them, put the new
+    // player on the saved boards now (their own stats only) so their rank
+    // shows straight away, and tell search engines about the new profile.
+    const [
+      { clearLeaderboardCache, addPlayerToBoards },
+      { submitToIndexNow },
+      { invalidatePublicProfile },
+    ] = await Promise.all([
+      import("@/lib/leaderboard"),
+      import("@/lib/indexnow"),
+      import("@/lib/public-profile-tags"),
+    ]);
     await clearLeaderboardCache();
     void submitToIndexNow([`/u/${login.toLowerCase()}`]);
+    const addToBoards = () =>
+      addPlayerToBoards({ id: userId, github_login: login, is_sponsor: false })
+        // Their profile may have been cached before their rank existed.
+        .then(() => invalidatePublicProfile(login))
+        .catch((error) =>
+          console.error("[auth] Could not add new player to boards:", error)
+        );
+    try {
+      // After the sign-in response: their GitHub stats take a few seconds.
+      after(addToBoards);
+    } catch {
+      // Outside a request scope: the refresh job adds them.
+    }
   } catch (error) {
     console.error("[auth] New player enrolment failed (non-fatal):", error);
   }
@@ -150,6 +172,12 @@ export const authOptions: NextAuthOptions = {
             await enrolNewPlayer(user.id, p.login);
           }
 
+          // Country, state, city and college for the place boards, from what
+          // the profile says, unless the player set their own in Settings.
+          if (user?.id) {
+            await autofillPlaceFromGitHub(user.id, profile as never);
+          }
+
           if (user?.id && account.access_token) {
             if (/^[a-f0-9]{64}$/i.test(process.env.ENCRYPTION_KEY ?? "")) {
               const encrypted = encryptToken(account.access_token);
@@ -170,6 +198,7 @@ export const authOptions: NextAuthOptions = {
             try {
               await syncGitHubAchievementsForUser({
                 userId: user.id,
+                githubId: String(p.id),
                 githubLogin: p.login,
                 token: account.access_token,
                 force: true,

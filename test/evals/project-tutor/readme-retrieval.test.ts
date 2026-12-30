@@ -22,9 +22,11 @@ import {
   scoreSectionsWithHistory,
   selectReadmeExcerpt,
   splitReadmeSections,
+  tokenize,
 } from "../../../src/lib/readme-retrieval";
 import {
   README_RETRIEVAL_CASES,
+  SINGLE_SECTION_RETRIEVAL_CASES,
   type FollowUpQuestion,
   type RetrievalQuestion,
 } from "./readme-retrieval-cases";
@@ -125,6 +127,40 @@ describe("README retrieval benchmark (offline)", () => {
   });
 });
 
+const reworded = README_RETRIEVAL_CASES.flatMap((c) =>
+  c.reworded.map((q) => ({ readme: c.readme, name: c.name, ...q }))
+);
+
+describe("README retrieval benchmark: everyday wording (offline)", () => {
+  it("has 4 questions per README, each about a late section with other words in its heading", () => {
+    for (const c of README_RETRIEVAL_CASES) {
+      expect(c.reworded).toHaveLength(4);
+    }
+    for (const { readme, question, evidence } of reworded) {
+      const holding = splitReadmeSections(readme).filter((s) =>
+        s.text.includes(evidence)
+      );
+      expect(holding, question).toHaveLength(1);
+      expect(readme.indexOf(evidence), question).toBeGreaterThan(BUDGET);
+      const words = tokenize(question);
+      expect(
+        tokenize(holding[0].heading).filter((w) => words.includes(w)),
+        question
+      ).toEqual([]);
+    }
+  });
+
+  // Without the topic words, none of these 8 is found.
+  it.each(reworded)(
+    "finds the answer for $name: $question",
+    ({ readme, question, evidence }) => {
+      const excerpt = selectReadmeExcerpt(readme, question, BUDGET);
+      expect(excerpt.text.length).toBeLessThanOrEqual(BUDGET);
+      expect(excerpt.text).toContain(evidence);
+    }
+  );
+});
+
 const followUps = README_RETRIEVAL_CASES.flatMap((c) =>
   c.followUps.map((f) => ({ readme: c.readme, name: c.name, f }))
 );
@@ -221,4 +257,99 @@ describe("README retrieval benchmark: chat follow-ups (offline)", () => {
     expect(onTop(true)).toBeGreaterThanOrEqual(0.75);
     expect(onTop(true)).toBeGreaterThan(onTop(false));
   });
+});
+
+describe("README text for the analysis and the interview questions (offline)", () => {
+  const { readme } = README_RETRIEVAL_CASES[1];
+  const repo = {
+    name: "queuekit",
+    description: null,
+    topics: [],
+    languages: ["Python"],
+    stars: 0,
+    readme,
+  };
+  // The last sentence of "Design notes", which the opening cuts off.
+  const evidence = "speed up again as soon as a job appears.";
+
+  it("has the whole architecture section that the opening cuts off", () => {
+    expect(baselineExcerpt(readme)).toContain("Design notes");
+    expect(baselineExcerpt(readme)).not.toContain(evidence);
+
+    const context = buildRepoContext(repo);
+    expect(context).toContain("README (opening and main sections");
+    expect(context).toContain("QueueKit is ");
+    expect(context).toContain("Retries with exponential backoff");
+    expect(context).toContain(evidence);
+  });
+
+  it("does not change what chat gets", () => {
+    const chat = buildRepoContext(repo, "How do I run the tests?");
+    expect(chat).toContain("sections that best match the question");
+    // Nothing in the README matches, so chat falls back to the opening.
+    const unmatched = buildRepoContext(repo, "Is it any good?");
+    expect(unmatched).toContain("README (excerpt):");
+    expect(unmatched).not.toContain(evidence);
+  });
+});
+
+describe("README retrieval benchmark: single-section and headingless READMEs (offline)", () => {
+  it.each(SINGLE_SECTION_RETRIEVAL_CASES)(
+    "retrieves late answers and follow-ups for $name",
+    ({ readme, question, evidence, followUp, undocumentedQuestion }) => {
+      expect(readme.indexOf(evidence)).toBeGreaterThan(BUDGET);
+      expect(baselineExcerpt(readme)).not.toContain(evidence);
+
+      const excerpt = selectReadmeExcerpt(readme, question, BUDGET);
+      expect(excerpt.strategy).toBe("ranked");
+      expect(excerpt.sectionIndexes).toEqual([0]);
+      expect(excerpt.text.length).toBeLessThanOrEqual(BUDGET);
+      expect(excerpt.text).toContain(evidence);
+
+      const aloneFollowUp = selectReadmeExcerpt(
+        readme,
+        followUp.question,
+        BUDGET
+      );
+      expect(aloneFollowUp.strategy).toBe("start");
+      expect(aloneFollowUp.text).not.toContain(followUp.evidence);
+
+      const followUpExcerpt = selectReadmeExcerpt(
+        readme,
+        followUp.question,
+        BUDGET,
+        followUp.earlier
+      );
+      expect(followUpExcerpt.strategy).toBe("ranked");
+      expect(followUpExcerpt.text.length).toBeLessThanOrEqual(BUDGET);
+      expect(followUpExcerpt.text).toContain(followUp.evidence);
+
+      const unmatched = selectReadmeExcerpt(
+        readme,
+        undocumentedQuestion,
+        BUDGET
+      );
+      expect(unmatched).toEqual({
+        text: baselineExcerpt(readme),
+        strategy: "start",
+        sectionIndexes: [],
+      });
+
+      const repo = {
+        name: "fixture",
+        description: null,
+        topics: [],
+        languages: ["TypeScript"],
+        stars: 0,
+        readme,
+      };
+      const chatContext = buildRepoContext(repo, question);
+      expect(chatContext).toContain("sections that best match the question");
+      expect(chatContext).toContain(evidence);
+
+      const unmatchedContext = buildRepoContext(repo, undocumentedQuestion);
+      expect(unmatchedContext).toContain("README (excerpt):");
+      expect(unmatchedContext).not.toContain(evidence);
+    }
+  );
 });

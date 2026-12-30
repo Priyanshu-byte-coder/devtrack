@@ -43,7 +43,7 @@ export interface RepoAnalyticsResponse {
     description: string | null;
     stars: number;
     forks: number;
-    openIssues: number;
+    openIssues: number | null;
     watchers: number;
     license: string;
     defaultBranch: string;

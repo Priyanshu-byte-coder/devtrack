@@ -1,13 +1,20 @@
+import { isValid, parseISO } from "date-fns";
 import type { Database } from "@/types/supabase";
 import { isSafeUrl } from "@/lib/ssrf-protection";
+import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest, NextResponse, after } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import {
+  demoSettings,
+  isLeaderboardDemo,
+  saveDemoSettings,
+} from "@/lib/leaderboard-demo";
 import { encryptToken } from "@/lib/crypto";
 import { validateTextInput } from "@/lib/sanitize";
-import { clearLeaderboardCache } from "@/lib/leaderboard";
+import { addPlayerToBoards, clearLeaderboardCache } from "@/lib/leaderboard";
 import { invalidatePublicProfile } from "@/lib/public-profile-tags";
 import { MAX_PINNED_REPOS, isValidRepoFullName } from "@/lib/pinned-repos";
 import { submitToIndexNow } from "@/lib/indexnow";
@@ -221,6 +228,10 @@ export async function GET(req: NextRequest) {
   if (!session?.githubId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Local leaderboard demo: no database, so settings come from memory.
+  if (isLeaderboardDemo()) {
+    return settingsResponse(demoSettings(session.githubLogin || "demo"));
+  }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
   if (!user) {
@@ -249,7 +260,10 @@ export async function GET(req: NextRequest) {
       operation: "fetch user settings",
       userId: user.id,
     });
-    return settingsResponse({ error: "Failed to fetch user settings" }, 500);
+    return NextResponse.json(
+      { error: "Failed to fetch user settings" },
+      { status: 500 }
+    );
   }
 
   const responseData = {
@@ -282,6 +296,18 @@ export async function PATCH(req: NextRequest) {
 
   if (!session?.githubId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (isLeaderboardDemo()) {
+    const changes = await req.json().catch(() => null);
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
+      return NextResponse.json(
+        { error: "Invalid request body" },
+        { status: 400 }
+      );
+    }
+    return settingsResponse(
+      saveDemoSettings(session.githubLogin || "demo", changes)
+    );
   }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
@@ -366,7 +392,17 @@ export async function PATCH(req: NextRequest) {
     typeof leaderboard_opt_in === "boolean"
   ) {
     updates.leaderboard_opt_in = leaderboard_opt_in;
-    if (leaderboard_opt_in) updates.is_public = true;
+    if (leaderboard_opt_in) {
+      const existingPublicSince = settingsResult.data?.public_since;
+      const alreadyPublicWithTimestamp =
+        settingsResult.data?.is_public === true && Boolean(existingPublicSince);
+      updates.is_public = true;
+      if (!alreadyPublicWithTimestamp) {
+        updates.public_since = new Date().toISOString();
+      } else if (updates.public_since === null) {
+        updates.public_since = existingPublicSince;
+      }
+    }
   }
 
   if (
@@ -455,7 +491,16 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (hasDiscordSettings && discord_webhook_url !== undefined) {
-    updates.discord_webhook_url = discord_webhook_url || null;
+    if (discord_webhook_url === null || discord_webhook_url === "") {
+      updates.discord_webhook_url = null;
+    } else if (!isValidDiscordWebhookUrl(discord_webhook_url)) {
+      return NextResponse.json(
+        { error: "Invalid Discord Webhook URL" },
+        { status: 400 }
+      );
+    } else {
+      updates.discord_webhook_url = discord_webhook_url;
+    }
   }
 
   if (
@@ -463,10 +508,29 @@ export async function PATCH(req: NextRequest) {
     timezone !== undefined &&
     typeof timezone === "string"
   ) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: timezone });
+    } catch {
+      return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+    }
     updates.timezone = timezone;
   }
 
   if (hasDiscordMutedUntil && discord_muted_until !== undefined) {
+    // Require an explicit zone so the mute expires at the same instant on every server.
+    if (
+      discord_muted_until !== null &&
+      (typeof discord_muted_until !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](?:0\d|1[0-5]):[0-5]\d)$/.test(
+          discord_muted_until
+        ) ||
+        !isValid(parseISO(discord_muted_until)))
+    ) {
+      return NextResponse.json(
+        { error: "Invalid Discord mute timestamp" },
+        { status: 400 }
+      );
+    }
     updates.discord_muted_until = discord_muted_until;
   }
 
@@ -546,7 +610,8 @@ export async function PATCH(req: NextRequest) {
     updates.leaderboard_opt_in !== undefined
   ) {
     // Someone leaving the board is taken off the saved boards at once;
-    // someone joining shows up when the refresh job rebuilds them.
+    // someone joining is added after the response (their own stats only),
+    // and the refresh job rebuilds the boards in full later.
     const leaving =
       updates.is_public === false || updates.leaderboard_opt_in === false;
     try {
@@ -556,6 +621,32 @@ export async function PATCH(req: NextRequest) {
     } catch (err) {
       // The settings write already succeeded; a cache miss is not worth a 500.
       console.error("[settings] Failed to clear leaderboard cache:", err);
+    }
+
+    const wasListed =
+      settingsResult.data?.is_public === true &&
+      settingsResult.data?.leaderboard_opt_in === true;
+    const nowListed =
+      (updates.is_public ?? settingsResult.data?.is_public) === true &&
+      (updates.leaderboard_opt_in ??
+        settingsResult.data?.leaderboard_opt_in) === true;
+    if (!leaving && !wasListed && nowListed && profileLogin) {
+      const login = profileLogin;
+      try {
+        after(() =>
+          addPlayerToBoards({
+            id: user.id,
+            github_login: login,
+            is_sponsor: false,
+          })
+            .then(() => invalidatePublicProfile(login))
+            .catch((err) =>
+              console.error("[settings] Could not add player to boards:", err)
+            )
+        );
+      } catch {
+        // Outside a request scope (tests): the refresh job adds them.
+      }
     }
   }
 
@@ -599,7 +690,17 @@ export async function PATCH(req: NextRequest) {
       settingsResult.weekly_digest_opt_in
     ),
     pinned_repos: written(updates, "pinned_repos", settingsResult.pinned_repos),
-    has_wakatime_key: !!settingsResult.wakatime_api_key_encrypted,
+    has_wakatime_key:
+      !!written(
+        updates,
+        "wakatime_api_key_encrypted",
+        settingsResult.wakatime_api_key_encrypted
+      ) &&
+      !!written(
+        updates,
+        "wakatime_api_key_iv",
+        settingsResult.wakatime_api_key_iv
+      ),
     discord_webhook_url: written(
       updates,
       "discord_webhook_url",
