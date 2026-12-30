@@ -382,6 +382,13 @@ export function summarizePullRequests(
       .sort((a, b) => b.opened - a.opened || a.repo.localeCompare(b.repo))
       .slice(0, 5),
     openList: openNow
+      // Whole-day ages can tie across accounts, including at the cutoff.
+      .sort(
+        (a, b) =>
+          Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
+          a.url.localeCompare(b.url)
+      )
+      .slice(0, 8)
       .map((pr) => ({
         title: pr.title,
         url: pr.url,
@@ -393,9 +400,7 @@ export function summarizePullRequests(
         ),
         isDraft: pr.isDraft,
         reviewed: hoursToFirstReview(pr, authorOf(pr)) !== null,
-      }))
-      .sort((a, b) => b.ageDays - a.ageDays)
-      .slice(0, 8),
+      })),
     recentMerged: mergedPRs
       .sort((a, b) => b.mergedAt!.localeCompare(a.mergedAt!))
       .slice(0, 5)
