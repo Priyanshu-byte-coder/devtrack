@@ -1742,7 +1742,8 @@
       "copyLongest": "Longest streak: {days} days",
       "copyActive": "Active days: {days}",
       "copied": "Streak stats copied to clipboard!",
-      "copyFailed": "Failed to copy streak stats."
+      "copyFailed": "Failed to copy streak stats.",
+      "pictureFailed": "Couldn't make the picture. Please try again in a moment."
     },
     "wrapped": {
       "ready": "Your {year} Year in Code is ready",

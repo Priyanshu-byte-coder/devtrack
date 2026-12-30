@@ -22,6 +22,8 @@ const ALLOWED = new Set([
   "XP",
   "GitHub",
   "DELETE",
+  // Drawn on the streak card: the font for pictures has no Hindi letters.
+  "DAY STREAK",
 ]);
 
 /**

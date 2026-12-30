@@ -1742,7 +1742,8 @@
       "copyLongest": "Racha más larga: {days} días",
       "copyActive": "Días activos: {days}",
       "copied": "¡Estadísticas de racha copiadas!",
-      "copyFailed": "No se pudieron copiar las estadísticas de racha."
+      "copyFailed": "No se pudieron copiar las estadísticas de racha.",
+      "pictureFailed": "No se pudo crear la imagen. Inténtalo de nuevo en un momento."
     },
     "wrapped": {
       "ready": "Tu Año en código {year} está listo",

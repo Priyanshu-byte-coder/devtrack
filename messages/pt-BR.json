@@ -1742,7 +1742,8 @@
       "copyLongest": "Maior sequência: {days} dias",
       "copyActive": "Dias ativos: {days}",
       "copied": "Estatísticas da sequência copiadas!",
-      "copyFailed": "Não foi possível copiar as estatísticas da sequência."
+      "copyFailed": "Não foi possível copiar as estatísticas da sequência.",
+      "pictureFailed": "Não foi possível criar a imagem. Tente de novo em instantes."
     },
     "wrapped": {
       "ready": "Seu Ano em código {year} está pronto",

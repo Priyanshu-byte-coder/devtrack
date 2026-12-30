@@ -129,6 +129,7 @@ const PLAIN = {
   copyActive: "Active days: {days}",
   copied: "Streak stats copied to clipboard!",
   copyFailed: "Failed to copy streak stats.",
+  pictureFailed: "Couldn't make the picture. Please try again in a moment.",
 };
 type Say = (key: keyof typeof PLAIN, values?: Record<string, number>) => string;
 
@@ -216,11 +217,11 @@ export function useStreakTracker({
       link.click();
     } catch (err) {
       console.error("Failed to generate image", err);
-      toast.error("Couldn't make the picture. Please try again in a moment.");
+      toast.error(say("pictureFailed"));
     } finally {
       setIsDownloading(false);
     }
-  }, [data]);
+  }, [data, say]);
 
   const fetchStreakRequest = useRef(0);
   const fetchStreak = useCallback(
