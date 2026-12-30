@@ -34,10 +34,14 @@ function request(headers: Record<string, string> = {}) {
   });
 }
 
-function hindiRequest() {
+function localeRequest(locale: string) {
   return request({
-    cookie: "next-auth.session-token=tok; devtrack-locale=hi",
+    cookie: `next-auth.session-token=tok; devtrack-locale=${locale}`,
   });
+}
+
+function hindiRequest() {
+  return localeRequest("hi");
 }
 
 function stubCache(content: object | null) {
@@ -93,6 +97,22 @@ const HINDI_REPORT = {
   funFact: "आपके ज़्यादातर कमिट रात में होते हैं।",
 };
 
+const SPANISH_REPORT = {
+  archetype: "El Arquitecto Nocturno",
+  tagline: "Construyes mientras otros duermen.",
+  description: "Envías código de forma constante por la noche.",
+  strengths: ["Concentración profunda", "Ritmo constante"],
+  funFact: "La mayoría de tus commits ocurren de noche.",
+};
+
+const PORTUGUESE_REPORT = {
+  archetype: "O Arquiteto Noturno",
+  tagline: "Você constrói enquanto outros dormem.",
+  description: "Você entrega código com consistência à noite.",
+  strengths: ["Foco profundo", "Ritmo constante"],
+  funFact: "A maioria dos seus commits acontece à noite.",
+};
+
 describe("GET /api/personality — reply language", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -137,6 +157,62 @@ describe("GET /api/personality — reply language", () => {
     expect(sentPrompt()).toContain("Keep the JSON keys in English.");
     expect(mocks.groq.mock.calls[0][0].max_tokens).toBeGreaterThan(400);
     expect(upsert.mock.calls[0][0].content.locale).toBe("hi");
+  });
+
+  it("asks Groq for a Spanish report with a 1.5x token budget and stores the locale", async () => {
+    const { upsert } = stubCache(null);
+    groqReplies(SPANISH_REPORT);
+    const { GET } = await import("@/app/api/personality/route");
+
+    const res = await GET(localeRequest("es"));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.archetype).toBe(SPANISH_REPORT.archetype);
+    expect(body.data.locale).toBe("es");
+    expect(sentPrompt()).toContain(
+      "Write your entire reply in Spanish (Español)"
+    );
+    expect(sentPrompt()).toContain("Keep the JSON keys in English.");
+    expect(mocks.groq.mock.calls[0][0].max_tokens).toBe(600);
+    expect(upsert.mock.calls[0][0].content.locale).toBe("es");
+  });
+
+  it("asks Groq for a Portuguese (Brazil) report with a 1.5x token budget and stores the locale", async () => {
+    const { upsert } = stubCache(null);
+    groqReplies(PORTUGUESE_REPORT);
+    const { GET } = await import("@/app/api/personality/route");
+
+    const res = await GET(localeRequest("pt-BR"));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.archetype).toBe(PORTUGUESE_REPORT.archetype);
+    expect(body.data.locale).toBe("pt-BR");
+    expect(sentPrompt()).toContain(
+      "Write your entire reply in Portuguese (Brazil) (Português (Brasil))"
+    );
+    expect(sentPrompt()).toContain("Keep the JSON keys in English.");
+    expect(mocks.groq.mock.calls[0][0].max_tokens).toBe(600);
+    expect(upsert.mock.calls[0][0].content.locale).toBe("pt-BR");
+  });
+
+  it("resolves Spanish from Accept-Language when no locale cookie is set", async () => {
+    stubCache(null);
+    groqReplies(SPANISH_REPORT);
+    const { GET } = await import("@/app/api/personality/route");
+
+    const res = await GET(
+      request({ "accept-language": "es-ES,es;q=0.9,en;q=0.8" })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.locale).toBe("es");
+    expect(sentPrompt()).toContain(
+      "Write your entire reply in Spanish (Español)"
+    );
+    expect(mocks.groq.mock.calls[0][0].max_tokens).toBe(600);
   });
 
   it("keeps the English prompt and budget for English users", async () => {
@@ -200,6 +276,24 @@ describe("GET /api/personality — reply language", () => {
     expect(body.data.locale).toBe("hi");
     expect(body.data.description).toMatch(/[\u0900-\u097F]/);
     expect(body.data.description).not.toContain("follow-through");
+    expect(mocks.groq).not.toHaveBeenCalled();
+  });
+
+  it("writes the fallback report in Spanish and Portuguese when Groq is not configured", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    stubCache(null);
+    const { GET } = await import("@/app/api/personality/route");
+
+    const esBody = await (await GET(localeRequest("es"))).json();
+    expect(esBody.data.source).toBe("fallback");
+    expect(esBody.data.locale).toBe("es");
+    expect(esBody.data.description).not.toContain("commit rhythm");
+
+    stubCache(null);
+    const ptBody = await (await GET(localeRequest("pt-BR"))).json();
+    expect(ptBody.data.source).toBe("fallback");
+    expect(ptBody.data.locale).toBe("pt-BR");
+    expect(ptBody.data.description).not.toContain("commit rhythm");
     expect(mocks.groq).not.toHaveBeenCalled();
   });
 
