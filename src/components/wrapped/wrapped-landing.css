@@ -1,0 +1,44 @@
+/* The public Year in Code page, for crawlers and visitors without scripts. */
+.wl-slides {
+  margin-top: 28px;
+}
+
+.wl-slides li {
+  display: grid;
+  gap: 4px 32px;
+  padding: 18px 0;
+  border-top: 2px solid var(--border);
+}
+
+.wl-slides h3 {
+  font: 400 clamp(38px, 5vw, 64px) / 0.85 var(--font-game);
+  text-transform: uppercase;
+}
+
+.wl-slides p,
+.wl-faq dd {
+  color: var(--muted-foreground);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.wl-faq {
+  display: grid;
+  gap: 28px;
+  max-width: 820px;
+  margin-top: 28px;
+}
+
+.wl-faq dt {
+  margin-bottom: 6px;
+  color: var(--foreground);
+  font-size: 21px;
+  font-weight: 600;
+}
+
+@media (min-width: 900px) {
+  .wl-slides li {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+  }
+}
