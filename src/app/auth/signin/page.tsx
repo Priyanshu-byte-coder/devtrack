@@ -122,7 +122,11 @@ function SignInContent() {
   const t = useTranslations("auth");
   const searchParams = useSearchParams();
   const rawError = searchParams.get("error");
-  const error = rawError && !PROVIDER_IDS.has(rawError) ? rawError : null;
+  // Kept from the first render: cleaning the URL below also empties
+  // searchParams, and the message has to stay up to be read.
+  const [error] = useState(
+    rawError && !PROVIDER_IDS.has(rawError) ? rawError : null
+  );
   const [starting, setStarting] = useState(false);
   const { data: session } = useSession();
   // A session whose GitHub access was revoked has to sign in again.

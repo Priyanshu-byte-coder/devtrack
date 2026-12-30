@@ -100,6 +100,29 @@ describe("SignInPage", () => {
     ).toBeEnabled();
   });
 
+  // Next's router follows replaceState, so useSearchParams loses the error
+  // as soon as the page cleans the URL.
+  it.each([
+    ["Callback", "status", enMessages.auth.notFinishedHeading],
+    ["AccessDenied", "alert", enMessages.auth.accessDeniedError],
+  ])("keeps the %s message once the URL is clean", (code, role, text) => {
+    window.history.replaceState({}, "", `/auth/signin?error=${code}`);
+    mockGet.mockImplementation((key) =>
+      new URLSearchParams(window.location.search).get(key)
+    );
+    const page = () => (
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <SignInPage />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(page());
+    expect(window.location.search).toBe("");
+    rerender(page());
+    expect(mockGet).toHaveLastReturnedWith(null);
+    expect(screen.getByRole(role)).toHaveTextContent(text);
+    window.history.replaceState({}, "", "/");
+  });
+
   it.each([
     ["/claim?login=ann", enMessages.auth.reasonClaim],
     ["/compare/ann-vs-bob#rounds-heading", enMessages.auth.reasonDuel],
