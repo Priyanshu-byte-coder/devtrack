@@ -288,6 +288,24 @@ describe("gradeRawResumeReplies", () => {
     ]);
   });
 
+  it("distinguishes lines changed from net lines in raw model replies", () => {
+    // ml-worker has 520 additions and 90 deletions.
+    const failures = gradeReplies({
+      bulletPoints: JSON.stringify([
+        {
+          ...CLEAN_RESUME.bulletPoints[1],
+          text: "Changed 610 lines, a net increase of 610 lines.",
+        },
+        {
+          ...CLEAN_RESUME.bulletPoints[1],
+          text: "Contributed four hundred thirty net lines.",
+        },
+      ]),
+    });
+
+    expect(failures).toEqual(["bullet[0] ungrounded claim: 610"]);
+  });
+
   it("flags raw bullets that attribute another project's numbers to a repository", () => {
     const failures = gradeReplies({
       bulletPoints: JSON.stringify([

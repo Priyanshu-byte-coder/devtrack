@@ -1214,6 +1214,24 @@
     }
   },
   "projectTutor": {
+    "fallbackQuestions": {
+      "project": "this project",
+      "pair": "{tech} and {second}",
+      "purpose": "What does {name} do, and what problem does it solve?",
+      "technology": "What is {tech} used for in {name}?",
+      "entry": "What is the main entry point of {name}, based on its file tree?",
+      "setup": "How would you get {name} running on a new machine, based on its README?",
+      "file": "How is {topFile} structured in {name}, and what does it own?",
+      "structure": "How is the codebase of {name} organised, based on its file tree?",
+      "stack": "How do {stack} fit together in {name}?",
+      "dependencies": "Which parts of {name} depend on each other, and why?",
+      "design": "What is the most important design decision in {name}, and what tradeoff did it involve?",
+      "scaleTech": "How would you scale {name}'s use of {tech} if its usage grew 10x?",
+      "scale": "How would you scale {name} if its usage grew 10x?",
+      "secure": "How would you secure {name}'s use of {tech}?",
+      "failures": "What are the main failure modes in {name}, and how would you handle them?",
+      "maintain": "What would you change in {name} to make it easier to maintain?"
+    },
     "title": "Project tutor",
     "description": "Paste a GitHub repository to get an overview, likely interview questions and a tutor you can quiz.",
     "repoUrlLabel": "GitHub repository URL",
@@ -2214,6 +2232,8 @@
     }
   },
   "aiMentorWidget": {
+    "retry": "Retry",
+    "retryIn": "Retry in {seconds}s",
     "title": "AI Mentor",
     "loading": "Loading AI Mentor insights",
     "unavailable": "AI insights are unavailable right now. Please try again later.",

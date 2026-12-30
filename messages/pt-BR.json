@@ -1214,6 +1214,24 @@
     }
   },
   "projectTutor": {
+    "fallbackQuestions": {
+      "project": "este projeto",
+      "pair": "{tech} e {second}",
+      "purpose": "O que {name} faz e que problema resolve?",
+      "technology": "Para que serve {tech} em {name}?",
+      "entry": "Pela estrutura de arquivos, qual é o ponto de entrada principal de {name}?",
+      "setup": "Com base no README, como você faria {name} rodar em uma máquina nova?",
+      "file": "Como o arquivo {topFile} está organizado em {name} e qual é sua função?",
+      "structure": "Como o código de {name} está organizado segundo a estrutura de arquivos?",
+      "stack": "Como o uso de {stack} se integra a {name}?",
+      "dependencies": "Quais partes de {name} dependem umas das outras e por quê?",
+      "design": "Qual é a decisão de projeto mais importante em {name} e quais foram as vantagens e desvantagens?",
+      "scaleTech": "Como você escalaria o uso de {tech} em {name} se a demanda aumentasse dez vezes?",
+      "scale": "Como você escalaria {name} se a demanda aumentasse dez vezes?",
+      "secure": "Como você garantiria o uso seguro de {tech} em {name}?",
+      "failures": "Quais são as principais falhas possíveis em {name} e como você lidaria com elas?",
+      "maintain": "O que você mudaria em {name} para facilitar a manutenção?"
+    },
     "title": "Tutor de projetos",
     "description": "Cole um repositório do GitHub para obter uma visão geral, possíveis perguntas de entrevista e um tutor para tirar dúvidas.",
     "repoUrlLabel": "URL do repositório do GitHub",
@@ -2214,6 +2232,8 @@
     }
   },
   "aiMentorWidget": {
+    "retry": "Tentar novamente",
+    "retryIn": "Tentar novamente em {seconds}s",
     "title": "Mentor de IA",
     "loading": "Carregando informações do mentor de IA",
     "unavailable": "As informações da IA não estão disponíveis agora. Tente novamente mais tarde.",

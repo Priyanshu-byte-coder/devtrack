@@ -97,6 +97,44 @@ describe("POST /api/project-tutor — UI locale support", () => {
     vi.unstubAllEnvs();
   });
 
+  it.each([
+    ["en", "What does demo do", "How is the codebase", "How would you scale"],
+    ["es", "¿Qué hace demo", "¿Cómo se organiza", "¿Cómo escalarías"],
+    ["hi", "demo क्या करता है", "कोड कैसे व्यवस्थित", "कैसे बढ़ाएँगे"],
+    ["pt-BR", "O que demo faz", "Como o código", "Como você escalaria"],
+  ])(
+    "localizes fallback questions in %s",
+    async (locale, easy, medium, advanced) => {
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        locale === "hi" || locale === "es"
+          ? jsonResponse({}, 503)
+          : jsonResponse({
+              choices: [{ message: { content: "invalid JSON" } }],
+            })
+      );
+      const response = await POST(
+        makeTutorRequest(
+          { repoUrl: "https://github.com/acme/demo", action: "questions" },
+          { cookie: `devtrack-locale=${locale}` }
+        )
+      );
+      expect(response.status).toBe(200);
+      const { questions } = await response.json();
+      expect(questions.easy[0]).toContain(easy);
+      expect(questions.medium[0]).toContain(medium);
+      expect(questions.advanced[0]).toContain(advanced);
+      for (const group of [
+        questions.easy,
+        questions.medium,
+        questions.advanced,
+      ]) {
+        expect(group).toHaveLength(3);
+        for (const question of group) expect(question).toContain("demo");
+      }
+      expect(questions.easy[1]).toContain("TypeScript");
+    }
+  );
+
   it("writes analyze, questions, and chat prompts in Hindi and scales max_tokens", async () => {
     const hindiQuestions = {
       easy: [

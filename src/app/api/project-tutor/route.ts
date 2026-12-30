@@ -745,12 +745,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         questions:
           questions ??
-          buildRepoSpecificFallbackQuestions(
+          (await buildRepoSpecificFallbackQuestions(
             repo.name,
             repo.languages,
             // selectKeyFiles lists package.json first; name a source file.
-            repo.keyFiles?.find((file) => file.path !== "package.json")?.path
-          ),
+            repo.keyFiles?.find((file) => file.path !== "package.json")?.path,
+            locale
+          )),
       });
     }
 
