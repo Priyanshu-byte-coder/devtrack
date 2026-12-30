@@ -1,15 +1,10 @@
 import Link from "@/components/Link";
-import { isDemoMode } from "@/lib/demo-mode";
 import { SIGN_IN_HREF } from "./types";
 
-/**
- * "Sign up with GitHub": signing in for the first time creates the account.
- * Under `pnpm dev:demo` there is no GitHub OAuth app, so it opens our own
- * sign-in page instead, which explains that.
- */
+/** "Sign up with GitHub": signing in for the first time creates the account. */
 export default function HeroSignInCta() {
-  const label = (
-    <>
+  return (
+    <Link href={SIGN_IN_HREF} className="nd-btn">
       {/* The GitHub mark. */}
       <svg viewBox="0 0 16 16" width="24" height="24" aria-hidden="true">
         <path
@@ -18,15 +13,6 @@ export default function HeroSignInCta() {
         />
       </svg>
       Sign up with GitHub
-    </>
-  );
-  return isDemoMode() ? (
-    <Link href="/auth/signin" className="nd-btn">
-      {label}
     </Link>
-  ) : (
-    <a href={SIGN_IN_HREF} className="nd-btn">
-      {label}
-    </a>
   );
 }

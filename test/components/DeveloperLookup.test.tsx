@@ -113,6 +113,7 @@ describe("landing developer lookup", () => {
     });
     expect(card).toHaveTextContent("Locked");
     expect(card).toHaveTextContent("among 40 players");
+    expect(card).toHaveTextContent("Is this you?");
     expect(
       screen.getByRole("link", { name: "Sign in to see your rank" })
     ).toHaveAttribute("href", "/claim?login=octocat");
@@ -123,5 +124,45 @@ describe("landing developer lookup", () => {
       screen.getByRole("button", { name: "Look up someone else" })
     );
     expect(screen.getByRole("search")).toBeInTheDocument();
+  });
+
+  it("asks how the visitor compares with an existing member", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          login: "OctoCat",
+          name: null,
+          member: true,
+          tier: "gold",
+          level: 12,
+          rank: 7,
+          rankEstimated: false,
+          players: 40,
+          streak: 3,
+          contributions: null,
+          prs: null,
+          topLanguage: null,
+        })
+      )
+    );
+    render(<HeroStage heading={<h1>Hi</h1>} links={null} />);
+    submit("octocat");
+    const card = await screen.findByRole("region", {
+      name: "@OctoCat's score",
+    });
+    expect(card).toHaveTextContent("How do you compare?");
+    expect(card).not.toHaveTextContent("Is this you?");
+    expect(screen.getByRole("link", { name: "Challenge" })).toHaveAttribute(
+      "href",
+      "/compare?vs=octocat"
+    );
+  });
+
+  it("doesn't promise a rank that guests can't see", () => {
+    render(<DevLookup />);
+    expect(
+      screen.getByText("No sign-up needed: see their streak, tier and level.")
+    ).toBeInTheDocument();
   });
 });

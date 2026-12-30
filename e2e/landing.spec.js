@@ -7,10 +7,7 @@ test("[Landing E2E] page renders GitHub sign-in entrypoint", async ({
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Sign up with GitHub" }).first()
-  ).toHaveAttribute(
-    "href",
-    /\/api\/auth\/signin\/github\?callbackUrl=\/dashboard/
-  );
+  ).toHaveAttribute("href", "/auth/signin?callbackUrl=%2Fdashboard");
   await expect(
     page.getByRole("link", { name: /star on github/i }).first()
   ).toHaveAttribute("href", "https://github.com/Priyanshu-byte-coder/devtrack");
@@ -20,9 +17,9 @@ test("[Landing E2E] dashboard stays protected for unauthenticated users", async 
   page,
 }) => {
   await page.goto("/dashboard");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=%2Fdashboard$/);
   await expect(
-    page.getByRole("link", { name: "Sign up with GitHub" }).first()
+    page.getByRole("button", { name: "Sign in with GitHub" })
   ).toBeVisible();
 });
 
@@ -32,11 +29,10 @@ test("[Landing E2E] landing has dashboard link", async ({ page }) => {
     name: "Dashboard",
     exact: true,
   });
-  const dashboardButton = page.getByRole("button", {
-    name: "Dashboard",
-    exact: true,
-  });
-  await expect(dashboardLink.or(dashboardButton).first()).toBeVisible();
+  await expect(dashboardLink).toHaveAttribute(
+    "href",
+    "/auth/signin?callbackUrl=%2Fdashboard"
+  );
 });
 
 test("[Landing E2E] hi-score table links to the top players", async ({
@@ -90,6 +86,7 @@ test("[Landing E2E] score attack locks the rank until sign-up", async ({
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card).toContainText("Locked");
   await expect(card).not.toContainText(/#\d/);
+  await expect(card).toContainText("Is this you?");
   await expect(
     card.getByRole("link", { name: /Sign in to see your rank/ })
   ).toHaveAttribute("href", "/claim?login=playwright-guest");

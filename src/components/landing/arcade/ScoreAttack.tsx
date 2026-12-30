@@ -206,29 +206,34 @@ function ResultCard({
         ))}
       </ul>
 
-      <div className="lp-row">
-        {!preview.member && (
+      <div>
+        <p className="nd-h3 mb-3">
+          {preview.member ? "How do you compare?" : "Is this you?"}
+        </p>
+        <div className="lp-row">
+          {!preview.member && (
+            <Link
+              href={`/claim?login=${encodeURIComponent(login)}`}
+              rel="nofollow"
+              className="nd-btn"
+            >
+              Sign in to see your rank
+            </Link>
+          )}
           <Link
-            href={`/claim?login=${encodeURIComponent(login)}`}
-            rel="nofollow"
-            className="nd-btn"
+            href={`/u/${login}`}
+            className={preview.member ? "nd-btn" : "nd-btn nd-btn-alt"}
           >
-            Sign in to see your rank
+            Full profile
           </Link>
-        )}
-        <Link
-          href={`/u/${login}`}
-          className={preview.member ? "nd-btn" : "nd-btn nd-btn-alt"}
-        >
-          Full profile
-        </Link>
-        <Link
-          href={`/compare?vs=${encodeURIComponent(login)}`}
-          rel="nofollow"
-          className="nd-btn nd-btn-alt"
-        >
-          Challenge
-        </Link>
+          <Link
+            href={`/compare?vs=${encodeURIComponent(login)}`}
+            rel="nofollow"
+            className="nd-btn nd-btn-alt"
+          >
+            Challenge
+          </Link>
+        </div>
       </div>
       <button type="button" onClick={onReset} className="lp-plain">
         Look up someone else
