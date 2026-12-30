@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import KartError from "@/components/kart/KartError";
 
-export default function Error({
+export default function RepoComparisonError({
   error,
   reset,
 }: {
@@ -11,10 +12,13 @@ export default function Error({
 }) {
   const t = useTranslations("repoComparison.error");
   return (
-    <div style={{ padding: 20 }}>
-      <h2>{t("heading")}</h2>
-      <p>{error.message}</p>
-      <button onClick={() => reset()}>{t("tryAgain")}</button>
-    </div>
+    <KartError
+      scene="bump"
+      title={t("heading")}
+      retry={t("tryAgain")}
+      onRetry={reset}
+    >
+      <p className="nd-note">{error.message}</p>
+    </KartError>
   );
 }

@@ -1,5 +1,5 @@
-import PixelLoader from "@/components/buddy/PixelLoader";
+import KartLoader from "@/components/kart/KartLoader";
 
 export default function Loading() {
-  return <PixelLoader label="Loading your HQ" className="min-h-[60vh]" />;
+  return <KartLoader label="Loading your HQ" />;
 }
