@@ -9,7 +9,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
-import { useKeepInViewport } from "@/hooks/useKeepInViewport";
+import CustomRange from "@/components/dashboard/CustomRange";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
 import type { CommitItem } from "@/lib/github";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
@@ -200,7 +200,6 @@ export default function ContributionGraph() {
   const [appliedFrom, setAppliedFrom] = useState("");
   const [appliedTo, setAppliedTo] = useState("");
   const [showPopover, setShowPopover] = useState(false);
-  const popoverBoxRef = useKeepInViewport<HTMLDivElement>(showPopover);
   const [customLabel, setCustomLabel] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -582,91 +581,47 @@ export default function ContributionGraph() {
                 {r.label}
               </button>
             ))}
-            <div className="relative" ref={popoverRef}>
-              <button
-                type="button"
-                onClick={() => setShowPopover((v) => !v)}
-                aria-label={
-                  customLabel
-                    ? t("commitsChart.customAriaWithLabel", {
-                        label: customLabel,
-                      })
-                    : t("commitsChart.customAria")
-                }
-                aria-expanded={showPopover}
-                data-on={customLabel ? "" : undefined}
-                className={chip}
-              >
-                {customLabel ?? t("commitsChart.customButton")}
-              </button>
-
-              {showPopover && (
-                <div
-                  ref={popoverBoxRef}
-                  className="nd-panel dash-popover ![--line:var(--c-cyan)]"
-                >
-                  <p className="nd-h3">{t("commitsChart.customTitle")}</p>
-                  <label>
-                    {t("commitsChart.startDate")}
-                    <span className="nd-field">
-                      <input
-                        type="date"
-                        value={customFrom}
-                        max={today}
-                        onChange={(e) => {
-                          setCustomFrom(e.target.value);
-                          if (!customTo) {
-                            setCustomTo(today);
-                          }
-                        }}
-                      />
-                    </span>
-                  </label>
-                  <label>
-                    {t("commitsChart.endDate")}
-                    <span className="nd-field">
-                      <input
-                        type="date"
-                        value={customTo}
-                        max={today}
-                        onChange={(e) => setCustomTo(e.target.value)}
-                      />
-                    </span>
-                  </label>
-                  {customError && (
-                    <p role="alert" className="text-[var(--destructive)]">
-                      {customError}
-                    </p>
-                  )}
-                  <div className="nd-row">
-                    <button
-                      type="button"
-                      onClick={handleCustomApply}
-                      className="nd-btn"
-                    >
-                      {t("commitsChart.apply")}
-                    </button>
-                    {customLabel && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomLabel(null);
-                          setCustomFrom("");
-                          setCustomTo("");
-                          setAppliedFrom("");
-                          setAppliedTo("");
-                          setCustomError(null);
-                          setShowPopover(false);
-                        }}
-                        className="nd-btn nd-btn-alt"
-                      >
-                        {t("commitsChart.clear")}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <CustomRange
+              open={showPopover}
+              onToggle={() => setShowPopover((v) => !v)}
+              boxRef={popoverRef}
+              chip={customLabel ?? t("commitsChart.customButton")}
+              chipLabel={
+                customLabel
+                  ? t("commitsChart.customAriaWithLabel", {
+                      label: customLabel,
+                    })
+                  : t("commitsChart.customAria")
+              }
+              active={customLabel !== null}
+              title={t("commitsChart.customTitle")}
+              from={customFrom}
+              to={customTo}
+              max={today}
+              onFrom={setCustomFrom}
+              onTo={setCustomTo}
+              error={customError}
+              onApply={handleCustomApply}
+              onClear={
+                customLabel
+                  ? () => {
+                      setCustomLabel(null);
+                      setCustomFrom("");
+                      setCustomTo("");
+                      setAppliedFrom("");
+                      setAppliedTo("");
+                      setCustomError(null);
+                      setShowPopover(false);
+                    }
+                  : undefined
+              }
+              labels={{
+                start: t("commitsChart.startDate"),
+                end: t("commitsChart.endDate"),
+                apply: t("commitsChart.apply"),
+                clear: t("commitsChart.clear"),
+              }}
+            />
           </div>
 
           {(loading || displayData.length > 0) && !error && (

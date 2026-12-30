@@ -147,7 +147,7 @@
 .hq-next {
   display: grid;
   gap: 56px clamp(32px, 5vw, 80px);
-  padding-block: clamp(48px, 5vw, 72px);
+  padding-block: clamp(48px, 5vw, 72px) 24px;
 }
 
 @media (min-width: 900px) {
@@ -155,12 +155,6 @@
     grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
     grid-auto-flow: column;
   }
-}
-
-.hq-stack {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: clamp(56px, 6vw, 88px);
 }
 
 .hq-records {

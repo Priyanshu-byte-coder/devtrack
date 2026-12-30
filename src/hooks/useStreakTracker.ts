@@ -182,6 +182,9 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
       setIsDownloading(true);
       const dataUrl = await toPng(containerRef.current, {
         cacheBust: true,
+        backgroundColor: "#05070f",
+        filter: (node) =>
+          !(node instanceof HTMLElement && "skipCapture" in node.dataset),
         style: { margin: "0" },
       });
       const link = document.createElement("a");

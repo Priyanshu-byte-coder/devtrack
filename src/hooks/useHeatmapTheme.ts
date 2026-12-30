@@ -1,6 +1,5 @@
 "use client";
 
-// import { CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import {
   type CSSProperties,
   useCallback,
@@ -30,39 +29,40 @@ const getThemeFromCookie = (): HeatmapTheme | null => {
   return match ? (match[2] as HeatmapTheme) : null;
 };
 
+// From dim to bright, so more commits light up more on the dark site.
 const themeConfigs: Record<HeatmapTheme, HeatmapThemeConfig> = {
   default: {
-    accent: "rgba(33, 110, 57, 1)",
-    secondary: "rgba(48, 161, 78, 1)",
+    accent: "#2fdc6c",
+    secondary: "#2fdc6c",
     missed: "var(--card-muted)",
     border: "var(--border)",
     text: "var(--card-foreground)",
-    levelOne: "rgba(155, 233, 168, 0.85)",
-    levelTwo: "rgba(64, 196, 99, 0.9)",
-    levelThree: "rgba(48, 161, 78, 0.95)",
-    levelFour: "rgba(33, 110, 57, 1)",
+    levelOne: "#12512c",
+    levelTwo: "#1f8f4a",
+    levelThree: "#2fdc6c",
+    levelFour: "#a5ffc6",
   },
   "colour-blind-friendly": {
-    accent: "rgba(8, 81, 156, 1)",
-    secondary: "rgba(33, 113, 181, 1)",
-    missed: "var(--card-muted)",
-    border: "var(--border)",
-    text: "var(--foreground)",
-    levelOne: "rgba(207, 232, 255, 0.9)",
-    levelTwo: "rgba(107, 174, 214, 0.95)",
-    levelThree: "rgba(33, 113, 181, 0.98)",
-    levelFour: "rgba(8, 81, 156, 1)",
-  },
-  theme: {
-    accent: "var(--accent)",
-    secondary: "var(--accent)",
+    accent: "#5aa9f0",
+    secondary: "#6db8ff",
     missed: "var(--card-muted)",
     border: "var(--border)",
     text: "var(--card-foreground)",
-    levelOne: "color-mix(in srgb, var(--accent) 25%, var(--card))",
-    levelTwo: "color-mix(in srgb, var(--accent) 50%, var(--card))",
-    levelThree: "color-mix(in srgb, var(--accent) 75%, var(--card))",
-    levelFour: "color-mix(in srgb, var(--accent) 100%, var(--card))",
+    levelOne: "#143f72",
+    levelTwo: "#2f7fd0",
+    levelThree: "#6db8ff",
+    levelFour: "#cfe8ff",
+  },
+  theme: {
+    accent: "#b061ff",
+    secondary: "#b884ff",
+    missed: "var(--card-muted)",
+    border: "var(--border)",
+    text: "var(--card-foreground)",
+    levelOne: "#3f1f6b",
+    levelTwo: "#9457ea",
+    levelThree: "#b884ff",
+    levelFour: "#e6d2ff",
   },
 };
 

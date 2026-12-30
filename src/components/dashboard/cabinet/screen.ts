@@ -17,6 +17,11 @@ export function showOnScreen(next: Partial<ScreenData>) {
   Object.assign(data, next);
 }
 
+/** The numbers so far, for the other 3D objects. */
+export function onScreen(): Readonly<ScreenData> {
+  return data;
+}
+
 export const SCREEN_W = 352;
 export const SCREEN_H = 288;
 

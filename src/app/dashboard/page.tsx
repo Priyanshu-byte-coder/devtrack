@@ -104,7 +104,7 @@ export default async function DashboardPage() {
         </Suspense>
       </div>
 
-      <div className="hq-stack">
+      <div className="dash-stack">
         <div data-tour="activity">
           <ContributionGraph />
         </div>

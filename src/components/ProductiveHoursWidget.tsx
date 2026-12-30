@@ -5,20 +5,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
-import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
+import CustomRange from "@/components/dashboard/CustomRange";
+import HeatmapColors from "@/components/dashboard/HeatmapColors";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 
 const DEFAULT_DAYS = 90;
-
-const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const DAY_FULL = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
@@ -44,14 +35,6 @@ interface ProductiveHoursResponse {
   timezone: string;
 }
 
-interface TooltipState {
-  day: number;
-  hour: number;
-  avg: number;
-  col: number;
-  row: number;
-}
-
 function formatHour(h: number): string {
   if (h === 0) return "12am";
   if (h === 12) return "12pm";
@@ -69,7 +52,7 @@ export default function ProductiveHoursWidget() {
   const t = useTranslations("activity.productiveHours");
   const { selectedAccount } = useAccount();
   const locale = useLocale();
-  const { themeConfig, theme, setTheme } = useHeatmapTheme();
+  const { themeConfig } = useHeatmapTheme();
 
   const dayLabels = useMemo(
     () => [
@@ -105,9 +88,6 @@ export default function ProductiveHoursWidget() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const updatedLabel = useMinutesAgo(lastUpdated);
 
-  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const handleClearTooltip = useCallback(() => setTooltip(null), []);
-
   const [selectedDays, setSelectedDays] = useState(DEFAULT_DAYS);
   const [showPopover, setShowPopover] = useState(false);
   const [customFrom, setCustomFrom] = useState("");
@@ -129,20 +109,6 @@ export default function ProductiveHoursWidget() {
     } catch {
       // localStorage unavailable — use default
     }
-  }, []);
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(0);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      setContainerWidth(entry.contentRect.width);
-    });
-    ro.observe(el);
-    setContainerWidth(el.getBoundingClientRect().width);
-    return () => ro.disconnect();
   }, []);
 
   useEffect(() => {
@@ -289,314 +255,159 @@ export default function ProductiveHoursWidget() {
     return m;
   }, [grid]);
 
-  const DAY_LABEL_WIDTH = 32;
-  const CELL_GAP = 2;
-  const availableWidth =
-    containerWidth > 0 ? containerWidth - DAY_LABEL_WIDTH - 23 * CELL_GAP : 0;
-  const CELL_SIZE = Math.max(
-    10,
-    availableWidth > 0 ? Math.floor(availableWidth / 24) : 14
-  );
-
-  const gridStyle = {
-    gridTemplateColumns: `${DAY_LABEL_WIDTH}px repeat(24, 1fr)`,
-    gridTemplateRows: `repeat(7, ${CELL_SIZE}px)`,
-    columnGap: `${CELL_GAP}px`,
-    rowGap: `${CELL_GAP}px`,
-  } as const;
+  const columns = { gridTemplateColumns: "2.6rem repeat(24, 1fr)" };
 
   return (
-    <div ref={containerRef} className="px-frame bg-[var(--card)] p-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-              {t("title")}
-            </h2>
-            <div className="group relative">
-              <span
-                className="flex h-4 w-4 cursor-help items-center justify-center rounded-full border border-[var(--border)] text-[10px] text-[var(--muted-foreground)]"
-                aria-label={t("aboutChart")}
-              >
-                ?
-              </span>
-              <div className="pointer-events-none absolute left-0 top-5 z-50 hidden w-64 rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-xs text-[var(--muted-foreground)] group-hover:block">
-                {t("chartDescription")}
-              </div>
-            </div>
-          </div>
-          <p className="text-sm text-[var(--muted-foreground)]">
-            {customLabel ? customLabel : t("subtitle", { days: selectedDays })}
-          </p>
-        </div>
-
-        {/* On narrow screens the wrapped controls row anchors the popover. */}
-        <div className="relative flex w-full flex-wrap items-center gap-3 sm:w-auto sm:gap-4">
-          {/* Preset range pills */}
-          <div
-            className={arcadeToggleBarClass}
-            role="group"
-            aria-label={t("rangeGroupAria")}
-          >
-            {PRESET_RANGES.map((r) => (
-              <button
-                key={r.days}
-                type="button"
-                onClick={() => handleRangeChange(r.days)}
-                aria-label={t("showRangeAria", { days: r.days })}
-                aria-pressed={selectedDays === r.days && !customLabel}
-                className={arcadeTabClass(
-                  selectedDays === r.days && !customLabel
-                )}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-
-          <div
-            className={`sm:relative ${arcadeToggleBarClass}`}
-            ref={popoverRef}
-          >
+    <Widget
+      title={t("title")}
+      tone="var(--c-green)"
+      busy={loading}
+      controls={
+        <div
+          className="dash-choice"
+          role="group"
+          aria-label={t("rangeGroupAria")}
+        >
+          {PRESET_RANGES.map((r) => (
             <button
+              key={r.days}
               type="button"
-              onClick={() => setShowPopover((v) => !v)}
-              className={arcadeTabClass(Boolean(customLabel))}
-              aria-label={customLabel ?? t("customButton")}
+              onClick={() => handleRangeChange(r.days)}
+              aria-label={t("showRangeAria", { days: r.days })}
+              aria-pressed={selectedDays === r.days && !customLabel}
+              className="nd-line nd-chip"
             >
-              {customLabel ?? t("customButton")}
+              {r.label}
             </button>
-
-            {showPopover && (
-              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-full border-2 border-[var(--border)] bg-[var(--card)] p-4 sm:left-auto sm:right-0 sm:top-full sm:mt-1.5 sm:max-w-none">
-                <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
-                  {t("customPopoverTitle")}
-                </p>
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("startDate")}
-                    <input
-                      type="date"
-                      value={customFrom}
-                      max={formatDateKey(new Date())}
-                      onChange={(e) => {
-                        setCustomFrom(e.target.value);
-                        if (!customTo) {
-                          setCustomTo(formatDateKey(new Date()));
-                        }
-                      }}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
-                    />
-                  </label>
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("endDate")}
-                    <input
-                      type="date"
-                      value={customTo}
-                      max={formatDateKey(new Date())}
-                      onChange={(e) => setCustomTo(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
-                    />
-                  </label>
-                  {customError && (
-                    <p className="text-xs text-[var(--destructive)]">
-                      {customError}
-                    </p>
-                  )}
-                  <button
-                    onClick={handleCustomApply}
-                    className="mt-2 w-full rounded-md bg-[var(--accent)] px-3 py-1 text-xs font-medium text-[var(--background)] transition-opacity hover:opacity-90"
-                  >
-                    {t("apply")}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div
-            className={arcadeToggleBarClass}
-            role="group"
-            aria-label={t("themeGroupAria")}
-          >
-            {(
-              [
-                { key: "default", label: t("themeDefault"), color: "#fff" },
-                {
-                  key: "colour-blind-friendly",
-                  label: t("themeColourBlind"),
-                  color: "#fff",
-                },
-                { key: "theme", label: t("themeCustom"), color: "var(--card)" },
-              ] as const
-            ).map(({ key, label, color }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setTheme(key)}
-                aria-pressed={theme === key}
-                style={
-                  theme === key
-                    ? { backgroundColor: themeConfig.accent, color }
-                    : undefined
-                }
-                className={arcadeTabClass(false)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          ))}
+          <CustomRange
+            open={showPopover}
+            onToggle={() => setShowPopover((v) => !v)}
+            boxRef={popoverRef}
+            chip={customLabel ?? t("customButton")}
+            chipLabel={customLabel ?? t("customButton")}
+            active={customLabel !== null}
+            title={t("customPopoverTitle")}
+            from={customFrom}
+            to={customTo}
+            max={formatDateKey(new Date())}
+            onFrom={setCustomFrom}
+            onTo={setCustomTo}
+            error={customError}
+            onApply={handleCustomApply}
+            labels={{
+              start: t("startDate"),
+              end: t("endDate"),
+              apply: t("apply"),
+            }}
+          />
         </div>
-
-        <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-          <span>{t("legendLess")}</span>
-          <div className="flex items-center gap-1">
-            {[0, maxAvg * 0.25, maxAvg * 0.5, maxAvg * 0.75, maxAvg].map(
-              (v, i) => (
-                <span
-                  key={i}
-                  className="h-3 w-3 rounded-sm border"
-                  style={{
-                    backgroundColor: getCellColor(v),
-                    borderColor: themeConfig.border,
-                  }}
-                />
-              )
-            )}
-          </div>
-          <span>{t("legendMore")}</span>
-        </div>
-      </div>
+      }
+    >
+      <p className="mb-6 max-w-[70ch]">{t("chartDescription")}</p>
 
       {loading ? (
-        <div className="h-[140px] animate-pulse rounded-lg bg-[var(--card-muted)]" />
+        <div className="dash-wait h-[230px]" />
       ) : error ? (
-        <div className="flex h-[140px] items-center rounded-lg border border-destructive/30 bg-destructive/10 px-4">
-          <p className="text-sm text-[var(--destructive)]">
+        <WidgetMessage error>
+          <p>
             {error} {t("refreshPrompt")}
           </p>
-        </div>
+        </WidgetMessage>
       ) : (
         <>
-          <div className="w-full">
-            <div className="w-full">
-              {/* Hour axis labels — every 3 hours to avoid crowding */}
-              <div
-                className="mb-1 grid"
-                style={{
-                  gridTemplateColumns: `${DAY_LABEL_WIDTH}px repeat(24, 1fr)`,
-                  columnGap: `${CELL_GAP}px`,
-                }}
+          <div className="mb-1 grid gap-x-0.5 sm:gap-x-1" style={columns}>
+            {HOURS.filter((h) => h % 3 === 0).map((h) => (
+              <span
+                key={h}
+                className={`flex justify-center whitespace-nowrap text-[15px] ${
+                  h % 6 ? "max-sm:hidden" : ""
+                }`}
+                style={{ gridColumn: h + 2, width: 0, marginLeft: "50%" }}
               >
-                <div /> {/* spacer for day-label column */}
-                {HOURS.map((h) => (
-                  <div key={h} className="text-center">
-                    {h % 3 === 0 ? (
-                      <span className="text-[10px] font-medium text-[var(--muted-foreground)]">
-                        {formatHour(h)}
-                      </span>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-
-              {/* 7 × 24 grid */}
-              <div className="grid" style={gridStyle}>
-                {/* Day-of-week row labels (col 1) */}
-                {dayLabels.map((label, rowIndex) => (
-                  <div
-                    key={label}
-                    className="flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)]"
-                    style={{
-                      gridRow: rowIndex + 1,
-                      gridColumn: 1,
-                      opacity: rowIndex % 2 === 0 ? 1 : 0,
-                    }}
-                  >
-                    {rowIndex % 2 === 0 ? label : ""}
-                  </div>
-                ))}
-
-                {/* Data cells */}
-                {dayLabels.map((_, rowIndex) =>
-                  HOURS.map((hour) => {
-                    const cell = cellMap.get(`${rowIndex}-${hour}`);
-                    const avg = cell?.avg ?? 0;
-
-                    const showTooltipBelow = rowIndex < 2;
-                    const isNearRightEdge = hour >= 21;
-
-                    const unit = avg === 1 ? t("commitUnit") : t("commitsUnit");
-                    const tooltipText = t("tooltip", {
-                      day: dayFull[rowIndex],
-                      hour: formatHour(hour),
-                      avg: avg.toFixed(1),
-                      unit,
-                    });
-
-                    return (
-                      <button
-                        key={`${rowIndex}-${hour}`}
-                        type="button"
-                        aria-label={tooltipText}
-                        title={tooltipText}
-                        onMouseEnter={() =>
-                          setTooltip({
-                            day: rowIndex,
-                            hour,
-                            avg,
-                            col: hour,
-                            row: rowIndex,
-                          })
-                        }
-                        onMouseLeave={handleClearTooltip}
-                        className="group relative z-0 w-full rounded-[3px] border transition-transform hover:z-20 hover:scale-110 focus:z-20 focus:outline-none focus:ring-2 focus:ring-[var(--heatmap-focus-ring)]"
-                        style={{
-                          gridRow: rowIndex + 1,
-                          gridColumn: hour + 2, // +2 because col 1 is the day label
-                          backgroundColor: getCellColor(avg),
-                          borderColor: themeConfig.border,
-                          ["--heatmap-focus-ring" as any]: themeConfig.accent,
-                        }}
-                      >
-                        <span
-                          className={`pointer-events-none absolute z-50 hidden whitespace-nowrap rounded-md bg-[var(--foreground)] px-2 py-1 text-[11px] text-[var(--background)] group-hover:block group-focus:block ${
-                            showTooltipBelow
-                              ? "top-full mt-2"
-                              : "bottom-full mb-2"
-                          } ${
-                            isNearRightEdge
-                              ? "right-0 translate-x-0"
-                              : "left-1/2 -translate-x-1/2"
-                          }`}
-                        >
-                          {tooltipText}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </div>
+                {formatHour(h)}
+              </span>
+            ))}
           </div>
 
-          <div className="mt-4 flex items-center justify-between gap-4 text-xs text-[var(--muted-foreground)]">
+          <div
+            className="grid gap-0.5 sm:gap-1"
+            style={{ ...columns, gridAutoRows: "28px" }}
+          >
+            {dayLabels.map((label, rowIndex) => (
+              <span
+                key={label}
+                className="self-center text-[15px]"
+                style={{ gridRow: rowIndex + 1, gridColumn: 1 }}
+              >
+                {label}
+              </span>
+            ))}
+
+            {dayLabels.map((_, rowIndex) =>
+              HOURS.map((hour) => {
+                const avg = cellMap.get(`${rowIndex}-${hour}`)?.avg ?? 0;
+                const tooltipText = t("tooltip", {
+                  day: dayFull[rowIndex],
+                  hour: formatHour(hour),
+                  avg: avg.toFixed(1),
+                  unit: avg === 1 ? t("commitUnit") : t("commitsUnit"),
+                });
+
+                return (
+                  <button
+                    key={`${rowIndex}-${hour}`}
+                    type="button"
+                    aria-label={tooltipText}
+                    title={tooltipText}
+                    className="group dash-cell"
+                    style={{
+                      gridRow: rowIndex + 1,
+                      gridColumn: hour + 2,
+                      backgroundColor: getCellColor(avg),
+                    }}
+                  >
+                    <span
+                      className="dash-tip"
+                      data-below={rowIndex < 2 || undefined}
+                      data-right={hour >= 16 || undefined}
+                      data-left={hour < 8 || undefined}
+                    >
+                      {tooltipText}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <p>
               {t("commitsAnalysed", { total: totalCommits })}
               {peak && peak.avg > 0 && (
-                <span className="ml-2 font-medium text-[var(--foreground)]">
+                <b className="ml-3">
                   {t("peakBanner", {
                     day: dayFull[peak.day],
                     hour: formatHour(peak.hour),
                     avg: peak.avg.toFixed(1),
                   })}
-                </span>
+                </b>
               )}
             </p>
             {updatedLabel && <p>{updatedLabel}</p>}
           </div>
+          <HeatmapColors
+            label={t("themeGroupAria")}
+            names={{
+              default: t("themeDefault"),
+              "colour-blind-friendly": t("themeColourBlind"),
+              theme: t("themeCustom"),
+            }}
+            less={t("legendLess")}
+            more={t("legendMore")}
+          />
         </>
       )}
-    </div>
+    </Widget>
   );
 }

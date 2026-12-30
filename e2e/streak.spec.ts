@@ -179,23 +179,11 @@ test.describe("[Streak E2E]", () => {
       .first();
     await expect(streakHeading).toBeVisible({ timeout: 15_000 });
 
-    // Now scope to the nearest px-frame ancestor — the containerRef div
-    // that wraps both the heading and the stats grid.
-    const section = page
-      .locator("div.px-frame")
-      .filter({
-        has: page.getByRole("heading", { name: "Streaks", exact: true }),
-      })
-      .first();
+    const section = page.getByTestId("streak-widget");
 
-    // The "Longest Streak" stat card contains the number as a raw text node
-    // inside a div whose full text content is "21 days" (number + unit span).
-    // getByText("21", { exact: true }) never matches because no single element
-    // has textContent of exactly "21" — the nearest element reads "21 days".
-    // Use the stat card's aria-label to scope to the correct card, then assert
-    // the card itself contains the text "21".
+    // The value reads "21 days", so look inside the fact, not for "21" alone.
     const longestStreakCard = section.locator(
-      'div[aria-label="Your longest streak ever"]'
+      '[aria-label="Your longest streak ever"]'
     );
     await expect(longestStreakCard).toBeVisible({ timeout: 5_000 });
     await expect(longestStreakCard).toContainText("21");
