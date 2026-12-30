@@ -1,10 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { fillLine, scriptFor } from "@/lib/buddy-lines";
+import BitCanvas from "./BitCanvas";
+import type { BuddyPose } from "./bitStage";
+import {
+  FLIGHT_MS,
+  bringBuddyHome,
+  getServerTrip,
+  getTrip,
+  setBuddyPresent,
+  subscribeTrip,
+} from "./flight";
 import PixelSprite from "./PixelSprite";
 import type { FrameName } from "./sprites";
 
@@ -38,10 +55,12 @@ function writeStorage(
 }
 
 /**
- * Bit, the pixel mascot in the corner of every page. He runs while you
+ * Bit, the mascot in the corner of every page: a 3D block figure, or a flat
+ * pixel one in browsers that can't draw it. He runs while you
  * scroll, jumps when you stop hard, finds a coin at the bottom of the page
  * and, when clicked, says something about the page you're on (the copy is
- * in lib/buddy-lines.ts). On the leaderboard he's less helpful.
+ * in lib/buddy-lines.ts). On the leaderboard he's less helpful, and first has
+ * to come down from the pyramid (see flight.ts).
  */
 export default function Buddy() {
   const t = useTranslations("buddy");
@@ -61,7 +80,19 @@ export default function Buddy() {
   const [text, setText] = useState("");
   const [typed, setTyped] = useState(0);
   const [coins, setCoins] = useState(0);
+  /** Whether he's drawn in 3D: null until that's known. */
+  const [solid, setSolid] = useState<boolean | null>(null);
+  const [canvasOn, setCanvasOn] = useState(false);
   const lineIndex = useRef(0);
+  const button = useRef<HTMLButtonElement>(null);
+  const pose = useRef<BuddyPose>({
+    mode: "idle",
+    facingLeft: false,
+    talking: false,
+    flownAt: 0,
+  });
+  const trip = useSyncExternalStore(subscribeTrip, getTrip, getServerTrip);
+  const away = trip.away;
 
   const typing = open && typed < text.length;
 
@@ -69,6 +100,10 @@ export default function Buddy() {
     const forced = readStorage("local", BUDDY_FORCE_KEY) === "1";
     if (window.navigator.webdriver && !forced) return;
     setEnabled(true);
+    // The same rule as every 3D scene, decided by the root layout.
+    const stage = document.documentElement.classList.contains("stage-on");
+    setCanvasOn(stage);
+    if (!stage) setSolid(false);
     setHidden(readStorage("local", HIDDEN_KEY) === "1");
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     setReduced(motion.matches);
@@ -76,6 +111,58 @@ export default function Buddy() {
     motion.addEventListener("change", onChange);
     return () => motion.removeEventListener("change", onChange);
   }, []);
+
+  const shown = enabled && !hidden && pathname !== "/";
+  useEffect(() => {
+    setBuddyPresent(shown && solid === true);
+    return () => setBuddyPresent(false);
+  }, [shown, solid]);
+
+  useEffect(() => {
+    Object.assign(pose.current, { mode, facingLeft, talking: typing });
+  }, [mode, facingLeft, typing]);
+
+  // Once the scene has scrolled away there's nobody left up there.
+  useEffect(() => {
+    if (!away) return;
+    const check = () => {
+      if (window.scrollY > window.innerHeight * 0.6) bringBuddyHome();
+    };
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    return () => window.removeEventListener("scroll", check);
+  }, [away]);
+
+  // Coming home: an arc from where the scene let go of him to the corner.
+  const wasAway = useRef(false);
+  useLayoutEffect(() => {
+    const cameHome = wasAway.current && !away;
+    wasAway.current = away;
+    if (!cameHome || !button.current) return;
+    if (!trip.from) {
+      button.current.animate(
+        [{ transform: "scale(0.2)" }, { transform: "scale(1)" }],
+        { duration: 260, easing: "cubic-bezier(0.3, 1.6, 0.5, 1)" }
+      );
+      return;
+    }
+    const box = button.current.getBoundingClientRect();
+    const dx = trip.from.x - (box.x + box.width / 2);
+    const dy = trip.from.y - box.bottom;
+    const size = trip.from.height / box.height;
+    const steps = 32;
+    pose.current.flownAt = performance.now();
+    button.current.animate(
+      Array.from({ length: steps + 1 }, (_, i) => {
+        const p = i / steps;
+        const y = dy * (1 - p * p) - 190 * 4 * p * (1 - p);
+        return {
+          transform: `translate(${dx * (1 - p)}px, ${y}px) scale(${size + (1 - size) * p})`,
+        };
+      }),
+      { duration: FLIGHT_MS }
+    );
+  }, [away, trip]);
 
   const say = useCallback(
     (line: string) => {
@@ -96,7 +183,9 @@ export default function Buddy() {
   // Some pages get an unprompted line, once per session.
   useEffect(() => {
     const greeting = script.greeting;
-    if (!enabled || hidden || !greeting) return;
+    if (!enabled || hidden || away || !greeting) return;
+    // On a phone the box would cover what they came for.
+    if (window.matchMedia("(max-width: 767px)").matches) return;
     const key = GREETED_PREFIX + script.stage;
     if (readStorage("session", key)) return;
     const timer = window.setTimeout(() => {
@@ -104,7 +193,7 @@ export default function Buddy() {
       say(greeting);
     }, 2500);
     return () => window.clearTimeout(timer);
-  }, [enabled, hidden, script, say]);
+  }, [enabled, hidden, away, script, say]);
 
   // Scrolling: run, face the way the page moves, jump on a hard stop, and
   // find a coin at the very bottom.
@@ -250,7 +339,11 @@ export default function Buddy() {
         : "";
 
   return (
-    <div className="buddy-dock fixed bottom-4 right-24 z-40 flex flex-col items-end">
+    <div
+      className="buddy-dock fixed bottom-4 right-24 z-40 flex flex-col items-end"
+      data-solid={canvasOn && solid !== false ? "" : undefined}
+      data-away={away ? "" : undefined}
+    >
       {open && (
         <div
           role="dialog"
@@ -297,11 +390,12 @@ export default function Buddy() {
       )}
 
       <button
+        ref={button}
         type="button"
         onClick={onBuddyClick}
         aria-label={t("buttonAria", { stage: script.stage })}
         aria-expanded={open}
-        className="relative block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+        className="buddy-button relative block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
       >
         {coins > 0 && (
           <span key={coins} className="buddy-coin" aria-hidden="true">
@@ -309,7 +403,11 @@ export default function Buddy() {
           </span>
         )}
         <span className={`block ${motionClass}`}>
-          <PixelSprite frame={frame} scale={3} flip={facingLeft} />
+          {canvasOn && solid !== false ? (
+            <BitCanvas pose={pose} onReady={setSolid} />
+          ) : (
+            <PixelSprite frame={frame} scale={3} flip={facingLeft} />
+          )}
         </span>
         {mode === "run" && <span className="buddy-dust" aria-hidden="true" />}
         <span className="buddy-shadow" aria-hidden="true" />
