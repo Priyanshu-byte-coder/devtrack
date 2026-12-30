@@ -61,6 +61,28 @@ describe("parsePersonalityAiReport", () => {
     expect(parsed?.strengths).toEqual(["a", "b", "c", "d"]);
   });
 
+  it("deduplicates strengths case-insensitively before applying the cap", () => {
+    const parsed = parsePersonalityAiReport(
+      JSON.stringify({
+        ...valid,
+        strengths: [
+          "Deep focus",
+          " deep   focus ",
+          "DEEP FOCUS",
+          "Fast reviews",
+          "Steady streaks",
+          "Calm debugging",
+        ],
+      })
+    );
+    expect(parsed?.strengths).toEqual([
+      "Deep focus",
+      "Fast reviews",
+      "Steady streaks",
+      "Calm debugging",
+    ]);
+  });
+
   it("rejects a reply with no usable strengths", () => {
     expect(
       parsePersonalityAiReport(JSON.stringify({ ...valid, strengths: [] }))
