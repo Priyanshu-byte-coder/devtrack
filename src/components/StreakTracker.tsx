@@ -177,10 +177,11 @@ export default function StreakTracker() {
       </div>
     );
   }
+  // Reviews and issues can keep a streak alive even when the commit map is empty.
   if (
-    !contributionData ||
-    !contributionData.data ||
-    Object.keys(contributionData.data).length === 0
+    !contributionData?.data ||
+    ((data?.totalActiveDays ?? 0) === 0 &&
+      Object.keys(contributionData.data).length === 0)
   ) {
     return (
       <div className="px-frame bg-[var(--card)] p-6 min-h-[420px]">
