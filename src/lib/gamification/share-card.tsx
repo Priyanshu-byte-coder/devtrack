@@ -1,32 +1,40 @@
 /**
- * The 1200x630 arcade share card, used as a profile's Open Graph image (what
- * X, LinkedIn, Slack and Discord show for a shared link) and for download.
+ * The share card a profile link shows on X, LinkedIn, Slack, Discord and
+ * WhatsApp, and the parts every other card is built from.
  *
- * Rendered by next/og (Satori): flexbox only, every multi-child element needs
- * display:flex. Fixed labels and numbers use the pixel font drawn as SVG
- * paths, so no font has to load. Usernames use the default font instead: the
- * pixel font has no lowercase and maps "v" to the down arrow.
+ * Cards are read in a phone chat about 300px wide, so there are few words and
+ * all of them are large. Every part takes the card's width and height: the
+ * link card is 1200x630, and the same card can be drawn as a square or a
+ * README banner.
+ *
+ * Rendered by next/og (Satori): flexbox only, and every element with more
+ * than one child needs display:flex. Pictures and fonts come from
+ * lib/og/card-files.ts; the block art is drawn by scripts/generate-share-art.mjs.
  */
 
-import { GLYPH_HEIGHT, pixelTextPath, pixelTextWidth } from "./pixel-font";
+import type { CSSProperties, ReactNode } from "react";
+import { BIT_TILE } from "./bit-tile";
+import { blockTextWidth } from "./block-font";
 import { TIER_STYLE } from "./tier-palette";
 import type { Tier } from "./scoring";
 import type { RankMovement } from "./ranking";
 
-export const SHARE_CARD_SIZE = { width: 1200, height: 630 };
+export interface CardSize {
+  width: number;
+  height: number;
+}
+
+export const SHARE_CARD_SIZE: CardSize = { width: 1200, height: 630 };
 
 export type ShareCardData =
   | {
       state: "ranked";
       login: string;
-      boardLabel: string;
       rank: number;
       total: number;
       tier: Tier;
       scoreV2: number;
       level: number | null;
-      xp: number | null;
-      levelProgress: number | null;
       movement: RankMovement;
       /** Null for the ones the member hides. */
       streak: number | null;
@@ -35,374 +43,594 @@ export type ShareCardData =
       /** A guest's would-be rank: they haven't joined, so it's an estimate. */
       estimated?: boolean;
     }
-  /** Login is empty for private or unknown profiles: brand card only. */
-  | { state: "unranked"; login: string };
+  /** On DevTrack, but without a rank to show. */
+  | { state: "unranked"; login: string }
+  /** Nobody in particular: also the answer for private and unknown names. */
+  | { state: "guest" };
 
-export const BG = "#05070f";
-const PANEL = "#0b1020";
-export const MUTED = "#8a9bc0";
+/** Pictures in public/og/art, all 960x840 and fading to the ground colour. */
+export type CardArt =
+  Tier | "ask" | "bit" | "climb" | "tower-cyan" | "tower-orange" | "year";
+const ART_RATIO = 960 / 840;
+
+export const CARD_GROUND = "#020204";
+export const MUTED = "#a7b2cc";
 export const WHITE = "#f5f7fb";
-export const ACCENT = "#6ba8ff";
-const UP = "#4ade80";
-const DOWN = "#fb7185";
+export const CYAN = "#22d8ff";
+export const ORANGE = "#ff7a2a";
+export const GREEN = "#2fe06a";
+const RED = "#ff5c74";
+const INK = "#03140a";
 
 const fmt = new Intl.NumberFormat("en-US");
 
-export function Pixel({
-  text,
-  scale,
-  color,
+/** Font size to letter grid: Jersey 10 has 1400 units per em, 75 per pixel. */
+const GRID = 75 / 1400;
+const CAP_HEIGHT = 10 * GRID;
+
+/** Width of a line of Jersey 10, as a share of its font size. */
+export const textEms = (text: string) => blockTextWidth(text, 1) * GRID;
+
+/** The largest font size up to `max` at which `text` fits in `width`. */
+export function fitSize(text: string, width: number, max: number): number {
+  return Math.min(max, Math.floor(width / textEms(text)));
+}
+
+/** One line of Jersey 10, in a box exactly as tall as its capitals. */
+export function Big({
+  children,
+  size,
+  color = WHITE,
+  style,
 }: {
-  text: string;
-  scale: number;
-  color: string;
+  children: string;
+  size: number;
+  color?: string;
+  style?: CSSProperties;
 }) {
-  const w = Math.max(1, pixelTextWidth(text, scale));
-  const h = GLYPH_HEIGHT * scale;
-  return (
-    <svg
-      width={w}
-      height={h}
-      viewBox={`0 0 ${w} ${h}`}
-      style={{ display: "flex" }}
-    >
-      <path d={pixelTextPath(text, 0, 0, scale)} fill={color} />
-    </svg>
-  );
-}
-
-const GEM = [
-  "..XXX..",
-  ".XHHXX.",
-  "XHHXXXX",
-  "XXXXXXX",
-  ".XXXXX.",
-  "..XXX..",
-  "...X...",
-];
-
-export function Gem({
-  px,
-  body,
-  shine,
-}: {
-  px: number;
-  body: string;
-  shine: string;
-}) {
-  let bodyPath = "";
-  let shinePath = "";
-  GEM.forEach((row, y) =>
-    [...row].forEach((c, x) => {
-      if (c === ".") return;
-      const seg = `M${x * px} ${y * px}h${px}v${px}h${-px}z`;
-      if (c === "H") shinePath += seg;
-      else bodyPath += seg;
-    })
-  );
-  return (
-    <svg
-      width={7 * px}
-      height={7 * px}
-      viewBox={`0 0 ${7 * px} ${7 * px}`}
-      style={{ display: "flex" }}
-    >
-      <path d={bodyPath} fill={body} />
-      <path d={shinePath} fill={shine} />
-    </svg>
-  );
-}
-
-/** Faint CRT scanlines and a bevelled pixel frame, as one background SVG. */
-export function Backdrop() {
-  const { width: W, height: H } = SHARE_CARD_SIZE;
-  let lines = "";
-  for (let y = 0; y < H; y += 4) lines += `M0 ${y}h${W}v1h-${W}z`;
-  return (
-    <svg
-      width={W}
-      height={H}
-      viewBox={`0 0 ${W} ${H}`}
-      style={{ position: "absolute", top: 0, left: 0, display: "flex" }}
-    >
-      <rect x="0" y="0" width={W} height={H} fill={BG} />
-      <rect x="16" y="16" width={W - 32} height={H - 32} fill="#000000" />
-      <rect x="22" y="22" width={W - 44} height={H - 44} fill={PANEL} />
-      <rect x="22" y="22" width={W - 44} height="4" fill="#2b3a5c" />
-      <rect x="22" y="22" width="4" height={H - 44} fill="#2b3a5c" />
-      <rect x="22" y={H - 26} width={W - 44} height="4" fill="#03050b" />
-      <rect x={W - 26} y="22" width="4" height={H - 44} fill="#03050b" />
-      <path d={lines} fill="#ffffff" opacity="0.025" />
-    </svg>
-  );
-}
-
-function Avatar({ login, frame }: { login: string; frame: string }) {
-  return (
-    <div style={{ display: "flex", padding: 6, background: "#000000" }}>
-      <div style={{ display: "flex", padding: 6, background: frame }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- rendered by Satori, not the browser */}
-        <img
-          src={`https://avatars.githubusercontent.com/${encodeURIComponent(login)}?s=440`}
-          width={220}
-          height={220}
-          alt=""
-          style={{ display: "flex" }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <Pixel text={label} scale={3} color={MUTED} />
-      <Pixel text={value} scale={6} color={WHITE} />
-    </div>
-  );
-}
-
-export function Header() {
   return (
     <div
       style={{
         display: "flex",
-        justifyContent: "space-between",
         alignItems: "center",
+        height: Math.round(size * CAP_HEIGHT),
+        fontFamily: "Jersey 10",
+        fontSize: size,
+        lineHeight: 1,
+        whiteSpace: "nowrap",
+        color,
+        ...style,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <Pixel text="^" scale={4} color={ACCENT} />
-        <Pixel text="DEVTRACK" scale={4} color={WHITE} />
-      </div>
-      <Pixel text="DEVTRACK.LIVE" scale={3} color={MUTED} />
+      {children}
     </div>
   );
 }
 
-export function ShareCard({ data }: { data: ShareCardData }) {
-  const frame =
-    data.state === "ranked" ? TIER_STYLE[data.tier].accent : "#4b5873";
+/** Bit's face on his yellow tile, the site's icon (public/favicon.svg). */
+export function BitTile({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16">
+      {BIT_TILE.map(({ color, d }) => (
+        <path key={color} fill={color} d={d} />
+      ))}
+    </svg>
+  );
+}
 
+/**
+ * An @name as large as fits, on two lines when it would be too small on one.
+ * GitHub names run to 39 characters.
+ */
+export function Name({
+  login,
+  width,
+  max,
+  center = false,
+}: {
+  login: string;
+  width: number;
+  max: number;
+  center?: boolean;
+}) {
+  const name = `@${login}`;
+  const lines =
+    fitSize(name, width, max) < max * 0.62 ? splitName(name) : [name];
+  const size = Math.min(...lines.map((line) => fitSize(line, width, max)));
   return (
     <div
       style={{
-        width: SHARE_CARD_SIZE.width,
-        height: SHARE_CARD_SIZE.height,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: center ? "center" : "flex-start",
+        gap: Math.round(size * 0.24),
+      }}
+    >
+      {lines.map((line) => (
+        <Big key={line} size={size}>
+          {line}
+        </Big>
+      ))}
+    </div>
+  );
+}
+
+/** Splits after the hyphen nearest the middle, or in the middle without one. */
+function splitName(name: string): [string, string] {
+  const middle = name.length / 2;
+  let at = Math.round(middle);
+  let nearest = Infinity;
+  for (let i = 1; i < name.length - 1; i++) {
+    const off = Math.abs(i + 1 - middle);
+    if (name[i] === "-" && off < Math.min(nearest, middle / 2))
+      [at, nearest] = [i + 1, off];
+  }
+  return [name.slice(0, at), name.slice(at)];
+}
+
+/** A picture of blocks, `height` tall. */
+export function Art({
+  src,
+  height,
+  style,
+}: {
+  src: string;
+  height: number;
+  style: CSSProperties;
+}) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- rendered by Satori, not the browser
+    <img
+      src={src}
+      width={Math.round(height * ART_RATIO)}
+      height={height}
+      alt=""
+      style={{ position: "absolute", ...style }}
+    />
+  );
+}
+
+/** How tall the bar along the bottom is. */
+export const barHeight = ({ height }: CardSize) =>
+  Math.round(56 + (height - 400) * 0.1);
+
+/**
+ * The card itself: near-black ground, pictures behind, a lit pixel outline,
+ * and the green bar that says what to do next and where.
+ */
+export function Card({
+  width,
+  height,
+  accent,
+  art,
+  ask,
+  where = "DEVTRACK.LIVE",
+  children,
+}: CardSize & {
+  accent: string;
+  /** Pictures, drawn behind everything. */
+  art?: ReactNode;
+  ask: string;
+  where?: string;
+  children: ReactNode;
+}) {
+  const bar = barHeight({ width, height });
+  const [w, h, s] = [width, height, 8];
+  const tile = Math.round(bar * 0.72);
+  const text = Math.min(
+    Math.round(bar * 0.82),
+    Math.floor((w - s * 10 - tile - 64) / (textEms(ask) + textEms(where)))
+  );
+  // Outer edge, then the inner one with its corners stepped in twice.
+  const outline =
+    `M0 0h${w}v${h}h${-w}z` +
+    `M${s * 3} ${s}v${s}h${-s}v${s}h${-s}v${h - s * 6}h${s}v${s}h${s}v${s}` +
+    `h${w - s * 6}v${-s}h${s}v${-s}h${s}v${-(h - s * 6)}h${-s}v${-s}h${-s}v${-s}z`;
+  return (
+    <div
+      style={{
         display: "flex",
         position: "relative",
-        fontFamily: "sans-serif",
+        width,
+        height,
+        overflow: "hidden",
+        background: CARD_GROUND,
+        fontFamily: "Chakra Petch",
+        color: WHITE,
       }}
     >
-      <Backdrop />
+      {art}
       <div
         style={{
+          display: "flex",
           position: "absolute",
           top: 0,
           left: 0,
-          width: SHARE_CARD_SIZE.width,
-          height: SHARE_CARD_SIZE.height,
-          display: "flex",
-          flexDirection: "column",
-          padding: "56px 72px",
-          gap: 34,
+          width,
+          height: height - bar,
         }}
       >
-        <Header />
+        {children}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          position: "absolute",
+          left: 0,
+          bottom: 0,
+          width,
+          height: bar,
+          padding: `0 ${s * 5}px`,
+          alignItems: "center",
+          justifyContent: "space-between",
+          background: GREEN,
+        }}
+      >
+        <Big size={text} color={INK}>
+          {ask}
+        </Big>
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <BitTile size={tile} />
+          <Big size={text} color={INK}>
+            {where}
+          </Big>
+        </div>
+      </div>
+      <svg
+        width={w}
+        height={h}
+        viewBox={`0 0 ${w} ${h}`}
+        style={{ position: "absolute", top: 0, left: 0 }}
+      >
+        <path d={outline} fill={accent} fillRule="evenodd" />
+      </svg>
+    </div>
+  );
+}
 
+export function Avatar({
+  login,
+  size,
+  frame,
+  src = `https://avatars.githubusercontent.com/${encodeURIComponent(login)}?s=440`,
+}: {
+  login: string;
+  size: number;
+  frame: string;
+  src?: string;
+}) {
+  const edge = Math.max(4, Math.round(size / 24));
+  return (
+    <div style={{ display: "flex", padding: edge, background: frame }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- rendered by Satori, not the browser */}
+      <img src={src} width={size - edge * 2} height={size - edge * 2} alt="" />
+    </div>
+  );
+}
+
+type StatItem = {
+  label: string;
+  value: string;
+  color?: string;
+};
+
+/** Numbers in a row, each with what it counts beneath it, as large as fits. */
+function Stats({
+  items,
+  width,
+  max,
+}: {
+  items: StatItem[];
+  width: number;
+  max: number;
+}) {
+  const [label, gap] = [0.6, 0.55];
+  const ems = items.reduce(
+    (sum, item) =>
+      sum + Math.max(textEms(item.value), textEms(item.label) * label) + gap,
+    -gap
+  );
+  const size = Math.min(max, Math.floor(width / ems));
+  return (
+    <div style={{ display: "flex", gap: Math.round(size * gap) }}>
+      {items.map((item) => (
         <div
+          key={item.label}
           style={{
             display: "flex",
-            gap: 56,
-            alignItems: "center",
-            flexGrow: data.state === "ranked" ? 0 : 1,
+            flexDirection: "column",
+            gap: Math.round(size * 0.21),
           }}
         >
-          {data.login && (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 18,
-              }}
-            >
-              <Avatar login={data.login} frame={frame} />
-              <div
-                style={{
-                  display: "flex",
-                  color: WHITE,
-                  fontSize: 30,
-                  fontWeight: 700,
-                  maxWidth: 260,
-                  overflow: "hidden",
-                  whiteSpace: "nowrap",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                @{data.login}
-              </div>
-            </div>
-          )}
-
-          {data.state === "ranked" ? (
-            <RankedPanel data={data} />
-          ) : (
-            <UnrankedPanel />
-          )}
+          <Big size={size} color={item.color}>
+            {item.value}
+          </Big>
+          <Big size={Math.round(size * label)} color={MUTED}>
+            {item.label}
+          </Big>
         </div>
-
-        {data.state === "ranked" && (
-          <div style={{ display: "flex", gap: 64, marginTop: 4 }}>
-            <Stat label="SCORE" value={`${data.scoreV2}/1000`} />
-            {data.streak !== null && (
-              <Stat label="STREAK" value={`${data.streak}D`} />
-            )}
-            {data.commits !== null && (
-              <Stat label="COMMITS" value={fmt.format(data.commits)} />
-            )}
-            {data.prs !== null && (
-              <Stat label="PRS" value={fmt.format(data.prs)} />
-            )}
-          </div>
-        )}
-      </div>
+      ))}
     </div>
   );
 }
 
-function RankedPanel({
-  data,
+/** Text on one line in several colours, as large as fits. */
+export function Line({
+  parts,
+  width,
+  max,
 }: {
-  data: Extract<ShareCardData, { state: "ranked" }>;
+  /** `scale` is the part's size next to the others. */
+  parts: Array<{ text: string; color: string; scale: number; gap?: number }>;
+  width: number;
+  max: number;
 }) {
-  const style = TIER_STYLE[data.tier];
-  const move = data.movement;
-  const moveLabel =
-    move.kind === "up"
-      ? `^${move.places}`
-      : move.kind === "down"
-        ? `v${move.places}`
-        : move.kind === "new"
-          ? "NEW"
-          : null;
-  const barWidth = 380;
-  const fill =
-    data.levelProgress === null
-      ? 0
-      : Math.max(8, Math.round(barWidth * data.levelProgress));
-
+  // Gaps are in ems of the largest text.
+  const ems = parts.reduce(
+    (sum, p) => sum + textEms(p.text) * p.scale + (p.gap ?? 0),
+    0
+  );
+  const size = Math.min(max, Math.floor(width / ems));
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-      <Pixel
-        text={`${data.estimated ? "ESTIMATED " : ""}${data.boardLabel} RANK OUT OF ${fmt.format(data.total)}`}
-        scale={3}
-        color={MUTED}
-      />
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 24 }}>
-        <Pixel text={`#${data.rank}`} scale={16} color={WHITE} />
-        {moveLabel && (
-          <div style={{ display: "flex", paddingBottom: 6 }}>
-            <Pixel
-              text={moveLabel}
-              scale={6}
-              color={move.kind === "down" ? DOWN : UP}
-            />
-          </div>
-        )}
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-        <Gem px={8} body={style.accent} shine={style.gem} />
-        <Pixel
-          text={style.label.toUpperCase()}
-          scale={7}
-          color={style.accent}
-        />
-      </div>
-      {data.level !== null && (
-        <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          <Pixel text={`LV ${data.level}`} scale={4} color={WHITE} />
-          <div
-            style={{
-              display: "flex",
-              width: barWidth,
-              height: 20,
-              background: "#000000",
-              padding: 3,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                width: barWidth - 6,
-                height: 14,
-                background: "#1a2440",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  width: Math.max(0, fill - 6),
-                  height: 14,
-                  background: style.accent,
-                }}
+    <div style={{ display: "flex", alignItems: "flex-end" }}>
+      {parts.map((p) => (
+        <Big
+          key={p.text}
+          size={Math.round(size * p.scale)}
+          color={p.color}
+          style={{ marginLeft: Math.round(size * (p.gap ?? 0)) }}
+        >
+          {p.text}
+        </Big>
+      ))}
+    </div>
+  );
+}
+
+/** Fills the space left, top line at the top and last line at the bottom. */
+const COLUMN: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  flexGrow: 1,
+  justifyContent: "space-between",
+};
+
+interface Layout {
+  /** Where the words go. */
+  box: { left: number; top: number; width: number; height: number };
+  art: { height: number; style: CSSProperties };
+  avatar: number;
+  login: number;
+  title: number;
+  /** Zero when the rank joins the other numbers instead of its own line. */
+  rank: number;
+  stat: number;
+  /** A square has its words above and below the picture. */
+  split?: boolean;
+}
+
+/** One layout per shape: link preview, square post, README banner. */
+function layoutFor(size: CardSize): Layout {
+  const { width, height } = size;
+  const bar = barHeight(size);
+  const room = height - bar;
+  const ratio = width / height;
+  if (ratio < 1.3) {
+    return {
+      box: { left: 64, top: 60, width: width - 128, height: room - 112 },
+      art: {
+        height: Math.round(room * 0.56),
+        style: { top: 14, right: -40 },
+      },
+      avatar: 112,
+      login: 92,
+      title: 250,
+      rank: 136,
+      stat: 84,
+      split: true,
+    };
+  }
+  const banner = ratio > 2.4;
+  const art = Math.round(room * 1.03);
+  // The picture runs off the right edge; the words stop where it starts.
+  const over = banner ? 0 : Math.round(width * 0.065);
+  const left = 48;
+  return {
+    box: {
+      left,
+      top: banner ? 32 : 46,
+      width: Math.round(width - art * ART_RATIO + over - left),
+      height: room - (banner ? 58 : 84),
+    },
+    art: { height: art, style: { right: -over, bottom: bar } },
+    avatar: banner ? 68 : 96,
+    login: banner ? 68 : 84,
+    title: banner ? 190 : 280,
+    rank: banner ? 0 : 140,
+    stat: banner ? 88 : 72,
+  };
+}
+
+/** Which picture a card needs. */
+export function artFor(data: ShareCardData): CardArt {
+  if (data.state === "ranked") return data.tier;
+  return data.state === "unranked" ? "climb" : "ask";
+}
+
+export function ShareCard({
+  data,
+  art,
+  avatar,
+  ...size
+}: Partial<CardSize> & {
+  data: ShareCardData;
+  /** Where the picture named by `artFor(data)` is: a data URI or a URL. */
+  art?: string;
+  avatar?: string;
+}) {
+  const card = { ...SHARE_CARD_SIZE, ...size };
+  const { box, ...l } = layoutFor(card);
+  const accent = data.state === "ranked" ? TIER_STYLE[data.tier].accent : CYAN;
+  return (
+    <Card
+      {...card}
+      accent={accent}
+      ask="WHAT'S YOUR SCORE?"
+      art={art && <Art src={art} {...l.art} />}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          position: "absolute",
+          ...box,
+        }}
+      >
+        {data.state === "guest" ? (
+          <Lines
+            lines={["WHAT'S", "THIS DEV'S", "SCORE?"]}
+            width={box.width}
+            height={box.height}
+            colors={[WHITE, WHITE, CYAN]}
+          />
+        ) : (
+          <div style={COLUMN}>
+            <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
+              <Avatar
+                login={data.login}
+                size={l.avatar}
+                frame={accent}
+                src={avatar}
+              />
+              <Name
+                login={data.login}
+                width={box.width - l.avatar - 22}
+                max={l.login}
               />
             </div>
+            {data.state === "ranked" ? (
+              <Ranked data={data} layout={l} width={box.width} />
+            ) : (
+              <Lines
+                lines={["IS ON", "DEVTRACK"]}
+                width={box.width}
+                height={box.height - l.avatar - 48}
+                colors={[WHITE, CYAN]}
+              />
+            )}
           </div>
-          {data.xp !== null && (
-            <Pixel text={`${fmt.format(data.xp)} XP`} scale={3} color={MUTED} />
-          )}
-        </div>
-      )}
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** A few words filling the space they have, one line each. */
+export function Lines({
+  lines,
+  width,
+  height,
+  colors = [],
+  max = 400,
+}: {
+  lines: string[];
+  width: number;
+  height: number;
+  colors?: string[];
+  max?: number;
+}) {
+  // Letters are a little over half as tall as the font size; leave a third of
+  // that again between lines.
+  const size = Math.min(
+    ...lines.map((line) => fitSize(line, width, max)),
+    Math.floor(height / (CAP_HEIGHT * (lines.length + (lines.length - 1) / 3)))
+  );
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        gap: Math.round((size * CAP_HEIGHT) / 3),
+        height,
+      }}
+    >
+      {lines.map((line, i) => (
+        <Big key={line} size={size} color={colors[i]}>
+          {line}
+        </Big>
+      ))}
     </div>
   );
 }
 
-export const LADDER = [
-  "bronze",
-  "silver",
-  "gold",
-  "platinum",
-  "diamond",
-  "legend",
-] as const;
-
-function UnrankedPanel() {
+function Ranked({
+  data,
+  layout: l,
+  width,
+}: {
+  data: Extract<ShareCardData, { state: "ranked" }>;
+  layout: Omit<Layout, "box" | "art">;
+  width: number;
+}) {
+  const style = TIER_STYLE[data.tier];
+  const tier = style.label.toUpperCase();
+  const move = data.movement;
+  const moved =
+    move.kind === "up"
+      ? { text: `+${move.places}`, color: GREEN }
+      : move.kind === "down"
+        ? { text: `-${move.places}`, color: RED }
+        : move.kind === "new"
+          ? { text: "NEW", color: GREEN }
+          : null;
+  const rank = `${data.estimated ? "~" : ""}#${fmt.format(data.rank)}`;
+  const of = `OF ${fmt.format(data.total)}`;
+  const score = fmt.format(data.scoreV2);
+  const stats: StatItem[] = [
+    ...(l.rank
+      ? []
+      : [
+          { label: of, value: rank },
+          { label: "SCORE", value: score, color: style.accent },
+        ]),
+    ...(
+      [
+        ["LEVEL", data.level],
+        ["STREAK", data.streak],
+        ["COMMITS", data.commits],
+        ["PRS", data.prs],
+      ] as const
+    ).flatMap(([label, value]) =>
+      value === null ? [] : [{ label, value: fmt.format(value) }]
+    ),
+  ];
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
-      <Pixel text="DEVTRACK PROFILE" scale={3} color={MUTED} />
-      <Pixel text="NOT RANKED YET" scale={9} color={WHITE} />
-      <Pixel
-        text="TRACK YOUR STREAK. CLIMB THE BOARD."
-        scale={3}
-        color={ACCENT}
-      />
-      {/* The ladder there is to climb: one gem per tier, Bronze to Legend. */}
-      <div style={{ display: "flex", gap: 30, marginTop: 18 }}>
-        {LADDER.map((tier) => (
-          <div
-            key={tier}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 12,
-            }}
-          >
-            <Gem
-              px={7}
-              body={TIER_STYLE[tier].accent}
-              shine={TIER_STYLE[tier].gem}
-            />
-            <Pixel
-              text={TIER_STYLE[tier].label.toUpperCase()}
-              scale={2}
-              color={TIER_STYLE[tier].accent}
-            />
-          </div>
-        ))}
-      </div>
+    <div
+      style={{
+        ...COLUMN,
+        gap: 34,
+        justifyContent: l.split ? "flex-end" : "space-between",
+        marginTop: l.split ? 0 : Math.round(l.avatar * 0.32),
+      }}
+    >
+      <Big size={fitSize(tier, width, l.title)} color={style.accent}>
+        {tier}
+      </Big>
+      {l.rank > 0 && (
+        <Line
+          width={width}
+          max={l.rank}
+          parts={[
+            { text: rank, color: WHITE, scale: 1 },
+            ...(moved ? [{ ...moved, scale: 0.5, gap: 0.12 }] : []),
+            { text: of, color: MUTED, scale: 0.5, gap: 0.12 },
+            { text: score, color: style.accent, scale: 1, gap: 0.4 },
+            { text: "SCORE", color: MUTED, scale: 0.5, gap: 0.12 },
+          ]}
+        />
+      )}
+      <Stats items={stats} width={width} max={l.stat} />
     </div>
   );
 }

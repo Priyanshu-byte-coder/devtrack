@@ -107,6 +107,10 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   output: "standalone",
+  // Share cards read their fonts and pictures from disk (lib/og/card-files.ts).
+  outputFileTracingIncludes: {
+    "/**/opengraph-image*": ["./public/fonts/*.ttf", "./public/og/art/*.png"],
+  },
   images: {
     remotePatterns: [
       {

@@ -1,34 +1,42 @@
 /**
- * 1200x630 share card for a compare duel: two fighters, VS, the score.
- * Rendered by next/og (Satori): flexbox only. Fixed text uses the pixel
- * font as SVG; usernames use the default font (the pixel font has no
- * lowercase).
+ * The share card for a duel: two towers, two faces, one winner.
+ * Built from the parts in share-card.tsx and rendered by next/og (Satori).
  */
 
 import type { DuelFighter, DuelResult } from "@/lib/duel";
 import { TIER_STYLE } from "./tier-palette";
 import {
-  ACCENT,
-  Backdrop,
-  Header,
+  Art,
+  Avatar,
+  Big,
+  CYAN,
+  Card,
+  Line,
   MUTED,
-  Pixel,
-  WHITE,
+  Name,
+  ORANGE,
   SHARE_CARD_SIZE,
+  WHITE,
+  barHeight,
+  fitSize,
+  type CardSize,
 } from "./share-card";
 
-const P2 = "#fb7185";
+const GOLD = TIER_STYLE.gold.accent;
 
 function Side({
   fighter,
   color,
-  label,
   wins,
+  width,
+  face,
 }: {
   fighter: DuelFighter;
   color: string;
-  label: string;
   wins: number;
+  width: number;
+  /** Size of the picture; the words follow it. */
+  face: number;
 }) {
   return (
     <div
@@ -36,48 +44,43 @@ function Side({
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        gap: 16,
-        width: 380,
+        gap: Math.round(face * 0.12),
+        width,
       }}
     >
-      <Pixel text={label} scale={3} color={color} />
-      <div style={{ display: "flex", padding: 6, background: "#000000" }}>
-        <div style={{ display: "flex", padding: 6, background: color }}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- rendered by Satori */}
-          <img
-            src={`https://avatars.githubusercontent.com/${encodeURIComponent(fighter.login)}?s=360`}
-            width={180}
-            height={180}
-            alt=""
-            style={{ display: "flex" }}
-          />
-        </div>
+      <div style={{ display: "flex", alignItems: "center", gap: face * 0.16 }}>
+        <Avatar login={fighter.login} size={face} frame={color} />
+        <Big size={Math.round(face * 1.35)} color={color}>
+          {String(wins)}
+        </Big>
       </div>
-      <div
-        style={{
-          display: "flex",
-          color: WHITE,
-          fontSize: 32,
-          fontWeight: 700,
-          maxWidth: 380,
-          overflow: "hidden",
-          whiteSpace: "nowrap",
-          textOverflow: "ellipsis",
-        }}
-      >
-        @{fighter.login}
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-        {fighter.tier && (
-          <Pixel
-            text={TIER_STYLE[fighter.tier].label.toUpperCase()}
-            scale={3}
-            color={TIER_STYLE[fighter.tier].accent}
-          />
-        )}
-        <Pixel text={`LV ${fighter.level}`} scale={3} color={MUTED} />
-      </div>
-      <Pixel text={String(wins)} scale={14} color={color} />
+      <Name
+        login={fighter.login}
+        width={width - 24}
+        max={Math.round(face * 0.42)}
+        center
+      />
+      <Line
+        width={width}
+        max={Math.round(face * 0.28)}
+        parts={[
+          ...(fighter.tier
+            ? [
+                {
+                  text: TIER_STYLE[fighter.tier].label.toUpperCase(),
+                  color: TIER_STYLE[fighter.tier].accent,
+                  scale: 1,
+                },
+              ]
+            : []),
+          {
+            text: `LEVEL ${fighter.level}`,
+            color: MUTED,
+            scale: 1,
+            gap: fighter.tier ? 0.35 : 0,
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -86,74 +89,107 @@ export function DuelCard({
   left,
   right,
   result,
-}: {
+  art,
+  ...size
+}: Partial<CardSize> & {
   left: DuelFighter;
   right: DuelFighter;
   result: DuelResult;
+  /** Where the "tower-cyan" and "tower-orange" pictures are. */
+  art?: { left: string; right: string };
 }) {
-  const verdict = result.winner
-    ? result.flawless
-      ? "FLAWLESS VICTORY"
-      : `${result.winner === "left" ? "P1" : "P2"} WINS`
-    : "DRAW";
+  const card = { ...SHARE_CARD_SIZE, ...size };
+  const room = card.height - barHeight(card);
+  const winner = result.winner && (result.winner === "left" ? left : right);
+  const color = !winner ? GOLD : winner === left ? CYAN : ORANGE;
+  const headline = winner ? `@${winner.login}` : "IT'S A DRAW";
+  const face = Math.round(Math.min(card.width * 0.14, room * 0.29));
+  const tower = Math.round(Math.min(room * 1.05, card.width * 0.6));
+  // Only a slope of each tower shows, so the words have the middle.
+  const off = -Math.round(tower * 0.76);
+  const inner = card.width - 96;
   return (
-    <div
-      style={{
-        width: SHARE_CARD_SIZE.width,
-        height: SHARE_CARD_SIZE.height,
-        display: "flex",
-        position: "relative",
-        fontFamily: "sans-serif",
-      }}
-    >
-      <Backdrop />
-      <div
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: SHARE_CARD_SIZE.width,
-          height: SHARE_CARD_SIZE.height,
-          display: "flex",
-          flexDirection: "column",
-          padding: "56px 72px",
-        }}
-      >
-        <Header />
-        <div
-          style={{
-            display: "flex",
-            flexGrow: 1,
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginTop: 18,
-          }}
-        >
-          <Side
-            fighter={left}
-            color={ACCENT}
-            label="PLAYER 1"
-            wins={result.wins.left}
-          />
+    <Card
+      {...card}
+      accent={color}
+      ask={winner ? "CAN YOU BEAT THEM?" : "CAN YOU BEAT BOTH?"}
+      art={
+        art && (
           <div
             style={{
               display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 26,
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: card.width,
+              height: room,
             }}
           >
-            <Pixel text="VS" scale={16} color={WHITE} />
-            <Pixel text={verdict} scale={3} color={MUTED} />
+            <Art
+              src={art.left}
+              height={tower}
+              style={{ left: off, bottom: 0 }}
+            />
+            <Art
+              src={art.right}
+              height={tower}
+              style={{ right: off, bottom: 0 }}
+            />
           </div>
+        )
+      }
+    >
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "space-between",
+          width: card.width,
+          height: room,
+          padding: `${Math.round(room * 0.09)}px 48px ${Math.round(room * 0.07)}px`,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: Math.round(room * 0.05),
+          }}
+        >
+          <Big
+            size={fitSize(headline, inner, Math.round(room * 0.32))}
+            color={color}
+          >
+            {headline}
+          </Big>
+          {winner && (
+            <Big
+              size={Math.round(room * 0.17)}
+              color={result.flawless ? GOLD : WHITE}
+            >
+              {result.flawless ? "FLAWLESS VICTORY" : "WINS THE DUEL"}
+            </Big>
+          )}
+        </div>
+        <div style={{ display: "flex", alignItems: "flex-start" }}>
+          <Side
+            fighter={left}
+            color={CYAN}
+            wins={result.wins.left}
+            width={Math.round(inner * 0.34)}
+            face={face}
+          />
           <Side
             fighter={right}
-            color={P2}
-            label="PLAYER 2"
+            color={ORANGE}
             wins={result.wins.right}
+            width={Math.round(inner * 0.34)}
+            face={face}
           />
         </div>
       </div>
-    </div>
+    </Card>
   );
 }

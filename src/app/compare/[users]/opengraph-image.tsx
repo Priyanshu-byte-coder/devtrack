@@ -1,10 +1,11 @@
-import { ImageResponse } from "next/og";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
 import { parseDuelSlug, scoreDuel } from "@/lib/duel";
 import { getDuelFighter } from "@/lib/duel-data";
 import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { DuelCard } from "@/lib/gamification/duel-card";
-import { SHARE_CARD_SIZE, ShareCard } from "@/lib/gamification/share-card";
+import { SHARE_CARD_SIZE } from "@/lib/gamification/share-card";
+import { cardArt } from "@/lib/og/card-files";
+import { cardResponse, shareCardResponse } from "@/lib/og/card-response";
 
 export const runtime = "nodejs";
 export const alt = "DevTrack duel";
@@ -25,15 +26,7 @@ export default async function Image({
     : [null, null];
   const [left, right] = fighters;
 
-  // Unknown or private on either side: the brand card, which confirms nothing.
-  const body =
-    left && right ? (
-      <DuelCard left={left} right={right} result={scoreDuel(left, right)} />
-    ) : (
-      <ShareCard data={{ state: "unranked", login: "" }} />
-    );
-  return new ImageResponse(body, {
-    ...SHARE_CARD_SIZE,
+  const options = {
     // `revalidate` doesn't reach the CDN for a dynamic segment. The tags let
     // either fighter's settings change or account deletion purge the card.
     headers: {
@@ -41,5 +34,21 @@ export default async function Image({
         "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
       ...profileCacheTagHeaders(parsed ?? []),
     },
-  });
+  };
+  // Unknown or private on either side: the card about nobody, which confirms
+  // nothing.
+  if (!left || !right) return shareCardResponse({ state: "guest" }, options);
+  const [cyan, orange] = await Promise.all([
+    cardArt("tower-cyan"),
+    cardArt("tower-orange"),
+  ]);
+  return cardResponse(
+    <DuelCard
+      left={left}
+      right={right}
+      result={scoreDuel(left, right)}
+      art={{ left: cyan, right: orange }}
+    />,
+    options
+  );
 }
