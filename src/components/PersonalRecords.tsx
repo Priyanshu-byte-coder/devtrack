@@ -6,8 +6,7 @@ import {
 } from "@/lib/dashboard-sync";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useAccount } from "@/components/AccountContext";
-import { Trophy, Zap, Flame, Calendar, Star } from "lucide-react";
-import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 
 interface StreakData {
   current: number;
@@ -259,151 +258,99 @@ export default function PersonalRecords() {
   const bestWeek = getBestWeek(contributions?.data ?? {});
   const bestMonth = getBestMonth(contributions?.data ?? {});
   const busiestRepo = getBusiestRepo(repos);
-  const records = [
+  const records: Array<{
+    label: string;
+    color: string;
+    value: number;
+    unit: string;
+    subtext: string;
+    href?: string | null;
+  }> = [
     {
       label: "Longest Streak",
+      color: "var(--c-orange)",
       value: streak?.longest ?? 0,
       unit: "days",
-      subtext: "All time",
-      icon: Trophy,
-      isRepo: false,
-      repoUrl: null,
+      subtext: "all time",
     },
     {
       label: "Best Day",
+      color: "var(--c-cyan)",
       value: bestDay.count,
       unit: "commits",
       subtext: bestDay.dateLabel ?? "—",
-      icon: Zap,
-      isRepo: false,
-      repoUrl: null,
     },
     {
       label: "Best Week",
+      color: "var(--c-green)",
       value: bestWeek.count,
       unit: "commits",
       subtext: bestWeek.weekLabel ?? "—",
-      icon: Flame,
-      isRepo: false,
-      repoUrl: null,
     },
     {
       label: "Most Active Month",
+      color: "var(--c-gold)",
       value: bestMonth.count,
       unit: "commits",
       subtext: bestMonth.monthLabel ?? "—",
-      icon: Calendar,
-      isRepo: false,
-      repoUrl: null,
     },
     {
       label: "Busiest Repo",
+      color: "var(--c-purple)",
       value: busiestRepo.count,
       unit: "commits",
       subtext: busiestRepo.repoLabel ?? "—",
-      icon: Star,
-      isRepo: true,
-      repoUrl: busiestRepo.repoUrl ?? null,
+      href: busiestRepo.repoUrl,
     },
   ];
-  if (loading) {
-    return (
-      <WidgetSkeleton
-        title="Personal Records"
-        className="transition-[width] duration-300"
-      >
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-3 items-stretch">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <SkeletonBlock key={i} className="h-32 p-4" />
-          ))}
-        </div>
-      </WidgetSkeleton>
-    );
-  }
-
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Personal Records
-      </h2>
+    <Widget title="Personal records" tone="var(--c-orange)" busy={loading}>
       {error ? (
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={() => fetchRecords()}
-            className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
-          >
-            Try again
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-3 items-stretch stagger-children">
-          {records.map((rec) => (
-            <div
-              key={rec.label}
-              className="stat-cell flex h-full flex-col justify-between p-4 text-center animate-fade-in-up"
+        <WidgetMessage
+          error
+          action={
+            <button
+              type="button"
+              onClick={() => fetchRecords()}
+              className="nd-btn nd-btn-alt"
             >
-              <div>
-                <div className="text-xl mb-2 flex justify-center">
-                  <rec.icon
-                    size={28}
-                    className="text-[var(--accent)]"
-                    aria-hidden="true"
-                  />
-                </div>
-                <div className="stat-value mb-1 text-2xl">
-                  {rec.value}
-                  <span className="ml-1 text-xs font-normal text-[var(--muted-foreground)] tracking-normal">
-                    {rec.unit}
-                  </span>
-                </div>
-                <div className="text-xs font-medium text-[var(--card-foreground)] opacity-90">
-                  {rec.label}
-                </div>
-              </div>
-              <div
-                className={`mt-3 pt-2.5 border-t border-[var(--border)] text-xs w-full block ${
-                  rec.isRepo
-                    ? "truncate font-medium text-[var(--card-foreground)]"
-                    : "break-words leading-tight text-[var(--muted-foreground)]"
-                }`}
-                title={rec.subtext}
-              >
-                {rec.isRepo && rec.repoUrl ? (
-                  <a
-                    href={rec.repoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 hover:text-[var(--accent)] transition-colors"
-                    title="Open in GitHub"
-                    aria-label={`Open ${rec.subtext} on GitHub`}
-                  >
-                    {rec.subtext}
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="10"
-                      height="10"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+              Try again
+            </button>
+          }
+        >
+          {error}
+        </WidgetMessage>
+      ) : (
+        <ul className="nd-stats hq-records">
+          {records.map(({ label, color, value, unit, subtext, href }) => (
+            <li key={label}>
+              <b style={{ color }}>
+                {loading ? <span className="hq-wait">00</span> : value}
+              </b>
+              <strong>{label}</strong>
+              {!loading && (
+                <>
+                  <br />
+                  {unit},{" "}
+                  {href ? (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="nd-link"
+                      aria-label={`Open ${subtext} on GitHub`}
                     >
-                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                      <polyline points="15 3 21 3 21 9" />
-                      <line x1="10" y1="14" x2="21" y2="3" />
-                    </svg>
-                  </a>
-                ) : (
-                  rec.subtext
-                )}
-              </div>
-            </div>
+                      {subtext}
+                    </a>
+                  ) : (
+                    subtext
+                  )}
+                </>
+              )}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </Widget>
   );
 }

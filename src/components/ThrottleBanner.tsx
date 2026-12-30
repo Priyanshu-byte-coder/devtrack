@@ -43,16 +43,16 @@ export default function ThrottleBanner() {
   return (
     <div
       role="status"
-      className="border border-warning/40 bg-warning/10 px-5 py-3.5 flex items-center justify-between gap-4"
+      className="flex items-center justify-between gap-4 bg-[var(--c-gold)] py-3 pl-5 pr-2 text-[17px] font-semibold text-[#05070f]"
     >
-      <p className="text-sm text-[var(--card-foreground)]">{t("message")}</p>
+      <p>{t("message")}</p>
       <button
         type="button"
         onClick={() => setVisible(false)}
-        className="shrink-0 p-1 text-warning hover:bg-warning/20 transition-colors"
+        className="dash-close"
         aria-label={t("dismissAria")}
       >
-        <X className="h-4 w-4" />
+        <X aria-hidden="true" />
       </button>
     </div>
   );

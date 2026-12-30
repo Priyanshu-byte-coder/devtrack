@@ -1,0 +1,250 @@
+/* The dashboard home. Shared parts are in components/shell/shell.css. */
+
+/* ── Hero: the streak, as big as it gets ── */
+.nd .hq-hero {
+  z-index: 2;
+  overflow: visible;
+}
+
+.nd .hq-hero h1 {
+  color: var(--nav-c);
+  font-size: clamp(48px, 5vw, 76px);
+}
+
+.hq-streak {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2vw, 28px);
+}
+
+.nd .hq-streak b {
+  color: var(--c-orange);
+  font: 400 clamp(170px, 19vw, 290px) / 0.68 var(--font-game);
+}
+
+.nd .hq-streak strong {
+  display: block;
+  margin-bottom: 8px;
+  font: 400 clamp(42px, 4.4vw, 68px) / 0.8 var(--font-game);
+  text-transform: uppercase;
+}
+
+.hq-totals {
+  margin-top: clamp(30px, 3vw, 44px);
+}
+
+.nd .hq-hero .dash-menu-list {
+  right: auto;
+  left: 0;
+}
+
+@media (max-width: 1199px) {
+  .hq-totals {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 14px;
+  }
+}
+
+.hq-wait {
+  color: var(--control-hover);
+}
+
+/* ── Season strip: solid tier colour across the page ── */
+.nd .hq-rank {
+  --card-foreground: #05070f;
+  --muted-foreground: #05070f;
+  --foreground: #05070f;
+  --success: #05070f;
+  --destructive: #05070f;
+  --accent: #05070f;
+  --border: transparent;
+  --control: rgb(5 7 15 / 0.22);
+  display: grid;
+  align-items: center;
+  gap: 24px clamp(28px, 4vw, 64px);
+  min-height: 210px;
+  padding: 28px var(--bleed);
+  background: var(--tier);
+  color: #05070f;
+  font-size: 17px;
+}
+
+.nd .hq-rank[data-wait] {
+  background: var(--control);
+}
+
+@media (min-width: 900px) {
+  .nd .hq-rank {
+    grid-template-columns: max-content minmax(0, 1fr) minmax(0, 2fr);
+  }
+
+  .nd .hq-rank:has(.hq-rank__invite) {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.hq-rank__place {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  align-items: end;
+  gap: 14px 12px;
+}
+
+.hq-rank__place p {
+  grid-column: 1 / -1;
+}
+
+/* A dash beside a huge number reads as part of it. */
+.hq-rank__place > [aria-label="No change"] {
+  display: none;
+}
+
+.hq-rank__place b {
+  font: 400 clamp(110px, 11vw, 170px) / 0.7 var(--font-game);
+}
+
+.nd .hq-rank__place > span {
+  font: 400 30px / 1 var(--font-game);
+}
+
+.hq-rank__score .nd-h2 {
+  margin: 4px 0 6px;
+}
+
+.hq-rank__level {
+  display: grid;
+  gap: 20px;
+}
+
+.nd .hq-rank__level > div:first-child > div:first-child {
+  font: 600 17px / 1.3 var(--font-body);
+}
+
+.hq-rank [role="progressbar"] {
+  height: 30px;
+  border: 0;
+  border-radius: 0;
+}
+
+.nd .hq-rank .nd-btn {
+  background: #05070f;
+  color: #fff;
+}
+
+.nd .hq-rank .nd-btn:is(:hover, :focus-visible) {
+  background: #fff;
+  color: #05070f;
+}
+
+.hq-rank__invite p {
+  max-width: 62ch;
+  margin-top: 10px;
+}
+
+/* ── What to do next ── */
+.hq-next {
+  display: grid;
+  gap: 56px clamp(32px, 5vw, 80px);
+  padding-block: clamp(48px, 5vw, 72px);
+}
+
+@media (min-width: 900px) {
+  .hq-next {
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    grid-auto-flow: column;
+  }
+}
+
+.hq-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(56px, 6vw, 88px);
+}
+
+.hq-records {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+@media (min-width: 700px) {
+  .hq-records {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+/* ── Year in Code: a strip of tape ── */
+.hq-tape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 32px;
+  padding: 26px var(--bleed);
+  background: var(--c-purple);
+  box-shadow:
+    inset 0 6px var(--c-purple),
+    inset 0 9px #0a0f22,
+    inset 0 -6px var(--c-purple),
+    inset 0 -9px #0a0f22;
+  color: #0a0f22;
+  font: 400 clamp(38px, 4.6vw, 70px) / 0.85 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd .hq-tape b {
+  padding: 6px 24px 10px;
+  background: #0a0f22;
+  clip-path: var(--step);
+  color: #fff;
+  font-weight: 400;
+}
+
+.nd .hq-tape:is(:hover, :focus-visible) {
+  --c-purple: #f1f4ff;
+  outline: 0;
+}
+
+/* ── AI mentor ── */
+.hq-mentor {
+  display: grid;
+  gap: 28px clamp(32px, 5vw, 80px);
+  margin-top: 20px;
+}
+
+@media (min-width: 900px) {
+  .hq-mentor:has(ul):has(.hq-mentor__summary) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.hq-mentor__summary {
+  color: var(--foreground);
+  font-size: clamp(20px, 1.9vw, 27px);
+  line-height: 1.4;
+}
+
+.hq-mentor ul {
+  display: grid;
+  gap: 18px;
+}
+
+.hq-mentor li {
+  display: flex;
+  gap: 16px;
+}
+
+.hq-mentor li > span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  clip-path: var(--step);
+  color: #05070f;
+}
+
+.nd .hq-mentor li b {
+  font-size: 19px;
+}

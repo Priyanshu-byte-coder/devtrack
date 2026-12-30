@@ -461,8 +461,12 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px 24px;
-  margin-bottom: 20px;
+  gap: 16px 24px;
+  margin-bottom: 24px;
+}
+
+.dash-widget__head .nd-h3 {
+  font-size: clamp(34px, 3vw, 46px);
 }
 
 .dash-message {
@@ -492,8 +496,28 @@
   line-height: 1.45;
 }
 
-.nd-frame > .dash-notice:first-child {
+.nd-frame:not(:has(.nd-hero)) > .dash-notice:first-child {
   margin-top: -32px;
+}
+
+.nd-frame:has(.nd-hero) > .dash-notice {
+  margin-bottom: 0;
+}
+
+@media (max-width: 639px) {
+  .dash-notice {
+    position: relative;
+  }
+
+  .dash-notice .nd-title {
+    padding-right: 40px;
+  }
+
+  .dash-notice .dash-close {
+    position: absolute;
+    top: 10px;
+    right: 8px;
+  }
 }
 
 .dash-notice > div:first-child {
@@ -556,4 +580,152 @@
   .driver-popover-footer
   .driver-popover-next-btn {
   background: var(--accent);
+}
+
+/* ── Progress: a row of blocks. The bar inside is a <span> with a width. ── */
+.dash-meter {
+  height: 30px;
+  background: var(--control-hover);
+  mask: repeating-linear-gradient(90deg, #000 0 16px, transparent 16px 20px);
+}
+
+.dash-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--tone, var(--nav-c));
+}
+
+/* ── Loading: rows of dark blocks ── */
+.dash-wait {
+  background: var(--control);
+  mask:
+    repeating-linear-gradient(90deg, #000 0 26px, transparent 26px 30px),
+    repeating-linear-gradient(0deg, #000 0 13px, transparent 13px 16px);
+  mask-composite: intersect;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-wait {
+    animation: none;
+  }
+}
+
+/* ── Controls: a set of chips, a select, a small form that drops down ── */
+.dash-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nd :is(.dash-choice, .dash-widget__head) .nd-chip {
+  min-height: 44px;
+}
+
+.nd .dash-choice .nd-chip[data-on] {
+  background: var(--line);
+  color: #05070f;
+}
+
+.dash-choice .nd-chip[data-on]::before {
+  opacity: 0;
+}
+
+.nd .dash-select {
+  max-width: 100%;
+  padding: 0;
+}
+
+.nd .dash-select select {
+  min-width: 0;
+  max-width: 230px;
+  height: 44px;
+  padding: 0 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: 0;
+  cursor: pointer;
+}
+
+.nd .dash-select:focus-within {
+  --line: var(--focus-ring);
+}
+
+.dash-select option {
+  background: #0a0c14;
+  color: #f1f4ff;
+}
+
+.nd .dash-popover {
+  position: absolute;
+  right: 0;
+  z-index: 50;
+  display: grid;
+  gap: 16px;
+  width: 310px;
+  margin-top: 10px;
+  font-size: 17px;
+}
+
+.dash-popover .nd-field {
+  min-height: 50px;
+  margin-top: 6px;
+}
+
+.dash-popover input {
+  color-scheme: dark;
+}
+
+.nd .dash-search {
+  flex: 1 1 240px;
+  align-items: center;
+  width: auto;
+  min-height: 50px;
+}
+
+.dash-search > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: 16px;
+}
+
+/* ── A plain list of links, one line each ── */
+.dash-lines a {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 18px;
+  padding: 11px 10px;
+}
+
+.dash-lines a:is(:hover, :focus-visible) {
+  background: var(--tone, var(--nav-c));
+  color: #05070f;
+}
+
+.dash-lines a > * {
+  overflow: hidden;
+  flex: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-lines a > b {
+  max-width: 220px;
+}
+
+.dash-lines a > :last-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@media (max-width: 639px) {
+  .dash-lines a {
+    flex-wrap: wrap;
+  }
+
+  .dash-lines a > :last-child {
+    flex-basis: 100%;
+  }
 }

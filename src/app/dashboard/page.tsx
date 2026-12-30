@@ -3,7 +3,8 @@ import StreakAtRiskBanner from "@/components/StreakAtRiskBanner";
 import ThrottleBanner from "@/components/ThrottleBanner";
 import TodayFocusHero from "@/components/TodayFocusHero";
 import ExportButton from "@/components/ExportButton";
-import PageHeader from "@/components/shell/PageHeader";
+import CabinetStage from "@/components/dashboard/cabinet/CabinetStage";
+import PageHero from "@/components/nd/PageHero";
 import StatStrip from "@/components/dashboard/StatStrip";
 import WrappedSpotlight from "@/components/dashboard/WrappedSpotlight";
 import {
@@ -20,6 +21,7 @@ import RankCard from "@/components/gamification/RankCard";
 import NextTierQuest from "@/components/gamification/NextTierQuest";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
+import "@/components/dashboard/hq.css";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -63,70 +65,52 @@ export default async function DashboardPage() {
   }
   if (!session) redirect("/");
 
-  const firstName = session.user?.name?.trim().split(/\s+/)[0];
+  const githubId = (session as { githubId?: string }).githubId;
 
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        description={
-          firstName
-            ? t("welcomeBackUser", { name: firstName })
-            : t("hereIsYourWeek")
-        }
-        actions={<ExportButton />}
-      />
-
       {/* Streak warning stays in normal document flow to prevent overlap. */}
       <StreakAtRiskBanner />
 
       {/* Throttle alerts retain their existing fixed positioning. */}
-      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 space-y-2 sm:inset-x-auto sm:right-6 sm:w-[26rem] lg:bottom-6 [&>*]:pointer-events-auto">
+      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-40 space-y-2 sm:inset-x-auto sm:right-6 sm:w-[26rem] lg:bottom-6 [&>*]:pointer-events-auto">
         <ThrottleBanner />
       </div>
 
-      <div className="space-y-4">
+      <PageHero title={t("title")} stage={<CabinetStage />} className="hq-hero">
         <div data-tour="stats">
           <StatStrip />
         </div>
-        <div data-tour="rank">
-          {/* Same height as the card, so nothing moves when it streams in. */}
-          <Suspense
-            fallback={
-              <div
-                aria-hidden="true"
-                className="px-frame h-[257px] animate-pulse bg-[var(--card)] sm:h-[132px]"
-              />
-            }
-          >
-            <RankCard githubId={(session as { githubId?: string }).githubId} />
-          </Suspense>
-        </div>
-        <WrappedSpotlight />
+        <ExportButton />
+      </PageHero>
 
-        <div className="grid gap-4 xl:grid-cols-3">
-          <div className="min-w-0 space-y-4 xl:col-span-2">
-            {/* Reserves the loaded chart's height (its header wraps on phones). */}
-            <div
-              className="min-h-[388px] sm:min-h-[330px]"
-              data-tour="activity"
-            >
-              <ContributionGraph />
-            </div>
-            <PersonalRecords />
-          </div>
-          <div className="min-w-0 space-y-4">
-            <div data-tour="focus">
-              <TodayFocusHero />
-            </div>
-            <Suspense fallback={null}>
-              <NextTierQuest
-                githubId={(session as { githubId?: string }).githubId}
-              />
-            </Suspense>
-            <AIMentor />
-          </div>
+      <div data-tour="rank">
+        {/* Same height as the card, so nothing moves when it streams in. */}
+        <Suspense
+          fallback={
+            <div aria-hidden="true" className="hq-rank nd-bleed" data-wait="" />
+          }
+        >
+          <RankCard githubId={githubId} />
+        </Suspense>
+      </div>
+
+      <div className="hq-next">
+        <div data-tour="focus">
+          <TodayFocusHero />
         </div>
+        <Suspense fallback={null}>
+          <NextTierQuest githubId={githubId} />
+        </Suspense>
+      </div>
+
+      <div className="hq-stack">
+        <div data-tour="activity">
+          <ContributionGraph />
+        </div>
+        <PersonalRecords />
+        <WrappedSpotlight />
+        <AIMentor />
       </div>
     </>
   );

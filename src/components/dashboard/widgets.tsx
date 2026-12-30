@@ -32,12 +32,10 @@ function Skeleton({ tall = false }: { tall?: boolean }) {
     <div
       role="status"
       aria-busy="true"
-      className={`px-frame bg-[var(--card)] p-4 ${tall ? "min-h-[320px]" : "min-h-[200px]"}`}
+      className="border-t-8 border-[var(--control-hover)] pt-5"
     >
-      <div className="mb-4 h-4 w-40 rounded bg-[var(--card-muted)] animate-pulse" />
-      <div
-        className={`${tall ? "h-60" : "h-32"} rounded bg-[var(--card-muted)] animate-pulse`}
-      />
+      <div className="mb-5 h-8 w-52 animate-pulse bg-[var(--control)]" />
+      <div className={`dash-wait ${tall ? "h-[300px]" : "h-32"}`} />
     </div>
   );
 }
