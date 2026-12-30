@@ -6,8 +6,10 @@ import LevelChip from "@/components/gamification/LevelChip";
 import DuelRounds from "@/components/compare/DuelRounds";
 import RematchForm from "@/components/compare/RematchForm";
 import CopyLinkButton from "@/components/CopyLinkButton";
+import CopyDuelSummaryButton from "@/components/compare/CopyDuelSummaryButton";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
 import {
+  duelMarkdownSummary,
   duelPath,
   duelShareText,
   parseDuelSlug,
@@ -215,6 +217,9 @@ export default async function DuelPage({
               Post on X
             </a>
             <CopyLinkButton url={url} />
+            <CopyDuelSummaryButton
+              summary={duelMarkdownSummary(left, right, result, url)}
+            />
           </div>
         </div>
         <div className="min-w-0">
