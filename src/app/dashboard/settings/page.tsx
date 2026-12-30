@@ -83,6 +83,7 @@ function SettingsPageContent() {
     muteDuration,
     orgAccounts,
     orgsConfig,
+    orgsLoadFailed,
     preferredLocale,
     profileUrl,
     publicWidgets,
@@ -230,6 +231,7 @@ function SettingsPageContent() {
           <OrganizationsSection
             orgAccounts={orgAccounts}
             orgsConfig={orgsConfig}
+            orgsLoadFailed={orgsLoadFailed}
             loadingOrgs={loadingOrgs}
             savingOrgs={savingOrgs}
             onToggleOrg={handleToggleOrg}

@@ -398,6 +398,7 @@ describe("OrganizationsSection", () => {
       <OrganizationsSection
         orgAccounts={[]}
         orgsConfig={{}}
+        orgsLoadFailed={false}
         loadingOrgs
         savingOrgs={false}
         onToggleOrg={vi.fn()}
@@ -418,6 +419,7 @@ describe("OrganizationsSection", () => {
           },
         ]}
         orgsConfig={{}}
+        orgsLoadFailed={false}
         loadingOrgs={false}
         savingOrgs={false}
         onToggleOrg={vi.fn()}
@@ -450,6 +452,7 @@ describe("OrganizationsSection", () => {
           },
         ]}
         orgsConfig={{ "second-org": false }}
+        orgsLoadFailed={false}
         loadingOrgs={false}
         savingOrgs={false}
         onToggleOrg={onToggleOrg}

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import "@testing-library/jest-dom/vitest";
 import {
   act,
   fireEvent,
@@ -119,4 +120,33 @@ it("keeps saved organization settings visible and serializes updates", async () 
   fireEvent.click(second);
   await waitFor(() => expect(second.checked).toBe(false));
   expect(requests[2]).toEqual({ "first-org": false, "second-org": false });
+});
+
+it("prevents organization edits when settings fail to load", async () => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const fetchMock = vi.fn(async (url: string) =>
+    url === "/api/user/orgs"
+      ? Response.json({ error: "Unavailable" }, { status: 503 })
+      : Response.json({ accounts: [], repos: [] })
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <ThemeProvider>
+        <SettingsPage />
+      </ThemeProvider>
+    </NextIntlClientProvider>
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn't load organization settings"
+  );
+  expect(screen.queryByRole("checkbox", { name: /Toggle .*org/ })).toBeNull();
+  vi.restoreAllMocks();
 });

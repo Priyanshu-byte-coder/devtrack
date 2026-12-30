@@ -60,6 +60,7 @@ export function useSettingsPageController() {
   const [orgAccounts, setOrgAccounts] = useState<any[]>([]);
   const [orgsConfig, setOrgsConfig] = useState<Record<string, boolean>>({});
   const [loadingOrgs, setLoadingOrgs] = useState(true);
+  const [orgsLoadFailed, setOrgsLoadFailed] = useState(false);
   const [savingOrgs, setSavingOrgs] = useState(false);
   const orgSaveInFlight = useRef(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -250,13 +251,14 @@ export function useSettingsPageController() {
     async function loadOrgs() {
       try {
         setLoadingOrgs(true);
+        setOrgsLoadFailed(false);
         const res = await fetch("/api/user/orgs");
-        if (res.ok) {
-          const data = await res.json();
-          setOrgAccounts(data.accounts || []);
-          setOrgsConfig(data.config || {});
-        }
+        if (!res.ok) throw new Error("Failed to load organizations");
+        const data = await res.json();
+        setOrgAccounts(data.accounts || []);
+        setOrgsConfig(data.config || {});
       } catch (err) {
+        setOrgsLoadFailed(true);
         console.error("Failed to load organizations:", err);
       } finally {
         setLoadingOrgs(false);
@@ -267,7 +269,7 @@ export function useSettingsPageController() {
 
   const handleToggleOrg = async (orgLogin: string, enabled: boolean) => {
     // The API replaces the entire config. Do not overlap writes from this panel.
-    if (orgSaveInFlight.current) return;
+    if (orgSaveInFlight.current || orgsLoadFailed || loadingOrgs) return;
     orgSaveInFlight.current = true;
     setSavingOrgs(true);
     const newConfig = { ...orgsConfig, [orgLogin]: enabled };
@@ -743,6 +745,7 @@ export function useSettingsPageController() {
     muteDuration,
     orgAccounts,
     orgsConfig,
+    orgsLoadFailed,
     preferredLocale,
     profileUrl,
     publicWidgets,

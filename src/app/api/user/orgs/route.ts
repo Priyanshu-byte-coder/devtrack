@@ -43,9 +43,13 @@ export async function GET() {
         .eq("id", userRow.id)
         .single();
 
-      if (!dbError && dbUser) {
-        config = dbUser.organizations_config || {};
+      if (dbError || !dbUser) {
+        return NextResponse.json(
+          { error: "Failed to load configuration" },
+          { status: 503 }
+        );
       }
+      config = dbUser.organizations_config || {};
 
       // Get all accounts (primary and linked) to fetch orgs for all of them
       allAccounts = await getAllAccounts(
@@ -57,23 +61,10 @@ export async function GET() {
         userRow.id
       );
     } else {
-      // Fallback if Supabase is unavailable (or mock login): use active session details
-      allAccounts = [
-        {
-          token: session.accessToken,
-          githubId: session.githubId,
-          githubLogin: session.githubLogin || "",
-          orgs: [
-            {
-              id: 9999,
-              login: "devtrack-org",
-              avatarUrl: "https://avatars.githubusercontent.com/u/9919?v=4",
-            },
-          ],
-          hasOrgScope: false,
-          mocked: true,
-        },
-      ];
+      return NextResponse.json(
+        { error: "User settings unavailable" },
+        { status: 503 }
+      );
     }
 
     const accountsData = await Promise.all(
@@ -187,8 +178,10 @@ export async function POST(req: NextRequest) {
     const userRow = await resolveAppUser(session.githubId, session.githubLogin);
 
     if (!userRow) {
-      // Graceful fallback if Supabase is unavailable (e.g. local dev mock login)
-      return NextResponse.json({ success: true });
+      return NextResponse.json(
+        { error: "User settings unavailable" },
+        { status: 503 }
+      );
     }
 
     const { error } = await supabaseAdmin
