@@ -26,6 +26,14 @@ describe("OfflineBanner", () => {
       onLine: true,
       serviceWorker: { register, controller: { postMessage } },
     });
+    // Not in jsdom.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
     vi.stubGlobal("location", { ...window.location, reload });
   });
 

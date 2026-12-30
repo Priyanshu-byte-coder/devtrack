@@ -8,23 +8,28 @@
   /* Height of the phone tab bar, on pages that have one. */
   --floor: 0px;
   --bit-column: 84px;
-  --toast-lift: 0px;
-  --toast-bottom: calc(var(--floor) + 20px + var(--toast-lift));
+  /* From the bottom up: too many requests, offline, toasts. The first two
+     tell their height themselves (useNoteHeight.ts). */
+  --offline-bottom: calc(
+    var(--floor) + 20px + var(--throttle-note, 0px) + var(--throttle-gap, 0px)
+  );
+  --toast-bottom: calc(
+    var(--offline-bottom) + var(--offline-note, 0px) + var(--offline-gap, 0px)
+  );
 }
 
 @media (max-width: 1023px) {
   .nd:has(.mobile-tabbar) {
     --floor: calc(68px + max(8px, env(safe-area-inset-bottom)));
   }
+}
 
-  /* Toasts stack on top of the notes in the same place. */
-  .nd:has(.offline-pill) {
-    --toast-lift: 84px;
-  }
+.nd:has(.offline-pill) {
+  --offline-gap: 12px;
+}
 
-  .nd:has(.throttle-dock > *) {
-    --toast-lift: 112px;
-  }
+.nd:has(.throttle-dock > *) {
+  --throttle-gap: 16px;
 }
 
 /* ── Skip link: slides in when it gets the focus ── */
@@ -103,9 +108,12 @@
     width: 100%;
     padding: 14px 16px;
   }
+}
 
-  /* His bubble opens over the same spot. */
-  body:has([data-sonner-toast]) .buddy-bubble {
+/* His bubble opens over the same spot. */
+@media (max-width: 767px) {
+  body:has([data-sonner-toast], .offline-pill, .throttle-dock > *)
+    .buddy-bubble {
     visibility: hidden;
   }
 }
@@ -114,7 +122,7 @@
 .offline-pill {
   position: fixed;
   inset-inline: 0;
-  bottom: 20px;
+  bottom: var(--offline-bottom);
   z-index: 50;
   display: flex;
   align-items: center;
@@ -128,6 +136,7 @@
   font-size: 17px;
   font-weight: 600;
   line-height: 1.3;
+  transition: bottom 0.3s var(--ease-out);
   animation: offline-in 0.3s var(--ease-out) backwards;
 }
 
@@ -143,7 +152,6 @@
   .offline-pill {
     right: auto;
     left: 12px;
-    bottom: calc(var(--floor) + 20px);
     max-width: calc(100vw - 12px - var(--bit-column));
     margin: 0;
   }
@@ -548,6 +556,10 @@ html:lang(hi) .level-up__band {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .offline-pill {
+    transition: none;
+  }
+
   .offline-pill,
   .offline-pill i,
   .bit-figure[data-hop] {

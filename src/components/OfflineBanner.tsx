@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { useNoteHeight } from "@/components/shell/useNoteHeight";
 
 export default function OfflineBanner() {
   const t = useTranslations("common");
   const [isOffline, setIsOffline] = useState(false);
+  const note = useNoteHeight("--offline-note");
 
   useEffect(() => {
     setIsOffline(!navigator.onLine);
@@ -65,7 +67,7 @@ export default function OfflineBanner() {
   if (!isOffline) return null;
 
   return (
-    <p role="status" className="offline-pill">
+    <p ref={note} role="status" className="offline-pill">
       <i aria-hidden="true" />
       {t("offline")}
     </p>
