@@ -17,6 +17,23 @@ test("public profile route renders without requiring authentication", async ({
   );
 });
 
+test("a link to a card somebody made previews that card", async ({ page }) => {
+  const spec = "wide-rocket-pink-score.prs";
+  await page.goto(`/u/playwright-user?card=${spec}`);
+
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+    "content",
+    new RegExp(`/api/badge/card/playwright-user/${spec}$`)
+  );
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    /\/u\/playwright-user$/
+  );
+  await expect(
+    page.getByRole("link", { name: "Make your own card" })
+  ).toHaveAttribute("href", "/claim");
+});
+
 test("invalid public profile username shows 404 page", async ({ page }) => {
   const response = await page.goto("/u/non-existent-user-12345");
 
@@ -48,6 +65,9 @@ test("GitHub users who haven't joined get a guest profile with a claim link", as
   ).toHaveAttribute("href", "/claim?login=playwright-guest");
   await expect(
     page.getByRole("heading", { name: /rank locked/i })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "@playwright-guest's card: rank locked" })
   ).toBeVisible();
 });
 
