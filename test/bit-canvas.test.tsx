@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BuddyPose } from "@/components/buddy/bitStage";
 
@@ -28,7 +28,6 @@ const pose = {
 };
 
 let frames: FrameRequestCallback[] = [];
-let idle: Array<() => void> = [];
 let clock = 0;
 /** Runs one animation frame, late enough for the idle Bit to be redrawn. */
 const nextFrame = () => {
@@ -40,16 +39,14 @@ const nextFrame = () => {
 
 beforeEach(() => {
   frames = [];
-  idle = [];
   clock = 0;
   renderFrame.mockClear();
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
     frames.push(callback)
   );
   vi.stubGlobal("cancelAnimationFrame", () => {});
-  vi.stubGlobal("requestIdleCallback", (callback: () => void) =>
-    idle.push(callback)
-  );
+  // Never idle: he has to be ready before a busy page is.
+  vi.stubGlobal("requestIdleCallback", () => 0);
   vi.stubGlobal("cancelIdleCallback", () => {});
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal(
@@ -77,18 +74,14 @@ describe("the corner Bit's canvas", () => {
   it("starts at once when he's in his corner, and draws every turn", async () => {
     const { onReady } = await show(false);
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith(true));
-    expect(idle).toHaveLength(0);
     nextFrame();
     nextFrame();
     nextFrame();
     expect(renderFrame).toHaveBeenCalledTimes(3);
   });
 
-  it("waits for a quiet moment, then draws once, while he's away", async () => {
+  it("starts at once while he's away too, but draws only once", async () => {
     const { onReady, setAway } = await show(true);
-    expect(idle).toHaveLength(1);
-    expect(onReady).not.toHaveBeenCalled();
-    act(() => idle[0]());
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith(true));
     nextFrame();
     nextFrame();
@@ -102,9 +95,13 @@ describe("the corner Bit's canvas", () => {
     expect(renderFrame).toHaveBeenCalledTimes(3);
   });
 
-  it("doesn't wait any longer once he's called home", async () => {
+  it("draws every turn when he's called home before he has loaded", async () => {
     const { onReady, setAway } = await show(true);
     setAway(false);
+    expect(onReady).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith(true));
+    nextFrame();
+    nextFrame();
+    expect(renderFrame).toHaveBeenCalledTimes(2);
   });
 });
