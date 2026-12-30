@@ -315,20 +315,20 @@ describe("leaderboard player stats when GitHub fails", () => {
     expect(entry).toMatchObject({ commits: 100, activeDays: 0, reviews: 0 });
   });
 
-  it("doesn't search again on the next build for a login GitHub can't find", async () => {
-    // A deleted or renamed login: GraphQL finds nobody and search answers 422.
-    const unprocessable = { ok: false, status: 422, json: async () => ({}) };
+  it("doesn't look up again on the next build for a login GitHub can't find", async () => {
+    // A deleted or renamed login: GraphQL finds nobody and /users answers 404.
+    const notFound = { ok: false, status: 404, json: async () => ({}) };
     mocks.githubRequest.mockImplementation(async (url: string) =>
-      String(url).includes("/graphql") ? failed : unprocessable
+      String(url).includes("/graphql") ? failed : notFound
     );
-    const searches = () =>
+    const lookups = () =>
       mocks.githubRequest.mock.calls.filter(([url]) =>
-        String(url).includes("/search/")
+        String(url).includes("/users/")
       ).length;
 
     let { buildLeaderboard } = await import("@/lib/leaderboard");
     await buildLeaderboard({ period: "month" });
-    const first = searches();
+    const first = lookups();
     expect(first).toBeGreaterThan(0);
 
     vi.resetModules();
@@ -336,8 +336,61 @@ describe("leaderboard player stats when GitHub fails", () => {
     const [entry] = (await buildLeaderboard({ period: "month" })).leaders
       .commits;
 
-    expect(searches()).toBe(first);
+    expect(lookups()).toBe(first);
     expect(entry).toMatchObject({ commits: 0, prs: 0 });
+  });
+
+  it("never counts all of GitHub's commits for a deleted account", async () => {
+    // With a date qualifier, commit search ignores an author it can't find
+    // and counts every public commit since then: 452 million for one board.
+    const notFound = { ok: false, status: 404, json: async () => ({}) };
+    const allOfGitHub = {
+      ok: true,
+      json: async () => ({ total_count: 452117432 }),
+    };
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      const u = String(url);
+      if (u.includes("/graphql")) return failed;
+      if (u.includes("/users/")) return notFound;
+      return allOfGitHub;
+    });
+    const { buildLeaderboard } = await import("@/lib/leaderboard");
+    for (const period of ["week", "month"] as const) {
+      const [entry] = (await buildLeaderboard({ period })).leaders.commits;
+      expect(entry).toMatchObject({ commits: 0, prs: 0 });
+    }
+    expect(
+      mocks.githubRequest.mock.calls.some(([url]) =>
+        String(url).includes("/search/")
+      )
+    ).toBe(false);
+  });
+
+  it("doesn't search or keep zeros when the login check fails", async () => {
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      const u = String(url);
+      if (u.includes("/graphql") || u.includes("/users/")) return failed;
+      return searchCount;
+    });
+    let { buildLeaderboard } = await import("@/lib/leaderboard");
+    const [first] = (await buildLeaderboard({ period: "month" })).leaders
+      .commits;
+    expect(first).toMatchObject({ commits: 0, prs: 0 });
+    expect(
+      mocks.githubRequest.mock.calls.some(([url]) =>
+        String(url).includes("/search/")
+      )
+    ).toBe(false);
+
+    // GitHub answers by the next build: the real counts, not kept zeros.
+    vi.resetModules();
+    mocks.githubRequest.mockImplementation(async (url: string) =>
+      String(url).includes("/graphql") ? failed : searchCount
+    );
+    ({ buildLeaderboard } = await import("@/lib/leaderboard"));
+    const [entry] = (await buildLeaderboard({ period: "month" })).leaders
+      .commits;
+    expect(entry).toMatchObject({ commits: 100, prs: 100 });
   });
 
   it.each([

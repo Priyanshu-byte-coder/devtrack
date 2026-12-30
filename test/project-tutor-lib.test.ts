@@ -5,6 +5,7 @@ import {
   buildTutorMessages,
   FALLBACK_QUESTIONS,
   isTutorAction,
+  listSourceFiles,
   parseGitHubRepoUrl,
   parseInterviewQuestions,
   parseInterviewQuestionsStrict,
@@ -403,12 +404,53 @@ describe("selectKeyFiles", () => {
   });
 });
 
+describe("listSourceFiles", () => {
+  it("lists hand-written source files, those in src/ and larger ones first", () => {
+    expect(
+      listSourceFiles([
+        { path: "package.json", size: 800 },
+        { path: "README.md", size: 5000 },
+        { path: "server/app.py", size: 900 },
+        { path: "src/small.ts", size: 100 },
+        { path: "src/big.ts", size: 3000 },
+        { path: "src/big.test.ts", size: 4000 },
+        { path: "src/locales/hi.ts", size: 4000 },
+        { path: "src/data.ts", size: 200_000 },
+        { path: "node_modules/react/index.js", size: 700 },
+      ])
+    ).toEqual(["src/big.ts", "src/small.ts", "server/app.py"]);
+  });
+
+  it("keeps the stored list short in a very large project", () => {
+    const tree = Array.from({ length: 501 }, (_, i) => ({
+      path: `src/file-${i}.ts`,
+      size: 1000 - i,
+    }));
+    const listed = listSourceFiles(tree);
+    expect(listed).toHaveLength(500);
+    expect(listed).not.toContain("src/file-500.ts");
+  });
+});
+
 describe("parseInterviewQuestionsStrict", () => {
   const valid = {
     easy: ["Easy one?", "Easy two?", "Easy three?"],
     medium: ["Medium one?", "Medium two?", "Medium three?"],
     advanced: ["Advanced one?", "Advanced two?", "Advanced three?"],
   };
+
+  it("applies each parser’s own rules before choosing a candidate", () => {
+    const partial = { easy: ["a"], medium: ["b"], advanced: ["c"] };
+    const raw = [partial, valid].map((item) => JSON.stringify(item)).join("\n");
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(partial);
+  });
+
+  it("accepts questions wrapped in a JSON array", () => {
+    const raw = JSON.stringify([valid]);
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(valid);
+  });
 
   it("accepts valid 3/3/3 JSON", () => {
     expect(parseInterviewQuestionsStrict(JSON.stringify(valid))).toEqual(valid);
@@ -526,8 +568,8 @@ describe("parseInterviewQuestionsStrict", () => {
 });
 
 describe("buildRepoSpecificFallbackQuestions", () => {
-  it("names the repo and its real tech, never the generic list", () => {
-    const questions = buildRepoSpecificFallbackQuestions(
+  it("names the repo and its real tech, never the generic list", async () => {
+    const questions = await buildRepoSpecificFallbackQuestions(
       "Agent Approval Gateway",
       ["TypeScript", "Python"],
       "src/gateway.ts"
@@ -550,8 +592,35 @@ describe("buildRepoSpecificFallbackQuestions", () => {
     ]);
   });
 
-  it("still names the repo when no tech stack is known", () => {
-    const questions = buildRepoSpecificFallbackQuestions("demo", []);
+  it.each([
+    ["es", "este proyecto", " y "],
+    ["hi", "यह प्रोजेक्ट", " और "],
+    ["pt-BR", "este projeto", " e "],
+  ] as const)(
+    "handles missing metadata and preserves identifiers in %s",
+    async (locale, project, joiner) => {
+      const missing = await buildRepoSpecificFallbackQuestions(
+        "",
+        [],
+        undefined,
+        locale
+      );
+      for (const question of Object.values(missing).flat()) {
+        expect(question).toContain(project);
+      }
+      const questions = await buildRepoSpecificFallbackQuestions(
+        "repo-1",
+        ["C++", "C#"],
+        "src/{id}/index.ts",
+        locale
+      );
+      expect(questions.medium[0]).toContain("src/{id}/index.ts");
+      expect(questions.medium[1]).toContain(`C++${joiner}C#`);
+    }
+  );
+
+  it("still names the repo when no tech stack is known", async () => {
+    const questions = await buildRepoSpecificFallbackQuestions("demo", []);
     const all = [...questions.easy, ...questions.medium, ...questions.advanced];
     expect(all).toHaveLength(9);
     for (const q of all) {
