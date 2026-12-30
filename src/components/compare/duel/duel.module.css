@@ -1,0 +1,487 @@
+/* Used inside .arena (arena.module.css), which sets the colours and the type. */
+
+/* ── The towers ───────────────────────────────────────────────────────────
+   Everything is pinned to the picture in shares of its width and height, as
+   duel.py measured them. The phone's picture comes first. */
+.stage {
+  --left: #ff8f33;
+  --right: #5f9bff;
+  --ratio: 0.625;
+  --w: min(100cqw, 620px);
+  --h: calc(var(--w) / var(--ratio));
+  /* A tower: its left edge and width, the top of the first block, how far
+     apart the blocks are and how high. */
+  --tower-x: 0.0371;
+  --tower-w: 0.35484;
+  --block-y: 0.34855;
+  --block-step: 0.06754;
+  --block-h: 0.06048;
+  --face-x: 0.10806;
+  --face-y: 0.20339;
+  --face-w: 0.21291;
+  --sun-y: 0.26387;
+  --sun-r: 0.1316;
+  position: relative;
+  overflow: hidden;
+}
+
+.scene {
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  margin: 0 auto;
+}
+
+.lights {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(#000 90%, transparent);
+}
+
+.lights canvas,
+.lights img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 clamp(0px, 100cqw - 620px, 70px),
+    #000 calc(100% - clamp(0px, 100cqw - 620px, 70px)),
+    transparent
+  );
+}
+
+.stage[data-state="lit"] .lights canvas {
+  animation: appear 0.6s;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A player: the portrait on the tower, the name above it. */
+.fighter > img {
+  position: absolute;
+  top: calc(var(--face-y) * var(--h));
+  left: calc(var(--face-x) * var(--w));
+  width: calc(var(--face-w) * var(--w));
+  height: calc(var(--face-w) * var(--w));
+  object-fit: cover;
+  transition: filter 0.9s;
+}
+
+.fighter[data-side="right"] > img {
+  right: calc(var(--face-x) * var(--w));
+  left: auto;
+}
+
+.stage[data-done] .fighter[data-lost] > img {
+  filter: brightness(0.5) saturate(0.5);
+}
+
+.who {
+  position: absolute;
+  bottom: calc((1 - var(--face-y)) * var(--h) + 14px);
+  left: calc(var(--tower-x) * var(--w));
+  width: calc(var(--tower-w) * var(--w));
+  color: var(--soft);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.fighter[data-side="right"] .who {
+  right: calc(var(--tower-x) * var(--w));
+  left: auto;
+}
+
+/* The name is as large as its longest part allows. */
+.who a {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--white);
+  font: 800
+    clamp(0.72rem, var(--tower-w) * var(--w) * 1.6 / var(--longest), 1.35rem) /
+    1.05 var(--head);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.who a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* The score, in the dark of the eclipse. */
+.tally {
+  position: absolute;
+  top: calc(var(--sun-y) * var(--h));
+  left: 50%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.12em;
+  align-items: center;
+  width: calc(var(--sun-r) * var(--w) * 1.7);
+  font: 800 calc(var(--sun-r) * var(--w) * 0.78) / 1 var(--head);
+  letter-spacing: -0.03em;
+  transform: translate(-50%, -50%);
+}
+
+.tally span {
+  text-align: right;
+  animation: pop 0.42s var(--out);
+}
+
+.tally span:last-child {
+  text-align: left;
+}
+
+.tally i {
+  font-style: normal;
+  opacity: 0.6;
+  translate: 0 -0.06em;
+}
+
+@keyframes pop {
+  from {
+    scale: 1.6;
+  }
+}
+
+/* A round: its value on the front of either block, its name between them. */
+.rounds li {
+  position: absolute;
+  top: calc((var(--block-y) + var(--i) * var(--block-step)) * var(--h));
+  right: calc(var(--tower-x) * var(--w));
+  left: calc(var(--tower-x) * var(--w));
+  display: grid;
+  grid-template-columns:
+    calc(var(--tower-w) * var(--w)) minmax(0, 1fr)
+    calc(var(--tower-w) * var(--w));
+  align-items: center;
+  height: calc(var(--block-h) * var(--h));
+}
+
+.rounds b {
+  grid-row: 1;
+  grid-column: 3;
+  padding: 0 0.65em;
+  color: #d3dbf5;
+  font-size: clamp(0.95rem, var(--h) * 0.026, 1.6rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.rounds b[data-side="left"] {
+  grid-column: 1;
+  text-align: right;
+}
+
+.rounds li[data-on] b {
+  opacity: 0.72;
+}
+
+.rounds li[data-on] b[data-won] {
+  color: #fff;
+  font-weight: 750;
+  opacity: 1;
+  text-shadow: 0 0 10px rgb(4 7 22 / 0.7);
+}
+
+.rounds li[data-on] b[data-tie] {
+  opacity: 0.9;
+}
+
+.rounds b[data-hidden] {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.name {
+  grid-row: 1;
+  grid-column: 2;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  text-shadow:
+    0 0 6px var(--night),
+    0 0 14px var(--night);
+}
+
+.name small {
+  display: block;
+  color: #dfe6fb;
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+
+/* Without WebGL the blocks are painted here. */
+.stage[data-state="still"] .rounds b {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.stage[data-state="still"] .rounds b[data-side="left"] {
+  justify-content: flex-end;
+}
+
+.stage[data-state="still"] .rounds b[data-won] {
+  --own: var(--right);
+  background: color-mix(in srgb, var(--own) 45%, transparent);
+  box-shadow: inset 0 0 0 2px var(--own);
+}
+
+.stage[data-state="still"] .rounds b[data-won][data-side="left"] {
+  --own: var(--left);
+}
+
+/* Who won, and passing it on. The line breaks after the name, not in it. */
+.verdict {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  margin-top: calc(var(--h) * -0.055);
+  padding: 0 var(--gutter) 44px;
+  text-align: center;
+  transition: opacity 0.5s;
+}
+
+.verdict > p {
+  max-width: 18em;
+  font: 800 clamp(1.7rem, 8cqw, 2.6rem) / 1.02 var(--head);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0 24px var(--night);
+  text-wrap: balance;
+}
+
+.verdict > p > span {
+  display: inline-block;
+}
+
+.share {
+  display: flex;
+  gap: 8px;
+}
+
+.share > * {
+  min-width: 8em;
+  padding: 11px 18px;
+  border-radius: 4px;
+  background: #1a2450;
+  font-weight: 650;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.share > *:hover {
+  background: #26336b;
+}
+
+.share > a {
+  background: var(--white);
+  color: var(--ink);
+}
+
+.share > a:hover {
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(244 246 255 / 0.2);
+}
+
+.share > *:active {
+  transform: translateY(1px);
+}
+
+/* The verdict waits for the last round, and everything for the picture. */
+.stage:not([data-done]) .verdict,
+.stage[data-state="dark"] :is(.verdict, .tally, .rounds, .fighter > img) {
+  opacity: 0;
+}
+
+.stage:not([data-done]) .share {
+  pointer-events: none;
+}
+
+@container (min-width: 901px) {
+  .stage {
+    --ratio: calc(16 / 9);
+    --room: clamp(600px, 100svh - var(--bar), 88cqw);
+    /* It covers the window, but the towers always fit in. */
+    --w: min(
+      max(100cqw, var(--room) * var(--ratio)),
+      var(--room) * var(--ratio) * 1.12
+    );
+    --tower-x: 0.20857;
+    --tower-w: 0.2;
+    --block-y: 0.39116;
+    --block-step: 0.06093;
+    --block-h: 0.0528;
+    --face-x: 0.25943;
+    --face-y: 0.20433;
+    --face-w: 0.09828;
+    --sun-y: 0.2483;
+    --sun-r: 0.0768;
+    height: var(--room);
+  }
+
+  .scene {
+    position: absolute;
+    top: calc((var(--room) - var(--h)) * 0.72);
+    left: calc((100cqw - var(--w)) / 2);
+  }
+
+  .lights {
+    mask-image: none;
+  }
+
+  .lights canvas,
+  .lights img {
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 clamp(0px, (100cqw - var(--w)) * 99, 160px),
+      #000 calc(100% - clamp(0px, (100cqw - var(--w)) * 99, 160px)),
+      transparent
+    );
+  }
+
+  .who {
+    bottom: calc((1 - var(--face-y)) * var(--h) + 20px);
+    font-size: 1em;
+  }
+
+  .who a {
+    font-size: clamp(
+      1rem,
+      var(--tower-w) * var(--w) * 1.35 / var(--longest),
+      var(--h) * 0.036
+    );
+  }
+
+  .name {
+    font-size: clamp(0.85rem, var(--h) * 0.019, 1.2rem);
+  }
+
+  .name small {
+    font-size: 0.84em;
+  }
+
+  .verdict {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    gap: 28px;
+    align-items: center;
+    justify-content: center;
+    height: calc(var(--h) * 0.1);
+    margin: 0;
+    padding: 0 var(--gutter) 8px;
+  }
+
+  .verdict > p {
+    max-width: none;
+    font-size: clamp(1.8rem, var(--h) * 0.044, 3.2rem);
+  }
+}
+
+/* ── Under the towers ───────────────────────────────────────────────────── */
+.counted {
+  display: grid;
+  gap: 12px;
+  max-width: 34em;
+  margin-top: 16px;
+  color: var(--soft);
+}
+
+.counted a {
+  color: var(--white);
+}
+
+.counted a,
+.message a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* ── Nothing to show: loading, no such player, GitHub is busy ───────────── */
+.message {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: calc(100svh - var(--bar));
+  padding: 48px var(--gutter);
+  text-align: center;
+}
+
+.message h1 {
+  margin-top: 34px;
+  font: 800 clamp(2.4rem, 11cqw, 5rem) / 0.95 var(--head);
+  letter-spacing: -0.04em;
+}
+
+.message p {
+  max-width: 30em;
+  margin-top: 14px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.message .share {
+  margin-top: 26px;
+}
+
+.message .share a {
+  text-decoration: none;
+}
+
+.message form {
+  text-align: left;
+}
+
+/* The eclipse on its own. */
+.ring {
+  width: clamp(110px, 30cqw, 170px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #ffd9b3,
+    0 0 14px 2px var(--left, #ff8f33),
+    0 0 70px 6px rgb(255 143 51 / 0.35),
+    inset 0 0 12px rgb(255 143 51 / 0.5);
+}
+
+.ring[data-out] {
+  box-shadow:
+    0 0 0 2px #46527c,
+    0 0 40px rgb(95 155 255 / 0.18);
+}
+
+.ring[data-wait] {
+  animation: breathe 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring[data-wait] {
+    animation: none;
+  }
+}

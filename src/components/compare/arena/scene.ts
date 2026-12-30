@@ -2,7 +2,7 @@
  * The pyramid: a pillar for every developer, lit in the browser, with a flag
  * on whoever is pointed at and a card for whoever is clicked.
  */
-import { playerCard } from "./card";
+import { holdPage, playerCard } from "./card";
 import { lightField, type Field } from "./field";
 import { face, nth, type Fighter } from "./fighters";
 import { calm, clamp } from "./motion";
@@ -302,6 +302,7 @@ export function runScene(
       window.clearTimeout(ready);
       field?.stop();
       if (dialog.open) dialog.close();
+      holdPage(false);
     },
   };
 }

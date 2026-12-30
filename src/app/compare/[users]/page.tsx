@@ -1,32 +1,19 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
-import TierBadge from "@/components/gamification/TierBadge";
-import LevelChip from "@/components/gamification/LevelChip";
-import DuelRounds from "@/components/compare/DuelRounds";
-import RematchForm from "@/components/compare/RematchForm";
-import CopyLinkButton from "@/components/CopyLinkButton";
+import arena from "@/components/compare/arena/arena.module.css";
+import DuelStage from "@/components/compare/duel/DuelStage";
+import NewDuel from "@/components/compare/duel/NewDuel";
+import css from "@/components/compare/duel/duel.module.css";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
-import {
-  duelPath,
-  duelShareText,
-  parseDuelSlug,
-  scoreDuel,
-  type DuelFighter,
-  type Side,
-} from "@/lib/duel";
+import { duelPath, duelShareText, parseDuelSlug, scoreDuel } from "@/lib/duel";
 import { getDuelFighter } from "@/lib/duel-data";
-import GitHubBusy from "@/components/GitHubBusy";
 import { isGitHubBusyError } from "@/lib/github-busy";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live";
-const SIDE_COLOR: Record<Side, string> = {
-  left: "var(--accent)",
-  right: "#fb7185",
-};
 
 function parse(slug: string) {
   return parseDuelSlug(slug, isValidGitHubUsername);
@@ -81,7 +68,7 @@ export default async function DuelPage({
     fighters = await Promise.all(parsed.map(getDuelFighter));
   } catch (error) {
     if (!isGitHubBusyError(error)) throw error;
-    return <GitHubBusy retryHref={canonical} what="this duel" />;
+    return <GitHubBusy retryHref={canonical} />;
   }
   const [left, right] = fighters;
   if (!left || !right) {
@@ -95,192 +82,49 @@ export default async function DuelPage({
   }
 
   const result = scoreDuel(left, right);
-  const url = `${BASE_URL}${canonical}`;
-  const shareText = duelShareText(left, right, result);
-  const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(`${url}?utm_source=x&utm_medium=social&utm_campaign=duel`)}`;
-  const winner = result.winner
-    ? result.winner === "left"
-      ? left
-      : right
-    : null;
+  const estimated = [left, right].filter((f) => f.rank && f.rankEstimated);
 
   return (
-    <div className="pb-10">
-      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-        Duel
-      </p>
+    <div className={arena.arena}>
       <h1 className="sr-only">
         @{left.login} vs @{right.login}
       </h1>
-
-      {/* Fighters */}
-      <section
-        aria-label="Fighters"
-        className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-6"
-      >
-        <Fighter fighter={left} side="left" />
-        <span
-          aria-hidden="true"
-          className="font-pixel text-4xl text-[var(--foreground)] [text-shadow:3px_3px_0_var(--accent),-3px_-3px_0_#fb7185] sm:text-6xl"
-        >
-          VS
-        </span>
-        <Fighter fighter={right} side="right" />
-      </section>
-
-      {/* Verdict */}
-      <section
-        aria-label="Result"
-        className="px-frame px-scanlines mt-8 bg-[var(--card)] px-4 py-6 text-center"
-        style={
-          winner
-            ? { ["--px-c" as string]: SIDE_COLOR[result.winner as Side] }
-            : undefined
-        }
-      >
-        <p className="font-pixel text-xs uppercase tracking-[0.2em] text-[var(--muted-foreground)]">
-          {result.flawless ? "Flawless victory" : winner ? "Winner" : "Result"}
-        </p>
-        <p className="mt-2 font-pixel text-3xl uppercase leading-none text-[var(--card-foreground)] sm:text-5xl">
-          {winner ? (
-            <>
-              <span style={{ color: SIDE_COLOR[result.winner as Side] }}>
-                @{winner.login}
-              </span>{" "}
-              wins
-            </>
-          ) : (
-            "Draw"
-          )}
-        </p>
-        <p className="mt-3 font-pixel text-2xl tabular-nums text-[var(--card-foreground)]">
-          <span style={{ color: SIDE_COLOR.left }}>{result.wins.left}</span>
-          <span className="mx-3 text-[var(--muted-foreground)]">–</span>
-          <span style={{ color: SIDE_COLOR.right }}>{result.wins.right}</span>
-        </p>
-        <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-          rounds won · from public GitHub activity
-        </p>
-      </section>
-
-      {/* Rounds */}
-      <section aria-labelledby="rounds-heading" className="mt-8">
-        <h2
-          id="rounds-heading"
-          className="mb-3 font-pixel text-sm uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-        >
-          Round by round
-        </h2>
-        <div className="px-frame bg-[var(--border)]">
-          <DuelRounds
-            rounds={result.rounds}
-            leftLogin={left.login}
-            rightLogin={right.login}
-          />
-        </div>
-        <p className="mt-3 text-center text-sm text-[var(--muted-foreground)]">
-          Main language:{" "}
-          <strong className="text-[var(--card-foreground)]">
-            {left.topLanguage ?? "—"}
-          </strong>{" "}
-          vs{" "}
-          <strong className="text-[var(--card-foreground)]">
-            {right.topLanguage ?? "—"}
-          </strong>
-        </p>
-      </section>
-
-      {/* Share and rematch */}
-      <section
-        aria-labelledby="rematch-heading"
-        className="mt-10 grid gap-8 lg:grid-cols-[1fr_1.4fr]"
-      >
-        <div className="min-w-0">
-          <h2
-            id="rematch-heading"
-            className="font-pixel text-xl uppercase text-[var(--foreground)]"
-          >
-            Call it out
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-            {shareText}
-          </p>
-          <div className="-m-1 mt-4 flex flex-wrap items-center gap-2">
-            <a
-              href={xHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-btn"
-            >
-              Post on X
-            </a>
-            <CopyLinkButton url={url} />
-          </div>
-        </div>
-        <div className="min-w-0">
-          <h2 className="font-pixel text-xl uppercase text-[var(--foreground)]">
-            Rematch
-          </h2>
-          <div className="mt-3">
-            <RematchForm
-              defaultLeft={left.login}
-              defaultRight=""
-              submitLabel="New duel"
-            />
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function Fighter({ fighter, side }: { fighter: DuelFighter; side: Side }) {
-  const right = side === "right";
-  const rank =
-    fighter.rank === null
-      ? fighter.member && fighter.tier === null
-        ? "Not on the board"
-        : "Unranked"
-      : `${fighter.rankEstimated ? "~" : ""}#${fighter.rank} global${fighter.rankEstimated ? " (est.)" : ""}`;
-  return (
-    <div
-      className={`flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:gap-4 ${
-        right ? "sm:flex-row-reverse sm:text-right" : "sm:text-left"
-      }`}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
-      <img
-        src={`https://avatars.githubusercontent.com/${encodeURIComponent(fighter.login)}?s=192`}
-        alt=""
-        width={96}
-        height={96}
-        className="px-frame h-16 w-16 shrink-0 bg-[var(--control)] sm:h-24 sm:w-24"
-        style={{ ["--px-c" as string]: SIDE_COLOR[side] }}
+      <DuelStage
+        // A new pair starts from the first round.
+        key={canonical}
+        left={left}
+        right={right}
+        result={result}
+        url={`${BASE_URL}${canonical}`}
+        shareText={duelShareText(left, right, result)}
       />
-      <div className="min-w-0 max-w-full">
-        <p
-          className="font-pixel text-[10px] uppercase tracking-[0.16em]"
-          style={{ color: SIDE_COLOR[side] }}
-        >
-          Player {right ? 2 : 1}
-        </p>
-        <Link
-          href={`/u/${fighter.login.toLowerCase()}`}
-          className="block truncate font-mono text-base font-bold text-[var(--foreground)] hover:text-[var(--accent)] sm:text-xl"
-        >
-          @{fighter.login}
-        </Link>
-        <div
-          className={`mt-1 flex flex-wrap items-center justify-center gap-1.5 ${
-            right ? "sm:justify-end" : "sm:justify-start"
-          }`}
-        >
-          {fighter.tier && <TierBadge tier={fighter.tier} compact />}
-          <LevelChip level={fighter.level} />
-        </div>
-        <p className="mt-1 truncate text-xs text-[var(--muted-foreground)]">
-          {rank}
-        </p>
+
+      <div className={arena.more}>
+        <section aria-labelledby="next-heading">
+          <h2 id="next-heading">Who&apos;s next?</h2>
+          <NewDuel left={left.login} />
+        </section>
+        <section aria-labelledby="counted-heading">
+          <h2 id="counted-heading">What was counted</h2>
+          <div className={css.counted}>
+            <p>
+              Whoever has more takes the round, and most rounds win the duel.
+              Both sides come from public GitHub activity, measured the same
+              way. A stat that a DevTrack member hides on their profile is no
+              contest.
+            </p>
+            {estimated.length > 0 && (
+              <p>
+                {estimated.map((f) => f.login).join(" and ")}{" "}
+                {estimated.length === 1 ? "isn't" : "aren't"} on the board, so
+                the rank is where they would be.
+              </p>
+            )}
+            <p>
+              <Link href="/compare">See everyone on the pyramid</Link>
+            </p>
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -288,20 +132,38 @@ function Fighter({ fighter, side }: { fighter: DuelFighter; side: Side }) {
 
 function DuelUnavailable({ missing }: { missing: string[] }) {
   return (
-    <div className="mx-auto max-w-xl py-12 text-center">
-      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--destructive)]">
-        Player not found
-      </p>
-      <h1 className="mt-3 font-pixel text-3xl uppercase text-[var(--foreground)]">
-        No contest
-      </h1>
-      <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
-        {missing.map((m) => `@${m}`).join(" and ")}{" "}
-        {missing.length === 1 ? "isn't" : "aren't"} on GitHub, or made their
-        DevTrack profile private.
-      </p>
-      <div className="mt-8 text-left">
-        <RematchForm />
+    <div className={arena.arena}>
+      <div className={css.message}>
+        <div className={css.ring} data-out="" aria-hidden="true" />
+        <h1>No contest</h1>
+        <p>
+          {missing.map((m) => `@${m}`).join(" and ")}{" "}
+          {missing.length === 1 ? "isn't" : "aren't"} on GitHub, or made their
+          DevTrack profile private. Check the spelling, or pick somebody else.
+        </p>
+        <NewDuel />
+      </div>
+    </div>
+  );
+}
+
+/** GitHub is rate-limiting us; the next try usually works. */
+function GitHubBusy({ retryHref }: { retryHref: string }) {
+  return (
+    // data-github-busy tells the page cache to keep this only briefly.
+    <div className={arena.arena} data-github-busy="">
+      <div className={css.message}>
+        <div className={css.ring} aria-hidden="true" />
+        <h1>GitHub needs a breather</h1>
+        <p>
+          We hit GitHub&apos;s rate limit while loading this duel. It resets
+          within a minute or two.
+        </p>
+        <div className={css.share}>
+          <Link href={retryHref} prefetch={false}>
+            Try again
+          </Link>
+        </div>
       </div>
     </div>
   );

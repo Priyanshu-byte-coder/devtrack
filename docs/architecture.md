@@ -324,7 +324,7 @@ Components in `src/components/` are organized by feature:
 | `src/components/buddy/`               | Bit the mascot (`Buddy`, `PixelSprite`, `sprites.ts`) and `PixelLoader`                                               |
 | `src/components/pixel/`               | `PixelArt` icons                                                                                                      |
 | `src/components/profile/`             | `PlayerCard`, `GuestProfileView`, `ClaimProfileButton`                                                                |
-| `src/components/compare/`             | `DuelRounds`, `RematchForm`, `arena/` (the hub's pyramid, player card and duel form)                                  |
+| `src/components/compare/`             | `arena/` (the hub's pyramid, player card and duel form), `duel/` (a duel's towers, one block for each round)          |
 | `src/components/top/`                 | `TopBoardView`                                                                                                        |
 | `src/components/leaderboard/`         | `LeaderboardFilters`, `Podium`                                                                                        |
 | `src/components/career-intelligence/` | `CareerIntelligence`, `ContributionAnalysisPanel`, `ResumePreview`, `RoleSelector`, `ExportPanel`                     |

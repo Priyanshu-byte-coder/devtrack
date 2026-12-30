@@ -487,6 +487,9 @@
   max-height: calc(100svh - 60px);
   padding: 26px;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #35437c transparent;
   border-radius: 8px;
   background: #0c1330;
   box-shadow: inset 0 0 0 1px var(--line);
@@ -569,6 +572,11 @@
   display: none;
 }
 
+/* A fight needs the room, and "next" would walk out of it. */
+.dialog[data-view="fight"] :is(.score, nav) {
+  display: none;
+}
+
 .sheet dl {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -603,11 +611,12 @@
   flex: 1 1 auto;
   place-items: center;
   min-height: 46px;
-  padding: 0 16px;
+  padding: 6px 16px;
   border-radius: 4px;
   background: #1a2450;
   font-weight: 600;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .actions > *:hover {
@@ -681,16 +690,15 @@
 
 .sheet nav b {
   display: block;
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 /* The duel: both start in the middle and push outwards, a round at a time. */
 .sides {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   margin-top: 22px;
@@ -705,12 +713,13 @@
 
 .sides p:last-child {
   justify-content: flex-end;
+  text-align: right;
 }
 
 .sides b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .sides .tally {
@@ -891,9 +900,13 @@
 }
 
 .pairs a > span span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.pairs a > span:last-child span {
+  text-align: right;
 }
 
 .pairs a > b {

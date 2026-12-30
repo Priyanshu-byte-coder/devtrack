@@ -17,6 +17,7 @@ export default function DuelForm({
   defaultLeft,
   defaultRight,
   defaultError,
+  submitLabel = "Fight",
   onName,
   go,
 }: {
@@ -24,8 +25,9 @@ export default function DuelForm({
   defaultLeft: string;
   defaultRight: string;
   defaultError: string | null;
+  submitLabel?: string;
   /** Whose name a field holds now, or -1 for nobody on the board. */
-  onName: (side: Side, index: number) => void;
+  onName?: (side: Side, index: number) => void;
   go: (path: string) => void;
 }) {
   const id = useId();
@@ -41,7 +43,7 @@ export default function DuelForm({
     setNames({ ...names, [side]: text });
     setActive(-1);
     setError(null);
-    onName(side, indexOf(fighters, text));
+    onName?.(side, indexOf(fighters, text));
   };
   const choose = (side: Side, index: number) => {
     write(side, fighters[index].name);
@@ -150,7 +152,7 @@ export default function DuelForm({
       {field("left", "Player 1")}
       {field("right", "Player 2")}
       <button type="submit" className={css.fightButton}>
-        Fight
+        {submitLabel}
       </button>
       <p
         id={`${id}-hint`}

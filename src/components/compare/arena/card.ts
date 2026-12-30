@@ -40,6 +40,11 @@ const ROUNDS: [Stat, string][] = [
 ];
 const BACK = "translateZ(calc(var(--slot) / -2))";
 
+/** Keeps the page behind an open card from scrolling. */
+export function holdPage(on: boolean) {
+  document.documentElement.style.overflow = on ? "hidden" : "";
+}
+
 const rolling = new WeakMap<HTMLElement, number>();
 /** Counts an element's number to a new value. */
 function roll(el: HTMLElement, to: number, ms: number) {
@@ -71,6 +76,7 @@ export function playerCard(
   const sheet = get("sheet");
   const fly = get("fly");
   const cube = get("cube");
+  const slot = get("slot");
   let index = -1;
   let place: Place;
   let fight = 0;
@@ -82,15 +88,15 @@ export function playerCard(
 
   /** The way between a pillar and the portrait's place, as keyframes. */
   const path = () => {
-    const slot = get("slot").getBoundingClientRect();
-    const size = place.size / slot.width;
-    const cx = slot.left + slot.width / 2;
-    const cy = slot.top + slot.height / 2;
+    const box = slot.getBoundingClientRect();
+    const size = place.size / box.width;
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
     const at = ([x, y]: [number, number], up: number, scale: number) =>
       `translate(${(x - cx).toFixed(1)}px, ${(y - cy - up).toFixed(1)}px) scale(${scale.toFixed(3)})`;
     return {
       rest: at(place.now, -place.size / 2, size),
-      up: at(place.then, slot.height * 1.5, 1.35),
+      up: at(place.then, box.height * 1.5, 1.35),
       low: at(place.then, 0, size * 1.5),
     };
   };
@@ -135,6 +141,8 @@ export function playerCard(
     fight++;
     for (const each of ["stats", "ask", "fight"])
       get(each).hidden = each !== name;
+    dialog.dataset.view = name;
+    sheet.scrollTop = 0;
   }
 
   function fill() {
@@ -186,10 +194,11 @@ export function playerCard(
     if (!fighters[next] || closing || (dialog.open && next === index)) return;
     const first = !dialog.open;
     index = next;
+    // First, because without its scrollbar the page is a little wider.
+    holdPage(true);
     place = aim(index);
     fill();
     if (first) dialog.showModal();
-    sheet.scrollTop = 0;
     lift(first);
   }
 
@@ -232,6 +241,7 @@ export function playerCard(
     }
     closing = false;
     index = -1;
+    holdPage(false);
     aim(-1);
   }
 
@@ -367,12 +377,25 @@ export function playerCard(
     },
     { signal }
   );
+  // The block lies on top of the sheet, so that it can fly in from outside.
+  // It goes along when the sheet scrolls, and disappears at the sheet's edge.
+  sheet.addEventListener(
+    "scroll",
+    () => {
+      const by = sheet.scrollTop;
+      slot.style.transform = by ? `translateY(${-by}px)` : "";
+      slot.style.clipPath = by
+        ? `inset(${Math.max(0, by - slot.offsetTop)}px -40px -40px)`
+        : "";
+    },
+    { signal, passive: true }
+  );
   // The block leans towards the pointer.
   dialog.addEventListener(
     "pointermove",
     (event) => {
       if (event.pointerType !== "mouse" || calm()) return;
-      const box = get("slot").getBoundingClientRect();
+      const box = slot.getBoundingClientRect();
       const lean = (v: number, most: number) =>
         `${clamp(v / 9, -most, most).toFixed(1)}deg`;
       cube.style.setProperty(

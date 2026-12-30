@@ -10,7 +10,9 @@ test("a duel scores two developers round by round", async ({ page }) => {
     "@playwright-user vs @playwright-guest"
   );
   const result = page.getByRole("region", { name: "Result" });
-  await expect(result).toContainText("@playwright-user wins");
+  await expect(result).toContainText("playwright-user wins");
+  // The rounds are lit one by one; the score counts along with them.
+  await expect(result).toHaveAttribute("data-done", "");
   // Members' hidden widgets sit their rounds out. Only the visible copy:
   // after the redirect to the lowercase URL, Next can keep the previous
   // render in the DOM, hidden, for a moment.
@@ -28,6 +30,14 @@ test("a duel scores two developers round by round", async ({ page }) => {
 test("a duel with an unknown player is a no contest", async ({ page }) => {
   await page.goto("/compare/playwright-user-vs-nobody-here-123");
   await expect(page.getByRole("heading", { name: "No contest" })).toBeVisible();
+  // The next try starts right there.
+  const form = page.getByRole("form", { name: "Start a duel" });
+  await form.getByLabel("Player 1").fill("playwright-user");
+  await form.getByLabel("Player 2").fill("playwright-guest");
+  await form.getByRole("button", { name: "New duel" }).click();
+  await expect(page).toHaveURL(
+    /\/compare\/playwright-user-vs-playwright-guest$/
+  );
 });
 
 test("the compare hub starts a duel", async ({ page }) => {
@@ -95,8 +105,11 @@ test("a pillar opens a player card and plays a duel", async ({ page }) => {
   await expect(
     card.getByRole("link", { name: "See the full duel" })
   ).toHaveAttribute("href", "/compare/octocat-vs-playwright-user");
+  // The page behind stays where it is while the card is open.
+  await expect(page.locator("html")).toHaveCSS("overflow", "hidden");
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
+  await expect(page.locator("html")).not.toHaveCSS("overflow", "hidden");
 });
 
 test("the duel form works before the page's script has loaded", async ({
