@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import DocPage, { type DocSection } from "@/components/doc/DocPage";
+import { PERMISSIONS, READ_ONLY_NOTE } from "@/content/permissions";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
@@ -12,6 +13,10 @@ const SECTIONS: DocSection[] = [
   {
     title: "Information We Collect",
     body: "DevTrack may collect information required for authentication, account management, and platform functionality. This can include GitHub profile information, contribution statistics, repository activity, and user preferences.",
+  },
+  {
+    title: "GitHub Permissions",
+    body: `${PERMISSIONS.map(({ name, scope, use }) => `${name} (${scope}): ${use}`).join("\n\n")}\n\n${READ_ONLY_NOTE} You can revoke access at any time in your GitHub settings.`,
   },
   {
     title: "Public Profile and Leaderboard",

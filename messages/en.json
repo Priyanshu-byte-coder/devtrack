@@ -253,8 +253,8 @@
       "monthSeason": "{month} season",
       "notOnLeaderboardTitle": "You're not on the leaderboard yet",
       "notOnLeaderboardDescription": "Make your profile public and join the leaderboard to get a tier, earn XP and see how you rank against developers worldwide.",
-      "joiningLeaderboardTitle": "You're joining the leaderboard",
-      "joiningLeaderboardDescription": "We're adding your stats now. Your rank, tier and score will show up here shortly.",
+      "joiningLeaderboardTitle": "Counting your year",
+      "joiningLeaderboardDescription": "Your rank, tier and score show up here by themselves.",
       "joinLeaderboard": "Join the leaderboard",
       "seeWhosOnIt": "See who's on it",
       "addToReadme": "Add to your README →",
@@ -263,7 +263,14 @@
       "scoreOutOfThousand": "{score} / 1000 score",
       "xpAppearsAfterUpdate": "XP appears after the next daily update.",
       "bestThisFar": "Best this far: {tier}",
-      "bestRank": "best rank #{rank}"
+      "bestRank": "best rank #{rank}",
+      "rankReadyTitle": "Your rank is in",
+      "rankReadyDescription": "Putting it on the board…",
+      "rankLateTitle": "Your rank isn't ready yet",
+      "rankLateDescription": "GitHub is taking its time. Your rank will be here within a few hours.",
+      "rankPrivateTitle": "Your profile is private",
+      "rankPrivateDescription": "Only public profiles on the leaderboard get a rank.",
+      "checkRankAgain": "Check again"
     },
     "nextTier": {
       "title": "Next tier quest",
@@ -489,7 +496,42 @@
     "readTheCode": "read the code",
     "demoModeHeading": "Demo mode: sign-in is off",
     "demoModeSignInOff": "pnpm dev:demo runs without a GitHub OAuth app, so signing in would end on a GitHub 404. Explore the public pages on sample data, or follow DEVELOPMENT.md to set up OAuth and run pnpm dev.",
-    "demoModeExplore": "Explore the leaderboard"
+    "demoModeExplore": "Explore the leaderboard",
+    "reasonClaim": "Sign in to claim your profile and see your rank.",
+    "reasonDuel": "Sign in and the duel is on.",
+    "reasonRecap": "Sign in to play back your year in code.",
+    "reasonPlace": "Sign in to see your rank where you live.",
+    "reasonBoard": "Sign in to see where you stand on the board.",
+    "reasonReadme": "Sign in and your README badges are filled in for you.",
+    "continueAs": "Continue as @{login}",
+    "signInAgain": "Sign in with GitHub again",
+    "notFinishedHeading": "Sign-in didn't finish",
+    "callbackError": "If you pressed Cancel, nothing was shared.",
+    "lookAround": "Look around without signing in",
+    "permissionsHeading": "What GitHub will ask for",
+    "permissions": {
+      "repositories": {
+        "name": "Repositories",
+        "use": "Counts your commits, pull requests and languages, private ones included."
+      },
+      "organizations": {
+        "name": "Organizations",
+        "use": "Lets you filter your stats by organization."
+      },
+      "discussions": {
+        "name": "Discussions",
+        "use": "Counts the discussions you take part in."
+      },
+      "email": {
+        "name": "Email",
+        "use": "Sends your weekly summary. Turn it off any time."
+      },
+      "profile": {
+        "name": "Profile",
+        "use": "Reads your username, photo and contribution calendar."
+      }
+    },
+    "readOnlyNote": "GitHub has no read-only version of repository access, so its page also mentions writing. DevTrack only reads: it never writes to your repositories."
   },
   "careerIntelligence": {
     "openSavedResume": {

@@ -5,6 +5,14 @@
   font-size: clamp(30px, 3vw, 42px);
 }
 
+/* A long username still fits a phone. */
+.nd a.si-go {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 .nd .si-go:disabled {
   background: var(--accent-secondary);
   cursor: wait;
@@ -20,8 +28,45 @@
   color: var(--muted-foreground);
 }
 
+.si-hero .nd-hero__copy > .si-why {
+  color: var(--foreground);
+  font-size: clamp(20px, 1.7vw, 24px);
+  line-height: 1.35;
+}
+
 .nd-hero__copy > .si-terms {
   margin-top: 16px;
+  font-size: 16px;
+}
+
+/* What GitHub's page asks for, and what for. */
+.nd .si-hero .si-asks {
+  max-width: 580px;
+  margin-top: 30px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.si-asks dl {
+  display: grid;
+  gap: 7px;
+  margin-block: 12px 14px;
+}
+
+.si-asks dl > div {
+  display: grid;
+  grid-template-columns: 138px 1fr;
+  gap: 0 14px;
+  align-items: baseline;
+}
+
+.si-asks dt {
+  font: 400 27px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.si-asks > p {
+  color: var(--muted-foreground);
   font-size: 16px;
 }
 
@@ -37,6 +82,16 @@
 .si-note[data-error] {
   border-color: var(--c-red);
   background: #1c0a0f;
+}
+
+.si-note[data-calm] {
+  border-color: var(--c-cyan);
+  background: #06141a;
+}
+
+.si-note[data-calm] .nd-link {
+  display: inline-block;
+  padding-block: 10px;
 }
 
 .si-note b {
@@ -114,6 +169,14 @@
     width: 100%;
     min-height: 68px;
     padding-inline: 10px;
+  }
+
+  .si-asks dl {
+    gap: 10px;
+  }
+
+  .si-asks dl > div {
+    grid-template-columns: 1fr;
   }
 
   /* The button before the scene's last pixel is gone, on any phone. */

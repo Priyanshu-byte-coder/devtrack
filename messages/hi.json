@@ -253,8 +253,8 @@
       "monthSeason": "{month} सीज़न",
       "notOnLeaderboardTitle": "आप अभी लीडरबोर्ड पर नहीं हैं",
       "notOnLeaderboardDescription": "टियर पाने, XP अर्जित करने और दुनिया भर के डेवलपर्स के मुकाबले अपनी रैंक देखने के लिए अपनी प्रोफ़ाइल सार्वजनिक करें और लीडरबोर्ड में शामिल हों।",
-      "joiningLeaderboardTitle": "आप लीडरबोर्ड में शामिल हो रहे हैं",
-      "joiningLeaderboardDescription": "हम अभी आपके आँकड़े जोड़ रहे हैं। आपकी रैंक, टियर और स्कोर जल्द ही यहाँ दिखेंगे।",
+      "joiningLeaderboardTitle": "आपका साल गिना जा रहा है",
+      "joiningLeaderboardDescription": "आपकी रैंक, टियर और स्कोर यहाँ अपने आप दिखेंगे।",
       "joinLeaderboard": "लीडरबोर्ड में शामिल हों",
       "seeWhosOnIt": "देखें कौन इस पर है",
       "addToReadme": "अपने README में जोड़ें →",
@@ -263,7 +263,14 @@
       "scoreOutOfThousand": "{score} / 1000 स्कोर",
       "xpAppearsAfterUpdate": "XP अगले दैनिक अपडेट के बाद दिखाई देगा।",
       "bestThisFar": "अब तक का सर्वश्रेष्ठ: {tier}",
-      "bestRank": "सर्वश्रेष्ठ रैंक #{rank}"
+      "bestRank": "सर्वश्रेष्ठ रैंक #{rank}",
+      "rankReadyTitle": "आपकी रैंक आ गई",
+      "rankReadyDescription": "इसे बोर्ड पर लगा रहे हैं…",
+      "rankLateTitle": "आपकी रैंक अभी तैयार नहीं है",
+      "rankLateDescription": "GitHub थोड़ा समय ले रहा है। आपकी रैंक कुछ घंटों में यहाँ होगी।",
+      "rankPrivateTitle": "आपकी प्रोफ़ाइल प्राइवेट है",
+      "rankPrivateDescription": "रैंक सिर्फ़ लीडरबोर्ड पर मौजूद सार्वजनिक प्रोफ़ाइलों को मिलती है।",
+      "checkRankAgain": "फिर से देखें"
     },
     "nextTier": {
       "title": "अगले टियर की क्वेस्ट",
@@ -489,7 +496,42 @@
     "readTheCode": "कोड पढ़ें",
     "demoModeHeading": "डेमो मोड: साइन-इन बंद है",
     "demoModeSignInOff": "pnpm dev:demo बिना GitHub OAuth ऐप के चलता है, इसलिए साइन-इन करने पर GitHub 404 दिखेगा। सैंपल डेटा पर सार्वजनिक पेज देखें, या OAuth सेट करने और pnpm dev चलाने के लिए DEVELOPMENT.md देखें।",
-    "demoModeExplore": "लीडरबोर्ड देखें"
+    "demoModeExplore": "लीडरबोर्ड देखें",
+    "reasonClaim": "अपनी प्रोफ़ाइल क्लेम करने और अपनी रैंक देखने के लिए साइन इन करें।",
+    "reasonDuel": "साइन इन करें और मुकाबला शुरू।",
+    "reasonRecap": "कोड में अपना साल फिर से देखने के लिए साइन इन करें।",
+    "reasonPlace": "अपने इलाके में अपनी रैंक देखने के लिए साइन इन करें।",
+    "reasonBoard": "बोर्ड पर अपनी जगह देखने के लिए साइन इन करें।",
+    "reasonReadme": "साइन इन करें और आपके README बैज अपने आप भर जाएँगे।",
+    "continueAs": "@{login} के रूप में जारी रखें",
+    "signInAgain": "GitHub से फिर साइन इन करें",
+    "notFinishedHeading": "साइन-इन पूरा नहीं हुआ",
+    "callbackError": "अगर आपने Cancel दबाया था, तो कुछ भी साझा नहीं हुआ।",
+    "lookAround": "बिना साइन इन किए देखें",
+    "permissionsHeading": "GitHub क्या अनुमति माँगेगा",
+    "permissions": {
+      "repositories": {
+        "name": "रिपॉज़िटरी",
+        "use": "आपके कमिट, पुल रिक्वेस्ट और भाषाएँ गिनता है, प्राइवेट भी।"
+      },
+      "organizations": {
+        "name": "संगठन",
+        "use": "आप अपने आँकड़े संगठन के हिसाब से देख सकते हैं।"
+      },
+      "discussions": {
+        "name": "डिस्कशन",
+        "use": "जिन चर्चाओं में आप हिस्सा लेते हैं, उन्हें गिनता है।"
+      },
+      "email": {
+        "name": "ईमेल",
+        "use": "आपका साप्ताहिक सारांश भेजता है। इसे कभी भी बंद करें।"
+      },
+      "profile": {
+        "name": "प्रोफ़ाइल",
+        "use": "आपका यूज़रनेम, फ़ोटो और योगदान कैलेंडर पढ़ता है।"
+      }
+    },
+    "readOnlyNote": "GitHub में रिपॉज़िटरी के लिए केवल पढ़ने वाली अनुमति नहीं है, इसलिए उसका पेज लिखने का भी ज़िक्र करता है। DevTrack केवल पढ़ता है: वह आपकी रिपॉज़िटरी में कभी कुछ नहीं लिखता।"
   },
   "careerIntelligence": {
     "openSavedResume": {
