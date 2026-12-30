@@ -18,6 +18,9 @@ const PRIVATE_PATHS = [
   "/compare?vs=",
 ];
 
+/** Cards people made for themselves: link previews and image search load them. */
+const PUBLIC_PATHS = ["/", "/api/badge/card/"];
+
 /**
  * AI search and answer engines, named so DevTrack can be found and cited in
  * ChatGPT, Claude, Perplexity, Gemini and Apple Intelligence answers. The
@@ -61,8 +64,8 @@ const BLOCKED_CRAWLERS = [
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: "*", allow: "/", disallow: PRIVATE_PATHS },
-      { userAgent: AI_CRAWLERS, allow: "/", disallow: PRIVATE_PATHS },
+      { userAgent: "*", allow: PUBLIC_PATHS, disallow: PRIVATE_PATHS },
+      { userAgent: AI_CRAWLERS, allow: PUBLIC_PATHS, disallow: PRIVATE_PATHS },
       { userAgent: BLOCKED_CRAWLERS, disallow: "/" },
     ],
     sitemap: `${BASE_URL}/sitemap.xml`,

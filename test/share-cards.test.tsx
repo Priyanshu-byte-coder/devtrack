@@ -17,6 +17,13 @@ import {
 } from "@/lib/gamification/share-card";
 import { SiteCard, WrappedCard, titleLines } from "@/lib/og/site-card";
 import { TIERS } from "@/lib/gamification/scoring";
+import {
+  CARD_ACCENTS,
+  CARD_SCENES,
+  CARD_STATS,
+  type CardAccent,
+} from "@/lib/gamification/card-spec";
+import { StreakCard } from "@/lib/gamification/streak-card";
 import { cardArt } from "@/lib/og/card-files";
 import { cardResponse, shareCardResponse } from "@/lib/og/card-response";
 import type { DuelFighter, DuelResult } from "@/lib/duel";
@@ -122,6 +129,13 @@ describe("share card", () => {
       "tower-orange",
     ])
       expect(existsSync(join(PUBLIC, "og/art", `${art}.png`)), art).toBe(true);
+    // The studio's backdrops, each with its small copy for the buttons.
+    for (const look of LOOKS)
+      for (const tier of TIERS) {
+        const art = artFor({ ...ranked, tier }, { ...look, stats: [] });
+        for (const file of [`art/${art}.png`, `thumb/${art}.webp`])
+          expect(existsSync(join(PUBLIC, "og", file)), file).toBe(true);
+      }
     for (const font of ["jersey-10", "chakra-petch-600"])
       // TrueType, which is all the card renderer reads.
       expect(
@@ -136,6 +150,13 @@ describe("share card", () => {
     expect(fitSize("A", 500, 90)).toBe(90);
   });
 });
+
+const LOOKS = CARD_SCENES.flatMap((scene) =>
+  (Object.keys(CARD_ACCENTS) as CardAccent[]).map((accent) => ({
+    scene,
+    accent,
+  }))
+);
 
 const LONG = "a-very-long-username-with-39-characters";
 const SIZES = [
@@ -154,6 +175,9 @@ const crowded: ShareCardData = {
   streak: 1234,
   commits: 123456,
   prs: 12345,
+  reviews: 23456,
+  opensource: 1234,
+  badges: 66,
 };
 const STATES: Array<[string, ShareCardData]> = [
   ["ranked", ranked],
@@ -162,7 +186,13 @@ const STATES: Array<[string, ShareCardData]> = [
   ["unranked", { state: "unranked", login: "octocat" }],
   ["unranked, long name", { state: "unranked", login: LONG }],
   ["guest", { state: "guest" }],
+  ["locked, long name", { state: "locked", login: LONG }],
 ];
+/** Every set of four numbers somebody can pick. */
+const FOURS = Array.from({ length: 256 }, (_, bits) =>
+  CARD_STATS.filter((_, i) => bits & (1 << i))
+).filter((stats) => stats.length === 4);
+const NAMES: Record<string, string> = { opensource: "OSS PRS" };
 const DUEL = {
   left: { login: "octocat-developer", tier: "platinum", level: 100 },
   right: { login: LONG, tier: "diamond", level: 62 },
@@ -194,6 +224,36 @@ describe("text size", () => {
         expect(size, text).toBeGreaterThanOrEqual(minText({ width }) - 1);
     }
   );
+
+  it.each(SIZES)(
+    "shows all four picked numbers, readable: $width x $height",
+    (size) => {
+      for (const stats of FOURS) {
+        const facts = sizes(
+          <ShareCard
+            data={crowded}
+            look={{ scene: "rocket", accent: "pink", stats }}
+            {...size}
+          />
+        ).filter(({ text }) => !/[a-z]/.test(text));
+        for (const stat of stats)
+          expect(facts.map((f) => f.text)).toContain(
+            NAMES[stat] ?? stat.toUpperCase()
+          );
+        for (const { size: px, text } of facts)
+          expect(px, `${stats}: ${text}`).toBeGreaterThanOrEqual(
+            minText(size) - 1
+          );
+      }
+    }
+  );
+
+  it("does the same for the streak card", () => {
+    for (const { size, text } of sizes(
+      <StreakCard current={1234} longest={1234} activeDays={3650} />
+    ))
+      expect(size, text).toBeGreaterThanOrEqual(minText({ width: 1200 }) - 1);
+  });
 
   it("does the same for a duel", () => {
     for (const { size, text } of sizes(<DuelCard {...DUEL} />))
@@ -289,6 +349,7 @@ describe("drawn cards", () => {
     return count;
   }
 
+  const BLANK = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')}`;
   const FACE = readFileSync(join(PUBLIC, "og/art/bit.png"));
   const face = `data:image/png;base64,${FACE.toString("base64")}`;
 
@@ -315,6 +376,54 @@ describe("drawn cards", () => {
     },
     20_000
   );
+
+  it.each(
+    SIZES.flatMap((size) =>
+      // One colour of each: the others are the same picture repainted.
+      CARD_SCENES.map((scene) => ({ size, scene }))
+    )
+  )(
+    "keeps the longest words off the $scene, $size.width x $size.height",
+    async ({ scene, size }) => {
+      const look = {
+        scene,
+        accent: "pink",
+        stats: ["commits", "reviews", "opensource", "badges"],
+      } as const;
+      const overlap = await covered(
+        (art) => (
+          <ShareCard
+            data={crowded}
+            look={look}
+            avatar={face}
+            art={art ? "art" : undefined}
+            {...size}
+          />
+        ),
+        [artFor(crowded, look)],
+        size
+      );
+      expect(overlap).toBe(0);
+    },
+    20_000
+  );
+
+  it("keeps the streak card's words off its rocket", async () => {
+    const overlap = await covered(
+      (art) => (
+        <StreakCard
+          current={128}
+          longest={1234}
+          activeDays={3650}
+          // Nothing to see, but the renderer wants a picture.
+          art={art ? "art" : BLANK}
+        />
+      ),
+      ["rocket-orange"],
+      SIZES[0]
+    );
+    expect(overlap).toBe(0);
+  }, 20_000);
 
   it("keeps a duel's words off the towers", async () => {
     // Its faces come from GitHub; answer those here.

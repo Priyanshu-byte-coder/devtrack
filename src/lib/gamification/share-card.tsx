@@ -16,6 +16,14 @@ import type { CSSProperties, ReactNode } from "react";
 import { BIT_TILE } from "./bit-tile";
 import { blockTextWidth } from "./block-font";
 import { TIER_STYLE } from "./tier-palette";
+import {
+  CARD_ACCENTS,
+  cardArtFor,
+  defaultCardStats,
+  type CardAccent,
+  type CardScene,
+  type CardStat,
+} from "./card-spec";
 import type { Tier } from "./scoring";
 import type { RankMovement } from "./ranking";
 
@@ -40,17 +48,30 @@ export type ShareCardData =
       streak: number | null;
       commits: number | null;
       prs: number | null;
+      /** Only read for cards that show them. */
+      reviews?: number | null;
+      opensource?: number | null;
+      badges?: number | null;
       /** A guest's would-be rank: they haven't joined, so it's an estimate. */
       estimated?: boolean;
     }
   /** On DevTrack, but without a rank to show. */
   | { state: "unranked"; login: string }
+  /** Someone who hasn't joined, on their own page: their rank is locked. */
+  | { state: "locked"; login: string }
   /** Nobody in particular: also the answer for private and unknown names. */
   | { state: "guest" };
 
 /** Pictures in public/og/art, all 960x840 and fading to the ground colour. */
 export type CardArt =
-  Tier | "ask" | "bit" | "climb" | "tower-cyan" | "tower-orange" | "year";
+  | Tier
+  | "ask"
+  | "bit"
+  | "climb"
+  | "tower-cyan"
+  | "tower-orange"
+  | "year"
+  | `${"rocket" | "arcade"}-${Tier | Exclude<CardAccent, "tier">}`;
 const ART_RATIO = 960 / 840;
 
 export const CARD_GROUND = "#020204";
@@ -63,6 +84,14 @@ const RED = "#ff5c74";
 const INK = "#03140a";
 
 const fmt = new Intl.NumberFormat("en-US");
+
+/** A number from ten thousand up in few letters, never rounded up: 123K. */
+function short(value: number): string {
+  if (value < 10_000) return fmt.format(value);
+  return value < 1_000_000
+    ? `${Math.floor(value / 1000)}K`
+    : `${Math.floor(value / 100_000) / 10}M`;
+}
 
 /** Font size to letter grid: Jersey 10 has 1400 units per em, 75 per pixel. */
 const GRID = 75 / 1400;
@@ -204,6 +233,7 @@ export function Art({
       width={Math.round(height * ART_RATIO)}
       height={height}
       alt=""
+      loading="lazy"
       style={{ position: "absolute", ...style }}
     />
   );
@@ -322,7 +352,13 @@ export function Avatar({
   return (
     <div style={{ display: "flex", padding: edge, background: frame }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- rendered by Satori, not the browser */}
-      <img src={src} width={size - edge * 2} height={size - edge * 2} alt="" />
+      <img
+        src={src}
+        width={size - edge * 2}
+        height={size - edge * 2}
+        alt=""
+        loading="lazy"
+      />
     </div>
   );
 }
@@ -347,25 +383,24 @@ function statSize(items: StatItem[], width: number, max: number): number {
 
 /**
  * Numbers in a row, each with what it counts beneath it, as large as fits.
- * The last ones are left out while the labels would be smaller than `min`.
+ * `choices` runs from the longest way to write them to the shortest: the first
+ * with no label below `min` is drawn.
  */
-function Stats({
-  items,
+export function Stats({
+  choices,
   width,
   max,
   min,
 }: {
-  items: StatItem[];
+  choices: StatItem[][];
   width: number;
   max: number;
   min: number;
 }) {
-  let shown = items;
-  while (
-    shown.length > 1 &&
-    Math.round(statSize(shown, width, max) * STAT_LABEL) < min
-  )
-    shown = shown.slice(0, -1);
+  const shown =
+    choices.find(
+      (items) => Math.round(statSize(items, width, max) * STAT_LABEL) >= min
+    ) ?? choices[choices.length - 1];
   if (shown.length === 0) return null;
   const size = statSize(shown, width, max);
   return (
@@ -453,7 +488,7 @@ interface Layout {
   /** The picture. */
   art: Omit<Box, "width">;
   title: number;
-  /** Zero when the rank joins the other numbers instead of its own line. */
+  /** Zero when the rank stands beside the tier instead of on its own line. */
   rank: number;
   stat: number;
 }
@@ -493,7 +528,7 @@ function layoutFor(size: CardSize, state: ShareCardData["state"]): Layout {
       art: { left: artLeft, top: Math.round(room * 0.012), height: art },
       title: Math.round(width * 0.235),
       rank: Math.round(width * 0.126),
-      stat: Math.round(width * 0.078),
+      stat: Math.round(width * 0.09),
     };
   }
   const banner = ratio > 2.4;
@@ -520,27 +555,41 @@ function layoutFor(size: CardSize, state: ShareCardData["state"]): Layout {
   };
 }
 
+/** What its owner chose for a card. */
+export interface CardLook {
+  scene: CardScene;
+  accent: CardAccent;
+  stats: readonly CardStat[];
+}
+
 /** Which picture a card needs. */
-export function artFor(data: ShareCardData): CardArt {
-  if (data.state === "ranked") return data.tier;
-  return data.state === "unranked" ? "climb" : "ask";
+export function artFor(data: ShareCardData, look?: CardLook): CardArt {
+  if (data.state === "guest" || data.state === "locked") return "ask";
+  return cardArtFor(
+    look ?? { scene: "trophy", accent: "tier" },
+    data.state === "ranked" ? data.tier : null
+  );
 }
 
 export function ShareCard({
   data,
+  look,
   art,
   avatar,
   ...size
 }: Partial<CardSize> & {
   data: ShareCardData;
-  /** Where the picture named by `artFor(data)` is: a data URI or a URL. */
+  look?: CardLook;
+  /** Where the picture named by `artFor(data, look)` is: a data URI or a URL. */
   art?: string;
   avatar?: string;
 }) {
   const card = { ...SHARE_CARD_SIZE, ...size };
   const l = layoutFor(card, data.state);
   const { avatar: face, name, stacked, ...who } = l.who;
-  const accent = data.state === "ranked" ? TIER_STYLE[data.tier].accent : CYAN;
+  const accent =
+    CARD_ACCENTS[look?.accent ?? "tier"] ??
+    (data.state === "ranked" ? TIER_STYLE[data.tier].accent : CYAN);
   const gap = Math.round(face * (stacked ? 0.14 : 0.23));
   return (
     <Card
@@ -579,13 +628,21 @@ export function ShareCard({
       )}
       <div style={{ display: "flex", position: "absolute", ...l.words }}>
         {data.state === "ranked" ? (
-          <Ranked data={data} layout={l} min={minText(card)} />
-        ) : data.state === "unranked" ? (
+          <Ranked
+            data={data}
+            stats={look?.stats}
+            accent={accent}
+            layout={l}
+            min={minText(card)}
+          />
+        ) : data.state !== "guest" ? (
           <Lines
-            lines={["IS ON", "DEVTRACK"]}
+            lines={
+              data.state === "locked" ? ["RANK", "#?"] : ["IS ON", "DEVTRACK"]
+            }
             width={l.words.width}
             height={l.words.height}
-            colors={[WHITE, CYAN]}
+            colors={[WHITE, accent]}
           />
         ) : (
           <Lines
@@ -643,21 +700,40 @@ export function Lines({
   );
 }
 
-/** How many of the member's own numbers fit at a readable size. */
-const MAX_STATS = 3;
+/** What each number is called on a card. */
+const STAT_LABELS: Record<CardStat, string> = {
+  score: "SCORE",
+  streak: "STREAK",
+  commits: "COMMITS",
+  prs: "PRS",
+  reviews: "REVIEWS",
+  level: "LEVEL",
+  opensource: "OSS PRS",
+  badges: "BADGES",
+};
+
+type RankedData = Extract<ShareCardData, { state: "ranked" }>;
+
+/** A number on a ranked card; null when it is hidden or not known. */
+export function statValue(data: RankedData, stat: CardStat): number | null {
+  return stat === "score" ? data.scoreV2 : (data[stat] ?? null);
+}
 
 function Ranked({
   data,
+  stats = defaultCardStats((stat) => statValue(data, stat) !== null),
+  accent,
   layout: l,
   min,
 }: {
-  data: Extract<ShareCardData, { state: "ranked" }>;
+  data: RankedData;
+  stats?: readonly CardStat[];
+  accent: string;
   layout: Layout;
   min: number;
 }) {
   const { width, height } = l.words;
-  const style = TIER_STYLE[data.tier];
-  const tier = style.label.toUpperCase();
+  const tier = TIER_STYLE[data.tier].label.toUpperCase();
   const move = data.movement;
   const moved =
     move.kind === "up"
@@ -667,39 +743,47 @@ function Ranked({
         : move.kind === "new"
           ? { text: "NEW", color: GREEN }
           : null;
-  const rank = `${data.estimated ? "~" : ""}#${fmt.format(data.rank)}`;
-  const of = `OF ${fmt.format(data.total)}`;
-  const score = fmt.format(data.scoreV2);
-  // The rank and the score always; what goes with the rank only while it
-  // can be read.
+  const rank = {
+    text: `${data.estimated ? "~" : ""}#${fmt.format(data.rank)}`,
+    color: WHITE,
+    scale: 1,
+  };
   const small = { scale: 0.6, gap: 0.12 };
-  const rankLine = (...more: LinePart[]): LinePart[] => [
-    { text: rank, color: WHITE, scale: 1 },
+  const total = {
+    text: `OF ${fmt.format(data.total)}`,
+    color: MUTED,
+    ...small,
+  };
+  const chosen = stats.flatMap((stat) => {
+    const value = statValue(data, stat);
+    return value === null ? [] : [{ label: STAT_LABELS[stat], value }];
+  });
+  const written = (write: (value: number) => string) =>
+    chosen.map(({ label, value }, i): StatItem => ({
+      label,
+      value: write(value),
+      color: i === 0 ? accent : undefined,
+    }));
+  const [full, compact] = [written(fmt.format), written(short)];
+  // A banner has no room for a third line, unless there are no numbers.
+  const ownLine = l.rank || (full.length === 0 ? Math.round(height * 0.55) : 0);
+  // Next to the rank: the first number, and more about the rank while it can
+  // all be read.
+  const rankLine = (
+    [first]: StatItem[],
+    more: LinePart[] = [],
+    label = small
+  ): LinePart[] => [
+    rank,
     ...more,
-    { text: score, color: style.accent, scale: 1, gap: 0.4 },
-    { text: "SCORE", color: MUTED, ...small },
+    ...(first
+      ? [
+          { text: first.value, color: accent, scale: 1, gap: 0.4 },
+          { text: first.label, color: MUTED, ...label },
+        ]
+      : []),
   ];
-  const total = { text: of, color: MUTED, ...small };
-  const stats: StatItem[] = [
-    ...(l.rank
-      ? []
-      : [
-          { label: of, value: rank },
-          { label: "SCORE", value: score, color: style.accent },
-        ]),
-    ...(
-      [
-        ["STREAK", data.streak],
-        ["COMMITS", data.commits],
-        ["PRS", data.prs],
-        ["LEVEL", data.level],
-      ] as const
-    )
-      .flatMap(([label, value]) =>
-        value === null ? [] : [{ label, value: fmt.format(value) }]
-      )
-      .slice(0, MAX_STATS),
-  ];
+  const moves = moved ? [{ ...moved, ...small }] : [];
   return (
     <div
       style={{
@@ -710,23 +794,45 @@ function Ranked({
         height,
       }}
     >
-      <Big size={fitSize(tier, width, l.title)} color={style.accent}>
-        {tier}
-      </Big>
-      {l.rank > 0 && (
+      {/* No fragments: the card renderer lays them out as one box. */}
+      {ownLine > 0 ? (
+        <Big size={fitSize(tier, width, l.title)} color={accent}>
+          {tier}
+        </Big>
+      ) : (
         <Line
           width={width}
-          max={l.rank}
+          max={l.title}
+          min={min}
+          choices={[[{ ...total, scale: 0.44 }], []].map((more) => [
+            { text: tier, color: accent, scale: 1 },
+            { ...rank, gap: 0.26 },
+            ...more,
+          ])}
+        />
+      )}
+      {ownLine > 0 && (
+        <Line
+          width={width}
+          // With no more numbers below it, it takes their place.
+          max={full.length > 1 || !l.rank ? ownLine : Math.round(l.rank * 1.5)}
           min={min}
           choices={[
-            ...(moved ? [rankLine({ ...moved, ...small }, total)] : []),
-            rankLine(total),
-            ...(moved ? [rankLine({ ...moved, ...small })] : []),
-            rankLine(),
+            ...(moved ? [rankLine(full, [...moves, total])] : []),
+            rankLine(full, [total]),
+            ...(moved ? [rankLine(full, moves)] : []),
+            rankLine(full),
+            rankLine(compact),
+            rankLine(compact, [], { scale: 0.7, gap: 0.1 }),
           ]}
         />
       )}
-      <Stats items={stats} width={width} max={l.stat} min={min} />
+      <Stats
+        choices={[full, compact].map((all) => all.slice(ownLine > 0 ? 1 : 0))}
+        width={width}
+        max={l.stat}
+        min={min}
+      />
     </div>
   );
 }
