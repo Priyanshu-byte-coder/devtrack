@@ -210,6 +210,22 @@ export function guestActivityStats(profile: GuestProfile): ActivityStats {
   };
 }
 
+/**
+ * What a page may show about someone who hasn't joined: score, tier and XP,
+ * but not the rank. Seeing a rank is the reason to sign up, so it only
+ * appears once the player is on the board.
+ */
+export type GuestScoreEstimate = Omit<GuestRankEstimate, "rank">;
+
+export function withoutRank(estimate: GuestRankEstimate): GuestScoreEstimate {
+  return {
+    total: estimate.total,
+    scoreV2: estimate.scoreV2,
+    tier: estimate.tier,
+    xp: estimate.xp,
+  };
+}
+
 export interface GuestRankEstimate {
   rank: number;
   /** People on the board once the guest joins it. */

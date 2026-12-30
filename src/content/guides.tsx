@@ -220,7 +220,8 @@ export const GUIDES: Guide[] = [
         <ol>
           <li>
             Look yourself up: every GitHub user has a page at{" "}
-            <code>devtrack.live/u/username</code> showing where they would rank.
+            <code>devtrack.live/u/username</code> with their streak, tier and
+            level.
           </li>
           <li>
             Sign in with GitHub to join the board. New players are listed
@@ -267,7 +268,7 @@ export const GUIDES: Guide[] = [
       },
       {
         q: "How can I see my GitHub rank?",
-        a: "Open devtrack.live/u/your-username to see where you would rank on the DevTrack global leaderboard, then sign in with GitHub to join it. You can filter by language and see weekly and monthly seasons.",
+        a: "Open devtrack.live/u/your-username to see your streak, tier and level, then sign in with GitHub to see your rank and join the DevTrack global leaderboard. You can filter by language and see weekly and monthly seasons.",
       },
       {
         q: "Who are the top GitHub developers in my country?",
