@@ -238,9 +238,11 @@ function Fighter({ fighter, side }: { fighter: DuelFighter; side: Side }) {
   const right = side === "right";
   const rank =
     fighter.rank === null
-      ? fighter.member && fighter.tier === null
-        ? "Not on the board"
-        : "Unranked"
+      ? !fighter.member
+        ? "Rank locked until they join"
+        : fighter.tier === null
+          ? "Not on the board"
+          : "Unranked"
       : `${fighter.rankEstimated ? "~" : ""}#${fighter.rank} global${fighter.rankEstimated ? " (est.)" : ""}`;
   return (
     <div

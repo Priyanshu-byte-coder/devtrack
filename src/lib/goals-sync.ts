@@ -206,6 +206,7 @@ export async function syncGoalsForUser(
     current?: number;
     title?: string;
     unit: string;
+    repo: string | null;
     recurrence: string;
     storedPeriodStart: string | null;
   }[] = [];
@@ -240,6 +241,7 @@ export async function syncGoalsForUser(
       current: goal.current,
       title: goal.title,
       unit: goal.unit,
+      repo: goal.repo ?? null,
       recurrence: goal.recurrence,
       storedPeriodStart: goal.period_start ?? null,
     });
@@ -263,14 +265,26 @@ export async function syncGoalsForUser(
           : {}),
       })
       .eq("id", update.id)
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .eq("unit", update.unit)
+      .eq("recurrence", update.recurrence);
+    if (typeof update.target === "number")
+      updateQuery = updateQuery.eq("target", update.target);
+    updateQuery = update.repo === null
+      ? updateQuery.is("repo", null)
+      : updateQuery.eq("repo", update.repo);
 
-    // A rollover may have happened while GitHub was counting activity.
+    // A scope edit or rollover may have happened while GitHub was counting.
     // Match the period we read so a stale count cannot enter the new period.
     updateQuery =
       update.storedPeriodStart === null
         ? updateQuery.is("period_start", null)
         : updateQuery.eq("period_start", update.storedPeriodStart);
+    // A newer sync can finish first without a period rollover. Never let an
+    // older snapshot overwrite it or trigger a second completion event.
+    updateQuery = updateQuery.or(
+      `last_synced_at.is.null,last_synced_at.lt.${end}`
+    );
     const { data, error } = isCompletionTransition
       ? await updateQuery.lt("current", update.target).select("id")
       : await updateQuery.select("id");

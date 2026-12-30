@@ -50,11 +50,15 @@ interface Goal {
   } | null;
 }
 
+// Synthwave's chart-7 matches its accent, so use its distinct purple chart token.
+const SIDE_PROJECT_COLOR_CLASSES =
+  "[--goal-category-color:var(--chart-7)] [[data-theme=synthwave]_&]:[--goal-category-color:var(--chart-4)] text-[var(--goal-category-color)] border-[var(--goal-category-color)]";
+
 const CATEGORY_BADGE_CLASSES: Record<GoalCategory, string> = {
-  "side-project": "bg-purple-500/10 text-purple-400 border-purple-500/30",
-  work: "bg-blue-500/10 text-blue-400 border-blue-500/30",
-  dsa: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-  "open-source": "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+  "side-project": `${SIDE_PROJECT_COLOR_CLASSES} bg-[color-mix(in_srgb,var(--goal-category-color)_10%,transparent)]`,
+  work: "bg-accent/10 text-accent border-accent/30",
+  dsa: "bg-warning/10 text-warning border-warning/30",
+  "open-source": "bg-success/10 text-success border-success/30",
 };
 
 const CATEGORY_OPTIONS: GoalCategory[] = [
@@ -80,6 +84,9 @@ export function useGoalTracker() {
   );
   const [incrementError, setIncrementError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Empty list is only trustworthy after /api/goals succeeds. A failed load
+  // leaves goals as [] too, which must not look like "you have no goals".
+  const [goalsLoaded, setGoalsLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -122,12 +129,16 @@ export function useGoalTracker() {
           if (latestGoals.current && latestGoals.current !== request)
             return latestGoals.current;
           setGoals(goals);
+          setGoalsLoaded(true);
           setLastUpdated(new Date());
           return goals;
         },
         (error) => {
           if (latestGoals.current && latestGoals.current !== request)
             return latestGoals.current;
+          // A failed reload means the current list is no longer confirmed,
+          // even if an earlier load succeeded with no goals.
+          setGoalsLoaded(false);
           throw error;
         }
       )
@@ -369,6 +380,7 @@ export function useGoalTracker() {
     goals,
     setGoals,
     loading,
+    goalsLoaded,
     setLoading,
     syncing,
     syncError,
@@ -418,6 +430,7 @@ export default function GoalTracker() {
     goals,
     setGoals,
     loading,
+    goalsLoaded,
     syncing,
     syncError,
     setSyncError,
@@ -677,10 +690,13 @@ export default function GoalTracker() {
       )}
 
       {goals.length === 0 ? (
-        // The create form sits right below, so a one-line hint beats a second call to action.
-        <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
-          {t("empty")}
-        </p>
+        // Show the empty hint only after a successful load, and never while
+        // an error banner is on screen. Refresh stays available either way.
+        goalsLoaded && !syncError ? (
+          <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
+            {t("empty")}
+          </p>
+        ) : null
       ) : (
         <>
           {goals.some((g) => g.category) && (
@@ -711,7 +727,9 @@ export default function GoalTracker() {
                   aria-pressed={activeCategoryFilter === c}
                   className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
                     activeCategoryFilter === c
-                      ? CATEGORY_BADGE_CLASSES[c].replace("/10", "/20")
+                      ? c === "side-project"
+                        ? `${SIDE_PROJECT_COLOR_CLASSES} bg-[color-mix(in_srgb,var(--goal-category-color)_20%,transparent)]`
+                        : CATEGORY_BADGE_CLASSES[c].replace("/10", "/20")
                       : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
                   }`}
                 >
@@ -899,8 +917,8 @@ export default function GoalTracker() {
                         )}
                       </div>
                       {completed ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-500">
-                          <span className="bg-emerald-500/15 px-1.5 py-0.5 font-pixel text-[10px] uppercase tracking-[0.12em]">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
+                          <span className="bg-success/15 px-1.5 py-0.5 font-pixel text-[10px] uppercase tracking-[0.12em]">
                             {t("status.questComplete")}
                           </span>
                           {completionLabel}
@@ -908,7 +926,7 @@ export default function GoalTracker() {
                       ) : completionLabel ? (
                         <span
                           className={`text-xs font-medium ${
-                            isOverdue ? "text-red-500" : "text-orange-500"
+                            isOverdue ? "text-destructive" : "text-warning"
                           }`}
                         >
                           {completionLabel}
@@ -925,7 +943,7 @@ export default function GoalTracker() {
                         <span
                           className={`text-xs font-medium ${
                             goal.last_period.completed
-                              ? "text-emerald-500"
+                              ? "text-success"
                               : "text-[var(--muted-foreground)]"
                           }`}
                           title={t("lastPeriodTitle", {
@@ -966,7 +984,7 @@ export default function GoalTracker() {
                           aria-label={t("incrementAriaLabel", {
                             title: goal.title,
                           })}
-                          className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
+                          className="rounded bg-accent px-2 py-1 text-xs text-background hover:bg-accent/90 disabled:opacity-50"
                         >
                           +1
                         </button>
@@ -1000,7 +1018,7 @@ export default function GoalTracker() {
                   </div>
 
                   <div
-                    className={`relative h-3 overflow-hidden bg-[var(--control)] ${isSurpassed ? "ring-1 ring-emerald-500/40" : ""}`}
+                    className={`relative h-3 overflow-hidden bg-[var(--control)] ${isSurpassed ? "ring-1 ring-success/40" : ""}`}
                   >
                     {/* Notches split the bar into pixel segments. */}
                     <span
@@ -1009,11 +1027,7 @@ export default function GoalTracker() {
                     />
                     <div
                       className={`h-full transition-[width] duration-700 motion-reduce:transition-none ${
-                        isSurpassed
-                          ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]"
-                          : completed
-                            ? "bg-emerald-500"
-                            : "bg-[var(--accent)]"
+                        completed ? "bg-success" : "bg-[var(--accent)]"
                       }`}
                       style={{
                         width: `${barsAnimated ? Math.max(0, Math.min(progressWidth, 100)) : 0}%`,

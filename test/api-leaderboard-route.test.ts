@@ -159,6 +159,12 @@ describe("GET /api/leaderboard distributed build lock", () => {
     );
 
     expect(res.status).toBe(503);
+    expect(mocks.cacheGet).toHaveBeenCalledWith("leaderboard:v1:all");
+    expect(mocks.upstashTryAcquireLock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "leaderboard:build-lock:v1:leaderboard:v1:all",
+      })
+    );
     expect(mocks.getLeaderboardData).not.toHaveBeenCalled();
     expect(mocks.upstashReleaseLock).not.toHaveBeenCalled();
   });
@@ -198,9 +204,47 @@ describe("GET /api/leaderboard distributed build lock", () => {
       country: "IN",
       region: "Gujarat",
     });
-    expect(mocks.upstashTryAcquireLock.mock.calls[0][0].key).toBe(
-      "leaderboard:build-lock:v1:leaderboard:v1:all:place:IN|gujarat||"
+    expect(mocks.cacheGet).not.toHaveBeenCalled();
+    expect(mocks.upstashTryAcquireLock).not.toHaveBeenCalled();
+    expect(mocks.upstashReleaseLock).not.toHaveBeenCalled();
+    expect(mocks.cacheSet).not.toHaveBeenCalled();
+  });
+
+  it("serves concurrent place-filtered requests with 200 without acquiring a place-key lock", async () => {
+    const narrowed = { ...boardPayload, generatedAt: "narrowed" };
+    let releaseFilter!: () => void;
+    const filterGate = new Promise<void>((resolve) => {
+      releaseFilter = resolve;
+    });
+
+    mocks.upstashTryAcquireLock.mockResolvedValue(false);
+    mocks.getLeaderboardData.mockResolvedValue(boardPayload);
+    mocks.filterLeaderboardByPlace.mockImplementation(async () => {
+      await filterGate;
+      return narrowed;
+    });
+
+    const req1 = GET(
+      new NextRequest(
+        "http://localhost/api/leaderboard?country=in&region=gujarat"
+      )
     );
+    const req2 = GET(
+      new NextRequest(
+        "http://localhost/api/leaderboard?country=in&region=gujarat"
+      )
+    );
+
+    releaseFilter();
+    const [res1, res2] = await Promise.all([req1, req2]);
+
+    expect(res1.status).toBe(200);
+    expect(res2.status).toBe(200);
+    expect(await res1.json()).toEqual(narrowed);
+    expect(await res2.json()).toEqual(narrowed);
+    expect(mocks.cacheGet).not.toHaveBeenCalled();
+    expect(mocks.upstashTryAcquireLock).not.toHaveBeenCalled();
+    expect(mocks.upstashReleaseLock).not.toHaveBeenCalled();
     expect(mocks.cacheSet).not.toHaveBeenCalled();
   });
 

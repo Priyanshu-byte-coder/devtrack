@@ -84,17 +84,24 @@ test("[API E2E] /api/metrics/contributions returns 200 with valid session cookie
     })
   );
 
-  // Mock the GitHub Search API so the route handler doesn't make real external
-  // requests with the mock token (which would return 401 → 502).
-  // Use page.context().request which shares the browser's cookie store but sends
-  // HTTP directly (no page navigation needed), avoiding timeouts under parallel load.
-  const res = await page.context().request.get("/api/metrics/contributions?days=7");
+  // page.context().request shares the browser's cookie store and hits the real
+  // Next.js route handler directly (no page.route interception). In CI without
+  // a real GitHub token, GitHub rejects mock-access-token with 401, which the
+  // route translates to 401 { error: "token_expired" }; an invalid app session
+  // returns 401 { error: "Unauthorized" } instead.
+  const res = await page
+    .context()
+    .request.get("/api/metrics/contributions?days=7");
   const status = res.status();
+  const body = await res.json().catch(() => null);
 
-  // 401/403 = session not recognised. 200 or 502 = session valid
-  // (502 = GitHub rejected mock token server-side, expected in CI without real token).
-  expect(status).not.toBe(401);
-  expect(status).not.toBe(403);
+  expect(body).not.toBeNull();
+  expect(typeof body).toBe("object");
+  if (status === 401) {
+    expect(body).toEqual({ error: "token_expired" });
+  } else {
+    expect([200, 502]).toContain(status);
+  }
 });
 
 test("[API E2E] /api/auth/session returns a JSON object", async ({
@@ -111,7 +118,12 @@ test("[API E2E] /api/goals POST without session returns 401 or 403", async ({
   request,
 }) => {
   const res = await request.post("/api/goals", {
-    data: { title: "Hack the planet", target: 1, unit: "commits", recurrence: "none" },
+    data: {
+      title: "Hack the planet",
+      target: 1,
+      unit: "commits",
+      recurrence: "none",
+    },
   });
   expect([401, 403]).toContain(res.status());
 });
@@ -147,13 +159,20 @@ test("[API E2E] /api/metrics/contributions with days param returns valid JSON wh
   );
 
   // Use page.context().request which shares the browser cookie store — faster and
-  // avoids evaluate() timeouts under parallel test load.
-  const res2 = await page.context().request.get("/api/metrics/contributions?days=30");
+  // avoids evaluate() timeouts under parallel test load. In CI, GitHub rejects
+  // mock-access-token with 401 { error: "token_expired" }, whereas an invalid
+  // app session returns 401 { error: "Unauthorized" }.
+  const res2 = await page
+    .context()
+    .request.get("/api/metrics/contributions?days=30");
   const status = res2.status();
-  const body = await res2.json().catch(() => ({}));
+  const body = await res2.json().catch(() => null);
 
-  // 401/403 = unauthenticated. 200 or 502 = session valid.
-  expect(status).not.toBe(401);
-  expect(status).not.toBe(403);
+  expect(body).not.toBeNull();
   expect(typeof body).toBe("object");
+  if (status === 401) {
+    expect(body).toEqual({ error: "token_expired" });
+  } else {
+    expect([200, 502]).toContain(status);
+  }
 });
