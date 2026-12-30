@@ -235,5 +235,11 @@ test("worker cleans legacy private caches and never serves an API response offli
   expect(await page.locator("body").innerText()).not.toContain(
     "private-session-canary"
   );
+  // The game's script comes from the precache, so it runs with no network.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "You're offline" })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Drive" }).click();
+  await expect(page.locator("bit-kart .lives")).toBeVisible();
   await context.setOffline(false);
 });

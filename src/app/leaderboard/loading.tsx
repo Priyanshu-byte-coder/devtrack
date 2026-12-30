@@ -1,15 +1,5 @@
-import PageHeader from "@/components/shell/PageHeader";
-import PixelLoader from "@/components/buddy/PixelLoader";
+import KartLoader from "@/components/kart/KartLoader";
 
 export default function Loading() {
-  return (
-    <>
-      <PageHeader
-        as="p"
-        title="Leaderboard"
-        description="Developers who made their profile public, ranked by streak, commits and pull requests."
-      />
-      <PixelLoader label="Loading hi-scores" />
-    </>
-  );
+  return <KartLoader label="Loading hi-scores" />;
 }

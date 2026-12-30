@@ -1,5 +1,5 @@
-import PixelLoader from "@/components/buddy/PixelLoader";
+import KartLoader from "@/components/kart/KartLoader";
 
 export default function Loading() {
-  return <PixelLoader label="Loading the duel" className="min-h-[70vh]" />;
+  return <KartLoader label="Loading the duel" />;
 }
