@@ -76,6 +76,14 @@ export function fitSize(text: string, width: number, max: number): number {
   return Math.min(max, Math.floor(width / textEms(text)));
 }
 
+/**
+ * The smallest font size for a card's facts: with the card shrunk to 300px
+ * wide in a chat, capitals are still about 8px tall. A fact that would need
+ * smaller text is left out.
+ */
+export const minText = ({ width }: Pick<CardSize, "width">) =>
+  Math.ceil(width * 0.047);
+
 /** One line of Jersey 10, in a box exactly as tall as its capitals. */
 export function Big({
   children,
@@ -118,36 +126,47 @@ export function BitTile({ size }: { size: number }) {
   );
 }
 
+/** Space between the lines of a name, as a share of its font size. */
+const NAME_GAP = 0.24;
+
 /**
- * An @name as large as fits, on two lines when it would be too small on one.
- * GitHub names run to 39 characters.
+ * An @name as large as fits, on two or three lines when that makes it clearly
+ * larger. GitHub names run to 39 characters.
  */
 export function Name({
   login,
   width,
+  height,
   max,
   center = false,
 }: {
   login: string;
   width: number;
+  height: number;
   max: number;
   center?: boolean;
 }) {
-  const name = `@${login}`;
-  const lines =
-    fitSize(name, width, max) < max * 0.62 ? splitName(name) : [name];
-  const size = Math.min(...lines.map((line) => fitSize(line, width, max)));
+  let lines = [`@${login}`];
+  let size = fitSize(lines[0], width, max);
+  for (const count of [2, 3]) {
+    const split = splitName(`@${login}`, count);
+    const fits = Math.min(
+      ...split.map((line) => fitSize(line, width, max)),
+      Math.floor(height / (CAP_HEIGHT * count + NAME_GAP * (count - 1)))
+    );
+    if (fits > size * 1.2) [lines, size] = [split, fits];
+  }
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
         alignItems: center ? "center" : "flex-start",
-        gap: Math.round(size * 0.24),
+        gap: Math.round(size * NAME_GAP),
       }}
     >
-      {lines.map((line) => (
-        <Big key={line} size={size}>
+      {lines.map((line, i) => (
+        <Big key={i} size={size}>
           {line}
         </Big>
       ))}
@@ -155,17 +174,17 @@ export function Name({
   );
 }
 
-/** Splits after the hyphen nearest the middle, or in the middle without one. */
-function splitName(name: string): [string, string] {
-  const middle = name.length / 2;
-  let at = Math.round(middle);
-  let nearest = Infinity;
+/** Cuts a name into even pieces, after a hyphen where one is close enough. */
+function splitName(name: string, count: number): string[] {
+  if (count === 1 || name.length < count * 2) return [name];
+  const even = name.length / count;
+  let at = Math.round(even);
+  let nearest = even / 2;
   for (let i = 1; i < name.length - 1; i++) {
-    const off = Math.abs(i + 1 - middle);
-    if (name[i] === "-" && off < Math.min(nearest, middle / 2))
-      [at, nearest] = [i + 1, off];
+    const off = Math.abs(i + 1 - even);
+    if (name[i] === "-" && off < nearest) [at, nearest] = [i + 1, off];
   }
-  return [name.slice(0, at), name.slice(at)];
+  return [name.slice(0, at), ...splitName(name.slice(at), count - 1)];
 }
 
 /** A picture of blocks, `height` tall. */
@@ -192,7 +211,7 @@ export function Art({
 
 /** How tall the bar along the bottom is. */
 export const barHeight = ({ height }: CardSize) =>
-  Math.round(56 + (height - 400) * 0.1);
+  Math.round(68 + (height - 400) * 0.048);
 
 /**
  * The card itself: near-black ground, pictures behind, a lit pixel outline,
@@ -314,26 +333,44 @@ type StatItem = {
   color?: string;
 };
 
-/** Numbers in a row, each with what it counts beneath it, as large as fits. */
+/** Label size and gap in a row of numbers, as a share of the numbers' size. */
+const [STAT_LABEL, STAT_GAP] = [0.8, 0.42];
+
+function statSize(items: StatItem[], width: number, max: number): number {
+  const ems = items.reduce(
+    (sum, { value, label }) =>
+      sum + Math.max(textEms(value), textEms(label) * STAT_LABEL) + STAT_GAP,
+    -STAT_GAP
+  );
+  return Math.min(max, Math.floor(width / ems));
+}
+
+/**
+ * Numbers in a row, each with what it counts beneath it, as large as fits.
+ * The last ones are left out while the labels would be smaller than `min`.
+ */
 function Stats({
   items,
   width,
   max,
+  min,
 }: {
   items: StatItem[];
   width: number;
   max: number;
+  min: number;
 }) {
-  const [label, gap] = [0.6, 0.55];
-  const ems = items.reduce(
-    (sum, item) =>
-      sum + Math.max(textEms(item.value), textEms(item.label) * label) + gap,
-    -gap
-  );
-  const size = Math.min(max, Math.floor(width / ems));
+  let shown = items;
+  while (
+    shown.length > 1 &&
+    Math.round(statSize(shown, width, max) * STAT_LABEL) < min
+  )
+    shown = shown.slice(0, -1);
+  if (shown.length === 0) return null;
+  const size = statSize(shown, width, max);
   return (
-    <div style={{ display: "flex", gap: Math.round(size * gap) }}>
-      {items.map((item) => (
+    <div style={{ display: "flex", gap: Math.round(size * STAT_GAP) }}>
+      {shown.map((item) => (
         <div
           key={item.label}
           style={{
@@ -345,7 +382,7 @@ function Stats({
           <Big size={size} color={item.color}>
             {item.value}
           </Big>
-          <Big size={Math.round(size * label)} color={MUTED}>
+          <Big size={Math.round(size * STAT_LABEL)} color={MUTED}>
             {item.label}
           </Big>
         </div>
@@ -354,23 +391,37 @@ function Stats({
   );
 }
 
-/** Text on one line in several colours, as large as fits. */
+/** `scale` is the part's size next to the others; gaps are in ems. */
+type LinePart = { text: string; color: string; scale: number; gap?: number };
+
+/**
+ * Text on one line in several colours, as large as fits. `choices` runs from
+ * the most to say to the least: the first with no text below `min` is drawn.
+ */
 export function Line({
-  parts,
+  choices,
   width,
   max,
+  min,
 }: {
-  /** `scale` is the part's size next to the others. */
-  parts: Array<{ text: string; color: string; scale: number; gap?: number }>;
+  choices: LinePart[][];
   width: number;
   max: number;
+  min: number;
 }) {
-  // Gaps are in ems of the largest text.
-  const ems = parts.reduce(
-    (sum, p) => sum + textEms(p.text) * p.scale + (p.gap ?? 0),
-    0
-  );
-  const size = Math.min(max, Math.floor(width / ems));
+  const sizeOf = (parts: LinePart[]) => {
+    const ems = parts.reduce(
+      (sum, p) => sum + textEms(p.text) * p.scale + (p.gap ?? 0),
+      0
+    );
+    return Math.min(max, Math.floor(width / ems));
+  };
+  const parts =
+    choices.find((option) => {
+      const size = sizeOf(option);
+      return option.every((p) => Math.round(size * p.scale) >= min);
+    }) ?? choices[choices.length - 1];
+  const size = sizeOf(parts);
   return (
     <div style={{ display: "flex", alignItems: "flex-end" }}>
       {parts.map((p) => (
@@ -387,67 +438,85 @@ export function Line({
   );
 }
 
-/** Fills the space left, top line at the top and last line at the bottom. */
-const COLUMN: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  flexGrow: 1,
-  justifyContent: "space-between",
-};
+interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 interface Layout {
-  /** Where the words go. */
-  box: { left: number; top: number; width: number; height: number };
-  art: { height: number; style: CSSProperties };
-  avatar: number;
-  login: number;
+  /** Face and name; the name goes under the face when `stacked`. */
+  who: Box & { avatar: number; name: number; stacked?: boolean };
+  /** Everything else. Never reaches into the picture. */
+  words: Box;
+  /** The picture. */
+  art: Omit<Box, "width">;
   title: number;
   /** Zero when the rank joins the other numbers instead of its own line. */
   rank: number;
   stat: number;
-  /** A square has its words above and below the picture. */
-  split?: boolean;
 }
 
 /** One layout per shape: link preview, square post, README banner. */
-function layoutFor(size: CardSize): Layout {
+function layoutFor(size: CardSize, state: ShareCardData["state"]): Layout {
   const { width, height } = size;
-  const bar = barHeight(size);
-  const room = height - bar;
+  const room = height - barHeight(size);
   const ratio = width / height;
   if (ratio < 1.3) {
+    // The picture on top, the words under it. With nobody to name, the
+    // picture has the top to itself.
+    const guest = state === "guest";
+    const left = Math.round(width * 0.06);
+    const art = Math.round(room * (guest ? 0.65 : 0.54));
+    const artWidth = Math.round(art * ART_RATIO);
+    const artLeft = guest
+      ? Math.round((width - artWidth) / 2)
+      : width - artWidth + Math.round(width * 0.037);
+    const top = art + Math.round(room * 0.03);
     return {
-      box: { left: 64, top: 60, width: width - 128, height: room - 112 },
-      art: {
-        height: Math.round(room * 0.56),
-        style: { top: 14, right: -40 },
+      who: {
+        left,
+        top: left,
+        width: artLeft - left - 14,
+        height: art - left,
+        avatar: Math.round(width * 0.2),
+        name: Math.round(width * 0.085),
+        stacked: true,
       },
-      avatar: 112,
-      login: 92,
-      title: 250,
-      rank: 136,
-      stat: 84,
-      split: true,
+      words: {
+        left,
+        top,
+        width: width - left * 2,
+        height: room - top - Math.round(room * 0.05),
+      },
+      art: { left: artLeft, top: Math.round(room * 0.012), height: art },
+      title: Math.round(width * 0.235),
+      rank: Math.round(width * 0.126),
+      stat: Math.round(width * 0.078),
     };
   }
   const banner = ratio > 2.4;
   const art = Math.round(room * 1.03);
   // The picture runs off the right edge; the words stop where it starts.
   const over = banner ? 0 : Math.round(width * 0.065);
+  const artLeft = Math.round(width - art * ART_RATIO + over);
   const left = 48;
+  const top = banner ? 32 : 46;
+  const avatar = banner ? 64 : 96;
+  const under = state === "guest" ? 0 : avatar + (banner ? 18 : 30);
+  const column = { left, width: artLeft - left - 14 };
   return {
-    box: {
-      left,
-      top: banner ? 32 : 46,
-      width: Math.round(width - art * ART_RATIO + over - left),
-      height: room - (banner ? 58 : 84),
+    who: { ...column, top, height: avatar, avatar, name: banner ? 68 : 84 },
+    words: {
+      ...column,
+      top: top + under,
+      height: room - top - under - (banner ? 24 : 38),
     },
-    art: { height: art, style: { right: -over, bottom: bar } },
-    avatar: banner ? 68 : 96,
-    login: banner ? 68 : 84,
-    title: banner ? 190 : 280,
-    rank: banner ? 0 : 140,
-    stat: banner ? 88 : 72,
+    art: { left: artLeft, top: room - art, height: art },
+    title: banner ? 166 : 280,
+    rank: banner ? 0 : 130,
+    stat: banner ? 72 : 74,
   };
 }
 
@@ -469,56 +538,66 @@ export function ShareCard({
   avatar?: string;
 }) {
   const card = { ...SHARE_CARD_SIZE, ...size };
-  const { box, ...l } = layoutFor(card);
+  const l = layoutFor(card, data.state);
+  const { avatar: face, name, stacked, ...who } = l.who;
   const accent = data.state === "ranked" ? TIER_STYLE[data.tier].accent : CYAN;
+  const gap = Math.round(face * (stacked ? 0.14 : 0.23));
   return (
     <Card
       {...card}
       accent={accent}
       ask="WHAT'S YOUR SCORE?"
-      art={art && <Art src={art} {...l.art} />}
+      art={
+        art && (
+          <Art
+            src={art}
+            height={l.art.height}
+            style={{ left: l.art.left, top: l.art.top }}
+          />
+        )
+      }
     >
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          position: "absolute",
-          ...box,
-        }}
-      >
-        {data.state === "guest" ? (
+      {data.state !== "guest" && (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: stacked ? "column" : "row",
+            alignItems: stacked ? "flex-start" : "center",
+            gap,
+            position: "absolute",
+            ...who,
+          }}
+        >
+          <Avatar login={data.login} size={face} frame={accent} src={avatar} />
+          <Name
+            login={data.login}
+            width={stacked ? who.width : who.width - face - gap}
+            height={stacked ? who.height - face - gap : who.height}
+            max={name}
+          />
+        </div>
+      )}
+      <div style={{ display: "flex", position: "absolute", ...l.words }}>
+        {data.state === "ranked" ? (
+          <Ranked data={data} layout={l} min={minText(card)} />
+        ) : data.state === "unranked" ? (
           <Lines
-            lines={["WHAT'S", "THIS DEV'S", "SCORE?"]}
-            width={box.width}
-            height={box.height}
-            colors={[WHITE, WHITE, CYAN]}
+            lines={["IS ON", "DEVTRACK"]}
+            width={l.words.width}
+            height={l.words.height}
+            colors={[WHITE, CYAN]}
           />
         ) : (
-          <div style={COLUMN}>
-            <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
-              <Avatar
-                login={data.login}
-                size={l.avatar}
-                frame={accent}
-                src={avatar}
-              />
-              <Name
-                login={data.login}
-                width={box.width - l.avatar - 22}
-                max={l.login}
-              />
-            </div>
-            {data.state === "ranked" ? (
-              <Ranked data={data} layout={l} width={box.width} />
-            ) : (
-              <Lines
-                lines={["IS ON", "DEVTRACK"]}
-                width={box.width}
-                height={box.height - l.avatar - 48}
-                colors={[WHITE, CYAN]}
-              />
-            )}
-          </div>
+          <Lines
+            lines={
+              stacked
+                ? ["WHAT'S THIS", "DEV'S SCORE?"]
+                : ["WHAT'S", "THIS DEV'S", "SCORE?"]
+            }
+            width={l.words.width}
+            height={l.words.height}
+            colors={stacked ? [WHITE, CYAN] : [WHITE, WHITE, CYAN]}
+          />
         )}
       </div>
     </Card>
@@ -564,29 +643,43 @@ export function Lines({
   );
 }
 
+/** How many of the member's own numbers fit at a readable size. */
+const MAX_STATS = 3;
+
 function Ranked({
   data,
   layout: l,
-  width,
+  min,
 }: {
   data: Extract<ShareCardData, { state: "ranked" }>;
-  layout: Omit<Layout, "box" | "art">;
-  width: number;
+  layout: Layout;
+  min: number;
 }) {
+  const { width, height } = l.words;
   const style = TIER_STYLE[data.tier];
   const tier = style.label.toUpperCase();
   const move = data.movement;
   const moved =
     move.kind === "up"
-      ? { text: `+${move.places}`, color: GREEN }
+      ? { text: `+${fmt.format(move.places)}`, color: GREEN }
       : move.kind === "down"
-        ? { text: `-${move.places}`, color: RED }
+        ? { text: `-${fmt.format(move.places)}`, color: RED }
         : move.kind === "new"
           ? { text: "NEW", color: GREEN }
           : null;
   const rank = `${data.estimated ? "~" : ""}#${fmt.format(data.rank)}`;
   const of = `OF ${fmt.format(data.total)}`;
   const score = fmt.format(data.scoreV2);
+  // The rank and the score always; what goes with the rank only while it
+  // can be read.
+  const small = { scale: 0.6, gap: 0.12 };
+  const rankLine = (...more: LinePart[]): LinePart[] => [
+    { text: rank, color: WHITE, scale: 1 },
+    ...more,
+    { text: score, color: style.accent, scale: 1, gap: 0.4 },
+    { text: "SCORE", color: MUTED, ...small },
+  ];
+  const total = { text: of, color: MUTED, ...small };
   const stats: StatItem[] = [
     ...(l.rank
       ? []
@@ -596,22 +689,25 @@ function Ranked({
         ]),
     ...(
       [
-        ["LEVEL", data.level],
         ["STREAK", data.streak],
         ["COMMITS", data.commits],
         ["PRS", data.prs],
+        ["LEVEL", data.level],
       ] as const
-    ).flatMap(([label, value]) =>
-      value === null ? [] : [{ label, value: fmt.format(value) }]
-    ),
+    )
+      .flatMap(([label, value]) =>
+        value === null ? [] : [{ label, value: fmt.format(value) }]
+      )
+      .slice(0, MAX_STATS),
   ];
   return (
     <div
       style={{
-        ...COLUMN,
-        gap: 34,
-        justifyContent: l.split ? "flex-end" : "space-between",
-        marginTop: l.split ? 0 : Math.round(l.avatar * 0.32),
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        width,
+        height,
       }}
     >
       <Big size={fitSize(tier, width, l.title)} color={style.accent}>
@@ -621,16 +717,16 @@ function Ranked({
         <Line
           width={width}
           max={l.rank}
-          parts={[
-            { text: rank, color: WHITE, scale: 1 },
-            ...(moved ? [{ ...moved, scale: 0.5, gap: 0.12 }] : []),
-            { text: of, color: MUTED, scale: 0.5, gap: 0.12 },
-            { text: score, color: style.accent, scale: 1, gap: 0.4 },
-            { text: "SCORE", color: MUTED, scale: 0.5, gap: 0.12 },
+          min={min}
+          choices={[
+            ...(moved ? [rankLine({ ...moved, ...small }, total)] : []),
+            rankLine(total),
+            ...(moved ? [rankLine({ ...moved, ...small })] : []),
+            rankLine(),
           ]}
         />
       )}
-      <Stats items={stats} width={width} max={l.stat} />
+      <Stats items={stats} width={width} max={l.stat} min={min} />
     </div>
   );
 }

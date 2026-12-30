@@ -19,6 +19,7 @@ import {
   WHITE,
   barHeight,
   fitSize,
+  minText,
   type CardSize,
 } from "./share-card";
 
@@ -30,6 +31,7 @@ function Side({
   wins,
   width,
   face,
+  min,
 }: {
   fighter: DuelFighter;
   color: string;
@@ -37,7 +39,15 @@ function Side({
   width: number;
   /** Size of the picture; the words follow it. */
   face: number;
+  min: number;
 }) {
+  const tier = fighter.tier && {
+    text: TIER_STYLE[fighter.tier].label.toUpperCase(),
+    color: TIER_STYLE[fighter.tier].accent,
+    scale: 1,
+  };
+  const names = Math.round(face * 0.34);
+  const level = { text: `LEVEL ${fighter.level}`, color: MUTED, scale: 1 };
   return (
     <div
       style={{
@@ -50,36 +60,25 @@ function Side({
     >
       <div style={{ display: "flex", alignItems: "center", gap: face * 0.16 }}>
         <Avatar login={fighter.login} size={face} frame={color} />
-        <Big size={Math.round(face * 1.35)} color={color}>
+        <Big size={Math.round(face * 1.5)} color={color}>
           {String(wins)}
         </Big>
       </div>
-      <Name
-        login={fighter.login}
-        width={width - 24}
-        max={Math.round(face * 0.42)}
-        center
-      />
+      {/* The same height for both, so their tiers line up. */}
+      <div style={{ display: "flex", alignItems: "center", height: names }}>
+        <Name
+          login={fighter.login}
+          width={width}
+          height={names}
+          max={Math.round(face * 0.48)}
+          center
+        />
+      </div>
       <Line
         width={width}
-        max={Math.round(face * 0.28)}
-        parts={[
-          ...(fighter.tier
-            ? [
-                {
-                  text: TIER_STYLE[fighter.tier].label.toUpperCase(),
-                  color: TIER_STYLE[fighter.tier].accent,
-                  scale: 1,
-                },
-              ]
-            : []),
-          {
-            text: `LEVEL ${fighter.level}`,
-            color: MUTED,
-            scale: 1,
-            gap: fighter.tier ? 0.35 : 0,
-          },
-        ]}
+        max={Math.round(face * 0.4)}
+        min={min}
+        choices={tier ? [[tier, { ...level, gap: 0.35 }], [tier]] : [[level]]}
       />
     </div>
   );
@@ -103,11 +102,19 @@ export function DuelCard({
   const winner = result.winner && (result.winner === "left" ? left : right);
   const color = !winner ? GOLD : winner === left ? CYAN : ORANGE;
   const headline = winner ? `@${winner.login}` : "IT'S A DRAW";
-  const face = Math.round(Math.min(card.width * 0.14, room * 0.29));
+  const face = Math.round(Math.min(card.width * 0.15, room * 0.3));
   const tower = Math.round(Math.min(room * 1.05, card.width * 0.6));
   // Only a slope of each tower shows, so the words have the middle.
   const off = -Math.round(tower * 0.76);
   const inner = card.width - 96;
+  // The towers' blocks start a little inside their pictures.
+  const middle = card.width - 2 * Math.round(tower * 0.345);
+  const between = Math.round(card.width * 0.04);
+  const side = {
+    width: Math.floor((middle - between) / 2),
+    face,
+    min: minText(card),
+  };
   return (
     <Card
       {...card}
@@ -147,7 +154,7 @@ export function DuelCard({
           justifyContent: "space-between",
           width: card.width,
           height: room,
-          padding: `${Math.round(room * 0.09)}px 48px ${Math.round(room * 0.07)}px`,
+          padding: `${Math.round(room * 0.08)}px 48px ${Math.round(room * 0.06)}px`,
         }}
       >
         <div
@@ -155,38 +162,33 @@ export function DuelCard({
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: Math.round(room * 0.05),
+            gap: Math.round(room * 0.04),
           }}
         >
           <Big
-            size={fitSize(headline, inner, Math.round(room * 0.32))}
+            size={fitSize(headline, inner, Math.round(room * 0.27))}
             color={color}
           >
             {headline}
           </Big>
           {winner && (
             <Big
-              size={Math.round(room * 0.17)}
+              size={Math.round(room * 0.15)}
               color={result.flawless ? GOLD : WHITE}
             >
               {result.flawless ? "FLAWLESS VICTORY" : "WINS THE DUEL"}
             </Big>
           )}
         </div>
-        <div style={{ display: "flex", alignItems: "flex-start" }}>
-          <Side
-            fighter={left}
-            color={CYAN}
-            wins={result.wins.left}
-            width={Math.round(inner * 0.34)}
-            face={face}
-          />
+        <div
+          style={{ display: "flex", alignItems: "flex-start", gap: between }}
+        >
+          <Side fighter={left} color={CYAN} wins={result.wins.left} {...side} />
           <Side
             fighter={right}
             color={ORANGE}
             wins={result.wins.right}
-            width={Math.round(inner * 0.34)}
-            face={face}
+            {...side}
           />
         </div>
       </div>

@@ -1,19 +1,27 @@
+// The card renderer needs the real Uint8Array, not the one jsdom brings.
+// @vitest-environment node
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import sharp, { type Sharp } from "sharp";
+import { describe, expect, it, vi } from "vitest";
 import { GUIDES } from "@/content/guides";
 import { DuelCard } from "@/lib/gamification/duel-card";
 import {
   ShareCard,
   artFor,
   fitSize,
+  minText,
   textEms,
   type ShareCardData,
 } from "@/lib/gamification/share-card";
 import { SiteCard, WrappedCard, titleLines } from "@/lib/og/site-card";
 import { TIERS } from "@/lib/gamification/scoring";
+import { cardArt } from "@/lib/og/card-files";
+import { cardResponse, shareCardResponse } from "@/lib/og/card-response";
 import type { DuelFighter, DuelResult } from "@/lib/duel";
+
+vi.mock("server-only", () => ({}));
 
 const PUBLIC = join(__dirname, "..", "public");
 const ranked: Extract<ShareCardData, { state: "ranked" }> = {
@@ -38,17 +46,14 @@ const words = (card: React.ReactElement) =>
     .map((w) => w.replaceAll("&#x27;", "'"));
 
 describe("share card", () => {
-  it("shows the tier, rank, score and every stat, and what to do next", () => {
+  it("shows the tier, rank, score and three stats, and what to do next", () => {
     expect(words(<ShareCard data={ranked} />)).toEqual([
       "@octocat",
       "GOLD",
       "#14",
-      "+2",
       "OF 1,204",
       "688",
       "SCORE",
-      "21",
-      "LEVEL",
       "128",
       "STREAK",
       "4,821",
@@ -67,6 +72,8 @@ describe("share card", () => {
     expect(text).not.toContain("STREAK");
     expect(text).not.toContain("COMMITS");
     expect(text).toContain("PRS");
+    // The level takes a free place.
+    expect(text).toContain("LEVEL");
   });
 
   it.each([
@@ -128,6 +135,232 @@ describe("share card", () => {
     expect(textEms("PLATINUM") * (size + 1)).toBeGreaterThan(500);
     expect(fitSize("A", 500, 90)).toBe(90);
   });
+});
+
+const LONG = "a-very-long-username-with-39-characters";
+const SIZES = [
+  { width: 1200, height: 630 },
+  { width: 1080, height: 1080 },
+  { width: 1200, height: 400 },
+];
+/** The widest numbers and name a card can get. */
+const crowded: ShareCardData = {
+  ...ranked,
+  login: LONG,
+  tier: "platinum",
+  rank: 12345,
+  total: 123456,
+  movement: { kind: "up", places: 1234 },
+  streak: 1234,
+  commits: 123456,
+  prs: 12345,
+};
+const STATES: Array<[string, ShareCardData]> = [
+  ["ranked", ranked],
+  ["crowded", crowded],
+  ["all stats hidden", { ...ranked, streak: null, commits: null, prs: null }],
+  ["unranked", { state: "unranked", login: "octocat" }],
+  ["unranked, long name", { state: "unranked", login: LONG }],
+  ["guest", { state: "guest" }],
+];
+const DUEL = {
+  left: { login: "octocat-developer", tier: "platinum", level: 100 },
+  right: { login: LONG, tier: "diamond", level: 62 },
+  result: { winner: "right", flawless: true, wins: { left: 0, right: 6 } },
+} as unknown as { left: DuelFighter; right: DuelFighter; result: DuelResult };
+
+describe("text size", () => {
+  const sizes = (card: React.ReactElement) =>
+    [
+      ...renderToStaticMarkup(card).matchAll(/font-size:(\d+)px[^>]*>([^<]*)/g),
+    ].map(([, size, text]) => ({
+      size: Number(size),
+      text: text.replaceAll("&#x27;", "'"),
+    }));
+
+  it.each(
+    SIZES.flatMap((size) =>
+      STATES.map(([name, data]) => ({ ...size, name, data }))
+    )
+  )(
+    "keeps every fact readable at 300px wide: $name, $width x $height",
+    ({ data, width, height }) => {
+      // Names can't be left out, so only they may be smaller.
+      const facts = sizes(
+        <ShareCard data={data} width={width} height={height} />
+      ).filter(({ text }) => !/[a-z]/.test(text));
+      expect(facts.length).toBeGreaterThan(2);
+      for (const { size, text } of facts)
+        expect(size, text).toBeGreaterThanOrEqual(minText({ width }) - 1);
+    }
+  );
+
+  it("does the same for a duel", () => {
+    for (const { size, text } of sizes(<DuelCard {...DUEL} />))
+      if (!/[a-z]/.test(text))
+        expect(size, text).toBeGreaterThanOrEqual(minText({ width: 1200 }) - 1);
+  });
+
+  it("shows the movement where there is room for it", () => {
+    expect(words(<ShareCard data={ranked} {...SIZES[1]} />)).toContain("+2");
+    expect(words(<ShareCard data={ranked} />)).not.toContain("+2");
+  });
+
+  it("drops the movement and the total before the rank gets small", () => {
+    const text = words(<ShareCard data={crowded} />);
+    expect(text).toContain("#12,345");
+    expect(text).not.toContain("+1,234");
+    expect(text).not.toContain("OF 123,456");
+  });
+});
+
+describe("drawn cards", () => {
+  /** Pixels that are lit, i.e. clearly not the near-black ground. */
+  async function lit(image: Sharp) {
+    const { data, info } = await image
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return {
+      ...info,
+      at: (x: number, y: number) => {
+        const i = (y * info.width + x) * info.channels;
+        return Math.max(data[i], data[i + 1], data[i + 2]) > 60;
+      },
+    };
+  }
+
+  /**
+   * How many pixels of the words on a card land on something lit in its
+   * pictures. The card is drawn without them, and each is placed where the
+   * card's markup puts it.
+   */
+  async function covered(
+    card: (art: boolean) => React.ReactElement,
+    files: string[],
+    size: { width: number; height: number }
+  ) {
+    const png = await cardResponse(card(false), size);
+    const text = await lit(sharp(Buffer.from(await png.arrayBuffer())));
+    expect([text.width, text.height]).toEqual([size.width, size.height]);
+
+    const pictures = [
+      ...renderToStaticMarkup(card(true)).matchAll(
+        /<img[^>]*style="(position:absolute[^"]*)"[^>]*>/g
+      ),
+    ];
+    expect(pictures).toHaveLength(files.length);
+    let count = 0;
+    let checked = 0;
+    for (const [i, [tag, style]] of pictures.entries()) {
+      const attr = (name: string) =>
+        Number(tag.match(new RegExp(` ${name}="(\\d+)"`))![1]);
+      const css = (name: string) => {
+        const value = style.match(new RegExp(`${name}:(-?\\d+)`))?.[1];
+        return value === undefined ? null : Number(value);
+      };
+      const [w, h] = [attr("width"), attr("height")];
+      const left = css("left") ?? size.width - w - css("right")!;
+      // Only the duel's pictures hang from the bottom: on top of the bar.
+      const bar = Math.round(68 + (size.height - 400) * 0.048);
+      const top = css("top") ?? size.height - bar - h - css("bottom")!;
+      const art = await lit(
+        sharp(join(PUBLIC, "og/art", `${files[i]}.png`)).resize(w, h, {
+          fit: "fill",
+        })
+      );
+      const edge = 26; // The card's outline.
+      for (
+        let y = Math.max(edge, top);
+        y < Math.min(top + h, size.height - bar);
+        y++
+      )
+        for (
+          let x = Math.max(edge, left);
+          x < Math.min(left + w, size.width - edge);
+          x++
+        ) {
+          if (!art.at(x - left, y - top)) continue;
+          checked++;
+          if (text.at(x, y)) count++;
+        }
+    }
+    expect(checked).toBeGreaterThan(10_000);
+    return count;
+  }
+
+  const FACE = readFileSync(join(PUBLIC, "og/art/bit.png"));
+  const face = `data:image/png;base64,${FACE.toString("base64")}`;
+
+  it.each(
+    SIZES.flatMap((size) =>
+      STATES.map(([name, data]) => ({ size, name, data }))
+    )
+  )(
+    "keeps words off the picture: $name, $size.width x $size.height",
+    async ({ data, size }) => {
+      const overlap = await covered(
+        (art) => (
+          <ShareCard
+            data={data}
+            avatar={face}
+            art={art ? "art" : undefined}
+            {...size}
+          />
+        ),
+        [artFor(data)],
+        size
+      );
+      expect(overlap).toBe(0);
+    },
+    20_000
+  );
+
+  it("keeps a duel's words off the towers", async () => {
+    // Its faces come from GitHub; answer those here.
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input instanceof Request ? input.url : input).startsWith(
+        "https://avatars."
+      )
+        ? Promise.resolve(
+            new Response(new Uint8Array(FACE), {
+              headers: { "Content-Type": "image/png" },
+            })
+          )
+        : real(input, init)
+    );
+    try {
+      const overlap = await covered(
+        (art) => (
+          <DuelCard
+            {...DUEL}
+            art={art ? { left: "l", right: "r" } : undefined}
+          />
+        ),
+        ["tower-cyan", "tower-orange"],
+        SIZES[0]
+      );
+      expect(overlap).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 20_000);
+
+  it("draws the picture too", async () => {
+    const png = await shareCardResponse({ state: "guest" });
+    const card = sharp(Buffer.from(await png.arrayBuffer()));
+    const { width, height } = await card.metadata();
+    expect([width, height]).toEqual([1200, 630]);
+    expect((await cardArt("ask")).startsWith("data:image/png;base64,")).toBe(
+      true
+    );
+    // The middle of the question mark.
+    const image = await lit(card);
+    let bright = 0;
+    for (let y = 40; y < 540; y++) if (image.at(1000, y)) bright++;
+    expect(bright).toBeGreaterThan(100);
+  }, 20_000);
 });
 
 describe("the other cards", () => {
