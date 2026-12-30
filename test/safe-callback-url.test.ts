@@ -21,6 +21,8 @@ describe("safeCallbackPath", () => {
       "/\\evil.example/x",
       "http://devtrack.live/wrapped",
       "javascript:alert(1)",
+      "/x/..//evil.example",
+      "https://devtrack.live//evil.example",
     ]) {
       expect(safeCallbackPath(value, ORIGIN)).toBe("/dashboard");
     }
