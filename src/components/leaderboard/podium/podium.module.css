@@ -1,0 +1,712 @@
+/*
+ * The top three. Two layouts share the markup, like the landing (landing.css):
+ *
+ * - `html.stage-on`: the 3D stage draws lamps, towers, tape and Bit; the cards
+ *   lie over it, and stage.ts says where and how large.
+ * - otherwise, or once the stage turns out not to come (data-state="flat"): the
+ *   same cards on flat towers.
+ */
+.scene,
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.canvas {
+  width: 100%;
+  height: 100%;
+  /* It ends in the page's black, not at an edge. */
+  mask-image: linear-gradient(#000 90%, transparent);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.podium[data-state="live"] .canvas {
+  opacity: 1;
+}
+
+/* Narrow: between the heading and the rest, not behind them. */
+@container board (max-width: 900px) {
+  .scene {
+    position: relative;
+    height: clamp(520px, 128cqw, 720px);
+    overflow: hidden;
+  }
+
+  .canvas {
+    mask-image: linear-gradient(transparent, #000 7% 92%, transparent);
+  }
+}
+
+@container board (min-width: 901px) {
+  .podium {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+.bit,
+.bubble {
+  display: none;
+}
+
+.podium[data-state="live"] :is(.bit, .bubble) {
+  display: block;
+  position: absolute;
+  top: 0;
+  z-index: 4;
+}
+
+.bit {
+  left: 0;
+}
+
+.bubble {
+  right: 0;
+  max-width: 205px;
+  padding: 9px 15px 11px;
+  background: var(--foreground);
+  color: #0a0f22;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  clip-path: var(--step);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s steps(3);
+}
+
+/* stage.ts sets it. */
+.bubble:global(.is-on) {
+  opacity: 1;
+}
+
+/* ── The cards ── */
+.cards > li {
+  --c: #ffbe2e;
+  container-type: inline-size;
+}
+
+.cards > li:nth-child(2) {
+  --c: #22d8ff;
+}
+
+.cards > li:nth-child(3) {
+  --c: #ff8a3d;
+}
+
+.card {
+  /* Stepped corners, and a rim of the tower's colour just inside them. */
+  --s: 8px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3em;
+  height: 100%;
+  padding: 0.85em 1em 0.8em;
+  font-size: clamp(11.5px, 7.1cqi, 19px);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.card::before,
+.card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.card::before {
+  background:
+    repeating-linear-gradient(
+      color-mix(in srgb, var(--c) 9%, transparent) 0 2px,
+      transparent 2px 6px
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--c) 20%, transparent),
+      transparent 45%
+    ),
+    rgb(6 7 12 / 0.86);
+  clip-path: polygon(
+    0 var(--s),
+    var(--s) var(--s),
+    var(--s) 0,
+    calc(100% - var(--s)) 0,
+    calc(100% - var(--s)) var(--s),
+    100% var(--s),
+    100% calc(100% - var(--s)),
+    calc(100% - var(--s)) calc(100% - var(--s)),
+    calc(100% - var(--s)) 100%,
+    var(--s) 100%,
+    var(--s) calc(100% - var(--s)),
+    0 calc(100% - var(--s))
+  );
+}
+
+/* The outline: the same shape with the same shape cut out of it, 3px smaller. */
+.card::after {
+  --i: 3px;
+  --o: calc(var(--s) + var(--i));
+  background: var(--c);
+  clip-path: polygon(
+    evenodd,
+    0 var(--s),
+    var(--s) var(--s),
+    var(--s) 0,
+    calc(100% - var(--s)) 0,
+    calc(100% - var(--s)) var(--s),
+    100% var(--s),
+    100% calc(100% - var(--s)),
+    calc(100% - var(--s)) calc(100% - var(--s)),
+    calc(100% - var(--s)) 100%,
+    var(--s) 100%,
+    var(--s) calc(100% - var(--s)),
+    0 calc(100% - var(--s)),
+    0 var(--s),
+    var(--i) var(--o),
+    var(--o) var(--o),
+    var(--o) var(--i),
+    calc(100% - var(--o)) var(--i),
+    calc(100% - var(--o)) var(--o),
+    calc(100% - var(--i)) var(--o),
+    calc(100% - var(--i)) calc(100% - var(--o)),
+    calc(100% - var(--o)) calc(100% - var(--o)),
+    calc(100% - var(--o)) calc(100% - var(--i)),
+    var(--o) calc(100% - var(--i)),
+    var(--o) calc(100% - var(--o)),
+    var(--i) calc(100% - var(--o)),
+    var(--i) var(--o)
+  );
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  align-self: stretch;
+  font-size: 0.94em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.title > span + span {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.title strong {
+  padding: 0 0.5em;
+  background: var(--c);
+  color: #020204;
+}
+
+.faces {
+  display: grid;
+  flex: none;
+  width: 37cqi;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #13151f;
+  clip-path: var(--step);
+}
+
+.cards > li:not(:first-child) .faces {
+  width: 34cqi;
+}
+
+/* A name on two lines takes its room from the portrait. */
+.cards > li .card[data-long] .faces {
+  width: 26cqi;
+}
+
+.faces[data-faces="2"],
+.faces[data-faces="3"],
+.faces[data-faces="4"] {
+  grid-template-columns: 1fr 1fr;
+}
+
+.faces[data-faces="3"] img:first-child {
+  grid-row: span 2;
+}
+
+.faces img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+
+/* The whole card opens the profile. A name is as large as its longest part
+   allows, and takes a second line when it has to. */
+.name {
+  max-width: 100%;
+}
+
+.name a {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 400 clamp(1.35em, calc(198cqi / var(--letters)), 2.35em) / 0.86
+    var(--font-game);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.name a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cards > li:hover .name a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.name a:focus-visible {
+  outline: 0;
+}
+
+.name a:focus-visible::after {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 5px;
+}
+
+.value {
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.value b {
+  color: var(--c);
+  font: 400 min(3.5em, calc(19em / var(--digits))) / 0.74 var(--font-game);
+}
+
+.cards > li:first-child .value b {
+  font-size: min(4em, calc(19em / var(--digits)));
+}
+
+.card dl {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  align-self: stretch;
+}
+
+.card dl div {
+  min-width: 0;
+}
+
+.card dl div + div {
+  box-shadow: -2px 0 #262a38;
+}
+
+.card dt {
+  color: var(--muted-foreground);
+  font-size: 0.86em;
+}
+
+.card dd {
+  overflow: hidden;
+  padding: 0 0.2em;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cards > li:not(:first-child) dl div:nth-child(3) {
+  display: none;
+}
+
+.cards > li[data-free] .card {
+  justify-content: center;
+  color: var(--muted-foreground);
+}
+
+/* ── Beside the podium ── */
+.find h2 {
+  font: 400 clamp(28px, 2.9cqw, 44px) / 0.86 var(--font-game);
+  text-transform: uppercase;
+}
+
+.find :global(.nd-field) {
+  width: 100%;
+  height: 54px;
+  margin-top: 12px;
+}
+
+.find :global(.nd-btn) {
+  padding-inline: 22px;
+}
+
+.find > p {
+  min-height: 2.8em;
+  margin-top: 10px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.find > p:focus-visible {
+  outline: 0;
+}
+
+.find > p a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.mine {
+  padding: 4px 0;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #5b6072;
+  text-underline-offset: 5px;
+}
+
+.mine:hover {
+  text-decoration-color: var(--accent);
+}
+
+.found {
+  position: relative;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 10px 12px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 14px;
+  background: var(--foreground);
+  color: #0a0f22;
+  clip-path: var(--step);
+  animation: open 0.32s steps(6);
+}
+
+.found img {
+  width: 56px;
+  height: 56px;
+  clip-path: var(--step);
+}
+
+.found p {
+  padding-right: 26px;
+  line-height: 1.25;
+}
+
+.found b {
+  display: block;
+  color: inherit;
+  font: 400 28px/0.95 var(--font-game);
+  overflow-wrap: anywhere;
+}
+
+.found span {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.found nav {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+
+.found nav a {
+  flex: 1;
+  padding: 7px 10px 9px;
+  background: #0a0f22;
+  color: var(--foreground);
+  font: 400 24px/1 var(--font-game);
+  text-align: center;
+  text-transform: uppercase;
+  clip-path: var(--step);
+}
+
+.found nav a:is(:hover, :focus-visible) {
+  outline: 0;
+  background: #2b3a7a;
+}
+
+.found nav a:last-child {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.found nav a:last-child:is(:hover, :focus-visible) {
+  background: #14a84a;
+}
+
+.found button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+
+.found button:is(:hover, :focus-visible) {
+  outline: 0;
+  background: #cdd5ec;
+}
+
+/* The column is at its narrowest: all of "GitHub username" still shows. */
+@container board (min-width: 901px) and (max-width: 1060px) {
+  .podium .find :global(.nd-field) input {
+    padding-inline: 14px;
+    font-size: 16px;
+  }
+
+  .podium .find :global(.nd-btn) {
+    padding-inline: 16px;
+  }
+}
+
+/* ── In 3D ── */
+:global(html.stage-on) .podium:not([data-state="flat"]) .cards > li {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+}
+
+:global(html.stage-on) .podium:not([data-state="flat"]) .tower {
+  display: none;
+}
+
+/* A card opens from a bright line, like an old screen switching on. */
+:global(html.stage-on) .podium:not([data-state="flat"]) .card {
+  transition:
+    opacity 0.2s steps(4),
+    clip-path 0.2s steps(4);
+  clip-path: inset(-12px);
+}
+
+:global(html.stage-on)
+  .podium:not([data-state="flat"])
+  .cards
+  > li:not([data-open])
+  .card {
+  opacity: 0;
+  visibility: hidden;
+  clip-path: inset(49% 0);
+  transition:
+    opacity 0.2s steps(4),
+    clip-path 0.2s steps(4),
+    visibility 0s 0.2s;
+}
+
+:global(html.stage-on)
+  .podium:not([data-state="flat"])
+  .cards
+  > li[data-open]
+  .card {
+  animation: open 0.36s steps(7);
+}
+
+:global(html.stage-on)
+  .podium:not([data-state="flat"])
+  .cards
+  > li[data-open]
+  .card
+  > * {
+  animation: type 0.32s calc(0.24s + var(--late, 0) * 0.08s) steps(8) backwards;
+}
+
+:global(html.stage-on) .podium:not([data-state="flat"]) .name {
+  --late: 1;
+}
+
+:global(html.stage-on) .podium:not([data-state="flat"]) .value {
+  --late: 2;
+}
+
+:global(html.stage-on) .podium:not([data-state="flat"]) .card dl {
+  --late: 3;
+}
+
+/* First place is announced: its card flashes. */
+:global(html.stage-on)
+  .podium:not([data-state="flat"])[data-gold]
+  .cards
+  > li:first-child
+  .card::before {
+  animation: flash 0.45s steps(5);
+}
+
+@keyframes open {
+  from {
+    clip-path: inset(49% 0 49% 0);
+    filter: brightness(4);
+  }
+
+  to {
+    clip-path: inset(-12px);
+  }
+}
+
+@keyframes type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(-4px);
+  }
+}
+
+@keyframes flash {
+  from {
+    background: #ffe9b0;
+  }
+}
+
+/* ── Flat ── */
+:global(html:not(.stage-on)) .podium .scene,
+.podium[data-state="flat"] .scene {
+  position: static;
+  height: auto;
+  padding: 28px var(--pad) 0;
+  overflow: visible;
+}
+
+@container board (min-width: 901px) {
+  :global(html:not(.stage-on)) .podium .scene,
+  .podium[data-state="flat"] .scene {
+    position: absolute;
+    inset: auto var(--pad) 26px auto;
+    width: min(56cqw, 86svh, 900px);
+    padding: 0;
+  }
+}
+
+:global(html:not(.stage-on)) .podium .canvas,
+.podium[data-state="flat"] .canvas {
+  display: none;
+}
+
+:global(html:not(.stage-on)) .podium .cards,
+.podium[data-state="flat"] .cards {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr 1fr;
+  gap: clamp(6px, 1.6cqw, 22px);
+  align-items: end;
+}
+
+:global(html:not(.stage-on)) .podium .cards > li:first-child,
+.podium[data-state="flat"] .cards > li:first-child {
+  order: 2;
+}
+
+:global(html:not(.stage-on)) .podium .cards > li:nth-child(2),
+.podium[data-state="flat"] .cards > li:nth-child(2) {
+  order: 1;
+}
+
+:global(html:not(.stage-on)) .podium .cards > li:nth-child(3),
+.podium[data-state="flat"] .cards > li:nth-child(3) {
+  order: 3;
+}
+
+:global(html:not(.stage-on)) .podium .card,
+.podium[data-state="flat"] .card {
+  height: auto;
+  aspect-ratio: 0.86;
+}
+
+:global(html:not(.stage-on)) .podium .cards > li:first-child .card,
+.podium[data-state="flat"] .cards > li:first-child .card {
+  aspect-ratio: 0.82;
+}
+
+/* A tower of blocks: their gaps are drawn over its colour. */
+:global(html:not(.stage-on)) .podium .tower,
+.podium[data-state="flat"] .tower {
+  --b: 20cqi;
+  height: calc(var(--b) * 5);
+  margin: 10px 8cqi 0;
+  background:
+    linear-gradient(90deg, rgb(2 2 4 / 0.32) 2px, transparent 2px) 0 0 /
+      calc(100% / 5) 100%,
+    linear-gradient(rgb(2 2 4 / 0.32) 2px, transparent 2px) 0 0 / 100%
+      calc(100% / var(--rows, 8)),
+    linear-gradient(transparent 60%, rgb(2 2 4 / 0.55)),
+    var(--c);
+  color: #fff;
+  font: 400 calc(var(--b) * 4) / 1.08 var(--font-game);
+  text-align: center;
+}
+
+:global(html:not(.stage-on)) .podium .cards > li:first-child .tower,
+.podium[data-state="flat"] .cards > li:first-child .tower {
+  --rows: 9;
+  height: calc(var(--b) * 6.4);
+}
+
+:global(html:not(.stage-on)) .podium .cards > li:nth-child(3) .tower,
+.podium[data-state="flat"] .cards > li:nth-child(3) .tower {
+  --rows: 6;
+  height: calc(var(--b) * 4.2);
+  line-height: 1;
+}
+
+/* ── Narrow ── */
+@container board (max-width: 900px) {
+  .find h2 {
+    font-size: 36px;
+  }
+
+  .find > p {
+    min-height: 0;
+  }
+}
+
+@container board (max-width: 620px) {
+  .title > span + span,
+  .cards > li:not(:first-child) dl,
+  .card dl div:nth-child(3),
+  .card dl [data-long] {
+    display: none;
+  }
+
+  .card {
+    --s: 6px;
+    padding: 0.7em 0.6em 0.6em;
+  }
+
+  .card::after {
+    --i: 2px;
+  }
+
+  .cards > li .faces {
+    width: 40cqi;
+  }
+
+  .name a {
+    font-size: clamp(1.08em, calc(198cqi / var(--letters)), 2.35em);
+  }
+
+  .value b,
+  .cards > li:first-child .value b {
+    font-size: min(3.3em, calc(12em / var(--digits)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .podium *,
+  .podium *::before {
+    transition: none !important;
+    animation: none !important;
+  }
+}

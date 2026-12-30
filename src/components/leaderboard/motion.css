@@ -1,0 +1,61 @@
+/* What RowsMotion and BoardBusy show: how far somebody moved when the board
+   changed, and that the next board is on its way. */
+.lb-rank[data-moved] {
+  position: relative;
+}
+
+.lb-rank[data-moved]::after {
+  content: attr(data-moved);
+  position: absolute;
+  bottom: 6px;
+  font: 700 14px / 1 var(--font-body);
+  white-space: nowrap;
+  animation: lb-moved 5s steps(40) forwards;
+}
+
+@keyframes lb-moved {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  8%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+/* The open board steps back, and blocks of light run under the filters. */
+[data-busy] .lb-board {
+  opacity: 0.5;
+  transition: opacity 0.2s 0.1s steps(4);
+}
+
+[data-busy] .lb-controls {
+  position: relative;
+}
+
+[data-busy] .lb-controls::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -14px;
+  height: 5px;
+  background: linear-gradient(90deg, transparent, var(--c-green)) 0 0 / 30% 100%
+    no-repeat;
+  animation: lb-busy 1s steps(24) infinite;
+}
+
+@keyframes lb-busy {
+  from {
+    background-position: -45% 0;
+  }
+
+  to {
+    background-position: 145% 0;
+  }
+}
