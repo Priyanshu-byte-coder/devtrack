@@ -7,13 +7,13 @@ import {
 } from "@/components/landing/arcade/stage/tape";
 import { FLOOR } from "@/components/landing/arcade/stage/world";
 import { createPlayer } from "@/components/leaderboard/stage/player";
+import { createTags } from "@/components/leaderboard/stage/tags";
 import { createPillars } from "@/components/leaderboard/stage/pyramid";
 import type { StagePlayer } from "@/components/leaderboard/stagePlayers";
 import { FLAG_ICONS } from "@/components/pixel/top-icons";
 import type { TopCountry, TopLanguage } from "@/lib/top-developers";
 import { flagColors } from "../flags";
 import { LANGUAGE_LOOKS } from "../glyphs";
-import { gameFont, UNREFLECTED } from "./sign";
 
 export type MonumentData = {
   /** The list's best, most followed first. The top three stand on it. */
@@ -89,7 +89,7 @@ function readSummit(data: MonumentData) {
  * through the blocks.
  */
 export const createMonument: CreateProp<MonumentData> = (
-  { random, reduced, onClick },
+  { canvas, random, reduced, onClick },
   data
 ) => {
   const root = new THREE.Group();
@@ -200,19 +200,17 @@ export const createMonument: CreateProp<MonumentData> = (
   const index = new Map(units.map((u) => [`${u.x},${u.z}`, u]));
   object.add(pillars.mesh);
 
-  const font = gameFont();
+  const tags = createTags(canvas);
   const figures = champions.map((player, i) => {
-    const figure = createPlayer(player, i + 1, font);
-    figure.root.traverse((part) => {
-      if (part instanceof THREE.Sprite) part.layers.set(UNREFLECTED);
-    });
+    const figure = createPlayer(player, i + 1);
     object.add(figure.root);
-    return figure;
+    return { ...figure, tag: tags.add(player, String(i + 1)) };
   });
   const bit = createBit(random);
   object.add(bit.root);
 
-  const tapes = createTapeMaker(font, 8);
+  const font = getComputedStyle(document.body).getPropertyValue("--font-game");
+  const tapes = createTapeMaker(font.trim() || "monospace", 8);
   let ticker: Tape | null = null;
   /** The ticker follows world coordinates, so it's remade with the layout. */
   const makeTicker = () => {
@@ -234,7 +232,7 @@ export const createMonument: CreateProp<MonumentData> = (
       width: 3.4 * scale,
       text: data.players
         .slice(0, 9)
-        .map((p, i) => `#${i + 1} ${p.username.toUpperCase()} ${p.value}   `)
+        .map((p) => `#${p.rank} ${p.username.toUpperCase()} ${p.value}   `)
         .join(""),
       background: tint,
       ink: "#05060c",
@@ -293,7 +291,9 @@ export const createMonument: CreateProp<MonumentData> = (
     haze: [first, first],
     layout(area) {
       wide = area.wide;
-      const scale = wide ? 0.32 : Math.min(0.26, (area.halfW * 3) / 46);
+      const scale = wide
+        ? Math.min(0.32, area.halfW * 0.046)
+        : Math.min(0.26, (area.halfW * 3) / 46);
       object.scale.setScalar(scale);
       object.position.set(
         wide ? area.halfW * 0.96 : area.halfW * 0.08,
@@ -304,7 +304,6 @@ export const createMonument: CreateProp<MonumentData> = (
     },
     aim(camera, { pointer }) {
       view = camera;
-      camera.layers.enable(UNREFLECTED);
       camera.position.set(pointer.x * 0.5, 15.5 + pointer.y * 0.4, 20);
       camera.lookAt(target.set(0, FLOOR + (wide ? 3 : 2.6), 0));
     },
@@ -363,8 +362,12 @@ export const createMonument: CreateProp<MonumentData> = (
         figure.root.visible = landed > 0;
         figure.root.scale.setScalar(size * (i ? 0.88 : 1.08));
         figure.root.position.set(x, heightAt(x, z) + (1 - landed) * 16, z);
-        figure.update(t, facing, wide ? 1.5 : 1.9, cheer);
+        figure.update(t, facing, cheer);
       });
+      object.updateWorldMatrix(true, true);
+      if (view)
+        for (const { tag, root: feet, height } of figures)
+          tag.follow(feet, height, view, feet.visible && age > 2.2);
 
       if (ticker) {
         const u = ticker.material.uniforms;
@@ -394,6 +397,7 @@ export const createMonument: CreateProp<MonumentData> = (
     },
     dispose() {
       figures.forEach((figure) => figure.dispose());
+      tags.dispose();
       tapes.dispose();
     },
   };

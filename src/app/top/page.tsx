@@ -53,6 +53,7 @@ export default function TopDevelopersHub() {
       />
       <PageHero
         title="Top developers"
+        className="tp-hub"
         stage={
           <KeyboardStage
             languages={[...TOP_LANGUAGES]}

@@ -9,7 +9,7 @@ import {
 } from "@/components/pixel/top-icons";
 import { flagColors } from "../flags";
 import { LANGUAGE_LOOKS } from "../glyphs";
-import { createSign, gameFont, UNREFLECTED } from "./sign";
+import { createLabel } from "./sign";
 
 export interface KeyboardData {
   languages: Array<{ slug: keyof typeof LANGUAGE_ICONS; name: string }>;
@@ -134,6 +134,8 @@ function createCaps(keys: Key[]) {
   };
   // Matt: from this high up, glossy tops would mirror the light at the camera.
   const material = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+  // max(): multisampling can hand a sliver a negative depth, and exp() of that
+  // floods the bloom with white.
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -165,7 +167,7 @@ function createCaps(keys: Key[]) {
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
         totalEmissiveRadiance += vColor.rgb
-          * mix(.02 + vGlow * .34 * exp(-vDown * .9), .05 + vGlow * 1.5, vTop);`
+          * mix(.02 + vGlow * .34 * exp(-max(vDown, 0.) * .9), .05 + vGlow * 1.5, vTop);`
       );
   };
   const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
@@ -183,7 +185,7 @@ function createCaps(keys: Key[]) {
  * at a key to light it; press it to open its list.
  */
 export const createKeyboard: CreateProp<KeyboardData> = (
-  { random, reduced, onClick },
+  { canvas, random, reduced, onClick },
   data
 ) => {
   const object = new THREE.Group();
@@ -193,14 +195,8 @@ export const createKeyboard: CreateProp<KeyboardData> = (
 
   const bit = createBit(random);
   object.add(bit.root);
-  const font = gameFont();
-  const signs = keys.map((key) => {
-    const sign = createSign(key.name.toUpperCase(), key.color, font);
-    sign.sprite.visible = false;
-    sign.sprite.layers.set(UNREFLECTED);
-    object.add(sign.sprite);
-    return sign;
-  });
+  const bitLabel = createLabel(canvas);
+  const hoverLabel = createLabel(canvas);
 
   // Keys that are in view whatever the screen's width.
   const at = (href: string) => keys.findIndex((key) => key.href === href);
@@ -290,7 +286,6 @@ export const createKeyboard: CreateProp<KeyboardData> = (
     },
     aim(camera, { pointer }) {
       view = camera;
-      camera.layers.enable(UNREFLECTED);
       camera.position.set(pointer.x * 0.5, 17 + pointer.y * 0.5, 18.5);
       camera.lookAt(target.set(0, FLOOR, wide ? 0.6 : 0));
     },
@@ -356,18 +351,28 @@ export const createKeyboard: CreateProp<KeyboardData> = (
       const shut = t > 0 && t % 3.7 < 0.12;
       bit.eyes.forEach((eye) => (eye.scale.y = shut ? 0.1 : 1));
 
-      signs.forEach(({ sprite, setHeight }, k) => {
-        const byBit = k === from && flight < 0.12 && landed === 1;
-        sprite.visible = byBit || (k === hovered && !byBit);
-        if (!sprite.visible) return;
-        const centre = middle(keys[k]);
-        setHeight(wide ? 3.6 : 5);
-        sprite.position.set(centre.x, byBit ? 13.5 : 7, centre.z);
-        if (byBit && !wide) sprite.position.y = 17.5;
-      });
+      if (!view) return;
+      object.updateWorldMatrix(true, false);
+      const label = (k: number, height: number) => {
+        const { x, z } = middle(keys[k]);
+        return [
+          keys[k].name,
+          keys[k].color,
+          [x, height, z] as [number, number, number],
+          object,
+          view!,
+        ] as const;
+      };
+      const standing = flight < 0.12 && landed === 1;
+      if (standing) bitLabel.show(...label(from, wide ? 11.5 : 14.5));
+      else bitLabel.hide();
+      if (hovered >= 0 && !(standing && hovered === from))
+        hoverLabel.show(...label(hovered, 4));
+      else hoverLabel.hide();
     },
     dispose() {
-      signs.forEach((sign) => sign.dispose());
+      bitLabel.remove();
+      hoverLabel.remove();
     },
   };
 };

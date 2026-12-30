@@ -219,6 +219,61 @@
   }
 }
 
+/* ── The keyboard: the name of the key ── */
+.tp-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 3px 14px 7px;
+  color: #05070f;
+  font: 400 34px / 1 var(--font-game);
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 899px) {
+  :is(.tp-hub, .tp-hero) .nd-stage {
+    position: relative;
+    height: clamp(210px, 34svh, 420px);
+  }
+
+  .tp-label {
+    font-size: 25px;
+  }
+}
+
+/* The page starts right below: get to the languages and people sooner. */
+@media (max-width: 639px) {
+  .tp-hub .nd-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .nd .tp-hub .nd-btn {
+    flex: 1;
+    padding-inline: 6px;
+    font-size: clamp(22px, 6.4vw, 26px);
+  }
+
+  :is(.tp-hub, .tp-hero) .nd-hero__copy {
+    padding-bottom: 20px;
+  }
+
+  .tp-hub + .nd-section {
+    padding-top: 12px;
+  }
+
+  .nd .tp-hero nav {
+    margin-top: 8px;
+    font-size: 16px;
+  }
+
+  .nd .tp-hero__go {
+    display: none;
+  }
+}
+
 /* ── A list ── */
 .nd .tp-hero nav {
   color: var(--muted-foreground);
@@ -592,5 +647,12 @@
   .tp-flags a,
   .tp-syntax {
     transition: none;
+  }
+}
+
+/* No room for three names side by side: the list below has them. */
+@media (max-width: 1279px) {
+  .tp-hero .lb-sign:not([data-kind="1"]) :is(span > span, i) {
+    display: none;
   }
 }

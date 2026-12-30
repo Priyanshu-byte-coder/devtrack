@@ -1,43 +1,34 @@
 import * as THREE from "three";
 
-/**
- * A layer for signs. The floor's mirror doesn't see it, so there are no
- * back-to-front copies; a stage turns it on for its own camera.
- */
-export const UNREFLECTED = 1;
+const at = new THREE.Vector3();
 
-/** A lettered plate that always faces the camera and is never covered. */
-export function createSign(text: string, background: string, font: string) {
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d")!;
-  ctx.font = `104px ${font}`;
-  canvas.width = Math.ceil(ctx.measureText(text).width) + 64;
-  canvas.height = 128;
-  ctx.fillStyle = background;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#05060c";
-  ctx.font = `104px ${font}`;
-  ctx.fillText(text, 32, 98);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map, depthTest: false })
-  );
-  // Keeps the colour solid after tone mapping.
-  sprite.material.color.setScalar(1.35);
-  sprite.renderOrder = 5;
+/**
+ * A name over the scene as real text, so it stays sharp however low the
+ * canvas resolution goes.
+ */
+export function createLabel(canvas: HTMLCanvasElement) {
+  const label = document.createElement("span");
+  label.className = "tp-label";
+  label.hidden = true;
+  canvas.parentElement!.append(label);
   return {
-    sprite,
-    setHeight(height: number) {
-      sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
+    hide: () => void (label.hidden = true),
+    /** At a point in `object`'s own units. */
+    show(
+      text: string,
+      color: string,
+      point: [number, number, number],
+      object: THREE.Object3D,
+      camera: THREE.Camera
+    ) {
+      label.hidden = false;
+      if (label.textContent !== text) label.textContent = text;
+      label.style.background = color;
+      object.localToWorld(at.set(...point)).project(camera);
+      const x = ((at.x + 1) / 2) * canvas.clientWidth;
+      const y = ((1 - at.y) / 2) * canvas.clientHeight;
+      label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     },
-    dispose() {
-      map.dispose();
-      sprite.material.dispose();
-    },
+    remove: () => label.remove(),
   };
 }
-
-export const gameFont = () =>
-  getComputedStyle(document.body).getPropertyValue("--font-game").trim() ||
-  "monospace";

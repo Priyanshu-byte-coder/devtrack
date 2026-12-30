@@ -88,8 +88,10 @@ export default function TopBoardView({
           <MonumentStage
             data={{
               ...board,
-              players: developers.slice(0, 9).map((dev) => ({
+              players: developers.slice(0, 9).map((dev, i) => ({
                 username: dev.login,
+                rank: i + 1,
+                tier: null,
                 avatarUrl: avatar(dev.login, 72),
                 value: short.format(dev.followers),
               })),
@@ -104,7 +106,7 @@ export default function TopBoardView({
           ]}
         />
         {first && (
-          <div className="nd-row">
+          <div className="nd-row tp-hero__go">
             <a href="#list" className="nd-btn">
               See all {developers.length}
             </a>
