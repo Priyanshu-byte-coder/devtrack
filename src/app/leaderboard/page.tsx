@@ -2,13 +2,20 @@ import type { Metadata } from "next";
 import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import Link from "@/components/Link";
 import { Suspense } from "react";
-import EmptyState from "@/components/EmptyState";
 import LeaderboardFilters from "@/components/leaderboard/LeaderboardFilters";
 import LeaderboardSkeleton from "@/app/leaderboard/LeaderboardSkeleton";
+import BoardBusy from "@/components/leaderboard/BoardBusy";
 import Podium, {
-  type PodiumChase,
   type PodiumPlace,
-} from "@/components/leaderboard/Podium";
+} from "@/components/leaderboard/podium/Podium";
+import {
+  BANDS,
+  face,
+  gapAhead,
+  toPerson,
+  type Crowd,
+} from "@/components/leaderboard/people";
+import css from "@/components/leaderboard/board.module.css";
 import { getFollowing } from "@/lib/github-following";
 import SponsorSlot from "@/components/sponsor/SponsorSlot";
 import { getServerSession } from "@/lib/server-session";
@@ -75,16 +82,20 @@ import {
 } from "@/lib/leaderboard-nav";
 import PlaceRankings, {
   PLACE_KIND_LABELS,
+  PlaceStage,
   type YourPlace,
 } from "@/components/leaderboard/PlaceRankings";
 import BarMenu from "@/components/leaderboard/BarMenu";
 import FilterBar from "@/components/leaderboard/FilterBar";
 import LeaderboardHeader from "@/components/leaderboard/LeaderboardHeader";
 import {
+  BoardMessage,
   Climbers,
   FollowingHeader,
   FollowingSignIn,
   JoinPanel,
+  StageInvite,
+  Totals,
 } from "@/components/leaderboard/LeaderboardPanels";
 import LeaderboardRows, {
   type LeaderboardTableRow,
@@ -247,6 +258,13 @@ function seasonDaysLeft(now = new Date()) {
   return last - now.getUTCDate() + 1;
 }
 
+/** The tape's text: its parts with room between them, over and over. */
+const tapeText = (parts: string[]) => `${parts.join("   ")}   `.toUpperCase();
+
+/** "570 developers". */
+const inWords = ({ label, value }: { label: string; value: number }) =>
+  `${fmt.format(value)} ${label}`;
+
 type Viewer = { login: string; token?: string } | null;
 
 async function viewerSession(): Promise<Viewer> {
@@ -259,35 +277,52 @@ async function viewerSession(): Promise<Viewer> {
   };
 }
 
-/** Larger avatar for the podium; leaderboard avatars are requested at 96px. */
-function podiumAvatar(url: string) {
-  return url.replace(/([?&])s=\d+/, "$1s=144");
-}
-
-// The part that suspends while data loads.
-async function LeaderboardTable({
-  activeTab,
-  filters,
-  viewer,
-  viewerPlace,
-}: {
+type BoardQuery = {
   activeTab: LeaderboardTab;
   filters: LeaderboardFiltersState;
   viewer: Viewer;
   viewerPlace: PlaceFilter | null;
-}) {
+};
+
+/** What a player shows under their name: their college, or else their place. */
+async function loadHomes(): Promise<Map<string, string>> {
+  return new Map(
+    (await loadPlaceMembers()).flatMap((member) => {
+      const home =
+        member.college ??
+        (member.country
+          ? placeLabel({
+              country: member.country,
+              region: member.region ?? undefined,
+              city: member.city ?? undefined,
+            })
+          : null);
+      return home ? [[member.github_login.toLowerCase(), home]] : [];
+    })
+  );
+}
+
+/**
+ * Everything the open player board shows. The podium and the rows each wait for
+ * it on their own, so it is loaded once and passed to both.
+ */
+async function loadBoard({
+  activeTab,
+  filters,
+  viewer,
+  viewerPlace,
+}: BoardQuery) {
   const placed = hasPlaceFilter(filters.place);
   const hasFilters =
     Boolean(filters.lang) || filters.period !== "all" || placed;
   const followingView = filters.view === "following";
 
-  if (followingView && !viewer) return <FollowingSignIn />;
-
-  let [leaderboard, following] = await Promise.all([
+  let [leaderboard, following, homes] = await Promise.all([
     getLeaderboardData(false, { period: filters.period }),
     viewer
       ? getFollowing(viewer.login, viewer.token)
       : Promise.resolve(new Set<string>()),
+    loadHomes(),
   ]);
   if (leaderboard && filters.lang) {
     leaderboard = await filterLeaderboardByLanguage(leaderboard, filters.lang);
@@ -328,10 +363,6 @@ async function LeaderboardTable({
   const rows: LeaderboardEntry[] = leaderboard
     ? boardRows(leaderboard, activeTab)
     : [];
-  const metricLabel =
-    activeTab === "streak" || activeTab === "overall"
-      ? activeMeta.metric
-      : periods[filters.period];
 
   // Movement compares overall ranks with the last daily snapshot. A language
   // filter re-ranks a subset, which isn't comparable to the global snapshot.
@@ -371,26 +402,38 @@ async function LeaderboardTable({
   // Profile links are lowercased here and in the rows below: profiles live
   // at the lowercase login, and a cached board can still hold the old
   // mixed-case URLs, each a redirect hop for every crawler.
-  const podium: PodiumPlace[] = rows.slice(0, 3).map((entry) => ({
-    username: entry.username,
-    avatarUrl: podiumAvatar(entry.avatarUrl),
-    profileUrl: entry.profileUrl.toLowerCase(),
+  const topThree: PodiumPlace[] = rows.slice(0, 3).map((entry, index) => ({
+    title: BANDS.find((band) => band.key === entry.tier)?.name,
+    tint: BANDS.find((band) => band.key === entry.tier)?.color,
+    level: `Level ${progress[entry.id]?.level ?? entry.level ?? 1}`,
+    name: entry.username,
+    href: entry.profileUrl.toLowerCase(),
+    faces: [face(entry.avatarUrl, 260)],
     value: fmt.format(getMetricValue(entry, activeTab)),
-    valueLabel: metricLabel,
-    tier: entry.tier,
-    scoreV2: entry.scoreV2,
-    isYou: isYou(entry),
-    isFollowed: isFollowed(entry),
+    unit: chaseUnit[activeTab],
+    facts: [
+      { id: "overall", label: "Score", value: fmt.format(entry.scoreV2 ?? 0) },
+      { id: "commits", label: "Commits", value: fmt.format(entry.commits) },
+      { id: "prs", label: "PRs", value: fmt.format(entry.prs) },
+      { id: "streak", label: "Streak", value: `${fmt.format(entry.streak)}d` },
+    ].filter((fact) => fact.id !== activeTab),
+    note: isYou(entry) ? "You" : isFollowed(entry) ? "Following" : undefined,
+    // Two with the same value still stand one above the other.
+    rank: index + 1,
   }));
   const viewerIndex = rows.findIndex(isYou);
-  // Signed out, the podium asks them in. Signed in, YouCard shows their
-  // rank and the climb to third, once.
-  const podiumChase: PodiumChase | undefined = viewer
-    ? undefined
-    : {
-        kind: "signed-out",
-        place: placed ? placeLabel(filters.place) : undefined,
-      };
+  // Everybody, for finding somebody by name.
+  const crowd: Crowd = {
+    people: rows.map((entry) =>
+      toPerson(
+        entry.username,
+        entry.avatarUrl,
+        getMetricValue(entry, activeTab)
+      )
+    ),
+    unit: chaseUnit[activeTab],
+    you: viewerIndex,
+  };
   const youChase: YouChase | null =
     viewerIndex === -1
       ? null
@@ -401,6 +444,10 @@ async function LeaderboardTable({
             value: getMetricValue(rows[viewerIndex], activeTab),
             target: getMetricValue(rows[2], activeTab),
             unit: chaseUnit[activeTab],
+            next: {
+              username: rows[viewerIndex - 1].username,
+              value: getMetricValue(rows[viewerIndex - 1], activeTab),
+            },
           };
   const currentKey = placeFilterKey(filters.place);
   // The viewer's rank on the open board. An old or hand-typed link (say
@@ -411,14 +458,6 @@ async function LeaderboardTable({
     (placeRank?.inPlace
       ? { rank: placeRank.rank, total: placeRank.total }
       : null);
-  const podiumCaption = [
-    activeMeta.label,
-    activeTab === "streak" ? null : periods[filters.period],
-    filters.lang ?? null,
-    placed ? placeLabel(filters.place) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const listed = followingView ? shown : shown.slice(3);
   const rest = viewerBelow ? [...listed, viewerBelow] : listed;
   // The table opens on the top COLLAPSED_ROWS (podium included); the rest
@@ -434,7 +473,6 @@ async function LeaderboardTable({
     showMovement && !followingView
       ? biggestClimbers(rows, baseline.ranks, baseline.date !== null)
       : [];
-  const viewerOnBoard = rows.some(isYou);
   const followedOnBoard = followingView
     ? listRows.filter((entry) => !isYou(entry)).length
     : 0;
@@ -455,58 +493,175 @@ async function LeaderboardTable({
             baseline.date !== null
           )
         : undefined,
+      place: homes.get(entry.username.toLowerCase()),
+      gap: gapAhead(crowd, rows.indexOf(entry)),
     };
   });
 
+  return {
+    /** Null when the board, or the players of its place, can't be loaded. */
+    generatedAt: leaderboard?.generatedAt ?? null,
+    activeTab,
+    /** Tells one board from another. */
+    id: [
+      activeTab,
+      filters.period,
+      filters.lang,
+      filters.view,
+      placeFilterKey(filters.place),
+    ].join(" "),
+    /** What Bit says: the viewer's next step, or an invitation. */
+    line:
+      viewerIndex > 0
+        ? gapAhead(crowd, viewerIndex)
+        : viewerIndex === 0
+          ? "That's you up there. Don't look down."
+          : viewer
+            ? undefined
+            : "Could this be you?",
+    placed: placed ? placeLabel(filters.place) : undefined,
+    period: periods[filters.period],
+    hasFilters,
+    followingView,
+    rows,
+    topThree,
+    crowd,
+    totals: [
+      { label: "developers", value: rows.length },
+      {
+        label: "commits",
+        value: rows.reduce((sum, entry) => sum + entry.commits, 0),
+      },
+      {
+        label: "pull requests",
+        value: rows.reduce((sum, entry) => sum + entry.prs, 0),
+      },
+    ],
+    tableRows,
+    shownCount: shown.length,
+    listedCount: listRows.length,
+    collapseAt,
+    hiddenRows,
+    climbers,
+    baselineLabel,
+    followedOnBoard,
+    you: {
+      avatarUrl: viewerIndex === -1 ? undefined : rows[viewerIndex].avatarUrl,
+      rank: myBoardRank
+        ? { rank: myBoardRank.rank, total: myBoardRank.total }
+        : null,
+      ranks,
+      chase: myBoardRank ? youChase : null,
+      wouldBe:
+        placeRank && !placeRank.inPlace
+          ? { rank: placeRank.rank, total: placeRank.total }
+          : null,
+    },
+  };
+}
+
+type Board = Awaited<ReturnType<typeof loadBoard>>;
+
+/** The top three on their podium. */
+async function BoardPodium({
+  board: loading,
+  season,
+  signedIn,
+}: {
+  board: Promise<Board>;
+  /** For the tape: "December season   2 days left". */
+  season: string;
+  signedIn: boolean;
+}) {
+  const board = await loading;
+  if (board.topThree.length === 0) return <div className={css.empty} />;
+  return (
+    <Podium
+      label="Top three"
+      places={board.topThree}
+      crowd={board.crowd}
+      tape={tapeText([season, ...board.totals.map(inWords)])}
+      line={board.line}
+    >
+      <Totals items={board.totals} />
+      {/* Signed in, YouCard shows their rank and the climb to the top. */}
+      {!signedIn && <StageInvite place={board.placed} />}
+    </Podium>
+  );
+}
+
+/** In place of a board with nobody on it, or one that didn't load. */
+function BoardMissing({
+  board: { generatedAt, hasFilters, placed },
+}: {
+  board: Board;
+}) {
+  if (!generatedAt)
+    return (
+      <BoardMessage
+        title="The board didn't load"
+        action={
+          <Link href="/leaderboard" className="nd-btn">
+            Try again
+          </Link>
+        }
+      >
+        Leaderboard data is temporarily unavailable.
+      </BoardMessage>
+    );
+  return (
+    <BoardMessage
+      title={
+        hasFilters
+          ? "No leaderboard results for these filters"
+          : "No public profiles yet"
+      }
+      action={
+        hasFilters ? undefined : (
+          <Link href="/dashboard/settings" className="nd-btn">
+            Go to Settings
+          </Link>
+        )
+      }
+    >
+      {placed
+        ? `Nobody on the board has set ${placed} yet. Add yours in Settings, or clear the filter to view the full leaderboard.`
+        : hasFilters
+          ? "Try a broader language or time filter, or clear filters to view the full leaderboard."
+          : "Be the first to enable yours in Settings."}
+    </BoardMessage>
+  );
+}
+
+/** Everything under the podium. */
+async function BoardBody({
+  board: loading,
+  filters,
+  viewer,
+  viewerPlace,
+}: Omit<BoardQuery, "activeTab"> & { board: Promise<Board> }) {
+  const board = await loading;
+  const { rows, placed, hasFilters, followingView, activeTab } = board;
   return (
     <>
       {!hasFilters && rows.length > 0 && (
         <JsonLd data={leaderboardJsonLd(rows.slice(0, 50))} />
       )}
 
-      {!leaderboard ? (
-        <div className="px-frame bg-[var(--card)] px-4 py-12 text-center">
-          <p className="font-pixel text-sm uppercase text-[var(--card-foreground)]">
-            Connection lost
-          </p>
-          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            Leaderboard data is temporarily unavailable.
-          </p>
-          <Link href="/leaderboard" className="px-btn mt-6">
-            Retry
-          </Link>
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="px-frame bg-[var(--card)]">
-          <EmptyState
-            icon="🏆"
-            title={
-              hasFilters
-                ? "No leaderboard results for these filters"
-                : "No public profiles yet"
-            }
-            description={
-              placed
-                ? `Nobody on the board has set ${placeLabel(filters.place)} yet. Add yours in Settings, or clear the filter to view the full leaderboard.`
-                : hasFilters
-                  ? "Try a broader language or time filter, or clear filters to view the full leaderboard."
-                  : "No public profiles yet - be the first to enable yours in Settings!"
-            }
-            actionLabel={hasFilters ? undefined : "Go to Settings"}
-            actionHref={hasFilters ? undefined : "/dashboard/settings"}
-          />
-        </div>
+      {rows.length === 0 ? (
+        <>
+          <BoardMissing board={board} />
+          <div className={css.side}>
+            {!viewer && <JoinPanel />}
+            <SponsorSlot />
+          </div>
+        </>
       ) : (
         <>
           {viewer && !followingView && (
             <YouCard
-              board={placed ? placeLabel(filters.place) : "World"}
-              rank={
-                myBoardRank
-                  ? { rank: myBoardRank.rank, total: myBoardRank.total }
-                  : null
-              }
-              ranks={ranks}
+              {...board.you}
+              board={placed ?? "the world"}
               current={filters.place}
               hrefFor={(place) =>
                 leaderboardHref(activeTab, {
@@ -517,69 +672,60 @@ async function LeaderboardTable({
               }
               hasPlace={viewerPlace !== null}
               filtered={Boolean(filters.lang) || filters.period !== "all"}
-              chase={myBoardRank ? youChase : null}
-              wouldBe={
-                placeRank && !placeRank.inPlace
-                  ? { rank: placeRank.rank, total: placeRank.total }
-                  : null
-              }
             />
           )}
 
-          {followingView ? (
-            <FollowingHeader count={followedOnBoard} />
-          ) : (
-            <Podium
-              places={podium}
-              caption={podiumCaption}
-              chase={podiumChase}
-            />
-          )}
+          {followingView && <FollowingHeader count={board.followedOnBoard} />}
 
-          {climbers.length > 0 && (
-            <Climbers climbers={climbers} since={baselineLabel} />
-          )}
+          <div className={css.columns}>
+            {board.climbers.length > 0 && (
+              <Climbers climbers={board.climbers} since={board.baselineLabel} />
+            )}
 
-          {tableRows.length > 0 && (
-            <LeaderboardRows
-              rows={tableRows}
-              ariaLabel={
-                followingView
-                  ? "You and the players you follow"
-                  : `Ranks 4 to ${shown.length}`
-              }
-              metricColumnLabel={activeMeta.label}
-              metricLabel={metricLabel}
-              shownCount={shown.length}
-              collapseAt={collapseAt}
-              hiddenRows={hiddenRows}
-              baselineLabel={baselineLabel}
-            />
-          )}
+            <div className={css.rows}>
+              {board.tableRows.length > 0 && (
+                <LeaderboardRows
+                  rows={board.tableRows}
+                  ariaLabel={
+                    followingView
+                      ? "You and the players you follow"
+                      : `Ranks 4 to ${board.shownCount}`
+                  }
+                  rankedBy={activeTab}
+                  best={getMetricValue(rows[0], activeTab)}
+                  bands={activeTab === "overall" && !followingView}
+                  board={board.id}
+                  shownCount={board.shownCount}
+                  collapseAt={board.collapseAt}
+                  hiddenRows={board.hiddenRows}
+                  baselineLabel={board.baselineLabel}
+                />
+              )}
+              <p className={css.foot}>
+                <span>
+                  {board.listedCount > board.shownCount &&
+                    `Top ${fmt.format(board.shownCount)} of ${fmt.format(board.listedCount)} players`}
+                </span>
+                <span>
+                  Updated{" "}
+                  {new Date(board.generatedAt ?? 0).toLocaleString("en-US", {
+                    timeZone: "UTC",
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}{" "}
+                  UTC
+                </span>
+              </p>
+            </div>
 
-          {listRows.length > shown.length && (
-            <p className="mt-3 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--muted-foreground)]">
-              Top {fmt.format(shown.length)} of {fmt.format(listRows.length)}{" "}
-              players
-            </p>
-          )}
-
-          <p className="mt-3 text-right font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--muted-foreground)]">
-            Updated{" "}
-            {new Date(leaderboard.generatedAt).toLocaleString("en-US", {
-              timeZone: "UTC",
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}{" "}
-            UTC
-          </p>
+            {/* Signed in, YouCard already says how to join. */}
+            <div className={css.side}>
+              {!viewer && <JoinPanel />}
+              <SponsorSlot />
+            </div>
+          </div>
         </>
       )}
-
-      <SponsorSlot className="mt-8" />
-
-      {/* Signed in, YouCard already says how to join. */}
-      {!viewer && !viewerOnBoard && <JoinPanel />}
     </>
   );
 }
@@ -588,17 +734,7 @@ async function LeaderboardTable({
  * The Places board: every place of the chosen kind, ranked by its best
  * players' stat on this tab's board (with the period and language filters).
  */
-async function PlacesTable({
-  activeTab,
-  filters,
-  viewer,
-  viewerPlace,
-}: {
-  activeTab: LeaderboardTab;
-  filters: LeaderboardFiltersState;
-  viewer: Viewer;
-  viewerPlace: PlaceFilter | null;
-}) {
+async function loadPlaces({ activeTab, filters, viewerPlace }: BoardQuery) {
   let [leaderboard, members] = await Promise.all([
     getLeaderboardData(false, { period: filters.period }),
     loadPlaceMembers(),
@@ -606,18 +742,7 @@ async function PlacesTable({
   if (leaderboard && filters.lang) {
     leaderboard = await filterLeaderboardByLanguage(leaderboard, filters.lang);
   }
-  if (!leaderboard) {
-    return (
-      <div className="px-frame bg-[var(--card)] px-4 py-12 text-center">
-        <p className="font-pixel text-sm uppercase text-[var(--card-foreground)]">
-          Connection lost
-        </p>
-        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-          Leaderboard data is temporarily unavailable.
-        </p>
-      </div>
-    );
-  }
+  if (!leaderboard) return null;
 
   const rows = boardRows(leaderboard, activeTab);
   const value = (entry: LeaderboardEntry) => getMetricValue(entry, activeTab);
@@ -645,30 +770,89 @@ async function PlacesTable({
     }
   }
   const activeMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
-  const kindHref = (kind: PlaceKind) =>
-    leaderboardHref(activeTab, { ...filters, by: kind });
+  return {
+    standings,
+    mine,
+    pending,
+    waiting,
+    yours,
+    metric: { label: activeMeta.label, unit: chaseUnit[activeTab] },
+  };
+}
 
+type Places = Awaited<ReturnType<typeof loadPlaces>>;
+
+/** Opens a place's own player board, with the same stat and filters. */
+const placeBoardHref =
+  (activeTab: LeaderboardTab, filters: LeaderboardFiltersState) =>
+  (place: PlaceFilter) =>
+    leaderboardHref(activeTab, {
+      ...filters,
+      board: "players",
+      view: "everyone",
+      place,
+      pick: undefined,
+    });
+
+async function PlacesPodium({
+  places: loading,
+  activeTab,
+  filters,
+  season,
+}: Pick<BoardQuery, "activeTab" | "filters"> & {
+  places: Promise<Places>;
+  season: string;
+}) {
+  const places = await loading;
+  if (!places || places.standings.length < 3)
+    return <div className={css.empty} />;
+  const totals = [
+    {
+      label: PLACE_KIND_LABELS[filters.by].many.toLowerCase(),
+      value: places.standings.length,
+    },
+    {
+      label: "developers",
+      value: places.standings.reduce((sum, s) => sum + s.players, 0),
+    },
+  ];
+  return (
+    <PlaceStage
+      tape={tapeText([season, ...totals.map(inWords)])}
+      kind={filters.by}
+      standings={places.standings}
+      mine={places.mine}
+      unit={places.metric.unit}
+      boardHref={placeBoardHref(activeTab, filters)}
+    >
+      <Totals items={totals} />
+    </PlaceStage>
+  );
+}
+
+async function PlacesBody({
+  places: loading,
+  activeTab,
+  filters,
+  viewer,
+}: Omit<BoardQuery, "viewerPlace"> & { places: Promise<Places> }) {
+  const places = await loading;
+  if (!places)
+    return (
+      <BoardMessage title="The board didn't load">
+        Leaderboard data is temporarily unavailable.
+      </BoardMessage>
+    );
   return (
     <>
       <PlaceRankings
+        {...places}
         kind={filters.by}
-        standings={standings}
-        mine={mine}
-        pending={pending}
-        waiting={waiting}
-        metric={{ label: activeMeta.label, unit: chaseUnit[activeTab] }}
         signedIn={viewer !== null}
-        yours={yours}
-        kindHref={kindHref}
-        boardHref={(place) =>
-          leaderboardHref(activeTab, {
-            ...filters,
-            board: "players",
-            view: "everyone",
-            place,
-            pick: undefined,
-          })
+        kindHref={(kind) =>
+          leaderboardHref(activeTab, { ...filters, by: kind })
         }
+        boardHref={placeBoardHref(activeTab, filters)}
       />
       <SponsorSlot className="mt-8" />
     </>
@@ -757,8 +941,7 @@ export default async function LeaderboardPage({
   };
   const daysLeft = seasonDaysLeft();
   const seasonName = new Date().toLocaleDateString("en-US", {
-    month: "short",
-    year: "numeric",
+    month: "long",
     timeZone: "UTC",
   });
 
@@ -872,20 +1055,61 @@ export default async function LeaderboardPage({
     languageLabel,
   ];
 
+  const query: BoardQuery = {
+    activeTab,
+    filters: followingView ? { ...filters, place: {} } : filters,
+    viewer,
+    viewerPlace,
+  };
+  // The Following view has to know whose circle it is.
+  const askWho = followingView && !viewer;
+  const playersBoard =
+    board === "players" && !pick && !askWho ? loadBoard(query) : null;
+  const placesBoard = board === "places" ? loadPlaces(query) : null;
+  const dark = <div className={css.waiting} />;
+  const seasonText = `${seasonName} season   ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
+
   return (
-    <>
+    <div className={`nd ${css.page}`}>
+      {/* The open board stays until the next one is there. */}
+      <Suspense fallback={null}>
+        <BoardBusy />
+      </Suspense>
+      {/* For a screen reader: another board has come in. */}
+      <p className="sr-only" role="status">
+        {`${title}: ${summary.join(", ")}`}
+      </p>
       <LeaderboardHeader
         crumbs={crumbs}
         title={title}
         description={description}
-        seasonName={seasonName}
-        daysLeft={daysLeft}
-        seasonHref={leaderboardHref(activeTab, { ...filters, period: "month" })}
-      />
+        season={{
+          name: seasonName,
+          daysLeft,
+          href: leaderboardHref(activeTab, { ...filters, period: "month" }),
+        }}
+      >
+        {placesBoard ? (
+          <Suspense fallback={dark}>
+            <PlacesPodium {...query} places={placesBoard} season={seasonText} />
+          </Suspense>
+        ) : (
+          playersBoard &&
+          !followingView && (
+            <Suspense fallback={dark}>
+              <BoardPodium
+                board={playersBoard}
+                season={seasonText}
+                signedIn={viewer !== null}
+              />
+            </Suspense>
+          )
+        )}
+      </LeaderboardHeader>
 
-      {/* One panel: which board (tabs, then the place or kind), then how
-          it's ranked and filtered. */}
-      <div className="px-frame mb-8 bg-[var(--card)]">
+      {/* Which board (tabs, then the place or kind), then how it's ranked
+          and filtered. */}
+      <div className={css.boards}>
         <BoardTabs tabs={boardTabs} />
 
         {board === "places" ? (
@@ -950,38 +1174,26 @@ export default async function LeaderboardPage({
         </FilterBar>
       </div>
 
-      {board === "places" ? (
-        <Suspense
-          key={`places-${activeTab}-${filters.lang ?? ""}-${filters.period}-${by}`}
-          fallback={<LeaderboardSkeleton />}
-        >
-          <PlacesTable
-            activeTab={activeTab}
-            filters={filters}
-            viewer={viewer}
-            viewerPlace={viewerPlace}
+      <div className={css.body}>
+        {askWho ? (
+          <FollowingSignIn />
+        ) : pick ? (
+          <PlacePicker
+            scope={pick}
+            places={places}
+            hrefFor={hrefForPlace}
+            signedIn={viewer !== null}
           />
-        </Suspense>
-      ) : pick ? (
-        <PlacePicker
-          scope={pick}
-          places={places}
-          hrefFor={hrefForPlace}
-          signedIn={viewer !== null}
-        />
-      ) : (
-        <Suspense
-          key={`${activeTab}-${filters.lang ?? ""}-${filters.period}-${filters.view}-${placeFilterKey(filters.place)}`}
-          fallback={<LeaderboardSkeleton />}
-        >
-          <LeaderboardTable
-            activeTab={activeTab}
-            filters={followingView ? { ...filters, place: {} } : filters}
-            viewer={viewer}
-            viewerPlace={viewerPlace}
-          />
-        </Suspense>
-      )}
-    </>
+        ) : (
+          <Suspense fallback={<LeaderboardSkeleton />}>
+            {placesBoard ? (
+              <PlacesBody {...query} places={placesBoard} />
+            ) : (
+              playersBoard && <BoardBody {...query} board={playersBoard} />
+            )}
+          </Suspense>
+        )}
+      </div>
+    </div>
   );
 }

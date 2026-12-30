@@ -1,0 +1,1452 @@
+/*
+ * The leaderboard in the new design (src/app/new-design.css): the podium
+ * (podium/), then every control in one bar and the board set like an arcade
+ * high-score table. All widths are the page's own, which is narrower than the
+ * window next to the signed-in sidebar.
+ */
+.page {
+  /* On a very wide page everything keeps to the same middle 1760px. */
+  --pad: max(clamp(16px, 4.6cqw, 84px), calc((100cqw - 1760px) / 2));
+  --line-soft: #1a1d28;
+  --plate: #0a0c14;
+  --quiet: #b9bece;
+  --bar: 0px;
+  container: board / inline-size;
+  position: relative;
+  min-height: 100svh;
+  background: var(--background);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* The header lies over the podium (signed in there is none). */
+:global(body:has(.site-navbar.nd)) .page {
+  --bar: 78px;
+  margin-top: calc(-1 * var(--bar));
+}
+
+@media (max-width: 767px) {
+  :global(body:has(.site-navbar.nd)) .page {
+    --bar: 64px;
+  }
+}
+
+.page h2 {
+  font: 400 32px/0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+.page :global(.px-frame) {
+  margin: 0;
+  box-shadow: none;
+}
+
+/* ── The first screen ── */
+.hero {
+  position: relative;
+  padding-top: var(--bar);
+}
+
+.copy {
+  position: relative;
+  z-index: 5;
+  padding: 26px var(--pad) 14px;
+  pointer-events: none;
+}
+
+.copy > * {
+  pointer-events: auto;
+}
+
+.title {
+  width: fit-content;
+  font: 400 clamp(46px, 13.6cqw, 96px) / 0.8 var(--font-game);
+  font-size: min(
+    clamp(46px, 13.6cqw, 96px),
+    calc((100cqw - 2 * var(--pad)) / (var(--longest) * 0.45))
+  );
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* A short name goes as large as the landing's headings. */
+.title[data-short] {
+  font-size: clamp(64px, 18.6cqw, 138px);
+}
+
+.trail {
+  margin-bottom: 10px;
+}
+
+.trail ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+}
+
+.trail li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+
+.trail a {
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #5b6072;
+  text-underline-offset: 5px;
+}
+
+.trail a:hover {
+  text-decoration-color: var(--accent);
+}
+
+.lead {
+  max-width: 40ch;
+  margin-top: 14px;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+/* The month being played: the leaderboard's own yellow. */
+.hero a.season {
+  --line: #ffbe2e;
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-top: 16px;
+  padding: 6px 14px 7px;
+  font-size: 16px;
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+.season b {
+  color: #ffbe2e;
+}
+
+.season:is(:hover, :focus-visible) b {
+  color: inherit;
+}
+
+/* The stage and the flat podium both live in here; so does the search. */
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px clamp(18px, 1.9cqw, 34px);
+}
+
+.totals div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.totals dt {
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.totals dd {
+  font: 400 clamp(32px, 2.9cqw, 44px) / 0.86 var(--font-game);
+}
+
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.invite h2 {
+  display: none;
+}
+
+.invite p {
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+
+/* Boards without a top three: just the heading. */
+.hero[data-plain] .copy,
+.hero:has(.empty) .copy {
+  padding-block: 34px 30px;
+}
+
+.empty {
+  display: none;
+}
+
+/* ── Which board ── */
+.boards {
+  position: relative;
+  z-index: 6;
+  padding: 18px var(--pad) 0;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tabs a {
+  padding: 7px 18px 9px;
+  font: 400 27px/1 var(--font-game);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tabs a:nth-child(2) {
+  --line: #2fdc6c;
+}
+
+.tabs a:nth-child(3) {
+  --line: #ffbe2e;
+}
+
+.tabs a:nth-child(4) {
+  --line: #b061ff;
+}
+
+.tabs a:nth-child(5) {
+  --line: #ff7a2b;
+}
+
+.tabs a:nth-child(6) {
+  --line: #ff4f6d;
+  margin-left: auto;
+}
+
+.tabs a[aria-current] {
+  background: var(--line);
+  color: #05070f;
+}
+
+.tabs a[aria-current]::before {
+  opacity: 0;
+}
+
+.filters {
+  margin-top: 12px;
+}
+
+.filterRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.filterSummary {
+  display: none;
+}
+
+.control {
+  position: relative;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--control);
+  text-align: left;
+  clip-path: var(--step);
+}
+
+.control:hover {
+  background: var(--control-hover);
+}
+
+/* An outline would be clipped away with the corners. */
+.control:is(:focus-visible, :has(:focus-visible)),
+.menu > *:focus-visible {
+  outline: 0;
+  background: var(--focus-ring);
+  color: #020204;
+}
+
+.control:is(:focus-visible, :has(:focus-visible)) > :is(:first-child, select) {
+  color: #020204;
+}
+
+.control > :first-child {
+  color: var(--quiet);
+}
+
+.control > :nth-child(2) {
+  font-weight: 600;
+}
+
+.control > svg {
+  flex: none;
+}
+
+.control select {
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+}
+
+.control option {
+  background: var(--control);
+  color: var(--foreground);
+}
+
+.clear {
+  min-height: 44px;
+  padding: 0 8px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #5b6072;
+  text-underline-offset: 5px;
+}
+
+.clear:hover {
+  text-decoration-color: var(--accent);
+}
+
+.menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 13em;
+  padding: 6px;
+  background: var(--control-hover);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.7);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu > * {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.menu > *:hover:not(:focus-visible) {
+  background: #333954;
+}
+
+.menu [aria-current],
+.menu [aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 600;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* A small link with a number: a kind of place, a rank of yours. */
+.chip {
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  padding: 6px 14px 7px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.chip > span {
+  color: var(--quiet);
+  font-weight: 500;
+}
+
+.chip:is(:hover, :focus-visible, [aria-current]) > span {
+  color: inherit;
+}
+
+.chip[aria-current] {
+  background: var(--line);
+  color: #05070f;
+}
+
+.chip[aria-current]::before {
+  opacity: 0;
+}
+
+/* The chosen one is lit already: with the focus it turns white. */
+.tabs a[aria-current]:focus-visible,
+.chip.chip[aria-current]:focus-visible,
+.menu :is([aria-current], [aria-pressed="true"]):focus-visible {
+  outline: 2px solid #05070f;
+  outline-offset: -5px;
+  background: #f1f4ff;
+  color: #05070f;
+}
+
+/* ── Everybody else ── */
+.body {
+  padding: 34px var(--pad) 90px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-rows: auto 1fr;
+  gap: 30px clamp(28px, 3.4cqw, 64px);
+}
+
+.columns > .rows {
+  grid-row: 1 / span 3;
+  grid-column: 1;
+}
+
+.columns > :not(.rows) {
+  grid-column: 2;
+}
+
+.side {
+  display: grid;
+  gap: 30px;
+  align-content: start;
+}
+
+.side:not(.columns > *) {
+  max-width: 420px;
+  margin-top: 30px;
+}
+
+.panel {
+  padding: 22px;
+  background: var(--plate);
+  clip-path: var(--step);
+}
+
+.panel > p {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+}
+
+.following {
+  margin-bottom: 30px;
+}
+
+.climbers ul {
+  margin-top: 12px;
+}
+
+.climbers li {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-top: 2px solid var(--line-soft);
+}
+
+.climbers li > span:first-child {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.climbers a {
+  font: 400 25px/1 var(--font-game);
+  overflow-wrap: anywhere;
+}
+
+.climbers a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.climbers li > span:last-child {
+  color: var(--quiet);
+}
+
+.join {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.join > p {
+  margin: 0;
+}
+
+/* rank, movement, face, name, tier, three stats, level, the ranked stat, duel */
+.head,
+.row {
+  display: grid;
+  grid-template-columns:
+    minmax(2.1em, max-content) var(--moves, 0) 44px minmax(0, 1fr)
+    var(--tiers, 0) repeat(3, minmax(3.4em, 4.7em)) 3em 4.4em 3.7em;
+  column-gap: 14px;
+  align-items: center;
+}
+
+/* Only the boards that know yesterday's ranks have the column for it. */
+.rows[data-moves] {
+  --moves: 2.2em;
+}
+
+/* Ranked by score, the tier is a heading instead. */
+.rows[data-tiers] {
+  --tiers: 5em;
+}
+
+.head {
+  padding: 0 12px 8px;
+  color: var(--quiet);
+  font-size: 15px;
+}
+
+.head > :nth-child(n + 6) {
+  text-align: right;
+}
+
+.row {
+  --tier: var(--quiet);
+  position: relative;
+  min-height: 64px;
+  padding: 0 12px;
+  scroll-margin-top: 100px;
+  border-bottom: 2px solid var(--line-soft);
+}
+
+/* The line under a row is as long as its score, next to the leader's. */
+.row::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: calc(var(--share) * 100%);
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--tier));
+  opacity: 0.7;
+}
+
+/* A lamp follows the pointer down the board, and the others step back. */
+@media (hover: hover) {
+  .row {
+    transition: opacity 0.2s steps(4);
+  }
+
+  .row:hover {
+    background:
+      radial-gradient(
+        300px 150% at var(--px, 40%) 0,
+        color-mix(in srgb, var(--tier) 30%, transparent),
+        transparent
+      ),
+      #13151f;
+  }
+
+  .row:hover::after {
+    opacity: 1;
+  }
+
+  .motion:has(> .row:hover) > .row:not(:hover, .me) {
+    opacity: 0.62;
+  }
+}
+
+.rank {
+  position: relative;
+  color: var(--quiet);
+  font: 400 34px/1 var(--font-game);
+}
+
+/* How far somebody moved when the board changed. */
+.rank[data-moved]::after {
+  content: attr(data-moved);
+  position: absolute;
+  top: calc(100% - 6px);
+  left: 0;
+  color: var(--success);
+  font: 600 13px/1 var(--font-body);
+  white-space: nowrap;
+  animation: moved 5s steps(40) forwards;
+}
+
+.rank[data-moved^="▼"]::after {
+  color: var(--destructive);
+}
+
+.rank[data-moved] ~ .move {
+  opacity: 0;
+}
+
+@keyframes moved {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  8%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.move > span {
+  font: 600 14px/1 var(--font-body);
+}
+
+.face {
+  width: 44px;
+  height: 44px;
+  background: #13151f;
+  clip-path: var(--step);
+}
+
+.dev {
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.dev > a {
+  font: 400 29px/0.95 var(--font-game);
+  overflow-wrap: anywhere;
+}
+
+/* The whole row opens the profile. */
+.dev > a::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}
+
+.dev > a:focus-visible {
+  outline: 0;
+}
+
+.dev > a:focus-visible::after {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+
+.dev small {
+  display: block;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 8px;
+  background: var(--control-hover);
+  font-size: 14px;
+  font-weight: 600;
+  vertical-align: 0.25em;
+}
+
+.tier {
+  color: var(--tier);
+  font-weight: 600;
+}
+
+.stats {
+  display: contents;
+  color: var(--muted-foreground);
+}
+
+.stats > span,
+.level,
+.main {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats i {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.level {
+  color: var(--quiet);
+}
+
+.main {
+  font: 400 34px/1 var(--font-game);
+}
+
+.duel {
+  position: relative;
+  z-index: 2;
+  justify-self: end;
+  padding: 4px 12px 6px;
+  color: var(--quiet);
+  font: 400 23px/1 var(--font-game);
+  text-transform: uppercase;
+  clip-path: var(--step);
+}
+
+.row:hover .duel {
+  background: #2b3047;
+  color: var(--foreground);
+}
+
+.row .duel:is(:hover, :focus-visible) {
+  outline: 0;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+/* What a tap on a row opens, where there is no pointer to hover with. */
+.quick {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 3;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 0 8px;
+  animation: quick 0.24s steps(5);
+}
+
+@keyframes quick {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.quick p {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.quick a {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding-bottom: 3px;
+  background: var(--control-hover);
+  font: 400 26px/1 var(--font-game);
+  text-transform: uppercase;
+  clip-path: var(--step);
+}
+
+.quick a:only-of-type {
+  grid-column: 1 / -1;
+}
+
+.quick a + a {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.row:has(.quick) {
+  background:
+    radial-gradient(
+      70% 130% at 50% 0,
+      color-mix(in srgb, var(--tier) 26%, transparent),
+      transparent
+    ),
+    #13151f;
+}
+
+/* Your row is lit up like the chosen line of an arcade menu. */
+.me,
+.me:hover,
+.me:has(.quick) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  --accent: #021207;
+  --accent-foreground: #2fdc6c;
+  background: #2fdc6c;
+  color: #021207;
+}
+
+.me :is(.rank, .tier, .stats, .level, .main, small, .quick p),
+.me .rank[data-moved]::after,
+.me :global(.font-mono) {
+  color: #021207 !important;
+}
+
+.me .tag {
+  background: #021207;
+  color: #2fdc6c;
+}
+
+.me .quick a {
+  background: #021207;
+  color: #f1f4ff;
+}
+
+.row .quick a:focus-visible {
+  outline: 0;
+  background: var(--focus-ring);
+  color: #020204;
+}
+
+.me .dev > a:focus-visible::after {
+  outline-color: #021207;
+}
+
+.me::after {
+  display: none;
+}
+
+/* Where a tier begins. */
+.band {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 28px 12px 8px;
+  color: var(--quiet);
+}
+
+.band:first-child {
+  padding-top: 6px;
+}
+
+.band b {
+  color: var(--tier);
+  font: 400 32px/0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+.gap {
+  padding: 14px 12px;
+  color: var(--quiet);
+  text-align: center;
+}
+
+.toggle {
+  width: 100%;
+  min-height: 54px;
+  margin-top: 18px;
+  padding-bottom: 4px;
+  font: 400 28px/1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  justify-content: space-between;
+  margin-top: 18px;
+  color: var(--quiet);
+  font-size: 15px;
+}
+
+.message {
+  max-width: 720px;
+  padding: 30px 0;
+}
+
+.message h2 {
+  font-size: clamp(42px, 5cqw, 72px);
+}
+
+.message > p {
+  max-width: 50ch;
+  margin-top: 14px;
+  color: var(--muted-foreground);
+}
+
+.message > :is(a, button) {
+  margin-top: 24px;
+}
+
+/* ── You ── */
+.you {
+  --line: #2fdc6c;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 18px clamp(24px, 4cqw, 70px);
+  align-items: center;
+  margin-bottom: 36px;
+  padding: 24px 26px;
+  background: var(--line);
+  clip-path: var(--step);
+}
+
+.you::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  background: var(--plate);
+  clip-path: var(--step);
+}
+
+.you:has(> p) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.standing {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  min-width: 0;
+}
+
+.standing > img {
+  width: 76px;
+  height: 76px;
+  clip-path: var(--step);
+}
+
+.standing h2 {
+  color: var(--muted-foreground);
+  font: 500 17px/1.3 var(--font-body);
+  text-transform: none;
+}
+
+.standing p > b {
+  color: #2fdc6c;
+  font: 400 64px/0.8 var(--font-game);
+}
+
+.standing p > span {
+  margin-left: 6px;
+  color: var(--muted-foreground);
+}
+
+.you a:not([class]) {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #5b6072;
+  text-underline-offset: 5px;
+}
+
+.you a:not([class]):hover {
+  text-decoration-color: var(--accent);
+}
+
+.climb p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+  justify-content: space-between;
+}
+
+.climb p > span {
+  color: var(--muted-foreground);
+}
+
+/* You on the way to third place. */
+.track {
+  position: relative;
+  height: 14px;
+  margin: 14px 0 10px;
+  background: #20232f;
+}
+
+.track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--share) * 100%);
+  /* One block for every twentieth of the way. */
+  background: repeating-linear-gradient(
+    90deg,
+    #2fdc6c 0 10px,
+    #138a3e 10px 12px
+  );
+}
+
+.track img {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--share) * 100%);
+  width: 30px;
+  height: 30px;
+  clip-path: var(--step);
+  transform: translate(-50%, -50%);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 8px;
+  align-items: center;
+}
+
+.chips:empty {
+  display: none;
+}
+
+/* ── Places ── */
+.places :is(.head, .row) {
+  grid-template-columns:
+    minmax(2.1em, max-content) minmax(0, 1fr)
+    11.4em 5em 6.4em;
+}
+
+.places .head > :nth-child(n + 4) {
+  text-align: right;
+}
+
+.places .head > :nth-child(3) {
+  text-align: left;
+}
+
+.places .row {
+  --tier: #22d8ff;
+}
+
+.crowd {
+  display: flex;
+  gap: 4px;
+}
+
+.crowd img {
+  width: 32px;
+  height: 32px;
+  background: #13151f;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 8px;
+}
+
+.options a {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  justify-content: space-between;
+  height: 100%;
+  padding: 12px 18px 14px;
+  background: var(--control);
+  font: 400 27px/1 var(--font-game);
+  overflow-wrap: anywhere;
+  clip-path: var(--step);
+}
+
+.options a:is(:hover, :focus-visible) {
+  outline: 0;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.options a > span:last-child {
+  flex: none;
+  color: var(--quiet);
+  font: 500 15px/1 var(--font-body);
+}
+
+.options a:is(:hover, :focus-visible) > span:last-child {
+  color: inherit;
+}
+
+/* ── While it loads ── */
+/* As tall as the podium, so nothing moves when it comes. */
+.waiting {
+  height: clamp(520px, 128cqw, 720px);
+}
+
+.wait > div {
+  display: grid;
+  grid-template-columns: 2em 44px minmax(0, 1fr) 5em;
+  gap: 14px;
+  align-items: center;
+  min-height: 64px;
+  padding: 0 12px;
+  border-bottom: 2px solid var(--line-soft);
+}
+
+.wait div > span {
+  height: 16px;
+  background: #1e2130;
+  animation: wait 1s steps(4) infinite alternate;
+}
+
+.wait div > span:nth-child(2) {
+  height: 44px;
+}
+
+@keyframes wait {
+  to {
+    opacity: 0.35;
+  }
+}
+
+/* While the next board loads: blocks of light run under the bar, and the open
+   board steps back. */
+.boards::after {
+  content: "";
+  position: absolute;
+  right: var(--pad);
+  bottom: -14px;
+  left: var(--pad);
+  height: 5px;
+  background: linear-gradient(90deg, transparent, var(--accent)) 0 0 / 30% 100%
+    no-repeat;
+  opacity: 0;
+}
+
+.page[data-busy] .boards::after {
+  opacity: 1;
+  animation: busy 1s steps(24) infinite;
+}
+
+@keyframes busy {
+  from {
+    background-position: -45% 0;
+  }
+
+  to {
+    background-position: 145% 0;
+  }
+}
+
+.page[data-busy] .body {
+  opacity: 0.5;
+  transition: opacity 0.2s 0.1s steps(4);
+}
+
+/* ── Wide: the copy on the left, the podium on the right ── */
+@container board (min-width: 901px) {
+  .hero:not([data-plain]):not(:has(.empty)) {
+    height: clamp(720px, min(100svh - 84px, 78cqw), 900px);
+  }
+
+  .hero:not([data-plain]):not(:has(.empty)) .copy {
+    position: absolute;
+    top: var(--bar);
+    left: 0;
+    width: calc(27cqw + var(--pad));
+    padding: 30px 0 0 var(--pad);
+  }
+
+  .hero:not([data-plain]):not(:has(.empty)) .title {
+    font-size: min(
+      clamp(44px, 4.6cqw, 76px),
+      calc(27cqw / (var(--longest) * 0.45))
+    );
+  }
+
+  .hero:not([data-plain]):not(:has(.empty)) .title[data-short] {
+    width: max-content;
+    font-size: clamp(76px, min(8.6cqw, 13svh), 150px);
+  }
+
+  /* podium.module.css: the search and the numbers. */
+  .hero:not([data-plain]):not(:has(.empty)) [data-beside] {
+    position: absolute;
+    bottom: 26px;
+    left: var(--pad);
+    z-index: 5;
+    display: grid;
+    /* The search field would push its column wider, over the towers. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    width: min(26cqw, 400px);
+  }
+}
+
+/* A short window has no room for the numbers; the tape has them too. */
+@media (max-height: 880px) {
+  @container board (min-width: 901px) {
+    .hero .totals,
+    .hero .title:not([data-short]) ~ :is(.lead, .season) {
+      display: none;
+    }
+  }
+}
+
+/* Nor has a narrow column. */
+@container board (min-width: 901px) and (max-width: 1180px) {
+  .hero .totals {
+    display: none;
+  }
+}
+
+/* Whoever was found takes the place of the numbers above the field. */
+@container board (min-width: 901px) {
+  .hero [data-beside]:has(form nav) > :not(form) {
+    display: none;
+  }
+}
+
+/* ── Narrow: the podium between the copy and the rest ── */
+@container board (max-width: 900px) {
+  .hero [data-beside] {
+    display: grid;
+    gap: 22px;
+    max-width: 640px;
+    padding: 22px var(--pad) 8px;
+  }
+
+  .you,
+  .you:has(> p) {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px;
+  }
+
+  .you > :global(.nd-btn) {
+    font-size: 25px;
+    text-align: center;
+    white-space: normal;
+  }
+}
+
+@container board (min-width: 901px) and (max-width: 1060px) {
+  .rows[data-tiers] {
+    --tiers: 0;
+  }
+
+  .rows[data-tiers] :is(.tier, .head > :nth-child(5)) {
+    visibility: hidden;
+  }
+}
+
+@container board (max-width: 1480px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .columns > .rows,
+  .columns > :not(.rows) {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .climbers ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 34px;
+  }
+
+  .climbers li {
+    display: flex;
+    padding: 0;
+    border: 0;
+  }
+
+  .side {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  }
+}
+
+@container board (max-width: 900px) {
+  .head,
+  .places .head {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: minmax(2.2em, max-content) 44px minmax(0, 1fr) auto;
+    gap: 0 12px;
+    min-height: 72px;
+    padding: 9px 6px;
+  }
+
+  .places .row {
+    grid-template-columns: minmax(2.2em, max-content) minmax(0, 1fr) auto;
+  }
+
+  .rank {
+    grid-row: 1;
+    grid-column: 1;
+    font-size: 30px;
+  }
+
+  .move {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .row > :is(.face, .main) {
+    grid-row: 1 / span 2;
+  }
+
+  .dev {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .dev > a {
+    font-size: 27px;
+  }
+
+  .places .dev {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+
+  .stats {
+    display: block;
+    grid-row: 2;
+    grid-column: 3;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .stats > span:not(:last-child)::after {
+    content: ", ";
+  }
+
+  .stats i {
+    position: static;
+    font-style: normal;
+    clip-path: none;
+  }
+
+  .main {
+    grid-column: -2;
+    font-size: 30px;
+  }
+
+  .level,
+  .tier,
+  .places .row > :is(.crowd, .stats) {
+    display: none;
+  }
+
+  /* A finger opens the row for it (RowsMotion). */
+  .duel {
+    display: none;
+  }
+}
+
+@media (hover: hover) {
+  @container board (max-width: 900px) {
+    .row:has(.duel) {
+      grid-template-columns:
+        minmax(2.2em, max-content) 44px minmax(0, 1fr)
+        auto auto;
+    }
+
+    .row:has(.duel) .main {
+      grid-column: 4;
+    }
+
+    .duel {
+      display: block;
+      grid-row: 1 / span 2;
+      grid-column: 5;
+    }
+  }
+}
+
+@container board (max-width: 620px) {
+  .page h2 {
+    font-size: 30px;
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .tabs a,
+  .tabs a:nth-child(6) {
+    margin: 0;
+    padding: 9px 4px 11px;
+    font-size: 24px;
+    text-align: center;
+  }
+
+  .filterSummary {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .filterSummary p {
+    color: var(--muted-foreground);
+  }
+
+  .filterRow {
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 8px;
+  }
+
+  .filterRow[data-open] {
+    display: flex;
+  }
+
+  .control {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .filterSummary .control {
+    width: auto;
+  }
+
+  .control > svg:last-child {
+    margin-left: auto;
+  }
+
+  .control select {
+    flex: 1;
+  }
+
+  .menu {
+    right: 0;
+  }
+
+  .kinds {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .kinds > .control {
+    grid-column: 1 / -1;
+  }
+
+  .kinds .chip {
+    justify-content: center;
+    overflow-wrap: normal;
+  }
+
+  .stats > span:nth-child(3),
+  .stats > span:nth-child(2)::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

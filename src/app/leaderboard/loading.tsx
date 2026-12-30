@@ -1,15 +1,21 @@
-import PageHeader from "@/components/shell/PageHeader";
-import PixelLoader from "@/components/buddy/PixelLoader";
+import LeaderboardHeader from "@/components/leaderboard/LeaderboardHeader";
+import LeaderboardSkeleton from "@/app/leaderboard/LeaderboardSkeleton";
+import css from "@/components/leaderboard/board.module.css";
 
 export default function Loading() {
   return (
-    <>
-      <PageHeader
+    <div className={`nd ${css.page}`}>
+      <LeaderboardHeader
         as="p"
+        crumbs={[{ label: "World" }]}
         title="Leaderboard"
         description="Developers who made their profile public, ranked by streak, commits and pull requests."
-      />
-      <PixelLoader label="Loading hi-scores" />
-    </>
+      >
+        <div className={css.waiting} />
+      </LeaderboardHeader>
+      <div className={css.body}>
+        <LeaderboardSkeleton />
+      </div>
+    </div>
   );
 }

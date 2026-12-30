@@ -1,58 +1,66 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import PlaceRankings from "@/components/leaderboard/PlaceRankings";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PlaceStage } from "@/components/leaderboard/PlaceRankings";
 import { qualifyingPlaces } from "@/lib/leaderboard-places";
 
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: {} }));
 
-describe("Places podium", () => {
+const standings = (totals: Record<string, number>) =>
+  qualifyingPlaces(
+    Object.entries(totals).map(([key, total]) => ({
+      key,
+      total,
+      rank: 0,
+      players: 2,
+      top: [],
+      filter: { college: key },
+    }))
+  );
+
+const stage = (totals: Record<string, number>) =>
+  render(
+    <PlaceStage
+      tape="December season"
+      kind="college"
+      standings={standings(totals)}
+      mine={null}
+      unit="commits"
+      boardHref={(filter) => `/leaderboard?college=${filter.college}`}
+    />
+  );
+
+describe("Places on the stage", () => {
+  beforeEach(() => {
+    // jsdom has none; the stage only measures itself with it.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
   it("uses shared ranks for the visible ordinals and link names", () => {
-    const standings = qualifyingPlaces(
-      [
-        { key: "alpha", total: 10 },
-        { key: "beta", total: 10 },
-        { key: "gamma", total: 6 },
-      ].map(({ key, total }) => ({
-        key,
-        total,
-        rank: 0,
-        players: 2,
-        top: [],
-        filter: { college: key },
-      }))
-    );
-    render(
-      <PlaceRankings
-        kind="college"
-        standings={standings}
-        mine={null}
-        pending={null}
-        waiting={0}
-        metric={{ label: "Commits", unit: "commits" }}
-        signedIn={false}
-        yours={[]}
-        kindHref={() => "/leaderboard/places"}
-        boardHref={(filter) => `/leaderboard?college=${filter.college}`}
-      />
-    );
-    const podium = within(
+    stage({ alpha: 10, beta: 10, gamma: 6 });
+    const top = within(
       screen.getByRole("region", { name: "Top three places" })
     );
-    expect(
-      podium.getByRole("link", { name: "1st place, alpha" })
-    ).toBeVisible();
-    expect(podium.getByRole("link", { name: "1st place, beta" })).toBeVisible();
-    expect(
-      podium.getByRole("link", { name: "3rd place, gamma" })
-    ).toBeVisible();
-    const ordinals = podium
-      .getAllByRole("listitem")
-      .map(
-        (item) =>
-          item.querySelector(".font-pixel[aria-hidden=true]:has(span)")
-            ?.textContent
-      );
-    expect(ordinals).toEqual(["1st", "1st", "3rd"]);
+    expect(top.getByRole("link", { name: "1st place, alpha" })).toBeVisible();
+    expect(top.getByRole("link", { name: "1st place, beta" })).toBeVisible();
+    expect(top.getByRole("link", { name: "3rd place, gamma" })).toBeVisible();
+    expect(top.getAllByText(/^Joint/).map((note) => note.textContent)).toEqual([
+      "Joint 1st",
+    ]);
+  });
+
+  it("waits until three places are ranked", () => {
+    stage({ alpha: 10, beta: 6 });
+    expect(screen.queryByRole("region")).toBeNull();
   });
 });

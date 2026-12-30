@@ -11,9 +11,10 @@ For how the main board is built and cached, see
 
 ### Layout
 
-Every board has the same top: the trail, the heading, one sentence on what
-the board shows, then one panel with every control, then the board. Nothing
-else stacks above it.
+The page is in the new arcade design (`src/app/new-design.css`). Every board has
+the same top: the trail, the heading and one sentence on what the board shows,
+next to the [podium](#the-podium); then one bar with every control, then the
+board.
 
 - **Trail:** World › India › Gujarat › Ahmedabad above the heading. Every
   step but the last links back up. A college sits straight under World; a
@@ -54,7 +55,7 @@ else stacks above it.
     you'd be #3 of 3", with a link to set their place.
   - Not on the board yet: a Join button instead. The big "Not on the
     board?" panel at the bottom is for signed-out visitors only.
-- **Signed out:** no You card. The podium's footer asks them in, naming the
+- **Signed out:** no You card. Next to the podium they are asked in, naming the
   open place ("Sign in with GitHub to see where you'd land in Gujarat,
   India").
 - **Long tables:** a board opens on its top 25 (podium included). The rest
@@ -93,7 +94,7 @@ Leaderboard.
   (`PLACE_MIN_PLAYERS`). With one, its score is just that player's, and at
   launch most colleges and cities have one. The footer counts the places
   still waiting.
-- **Podium:** the top three places, with each one's best players (only when
+- **[Podium](#the-podium):** the top three places, with each one's best players (only when
   at least three are ranked).
 - **Table:** for every other place:
   - its rank;
@@ -103,7 +104,7 @@ Leaderboard.
   - its counted players' avatars;
   - its player count and score.
   - A row opens that place's player board.
-- **Your place card** (signed in), one card above the podium:
+- **Your place card** (signed in), one card above the table:
   - the player's place of the open kind, its rank, and the points needed to
     pass the place above;
   - their other places' ranks as links, e.g. `#1 India · #2 Maharashtra`.
@@ -111,6 +112,41 @@ Leaderboard.
     more players from there.
   - When the player's place isn't ranked yet, the card says how many more
     players it needs.
+
+### The podium
+
+The top three, in the landing page's block world: three lamps come on, 243 of
+the 365 blocks build a tower for each place, and the cards open from third place
+to first, which gets a crown and confetti. Bit watches from the side, and the
+tape around the towers says what season it is and how big the board is. Whoever
+scrolls, taps or types hurries the opening along; coming back to the page within
+a visit starts with the towers already up.
+
+- **Stage:** `podium/stage.ts`, built from the landing's parts
+  (`landing/arcade/stage/`: blocks, tape, floor, Bit) and loaded after the page
+  itself. It draws only what is behind the cards, stops off screen, and lowers
+  its resolution when frames get slow.
+- **Cards** (`podium/Podium.tsx`) are HTML in rank order that follows the
+  camera, so the names are in the server's response and work with a keyboard.
+- **Without the stage** (no WebGL 2, data saver, automated browsers) the same
+  cards stand on flat towers. They also do while a slow connection still loads
+  the stage, after 3.5 seconds.
+- **Reduced motion** shows the finished podium, standing still.
+- **Another board:** the open one stays, dimmed, until the next is there
+  (`BoardBusy.tsx`). Then the cards turn over, and rows that are on both boards
+  slide to their new rank and show how many places they moved
+  (`RowsMotion.tsx`).
+
+### Where do you stand?
+
+The field beside the podium finds anybody on the open board by name, also past
+the 100 in the table: their rank, how much is missing to pass the player ahead,
+and links to the profile and to a duel. Bit says it too. A signed-in player has
+"Show me". Name, avatar and value of the open board are sent with the page as
+short rows (`people.ts`), without a request of their own.
+
+On a touch screen a tap on a row opens the same two links and the gap to the
+player ahead; with a mouse or keyboard a row opens the profile at once.
 
 ### Settings: "Your place"
 
@@ -222,7 +258,7 @@ Migration: `supabase/migrations/20261219000000_leaderboard_places.sql`.
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/lib/places.ts`                                    | Parsing and labels for countries, states, cities and colleges; reading a GitHub location                                                                  |
 | `src/lib/leaderboard-places.ts`                        | Place filters and scopes, loading players by place (cached), narrowing a board, `rankInPlace`, `myRanks`, `rankPlaces` (place scores), `loadPlaceMembers` |
-| `src/app/leaderboard/page.tsx`                         | The page: trail, heading, board tabs, filter bar, picker, You card, the player table and the Places board (`PlacesTable`)                                 |
+| `src/app/leaderboard/page.tsx`                         | The page: trail, heading, board tabs, filter bar, picker, You card, the podium, the player table and the Places board                                     |
 | `src/app/leaderboard/places/page.tsx`                  | `/leaderboard/places`: the same page with the Places board open                                                                                           |
 | `src/components/leaderboard/PlaceScope.tsx`            | The switcher row under the tabs (`PlaceSwitchRow`) and the picker                                                                                         |
 | `src/components/leaderboard/BoardNav.tsx`              | The trail (`BoardTrail`), the board tabs (`BoardTabs`) and the Places kinds (`KindTabs`)                                                                  |
@@ -233,6 +269,12 @@ Migration: `supabase/migrations/20261219000000_leaderboard_places.sql`.
 | `src/components/leaderboard/RowsToggle.tsx`            | "Show N more" for long tables (classes in `bar.ts`)                                                                                                       |
 | `src/components/leaderboard/PlaceSwitcher.tsx`         | The client-side "Switch state" menu                                                                                                                       |
 | `src/components/leaderboard/PlaceRankings.tsx`         | Places board UI: podium, table, and the Your place card with the player's other places                                                                    |
+| `src/components/leaderboard/podium/Podium.tsx`         | The top three: cards, the order they open in, and turning them over                                                                                       |
+| `src/components/leaderboard/podium/stage.ts`           | The 3D podium behind the cards: lamps, block towers, crown, tape and Bit                                                                                  |
+| `src/components/leaderboard/podium/FindPlace.tsx`      | "Where do you stand?"; `people.ts` finds somebody by name                                                                                                 |
+| `src/components/leaderboard/RowsMotion.tsx`            | Rows that slide to their new rank, and open on a tap                                                                                                      |
+| `src/components/leaderboard/BoardBusy.tsx`             | Marks the page busy while another board loads, and remembers which one                                                                                    |
+| `src/components/leaderboard/board.module.css`          | The page's styles, on the new design's tokens                                                                                                             |
 | `src/components/leaderboard/LeaderboardFilters.tsx`    | Period and Language in the filter bar (remembered in localStorage); Clear resets those two                                                                |
 | `src/components/settings/LeaderboardPlaceSettings.tsx` | The "Your place" fields in Settings                                                                                                                       |
 | `src/app/api/user/place/route.ts`                      | `GET` / `PUT` the player's place; `GET` adds the GitHub suggestion and known colleges and cities                                                          |

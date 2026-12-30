@@ -326,7 +326,7 @@ Components in `src/components/` are organized by feature:
 | `src/components/profile/`             | `PlayerCard`, `GuestProfileView`, `ClaimProfileButton`                                                                                                                   |
 | `src/components/compare/`             | `DuelRounds`, `RematchForm`                                                                                                                                              |
 | `src/components/top/`                 | `TopBoardView`                                                                                                                                                           |
-| `src/components/leaderboard/`         | `LeaderboardFilters`, `Podium`                                                                                                                                           |
+| `src/components/leaderboard/`         | `LeaderboardFilters`, `podium/`                                                                                                                                          |
 | `src/components/career-intelligence/` | `CareerIntelligence`, `ContributionAnalysisPanel`, `ResumePreview`, `RoleSelector`, `ExportPanel`                                                                        |
 | `src/components/personality/`         | `PersonalityReport`                                                                                                                                                      |
 | `src/components/repo-health/`         | `RepoHealthCard`, `RepoHealthGauge`, `RepoHealthRadar`, `RepoHealthInsights`, `RepoHealthExplorer`                                                                       |

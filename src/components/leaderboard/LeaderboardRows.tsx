@@ -1,18 +1,27 @@
-import { Fragment } from "react";
+import { Fragment, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "@/components/Link";
-import { Reveal } from "@/components/motion/Reveal";
-import { stagger } from "@/lib/motion";
 import SponsorBadge from "@/components/SponsorBadge";
-import TierBadge from "@/components/gamification/TierBadge";
-import LevelChip from "@/components/gamification/LevelChip";
 import RankMovementBadge from "@/components/gamification/RankMovementBadge";
+import { BANDS } from "@/components/leaderboard/people";
+import RowsMotion from "@/components/leaderboard/RowsMotion";
 import RowsToggle from "@/components/leaderboard/RowsToggle";
 import { collapsedOnlyClass, moreRowClass } from "@/components/leaderboard/bar";
+import css from "@/components/leaderboard/board.module.css";
 import type { LeaderboardEntry } from "@/lib/leaderboard";
 import type { RankMovement } from "@/lib/gamification/ranking";
 
 const fmt = new Intl.NumberFormat("en-US");
+
+/** What a board can rank by, in the order of the columns. */
+const STATS = [
+  { id: "overall", label: "Score", of: (e: LeaderboardEntry) => e.scoreV2 },
+  { id: "commits", label: "Commits", of: (e: LeaderboardEntry) => e.commits },
+  { id: "prs", label: "PRs", of: (e: LeaderboardEntry) => e.prs },
+  { id: "streak", label: "Streak", of: (e: LeaderboardEntry) => e.streak },
+] as const;
+
+export type LeaderboardStat = (typeof STATS)[number]["id"];
 
 export type LeaderboardTableRow = {
   entry: LeaderboardEntry;
@@ -22,18 +31,28 @@ export type LeaderboardTableRow = {
   isViewerBelow: boolean;
   level?: number;
   movement?: RankMovement;
+  /** Their college, or else the place they play for. */
+  place?: string;
+  /** What is between them and the one ahead: "12 more points to pass ada". */
+  gap?: string;
 };
 
+const bandOf = (entry: LeaderboardEntry) =>
+  BANDS.find((band) => band.key === entry.tier);
+
 /**
- * The ranked players table below the podium (or the full filtered list in the
- * Following view). Keeps every row in the DOM behind `RowsToggle` for crawlers
- * and jump-to-your-row links.
+ * The ranked players below the podium (or the full filtered list in the
+ * Following view). The line under each row is as long as its score next to the
+ * leader's, in the colour of the player's tier. Keeps every row in the DOM
+ * behind `RowsToggle` for crawlers and jump-to-your-row links.
  */
 export default function LeaderboardRows({
   rows,
   ariaLabel,
-  metricColumnLabel,
-  metricLabel,
+  rankedBy,
+  best,
+  bands,
+  board,
   shownCount,
   collapseAt,
   hiddenRows,
@@ -41,41 +60,50 @@ export default function LeaderboardRows({
 }: {
   rows: LeaderboardTableRow[];
   ariaLabel: string;
-  metricColumnLabel: string;
-  metricLabel: string;
+  rankedBy: LeaderboardStat;
+  /** The leader's value, for the length of the lines. */
+  best: number;
+  /** Name each tier where it begins: only when the ranking is by score. */
+  bands: boolean;
+  /** Which board this is, to notice another one. */
+  board: string;
   shownCount: number;
   collapseAt: number;
   hiddenRows: number;
   baselineLabel?: string;
 }) {
+  const main = STATS.find((stat) => stat.id === rankedBy)!;
+  const others = STATS.filter((stat) => stat !== main);
   return (
-    <section aria-label={ariaLabel} className="px-frame bg-[var(--card)]">
-      {/* Column headings only make sense once the row is a real
-          table; below `sm` each row reads as a card instead. */}
-      <div
-        aria-hidden="true"
-        className="hidden border-b-4 border-dotted border-[var(--border)] px-4 py-3 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] sm:flex sm:items-center sm:gap-3"
-      >
-        <span className="w-12 shrink-0">Rank</span>
-        <span className="w-9 shrink-0" />
-        <span className="min-w-0 flex-1">Player</span>
-        <span className="w-24 shrink-0 text-right">{metricColumnLabel}</span>
-        <span className="hidden w-16 shrink-0 text-right md:block">Level</span>
+    <section
+      aria-label={ariaLabel}
+      className={css.rows}
+      data-moves={rows.some((row) => row.movement) ? "" : undefined}
+      data-tiers={bands ? undefined : ""}
+    >
+      {/* On a phone each row says what its numbers are instead. */}
+      <div aria-hidden="true" className={css.head}>
+        <span>Rank</span>
+        <span />
+        <span />
+        <span>Developer</span>
+        <span>{!bands && "Tier"}</span>
+        {others.map((stat) => (
+          <span key={stat.id}>{stat.label}</span>
+        ))}
+        <span>Level</span>
+        <span>{main.label}</span>
       </div>
 
-      <RowsToggle hidden={hiddenRows} noun="players">
-        <ul className="divide-y-2 divide-dashed divide-[var(--border)]">
+      <RowsToggle hidden={hiddenRows} noun="players" board={board}>
+        <RowsMotion quick>
           {rows.map((row, index) => {
-            const {
-              entry,
-              metricValue,
-              isYou: you,
-              isFollowed: followed,
-              isViewerBelow,
-              level,
-              movement,
-            } = row;
+            const { entry, metricValue, isYou: you, isViewerBelow } = row;
             const more = index >= collapseAt && !you;
+            const band = bandOf(entry);
+            const begins =
+              bands && band && rows[index - 1]?.entry.tier !== entry.tier;
+            const tint = { "--tier": band?.color } as CSSProperties;
             return (
               <Fragment key={entry.id}>
                 {/* Rows hidden between the first screenful and
@@ -83,130 +111,133 @@ export default function LeaderboardRows({
                 {you && index > collapseAt && !isViewerBelow && (
                   <li
                     aria-hidden="true"
-                    className={`px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${collapsedOnlyClass}`}
+                    className={`${css.gap} ${collapsedOnlyClass}`}
                   >
-                    · · · {fmt.format(index - collapseAt)} more · · ·
+                    {fmt.format(index - collapseAt)} more in between
                   </li>
                 )}
                 {isViewerBelow && (
-                  <li className="px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                  <li className={css.gap}>
                     {/* Collapsed, the hidden rows count too. */}
                     <span className={collapsedOnlyClass}>
-                      · · ·{" "}
                       {fmt.format(entry.rank - shownCount - 1 + hiddenRows)}{" "}
-                      more · · ·
+                      more in between
                     </span>
                     <span className={moreRowClass}>
-                      · · · {fmt.format(entry.rank - shownCount - 1)} more · · ·
+                      {fmt.format(entry.rank - shownCount - 1)} more in between
                     </span>
                   </li>
                 )}
-                <Reveal
-                  as="li"
-                  id={you ? "you" : undefined}
-                  className={`relative flex scroll-mt-24 items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--control)] ${
-                    more ? moreRowClass : ""
-                  } ${
-                    you
-                      ? "bg-accent/10 shadow-[inset_4px_0_0_0_var(--accent)]"
-                      : followed
-                        ? "shadow-[inset_4px_0_0_0_var(--accent-secondary)]"
-                        : ""
-                  }`}
-                  y={8}
-                  amount={0}
-                  // The first screenful cascades in; rows further down
-                  // just appear as they scroll into view.
-                  delay={index < 15 ? index * stagger.tight : 0}
-                >
-                  <span className="flex w-9 shrink-0 flex-col items-start gap-1 sm:w-12">
-                    <span className="font-pixel text-sm tabular-nums text-[var(--muted-foreground)] sm:text-base">
-                      {String(entry.rank).padStart(2, "0")}
+                {begins && (
+                  <li
+                    className={`${css.band} ${more ? moreRowClass : ""}`}
+                    style={tint}
+                  >
+                    <b>{band.name}</b>
+                    <span>
+                      {band.from > 0
+                        ? `from ${band.from} points`
+                        : "everybody starts here"}
                     </span>
-                    {movement && (
+                  </li>
+                )}
+                <li
+                  id={you ? "you" : undefined}
+                  data-who={entry.username}
+                  data-rank={entry.rank}
+                  data-gap={row.gap}
+                  className={`${css.row} ${you ? css.me : ""} ${more ? moreRowClass : ""}`}
+                  style={
+                    {
+                      ...tint,
+                      "--share": (best > 0
+                        ? Math.min(1, metricValue / best)
+                        : 0
+                      ).toFixed(3),
+                    } as CSSProperties
+                  }
+                >
+                  <span className={css.rank}>{fmt.format(entry.rank)}</span>
+                  <span className={css.move}>
+                    {row.movement && (
                       <RankMovementBadge
-                        movement={movement}
+                        movement={row.movement}
                         since={baselineLabel}
                       />
                     )}
                   </span>
-
                   <Image
                     src={entry.avatarUrl}
                     alt=""
-                    width={36}
-                    height={36}
+                    width={44}
+                    height={44}
                     unoptimized
-                    className="h-9 w-9 shrink-0 bg-[var(--control)]"
+                    className={css.face}
                   />
-
-                  {/* min-w-0 and break-all let a long username wrap
-                  instead of forcing the row wider than the screen. */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                      {/* The whole row is the link, via the overlay. */}
-                      <Link
-                        href={entry.profileUrl.toLowerCase()}
-                        title={entry.username}
-                        className="min-w-0 break-all font-mono text-sm font-semibold text-[var(--card-foreground)] after:absolute after:inset-0 hover:text-[var(--accent)] focus-visible:text-[var(--accent)] focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:rounded"
-                      >
-                        @{entry.username}
-                      </Link>
-                      {you && (
-                        <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent)]">
-                          You
+                  <div className={css.dev}>
+                    {/* The whole row is the link, via the overlay. */}
+                    <Link
+                      href={entry.profileUrl.toLowerCase()}
+                      title={entry.username}
+                    >
+                      {entry.username}
+                    </Link>
+                    {you && <span className={css.tag}>You</span>}
+                    {row.isFollowed && (
+                      <span className={css.tag}>Following</span>
+                    )}
+                    {entry.isSponsor && (
+                      <SponsorBadge
+                        className="ml-2 align-middle"
+                        labelClassName="hidden sm:inline"
+                      />
+                    )}
+                    {row.place && <small>{row.place}</small>}
+                  </div>
+                  <span className={css.tier}>{!bands && band?.name}</span>
+                  <p className={css.stats}>
+                    {others.map((stat) => {
+                      const value = stat.of(entry);
+                      return (
+                        <span key={stat.id}>
+                          {value === undefined ? "" : fmt.format(value)}
+                          <i> {stat.label.replace(/^[CS]/, lower)}</i>
                         </span>
-                      )}
-                      {followed && (
-                        <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent-secondary)]">
-                          Following
-                        </span>
-                      )}
-                      {entry.tier && (
-                        <TierBadge
-                          tier={entry.tier}
-                          score={entry.scoreV2}
-                          compact
-                        />
-                      )}
-                      {entry.isSponsor && (
-                        <SponsorBadge
-                          className="shrink-0"
-                          labelClassName="hidden sm:inline"
-                        />
-                      )}
-                    </div>
-
-                    {/* On a phone the metric has no column of its own,
-                    so it leads the secondary line instead. */}
-                    <p className="text-xs text-[var(--muted-foreground)]">
-                      <span className="font-semibold text-[var(--card-foreground)] sm:hidden">
-                        {fmt.format(metricValue)} {metricLabel}
-                        {" · "}
-                      </span>
-                      {fmt.format(entry.commits)} commits ·{" "}
-                      {fmt.format(entry.prs)} PRs · {entry.streak}d streak
-                    </p>
-                  </div>
-
-                  <div className="hidden w-24 shrink-0 text-right sm:block">
-                    <div className="font-pixel text-base tabular-nums text-[var(--card-foreground)]">
-                      {fmt.format(metricValue)}
-                    </div>
-                    <div className="text-xs text-[var(--muted-foreground)]">
-                      {metricLabel}
-                    </div>
-                  </div>
-
-                  <div className="hidden w-16 shrink-0 justify-end md:flex">
-                    {level !== undefined && <LevelChip level={level} />}
-                  </div>
-                </Reveal>
+                      );
+                    })}
+                  </p>
+                  <span className={css.level}>
+                    {row.level !== undefined && (
+                      <>
+                        <span className="sr-only">Level </span>
+                        {row.level}
+                      </>
+                    )}
+                  </span>
+                  <span className={css.main}>
+                    <span className="sr-only">{main.label} </span>
+                    {fmt.format(metricValue)}
+                  </span>
+                  {you ? (
+                    <span />
+                  ) : (
+                    <Link
+                      href={`/compare?vs=${encodeURIComponent(entry.username)}`}
+                      aria-label={`Duel ${entry.username}`}
+                      className={css.duel}
+                      rel="nofollow"
+                    >
+                      Duel
+                    </Link>
+                  )}
+                </li>
               </Fragment>
             );
           })}
-        </ul>
+        </RowsMotion>
       </RowsToggle>
     </section>
   );
 }
+
+const lower = (letter: string) => letter.toLowerCase();

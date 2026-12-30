@@ -274,7 +274,14 @@ function AccountMenu({ publicLogin }: { publicLogin: string | null }) {
  * Signed-in app frame: sidebar navigation (drawer on mobile) and a slim top
  * bar. Every dashboard tab renders inside it.
  */
-export default function AppShell({ children }: { children: ReactNode }) {
+export default function AppShell({
+  children,
+  fullBleed = false,
+}: {
+  children: ReactNode;
+  /** No margins or maximum width around the page: it draws its own. */
+  fullBleed?: boolean;
+}) {
   const t = useTranslations("navigation");
   const pathname = usePathname();
   const { data: session } = useSession();
@@ -387,7 +394,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
           // session replays (see ClarityScript).
           data-clarity-mask="True"
           // Bottom padding on phones keeps content clear of the tab bar.
-          className="mx-auto w-full max-w-[1400px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-6"
+          className={
+            fullBleed
+              ? "w-full pb-16 lg:pb-0"
+              : "mx-auto w-full max-w-[1400px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-6"
+          }
         >
           {onLeaderboard && pathname.startsWith("/dashboard") && (
             <BoardWelcome

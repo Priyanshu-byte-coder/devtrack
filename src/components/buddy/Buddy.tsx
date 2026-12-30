@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { fillLine, scriptFor } from "@/lib/buddy-lines";
+import { isNewDesignPath } from "@/lib/new-design";
 import PixelSprite from "./PixelSprite";
 import type { FrameName } from "./sprites";
 
@@ -219,8 +220,8 @@ export default function Buddy() {
     writeStorage("local", HIDDEN_KEY, null);
   };
 
-  // The landing page has its own, bigger Bit.
-  if (!enabled || pathname === "/") return null;
+  // The landing page and the leaderboard have their own, bigger Bit.
+  if (!enabled || isNewDesignPath(pathname)) return null;
 
   if (hidden) {
     return (
