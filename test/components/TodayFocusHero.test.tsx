@@ -35,7 +35,7 @@ function todayStorageKey() {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
-  return `devtrack_today_goal_${now.getFullYear()}-${month}-${day}`;
+  return `${now.getFullYear()}-${month}-${day}`;
 }
 
 function renderWithIntl(
@@ -117,7 +117,7 @@ describe("TodayFocusHero", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("renders a saved goal returned by the API and caches it locally", async () => {
+  it("renders a saved goal returned by the API", async () => {
     fetchMock.mockReturnValue(
       reply(200, { goal: "Finish the accessibility tests" })
     );
@@ -128,9 +128,6 @@ describe("TodayFocusHero", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
-    expect(window.localStorage.getItem(todayStorageKey())).toBe(
-      "Finish the accessibility tests"
-    );
   });
 
   it("saves a new goal and sends it to the API", async () => {
@@ -160,14 +157,11 @@ describe("TodayFocusHero", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             goal_text: "Ship issue #3776 tests",
-            date: todayStorageKey().replace("devtrack_today_goal_", ""),
+            date: todayStorageKey(),
           }),
         })
       );
     });
-    expect(window.localStorage.getItem(todayStorageKey())).toBe(
-      "Ship issue #3776 tests"
-    );
   });
 
   it("does not replace a newly saved goal with a late load", async () => {
@@ -187,27 +181,23 @@ describe("TodayFocusHero", () => {
     });
 
     expect(screen.getByText("Ship the new goal")).toBeInTheDocument();
-    expect(window.localStorage.getItem(todayStorageKey())).toBe(
-      "Ship the new goal"
-    );
   });
 
-  it("does not restore a cleared goal when the initial load arrives late", async () => {
-    window.localStorage.setItem(todayStorageKey(), "Old server goal");
+  it("never displays another account's legacy cached goal", async () => {
+    window.localStorage.setItem(
+      `devtrack_today_goal_${todayStorageKey()}`,
+      "Private goal"
+    );
     const load = deferred<Response>();
-    fetchMock
-      .mockReturnValueOnce(load.promise)
-      .mockReturnValueOnce(reply(200, { success: true }));
+    fetchMock.mockReturnValue(load.promise);
     renderWithIntl(<TodayFocusHero />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
-
-    await act(async () => {
-      load.resolve(await reply(200, { goal: "Old server goal" }));
-    });
-
+    expect(await screen.findByRole("textbox")).toHaveValue("");
+    expect(screen.queryByText("Private goal")).not.toBeInTheDocument();
+    expect(
+      window.localStorage.getItem(`devtrack_today_goal_${todayStorageKey()}`)
+    ).toBeNull();
+    await act(async () => load.resolve(await reply(200, { goal: "" })));
     expect(screen.getByRole("textbox")).toHaveValue("");
-    expect(window.localStorage.getItem(todayStorageKey())).toBeNull();
   });
 
   it("allows editing an existing goal", async () => {
@@ -239,7 +229,6 @@ describe("TodayFocusHero", () => {
         { method: "DELETE" }
       );
     });
-    expect(window.localStorage.getItem(todayStorageKey())).toBeNull();
   });
 
   it("keeps the old goal and the typed text when the server rejects a save", async () => {
@@ -262,7 +251,6 @@ describe("TodayFocusHero", () => {
     // The form stays open with the text, so the user can fix it and retry,
     // and the next load doesn't silently swap the old goal back in.
     expect(screen.getByRole("textbox")).toHaveValue("New goal");
-    expect(window.localStorage.getItem(todayStorageKey())).toBe("Old goal");
   });
 
   it("does not show a goal as saved when the save request cannot be sent", async () => {
@@ -280,7 +268,6 @@ describe("TodayFocusHero", () => {
       "Couldn't save your focus. Try again."
     );
     expect(screen.getByRole("textbox")).toHaveValue("Ship the fix");
-    expect(window.localStorage.getItem(todayStorageKey())).toBeNull();
   });
 
   it("clears the error once a retried save succeeds", async () => {
@@ -300,7 +287,6 @@ describe("TodayFocusHero", () => {
 
     expect(await screen.findByText("Ship the fix")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(window.localStorage.getItem(todayStorageKey())).toBe("Ship the fix");
   });
 
   it("keeps the goal when the server fails to clear it", async () => {
@@ -315,9 +301,6 @@ describe("TodayFocusHero", () => {
       "Couldn't clear your focus. Try again."
     );
     expect(screen.getByText("To be cleared")).toBeInTheDocument();
-    expect(window.localStorage.getItem(todayStorageKey())).toBe(
-      "To be cleared"
-    );
   });
 
   it("limits the goal to the length the server accepts", async () => {
@@ -387,12 +370,6 @@ describe("TodayFocusHero", () => {
         goal_text: "ship the fix",
         date: "2026-12-13",
       });
-      expect(
-        window.localStorage.getItem("devtrack_today_goal_2026-12-13")
-      ).toBe("ship the fix");
-      expect(
-        window.localStorage.getItem("devtrack_today_goal_2026-12-12")
-      ).toBe("yesterday's goal");
     } finally {
       vi.useRealTimers();
     }

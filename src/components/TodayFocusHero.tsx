@@ -12,7 +12,6 @@ const PROMPT_KEYS = [
   "better",
 ] as const;
 
-const STORAGE_PREFIX = "devtrack_today_goal_";
 /** The longest goal /api/daily-focus accepts. */
 const MAX_GOAL_LENGTH = 280;
 
@@ -20,7 +19,7 @@ function getTodayKey(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
-  return `${STORAGE_PREFIX}${year}-${month}-${day}`;
+  return `${year}-${month}-${day}`;
 }
 
 function getDailyPromptIndex(date = new Date()): number {
@@ -28,7 +27,7 @@ function getDailyPromptIndex(date = new Date()): number {
   return Math.abs(dayIndex) % PROMPT_KEYS.length;
 }
 
-/** Compact daily-focus card: one goal for today, saved locally and to the API. */
+/** Compact daily-focus card: one goal for today, saved to the API. */
 function TodayFocusCard() {
   const t = useTranslations("dashboard");
   const prompts = [
@@ -57,17 +56,18 @@ function TodayFocusCard() {
     setTodayKey(nextKey);
     setPromptIndex(getDailyPromptIndex(now));
 
-    let localGoal = "";
+    // Remove legacy, unscoped entries left by older versions on shared browsers.
     try {
-      localGoal = window.localStorage.getItem(nextKey)?.trim() ?? "";
-      setGoal(localGoal);
-      setInputValue(localGoal);
-      setIsEditing(localGoal.length === 0);
-    } catch (e) {
-      setGoal("");
-      setInputValue("");
-      setIsEditing(true);
-    }
+      for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const key = window.localStorage.key(i);
+        if (key?.startsWith("devtrack_today_goal_"))
+          window.localStorage.removeItem(key);
+      }
+    } catch {}
+
+    setGoal("");
+    setInputValue("");
+    setIsEditing(true);
 
     setIsMounted(true);
 
@@ -86,9 +86,6 @@ function TodayFocusCard() {
             setGoal(data.goal);
             setInputValue(data.goal);
             setIsEditing(false);
-            try {
-              window.localStorage.setItem(nextKey, data.goal);
-            } catch (e) {}
           }
         }
       } catch (err) {
@@ -105,10 +102,6 @@ function TodayFocusCard() {
   /** Puts back the goal the server still has after a failed save or clear. */
   function restoreGoal(previousGoal: string) {
     setGoal(previousGoal);
-    try {
-      if (previousGoal) window.localStorage.setItem(todayKey, previousGoal);
-      else window.localStorage.removeItem(todayKey);
-    } catch (e) {}
   }
 
   async function handleSave() {
@@ -119,17 +112,13 @@ function TodayFocusCard() {
     hasLocalChange.current = true;
     setIsSaving(true);
     setError(null);
-    try {
-      window.localStorage.setItem(todayKey, trimmedGoal);
-    } catch (e) {}
-
     setGoal(trimmedGoal);
     setInputValue(trimmedGoal);
     setIsEditing(false);
 
     let saved = false;
     try {
-      const todayStr = todayKey.replace(STORAGE_PREFIX, "");
+      const todayStr = todayKey;
       const res = await fetch("/api/daily-focus", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -158,17 +147,13 @@ function TodayFocusCard() {
     hasLocalChange.current = true;
     setIsClearing(true);
     setError(null);
-    try {
-      window.localStorage.removeItem(todayKey);
-    } catch (e) {}
-
     setGoal("");
     setInputValue("");
     setIsEditing(true);
 
     let cleared = false;
     try {
-      const todayStr = todayKey.replace(STORAGE_PREFIX, "");
+      const todayStr = todayKey;
       const res = await fetch(`/api/daily-focus?date=${todayStr}`, {
         method: "DELETE",
       });
@@ -253,7 +238,10 @@ function TodayFocusCard() {
             <input
               id="today-focus-input"
               value={inputValue}
-              onChange={(event) => setInputValue(event.target.value)}
+              onChange={(event) => {
+                hasLocalChange.current = true;
+                setInputValue(event.target.value);
+              }}
               maxLength={MAX_GOAL_LENGTH}
               disabled={isSaving || isClearing}
               placeholder={t("todayFocus.placeholder")}
