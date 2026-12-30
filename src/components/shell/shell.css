@@ -781,6 +781,7 @@
 /* ── Two halves of a wide widget ── */
 .dash-split {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 44px clamp(32px, 5vw, 80px);
 }
 

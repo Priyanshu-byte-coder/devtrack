@@ -1,0 +1,171 @@
+/* Pieces shared by the goals, pull request, repository and AI pages. */
+
+/* ── A page's top with a scene: on phones it stays short, so what people came
+      for is on the first screen too ── */
+@media (max-width: 899px) {
+  .dash-scene .nd-stage {
+    height: clamp(210px, 33svh, 330px);
+  }
+
+  .nd .dash-scene .nd-hero__copy {
+    padding-bottom: 28px;
+  }
+
+  .nd .dash-scene .nd-hero__copy > * + * {
+    margin-top: 16px;
+  }
+
+  .dash-scene ~ .dash-stack {
+    padding-top: 0;
+  }
+}
+
+/* ── A form: labels over full-width fields, two or three to a row ── */
+.dash-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 22px 24px;
+}
+
+.dash-form > .wide {
+  grid-column: 1 / -1;
+}
+
+.dash-form .set-field {
+  min-width: 0;
+}
+
+.nd :is(.dash-form, .dash-field) .nd-field {
+  width: 100%;
+  min-height: 52px;
+}
+
+.dash-form .nd-field:has(:disabled) {
+  opacity: 0.6;
+}
+
+:is(.dash-form, .dash-field) .nd-field :is(select, textarea) {
+  flex: 1;
+  min-width: 0;
+  padding: 0 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  outline: 0;
+}
+
+:is(.dash-form, .dash-field) .nd-field textarea {
+  min-height: 130px;
+  padding-block: 14px;
+  resize: vertical;
+}
+
+:is(.dash-form, .dash-field) .nd-field select {
+  margin-right: 14px;
+  cursor: pointer;
+}
+
+.dash-form input {
+  color-scheme: dark;
+}
+
+.dash-form option {
+  background: #0a0c14;
+  color: #f1f4ff;
+}
+
+/* ── Rows of things, each with its own colour ── */
+.dash-items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dash-items > li {
+  position: relative;
+  padding-block: 28px;
+  overflow-wrap: anywhere;
+}
+
+.dash-items > li + li {
+  border-top: 2px solid var(--control-hover);
+}
+
+.nd .dash-items .dash-name {
+  color: var(--foreground);
+  font-size: clamp(20px, 1.8vw, 25px);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* Small facts after a name, in one line. */
+.dash-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 8px;
+  font-size: 16px;
+}
+
+.dash-tags [data-good] {
+  color: var(--success);
+}
+
+.dash-tags [data-warn] {
+  color: var(--warning);
+}
+
+.dash-tags [data-bad] {
+  color: var(--destructive);
+}
+
+/* A big value beside or over a name. */
+.nd .dash-count {
+  color: var(--tone, var(--nav-c));
+  font: 400 clamp(40px, 4vw, 60px) / 0.85 var(--font-game);
+  white-space: nowrap;
+}
+
+/* Values can be repository or file names. */
+.dash-facts b {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .dash-facts > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── A square button with an icon ── */
+.nd .dash-tool {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 11px 1px;
+  font: 400 28px / 1 var(--font-game);
+}
+
+.nd .dash-tool:disabled {
+  opacity: 0.5;
+}
+
+.dash-tool svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ── An error with a way to close it ── */
+.dash-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 8px 10px 8px 20px;
+  background: var(--c-red);
+  color: #05070f;
+  font-size: 17px;
+  font-weight: 600;
+}
