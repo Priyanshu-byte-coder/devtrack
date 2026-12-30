@@ -102,7 +102,8 @@ export async function getDuelFighter(
       guest,
       board ? Object.values(board.leaders).flat() : []
     );
-    rank = board ? estimate.rank : null;
+    // Score and tier are shown, the rank isn't: seeing your rank is what
+    // signing up unlocks.
     score = estimate.scoreV2;
     tier = estimate.tier;
     xp = estimate.xp;

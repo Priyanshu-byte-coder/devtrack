@@ -111,4 +111,27 @@ describe("getDuelFighter lifetime totals", () => {
     expect(getSavedPlayerStats).not.toHaveBeenCalled();
     expect(fighter?.stats.commits).toBe(1600);
   });
+
+  it("shows a guest's score and tier but locks the rank until they sign up", async () => {
+    getRegistration.mockResolvedValue(null);
+    getLeaderboardData.mockResolvedValue({ leaders: {} });
+
+    const fighter = await getDuelFighter("dev");
+
+    expect(fighter?.member).toBe(false);
+    expect(fighter?.rank).toBeNull();
+    expect(fighter?.stats.score).toEqual(expect.any(Number));
+    expect(fighter?.tier).not.toBeNull();
+  });
+
+  it("keeps the board rank for ranked members", async () => {
+    getRegistration.mockResolvedValue({ isPublic: true });
+    getRankBadgeRow.mockResolvedValue(rankRow);
+    getSavedPlayerStats.mockResolvedValue(null);
+
+    const fighter = await getDuelFighter("dev");
+
+    expect(fighter?.rank).toBe(2);
+    expect(fighter?.rankEstimated).toBe(false);
+  });
 });

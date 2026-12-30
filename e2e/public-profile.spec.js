@@ -12,7 +12,9 @@ test("public profile route renders without requiring authentication", async ({
 });
 
 test("invalid public profile username shows 404 page", async ({ page }) => {
-  await page.goto("/u/non-existent-user-12345");
+  const response = await page.goto("/u/non-existent-user-12345");
+
+  expect(response?.status()).toBe(404);
 
   await expect(
     page.getByRole("heading", { name: "Profile Not Found" })
@@ -33,10 +35,10 @@ test("GitHub users who haven't joined get a guest profile with a claim link", as
   );
   await expect(page.getByText("Not on DevTrack yet")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Is this you? Sign in to claim" })
+    page.getByRole("link", { name: "Is this you? Sign in to see your rank" })
   ).toHaveAttribute("href", "/claim?login=playwright-guest");
   await expect(
-    page.getByRole("heading", { name: /would rank #\d+/i })
+    page.getByRole("heading", { name: /rank locked/i })
   ).toBeVisible();
 });
 
