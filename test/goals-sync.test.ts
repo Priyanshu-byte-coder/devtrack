@@ -122,6 +122,7 @@ function setupSupabaseMocks({
     eq: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
     lt: vi.fn().mockReturnThis(),
+    or: vi.fn().mockReturnThis(),
     select: vi
       .fn()
       .mockResolvedValue({ data: [{ id: "goal" }], error: updateError }),

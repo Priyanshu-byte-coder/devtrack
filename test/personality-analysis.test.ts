@@ -382,6 +382,27 @@ describe("computePersonalityDimensions", () => {
 });
 
 describe("buildFallbackReport", () => {
+  it("keeps a one-commit morning lead when both displayed shares round to 40%", async () => {
+    const metrics = makeMetrics({
+      totalCommits: 200,
+      activeDays: 4,
+      longestStreak: 4,
+      currentStreak: 4,
+      // Ten pre-6am commits fall in the night block but count toward before9am.
+      timeBlocks: { morning: 70, afternoon: 41, evening: 0, night: 89 },
+      edgeHours: { before9am: 80, after9pm: 79 },
+      commitsByDay: makeCommitsByDay([50, 50, 50, 50]),
+    });
+    const dims = computePersonalityDimensions(metrics);
+
+    expect(dims.morningCommitPct).toBe(40);
+    expect(dims.nightCommitPct).toBe(40);
+    expect(dims.workingStyle).toBe("Early Bird");
+
+    const report = await buildFallbackReport(dims, metrics);
+    expect(report.archetype).toBe("The Sunrise Strategist");
+  });
+
   it("includes archetype from ARCHETYPE_BY_STYLE lookup", async () => {
     const dims = computePersonalityDimensions(
       makeMetrics({

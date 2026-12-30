@@ -320,7 +320,7 @@ export default function ProductiveHoursWidget() {
               >
                 ?
               </span>
-              <div className="pointer-events-none absolute left-0 top-5 z-50 hidden w-64 rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-xs text-[var(--muted-foreground)] shadow-lg group-hover:block">
+              <div className="pointer-events-none absolute left-0 top-5 z-50 hidden w-64 rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-xs text-[var(--muted-foreground)] group-hover:block">
                 {t("chartDescription")}
               </div>
             </div>
@@ -368,7 +368,7 @@ export default function ProductiveHoursWidget() {
             </button>
 
             {showPopover && (
-              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:left-auto sm:right-0 sm:top-full sm:mt-1.5 sm:max-w-none">
+              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-full border-2 border-[var(--border)] bg-[var(--card)] p-4 sm:left-auto sm:right-0 sm:top-full sm:mt-1.5 sm:max-w-none">
                 <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
                   {t("customPopoverTitle")}
                 </p>
@@ -560,7 +560,7 @@ export default function ProductiveHoursWidget() {
                         }}
                       >
                         <span
-                          className={`pointer-events-none absolute z-50 hidden whitespace-nowrap rounded-md bg-[var(--foreground)] px-2 py-1 text-[11px] text-[var(--background)] shadow-lg group-hover:block group-focus:block ${
+                          className={`pointer-events-none absolute z-50 hidden whitespace-nowrap rounded-md bg-[var(--foreground)] px-2 py-1 text-[11px] text-[var(--background)] group-hover:block group-focus:block ${
                             showTooltipBelow
                               ? "top-full mt-2"
                               : "bottom-full mb-2"
