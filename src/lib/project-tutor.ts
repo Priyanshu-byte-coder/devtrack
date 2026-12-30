@@ -47,11 +47,11 @@ const MAX_TREE_ENTRY_CHARS = 200;
 const GITHUB_IDENTIFIER = /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,98}[a-zA-Z0-9])?$/;
 /**
  * Repository names may also start with "." or "_" (an org's `.github` repo,
- * `_vimrc`). They may end in a letter, digit or hyphen. A final dot is
- * still rejected, so "." and ".." cannot match or change the API path.
+ * `_vimrc`). They may end in a letter, digit, underscore or hyphen. A
+ * final dot is still rejected, so "." and ".." cannot match or change the API path.
  */
 const GITHUB_REPO_NAME =
-  /^(?:[a-zA-Z0-9]|[a-zA-Z0-9._][a-zA-Z0-9._-]{0,98}[a-zA-Z0-9-])$/;
+  /^(?:[a-zA-Z0-9]|[a-zA-Z0-9._][a-zA-Z0-9._-]{0,98}[a-zA-Z0-9_-])$/;
 const GITHUB_HOSTS = new Set(["github.com", "www.github.com"]);
 
 export function isTutorAction(value: unknown): value is TutorAction {
