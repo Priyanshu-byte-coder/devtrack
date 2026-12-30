@@ -1,0 +1,1110 @@
+/*
+ * Profiles: one developer's trophy room. The whole page is in their tier's
+ * colour (--tier, from data-tier on <main>).
+ */
+.nd .pf[data-tier="none"] {
+  --tier: var(--c-cyan);
+}
+
+.nd .pf .pf-line-tier {
+  --line: var(--tier);
+}
+
+.nd .pf .pf-line-white {
+  --line: var(--foreground);
+}
+
+.nd .pf .pf-line-blue {
+  --line: var(--c-blue);
+}
+
+.nd .pf .pf-line-gold {
+  --line: var(--c-gold);
+}
+
+.nd .pf .pf-line-purple {
+  --line: var(--c-purple);
+}
+
+.nd .pf .pf-line-red {
+  --line: var(--c-red);
+}
+
+.pf .nd-chip {
+  min-height: 46px;
+}
+
+.pf .nd-section {
+  scroll-margin-top: 60px;
+  padding-block: clamp(32px, 3.8vw, 54px);
+}
+
+.pf .nd-section > .nd-h2 {
+  margin-bottom: clamp(22px, 3vw, 36px);
+}
+
+.pf-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px 28px;
+  margin-bottom: clamp(22px, 3vw, 36px);
+  font-size: 18px;
+}
+
+.nd .pf-title p > b {
+  margin-right: 4px;
+  color: var(--tier);
+  font: 400 clamp(40px, 4.6vw, 68px) / 0.7 var(--font-game);
+}
+
+.pf-empty {
+  color: var(--muted-foreground);
+  font-size: 18px;
+}
+
+.pf-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nd .pf .nd-chip[aria-checked="true"] {
+  background: var(--line);
+  color: #05070f;
+}
+
+.nd .pf .nd-chip[aria-checked="true"]::before {
+  opacity: 0;
+}
+
+/* ── Hero ── */
+.pf-hero h1 {
+  font-size: inherit;
+}
+
+/* As big as the name allows on one line: a letter is about 0.42em wide. */
+.pf-name {
+  --room: calc(100vw - 2 * var(--pad));
+  display: block;
+  font-size: clamp(40px, calc(var(--room) / (var(--chars) * 0.44)), 104px);
+  line-height: 0.85;
+}
+
+.pf-id {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.pf-id > img {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  border: 6px solid var(--tier);
+  background: var(--card);
+  clip-path: var(--step);
+}
+
+.pf-id > div {
+  flex: 1;
+  min-width: 0;
+  max-width: 440px;
+}
+
+.pf-tier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-weight: 600;
+}
+
+.nd .pf-tier b {
+  padding: 3px 14px 6px;
+  background: var(--tier);
+  color: #05070f;
+  font: 400 34px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.pf-level {
+  margin-top: 8px;
+}
+
+.pf-level p {
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+
+.nd .pf-level b {
+  margin-right: 8px;
+  font-size: 18px;
+}
+
+/* Progress counted in blocks */
+.pf-blocks {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.pf-blocks i {
+  flex: 1;
+  height: 14px;
+  background: #1b1f2e;
+}
+
+.pf-blocks i[data-on] {
+  background: var(--tier);
+}
+
+.pf-blocks-big {
+  gap: 6px;
+}
+
+.pf-blocks-big i {
+  height: 56px;
+}
+
+.pf-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 18px clamp(26px, 3.2vw, 52px);
+}
+
+.pf-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+
+.pf-stats dt {
+  color: var(--muted-foreground);
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.pf-stats dd {
+  font: 400 clamp(64px, 7vw, 108px) / 0.7 var(--font-game);
+}
+
+.pf-stats > :first-child dd {
+  color: var(--tier);
+}
+
+.pf-move {
+  margin-left: 4px;
+  color: var(--success);
+  font-weight: 700;
+}
+
+.pf-move[data-kind="down"] {
+  color: var(--destructive);
+}
+
+.pf-bio {
+  max-width: 40em;
+  overflow-wrap: anywhere;
+}
+
+.pf-chips {
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+
+/* The day under the pointer, or the best one: a plate by the wheel */
+.pf-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 12px;
+  width: fit-content;
+  margin: 0 auto 30px;
+  padding: 6px 16px 8px;
+  background: var(--tier);
+  color: #05070f;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.nd .pf-day b {
+  color: inherit;
+  font: 400 30px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.pf-day[data-pointed] {
+  background: var(--foreground);
+}
+
+@media (min-width: 900px) {
+  .pf-name {
+    --room: min(54vw - 2 * var(--pad), 634px);
+  }
+
+  .pf-day {
+    position: absolute;
+    bottom: 26px;
+    left: 74%;
+    width: max-content;
+    margin: 0;
+    transform: translateX(-50%);
+  }
+}
+
+/* Clear of Bit in the corner. */
+@media (min-width: 900px) and (max-width: 1240px) {
+  .pf-day {
+    left: 69%;
+  }
+}
+
+@media (max-width: 480px) {
+  .pf-hero .nd-row:not(.pf-chips) > .nd-btn:first-child {
+    width: 100%;
+  }
+
+  .pf-hero .nd-row:not(.pf-chips) > .nd-btn-alt {
+    flex: 1;
+    padding-inline: 12px;
+  }
+
+  .pf-id > img {
+    width: 92px;
+    height: 92px;
+  }
+
+  .pf-stats {
+    justify-content: space-between;
+    gap: 22px 12px;
+  }
+
+  .pf-stats dd {
+    font-size: 58px;
+  }
+
+  .pf-stats dt {
+    max-width: 8em;
+    font-size: 15px;
+  }
+}
+
+/* ── The trophy shelf: one plank across the page, a trophy per kind of work ── */
+.pf-shelf {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  row-gap: 44px;
+}
+
+.pf-shelf > li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.pf-shelf__stand {
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  width: 100%;
+  height: 172px;
+}
+
+/* Every plank meets the next, so they read as one. */
+.pf-shelf__plaque {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 7px 0 9px;
+  border-top: 7px solid #8a5a33;
+  background: #5b3719;
+  box-shadow: inset 0 -5px #3c230e;
+  color: #fff;
+  font: 400 25px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+li[data-tier="none"] .pf-shelf__plaque {
+  color: #e2cdb9;
+}
+
+.pf-shelf__value {
+  margin-top: 18px;
+  color: var(--tier);
+  font: 400 clamp(40px, 4vw, 60px) / 0.85 var(--font-game);
+}
+
+li[data-tier="none"] .pf-shelf__value {
+  color: var(--foreground);
+}
+
+.pf-shelf h3 {
+  margin-top: 4px;
+  color: var(--foreground);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.pf-meter {
+  width: 100%;
+  height: 14px;
+  background: #1b1f2e;
+}
+
+.pf-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--tier);
+}
+
+.pf-shelf .pf-meter {
+  width: calc(100% - 28px);
+  margin-block: 12px 8px;
+}
+
+@media (max-width: 999px) {
+  .pf-shelf {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  .pf-shelf {
+    grid-template-columns: repeat(2, 1fr);
+    margin-inline: calc(-1 * var(--pad));
+  }
+
+  .pf-shelf > li > :is(h3, p):not(.pf-shelf__plaque) {
+    padding-inline: 8px;
+  }
+}
+
+.pf-orgs {
+  margin-top: clamp(40px, 5vw, 64px);
+  font-size: 18px;
+}
+
+.pf-orgs > p {
+  margin-top: 6px;
+  color: var(--muted-foreground);
+}
+
+.pf-orgs ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.pf-orgs a {
+  display: block;
+}
+
+.pf-orgs img {
+  width: clamp(66px, 7vw, 88px);
+  height: clamp(66px, 7vw, 88px);
+  background: #fff;
+}
+
+.pf-orgs a:is(:hover, :focus-visible) {
+  outline: 4px solid var(--tier);
+  outline-offset: 3px;
+}
+
+/* ── Streak ── */
+.pf-streak {
+  --band: var(--c-orange);
+  margin-block: clamp(20px, 3vw, 40px);
+  padding: 26px var(--bleed) 30px;
+  background: var(--band);
+  /* The printed lines of a tape. */
+  box-shadow:
+    inset 0 6px var(--band),
+    inset 0 9px #1b0c02,
+    inset 0 -6px var(--band),
+    inset 0 -9px #1b0c02;
+  color: #1b0c02;
+}
+
+.pf-streak[data-cold] {
+  --band: #a9b9d6;
+}
+
+.pf-streak > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px clamp(18px, 2.4vw, 34px);
+}
+
+.pf-streak svg {
+  width: 88px;
+  height: 96px;
+}
+
+.pf-streak h2 {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-right: auto;
+  font: 400 clamp(34px, 3.6vw, 52px) / 0.8 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd .pf-streak h2 b {
+  color: inherit;
+  font: 400 clamp(110px, 12vw, 176px) / 0.66 var(--font-game);
+}
+
+.pf-streak dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px clamp(24px, 3.4vw, 54px);
+}
+
+.pf-streak dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
+}
+
+.pf-streak dt {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.pf-streak dd {
+  font: 400 clamp(44px, 4.6vw, 68px) / 0.75 var(--font-game);
+  text-transform: uppercase;
+}
+
+.pf-streak > p {
+  margin-top: 16px;
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .pf-streak h2 {
+    flex: 1;
+    align-items: end;
+    gap: 10px;
+  }
+
+  .pf-streak svg {
+    width: 66px;
+    height: 72px;
+  }
+
+  .pf-streak dl {
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+  }
+}
+
+/* ── Activity ── */
+.pf-numbers b {
+  font-size: clamp(56px, 6.4vw, 96px);
+}
+
+.pf-numbers li:first-child b {
+  color: var(--tier);
+}
+
+/* A column per day, ten blocks tall; the dark ones are what's left. */
+.pf-bars {
+  --unit: clamp(17px, 2.2vw, 28px);
+  display: flex;
+  gap: clamp(2px, 0.4vw, 6px);
+  height: calc(var(--unit) * 10);
+  margin-top: clamp(28px, 4vw, 48px);
+}
+
+.pf-bars > span {
+  --bar: var(--tier);
+  flex: 1;
+  background: linear-gradient(
+    to top,
+    var(--bar) calc(var(--unit) * var(--blocks)),
+    #10131e 0
+  );
+  mask: repeating-linear-gradient(
+    to top,
+    #000 0 calc(var(--unit) - 3px),
+    transparent 0 var(--unit)
+  );
+}
+
+.pf-bars > [data-best] {
+  --bar: var(--foreground);
+}
+
+.pf-bars > span:hover {
+  --bar: var(--c-cyan);
+}
+
+.pf-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+
+.pf-axis [data-best] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* The year, a block per day, as wide as the page */
+.pf-year {
+  display: grid;
+  grid-template-rows: repeat(7, auto);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: clamp(1px, 0.28vw, 4px);
+}
+
+.pf-year span {
+  aspect-ratio: 1;
+  background: #141826;
+}
+
+.pf-year [data-level="1"] {
+  background: color-mix(in srgb, var(--tier) 36%, #0a0c14);
+}
+
+.pf-year [data-level="2"] {
+  background: color-mix(in srgb, var(--tier) 58%, #0a0c14);
+}
+
+.pf-year [data-level="3"] {
+  background: color-mix(in srgb, var(--tier) 80%, #0a0c14);
+}
+
+.pf-year [data-level="4"] {
+  background: var(--tier);
+}
+
+.pf-year span:hover {
+  background: #fff;
+}
+
+/* ── Score history ── */
+.pf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 26px;
+  font-size: 16px;
+}
+
+.pf-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 26px;
+  height: 8px;
+  margin-right: 10px;
+  background: var(--tier);
+  vertical-align: middle;
+}
+
+.pf-legend [data-line="rank"]::before {
+  height: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--c-cyan) 0 8px,
+    transparent 0 9px
+  );
+}
+
+.pf-chart {
+  height: clamp(260px, 30vw, 380px);
+  margin-top: 14px;
+}
+
+/* ── Languages: one bar, cut into shares ── */
+.pf-languages {
+  display: flex;
+  gap: 5px;
+}
+
+.pf-languages li {
+  display: flex;
+  flex: var(--share) 1 0;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: min-content;
+  min-height: 150px;
+  padding: 14px 16px 16px;
+  background: var(--c);
+  color: #05070f;
+}
+
+.nd .pf-languages b {
+  color: inherit;
+  font: 400 clamp(27px, 2.6vw, 40px) / 0.95 var(--font-game);
+  text-transform: uppercase;
+}
+
+.pf-languages span {
+  font: 400 clamp(34px, 3.6vw, 56px) / 0.8 var(--font-game);
+}
+
+/* Too narrow to share one row: a lane each, as long as its share. */
+@media (max-width: 899px) {
+  .pf-languages {
+    flex-direction: column;
+  }
+
+  .pf-languages li {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    min-height: 58px;
+    padding: 6px 14px 8px;
+    background: linear-gradient(
+      90deg,
+      var(--c) calc(var(--share) * 1%),
+      #10131e 0
+    );
+    color: var(--foreground);
+  }
+
+  .pf-languages :is(b, span) {
+    padding: 2px 8px 4px;
+    background: #05070f;
+  }
+
+  .nd .pf-languages :is(b, span) {
+    font-size: 28px;
+  }
+}
+
+/* ── Repositories: lanes, the longest at the top ── */
+.pf-repos {
+  counter-reset: place;
+  display: grid;
+  gap: 6px;
+}
+
+.pf-repos > li {
+  counter-increment: place;
+  position: relative;
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 22px;
+  min-height: 84px;
+  padding: 12px 24px 24px 0;
+  background: #0a0c14;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.pf-repos > li::before {
+  content: counter(place);
+  color: var(--tier);
+  font: 400 46px / 0.8 var(--font-game);
+  text-align: center;
+}
+
+.pf-repos > li::after {
+  content: "";
+  position: absolute;
+  inset: auto auto 0 0;
+  width: calc(max(var(--lane), 0.02) * 100%);
+  height: 10px;
+  background: var(--tier);
+}
+
+.pf-repos h3 {
+  font-size: 21px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The link covers its whole lane. */
+.pf-repos a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.pf-repos a:hover {
+  color: var(--tier);
+}
+
+.nd .pf-repos a:focus-visible {
+  outline: 0;
+}
+
+.pf-repos a:focus-visible::after {
+  outline: 4px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
+.pf-repos p {
+  color: var(--muted-foreground);
+}
+
+.pf-repos__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+
+.pf-repos__meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pf-repos__count {
+  text-align: right;
+}
+
+.nd .pf-repos__count b {
+  font: 400 clamp(36px, 3.6vw, 52px) / 0.8 var(--font-game);
+}
+
+.pf-spark {
+  height: 24px;
+}
+
+.nd .pf-repos__meta .pf-spark {
+  align-items: end;
+  gap: 2px;
+}
+
+.pf-spark i {
+  width: 4px;
+  height: calc(3px + var(--h) * 21px);
+  background: var(--tier);
+}
+
+@media (max-width: 599px) {
+  .pf-repos > li {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 4px 12px;
+    padding: 14px 14px 26px 0;
+  }
+
+  .pf-repos__count {
+    grid-column: 2;
+    text-align: left;
+  }
+
+  .pf-repos > li::before {
+    align-self: start;
+    font-size: 40px;
+  }
+}
+
+/* ── GitHub achievements ── */
+.pf-medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px clamp(20px, 3vw, 44px);
+}
+
+.pf-medals a {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 124px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.pf-medals img {
+  width: 112px;
+  height: 112px;
+  transition: transform 0.16s steps(3);
+}
+
+.pf-medals a:hover img {
+  transform: translateY(-8px);
+}
+
+/* ── Claim: the locked rank ── */
+.pf-claim {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 76px);
+  margin-top: clamp(36px, 5vw, 64px);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.pf-claim svg {
+  width: clamp(130px, 17vw, 234px);
+}
+
+.pf-claim h2 {
+  color: var(--c-gold);
+  font-size: clamp(56px, 7.6vw, 112px);
+}
+
+.pf-claim p {
+  max-width: 42em;
+  margin-block: 18px 24px;
+}
+
+.pf-about {
+  max-width: 62em;
+  margin-top: 34px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+@media (max-width: 599px) {
+  .pf-claim {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+
+  .pf-numbers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .pf-claim .nd-row > * {
+    width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* ── Share ── */
+.pf-share {
+  display: grid;
+  gap: 28px clamp(28px, 4vw, 60px);
+  align-items: center;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.pf-share > img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1200 / 630;
+  background: #05070f;
+  outline: 6px solid var(--tier);
+}
+
+.pf-share p {
+  margin-block: 16px 22px;
+}
+
+.pf-share .nd-row {
+  gap: 10px;
+}
+
+@media (min-width: 900px) {
+  .pf-share {
+    grid-template-columns: 11fr 9fr;
+  }
+}
+
+.pf-qr {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 16px;
+  background: rgba(2, 2, 4, 0.86);
+}
+
+.pf-qr > div {
+  --line: var(--c-purple);
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(100%, 400px);
+  font-size: 17px;
+  text-align: center;
+}
+
+.pf-qr > div > .nd-chip {
+  justify-self: end;
+  min-width: 46px;
+  justify-content: center;
+}
+
+.pf-qr__code {
+  padding: 16px;
+  background: #fff;
+}
+
+.pf-qr__url {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+
+/* ── Owner's README snippets ── */
+.pf-embed {
+  display: grid;
+  gap: 20px;
+  margin-top: clamp(44px, 6vw, 76px);
+}
+
+.pf-embed > .nd-row {
+  gap: 12px 26px;
+}
+
+.pf-embed > img {
+  width: 100%;
+  max-width: 800px;
+  height: auto;
+}
+
+.pf-snippets {
+  display: grid;
+  gap: 24px;
+}
+
+.pf-snippets > div {
+  min-width: 0;
+}
+
+.pf-snippets > div > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.pf-snippets pre,
+.pf-code code {
+  background: #0a0c14;
+  color: var(--foreground);
+  font-family: var(--font-mono), monospace;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pf-snippets pre {
+  max-height: 220px;
+  overflow: auto;
+  padding: 16px;
+}
+
+@media (min-width: 900px) {
+  .pf-snippets {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.pf-badges {
+  display: grid;
+  gap: 36px;
+  font-size: 17px;
+}
+
+.pf-badges > div {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.pf-badges > .pf-title {
+  display: flex;
+  margin: 0;
+}
+
+.pf-badges__image {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.pf-badges__image img {
+  width: auto;
+  max-width: none;
+  height: 64px;
+}
+
+.pf-code {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pf-code code {
+  flex: 1;
+  min-width: 0;
+  max-height: 130px;
+  overflow: auto;
+  padding: 12px 16px;
+}
+
+@media (max-width: 599px) {
+  .pf-code {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pf-code .nd-chip {
+    align-self: start;
+  }
+}
+
+.pf-foot {
+  padding-top: 20px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+
+/* ── Shared goal ── */
+.pf-goal h1 {
+  font-size: clamp(48px, 6vw, 96px);
+}
+
+.nd-hero__copy > .pf-goal__percent {
+  color: var(--tier);
+  font: 400 clamp(110px, 14vw, 210px) / 0.66 var(--font-game);
+}
+
+.pf-goal .pf-meter {
+  max-width: 560px;
+  height: 22px;
+}
+
+.pf-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 40px;
+}
+
+.pf-facts dt {
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+
+.pf-facts dd {
+  font-size: 20px;
+  font-weight: 600;
+}

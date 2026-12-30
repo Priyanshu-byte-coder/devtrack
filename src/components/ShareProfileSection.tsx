@@ -22,9 +22,6 @@ interface ShareProfileSectionProps {
   rank: ShareRank | null;
 }
 
-const BUTTON =
-  "inline-flex items-center gap-2 border-2 border-[var(--border)] bg-[var(--control)] px-3 py-2 text-sm font-medium text-[var(--card-foreground)] transition-colors hover:bg-control/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
-
 /**
  * Share a profile. The card shown here is the profile's Open Graph image, so
  * what people preview, download and see in their X or LinkedIn feed is the
@@ -89,86 +86,81 @@ export default function ShareProfileSection({
 
   return (
     <>
-      <section className="px-frame bg-[var(--card)] p-4 md:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-6">
-          {/* eslint-disable-next-line @next/next/no-img-element -- server-rendered PNG, already sized */}
-          <img
-            src={cardPath}
-            alt={
-              rank
-                ? t("cardAltRank", {
-                    username,
-                    rank: rank.rank,
-                    total: rank.total,
-                  })
-                : t("cardAlt", { username })
-            }
-            width={1200}
-            height={630}
-            // Usually the largest thing in view, so the page's LCP: fetch it
-            // straight away instead of waiting for layout to say it's visible.
-            fetchPriority="high"
-            className="aspect-[1200/630] w-full border-2 border-[var(--border)] bg-[#05070f] lg:w-[340px] lg:shrink-0"
-          />
-
-          <div className="min-w-0 flex-1">
-            <h2 className="font-pixel text-sm uppercase tracking-[0.14em] text-[var(--card-foreground)]">
-              {isOwner ? t("shareYourCard") : t("shareThisProfile")}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-              {text}
-            </p>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {canUseNativeShare && (
-                <button
-                  type="button"
-                  onClick={handleNativeShare}
-                  aria-label={t("nativeShareAria", { username })}
-                  className="inline-flex items-center gap-2 border-2 border-[var(--border)] bg-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--accent-foreground)] transition-colors hover:opacity-90"
-                >
-                  {t("share")}
-                </button>
-              )}
-              <a
-                href={xShareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={t("shareOnXAria", { username })}
-                className={BUTTON}
-              >
-                <span aria-hidden="true">𝕏</span>
-                <span>{t("post")}</span>
-              </a>
-              <a
-                href={linkedInShareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={t("shareOnLinkedInAria", { username })}
-                className={BUTTON}
-              >
-                <span aria-hidden="true">in</span>
-                <span>{t("linkedIn")}</span>
-              </a>
+      <section
+        id="share"
+        className="nd-section pf-share"
+        aria-labelledby="share-heading"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- server-rendered PNG, already sized */}
+        <img
+          src={cardPath}
+          alt={
+            rank
+              ? t("cardAltRank", {
+                  username,
+                  rank: rank.rank,
+                  total: rank.total,
+                })
+              : t("cardAlt", { username })
+          }
+          width={1200}
+          height={630}
+          loading="lazy"
+        />
+        <div>
+          <h2 id="share-heading" className="nd-h2">
+            {isOwner ? t("shareYourCard") : t("shareThisProfile")}
+          </h2>
+          <p>{text}</p>
+          <div className="nd-row">
+            {canUseNativeShare && (
               <button
                 type="button"
-                onClick={downloadCard}
-                disabled={downloading}
-                className={`${BUTTON} disabled:opacity-60`}
+                onClick={handleNativeShare}
+                aria-label={t("nativeShareAria", { username })}
+                className="nd-btn"
               >
-                <Download size={16} aria-hidden="true" />
-                <span>{downloading ? t("preparing") : t("downloadCard")}</span>
+                {t("share")}
               </button>
-              <button
-                type="button"
-                onClick={() => setShowQrModal(true)}
-                className={BUTTON}
-              >
-                <QrCode size={16} aria-hidden="true" />
-                <span>{t("qrCode")}</span>
-              </button>
-              <CopyLinkButton url={profileUrl} />
-            </div>
+            )}
+            <a
+              href={xShareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t("shareOnXAria", { username })}
+              className="nd-line nd-chip pf-line-white"
+            >
+              <span aria-hidden="true">𝕏</span>
+              {t("post")}
+            </a>
+            <a
+              href={linkedInShareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t("shareOnLinkedInAria", { username })}
+              className="nd-line nd-chip pf-line-blue"
+            >
+              <span aria-hidden="true">in</span>
+              {t("linkedIn")}
+            </a>
+            <button
+              type="button"
+              onClick={downloadCard}
+              disabled={downloading}
+              className="nd-line nd-chip pf-line-gold"
+            >
+              <Download size={18} aria-hidden="true" />
+              {downloading ? t("preparing") : t("downloadCard")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowQrModal(true)}
+              className="nd-line nd-chip pf-line-purple"
+            >
+              <QrCode size={18} aria-hidden="true" />
+              {t("qrCode")}
+            </button>
+            <CopyLinkButton url={profileUrl} className="nd-line nd-chip" />
           </div>
         </div>
       </section>

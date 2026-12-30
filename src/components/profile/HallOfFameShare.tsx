@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import {
@@ -75,25 +75,23 @@ export default function HallOfFameShare({ login }: { login: string }) {
   };
 
   return (
-    <div className="mt-6 border-2 border-dashed border-[var(--border)] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--card-foreground)]">
-          Show it on your GitHub README
-        </h3>
-        <div className="flex flex-wrap gap-3">
-          <Choice
-            name="Card style"
-            options={STYLES}
-            value={style}
-            onChange={(v) => pickStyle(v as CardStyle)}
-          />
-          <Choice
-            name="Card theme"
-            options={THEMES[style].map((t) => ({ value: t, label: label(t) }))}
-            value={theme}
-            onChange={setTheme}
-          />
-        </div>
+    <div className="pf-embed">
+      <h3 className="nd-h3">Show it on your GitHub README</h3>
+      <div className="nd-row">
+        <Choice
+          name="Card style"
+          options={STYLES}
+          value={style}
+          onChange={(v) => pickStyle(v as CardStyle)}
+          line="var(--c-purple)"
+        />
+        <Choice
+          name="Card theme"
+          options={THEMES[style].map((t) => ({ value: t, label: label(t) }))}
+          value={theme}
+          onChange={setTheme}
+          line="var(--c-cyan)"
+        />
       </div>
 
       {/* eslint-disable-next-line @next/next/no-img-element -- live SVG card from our own API */}
@@ -103,10 +101,9 @@ export default function HallOfFameShare({ login }: { login: string }) {
         alt={`Hall of Fame README card, ${label(style)} style, ${label(theme)} theme`}
         width={800}
         loading="lazy"
-        className="mt-4 block h-auto w-full max-w-[800px]"
       />
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <div className="pf-snippets">
         {[
           {
             key: "markdown",
@@ -121,26 +118,21 @@ export default function HallOfFameShare({ login }: { login: string }) {
             text: picture,
           },
         ].map((snippet) => (
-          <div key={snippet.key} className="min-w-0">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-xs text-[var(--muted-foreground)]">
-                <span className="font-bold text-[var(--card-foreground)]">
-                  {snippet.label}
-                </span>{" "}
-                · {snippet.hint}
-              </span>
+          <div key={snippet.key}>
+            <div>
+              <p>
+                <b>{snippet.label}</b> {snippet.hint}
+              </p>
               <button
                 type="button"
                 onClick={() => onCopy(snippet.text, snippet.key)}
-                className="px-btn px-btn-ghost text-xs"
+                className="nd-line nd-chip"
                 aria-label={`Copy ${snippet.label} snippet`}
               >
                 {isCopied(snippet.key) ? "Copied" : "Copy"}
               </button>
             </div>
-            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all border border-[var(--border)] bg-[var(--control)] p-3 font-mono text-xs text-[var(--card-foreground)]">
-              {snippet.text}
-            </pre>
+            <pre>{snippet.text}</pre>
           </div>
         ))}
       </div>
@@ -153,14 +145,17 @@ function Choice({
   options,
   value,
   onChange,
+  line,
 }: {
   name: string;
   options: { value: string; label: string }[];
   value: string;
   onChange: (value: string) => void;
+  /** Outline colour of its chips. */
+  line: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={name} className="flex flex-wrap gap-2">
+    <div role="radiogroup" aria-label={name} className="pf-choice">
       {options.map((option) => (
         <button
           key={option.value}
@@ -168,11 +163,8 @@ function Choice({
           role="radio"
           aria-checked={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-            value === option.value
-              ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-              : "border-[var(--border)] bg-[var(--control)] text-[var(--card-foreground)] hover:border-[var(--accent)]"
-          }`}
+          className="nd-line nd-chip"
+          style={{ "--line": line } as CSSProperties}
         >
           {option.label}
         </button>
