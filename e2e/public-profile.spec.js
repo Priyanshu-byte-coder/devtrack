@@ -90,14 +90,18 @@ test("public profile shows the Hall of Fame trophy shelf", async ({ page }) => {
 
   const hall = page.getByRole("region", { name: "Hall of Fame" });
   await expect(hall).toBeVisible();
-  await expect(hall.getByRole("listitem")).toHaveCount(6 + 3);
+  await expect(hall.getByRole("listitem")).toHaveCount(11 + 3);
   await expect(hall.getByText("1,284")).toBeVisible();
+  await expect(hall.getByRole("progressbar")).toHaveCount(11);
+  await expect(hall.getByText("1,216 more commits for Platinum")).toBeVisible();
+  // The closest badge comes first.
+  await expect(hall.getByRole("listitem").first()).toContainText("Closest");
   await expect(hall.getByRole("link", { name: "vercel" })).toHaveAttribute(
     "href",
     "https://github.com/vercel"
   );
 
-  for (const width of [390, 1280]) {
+  for (const width of [360, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await hall.scrollIntoViewIfNeeded();
     const overflow = await page.evaluate(

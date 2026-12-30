@@ -934,6 +934,75 @@
     "empty": "Aún no hay logros públicos de GitHub disponibles.",
     "badgeAlt": "Insignia del logro de GitHub {title}"
   },
+  "badges": {
+    "title": "Salón de la fama",
+    "count": "<b>{won, number}</b> de {total, number} niveles de insignias",
+    "closest": "La más cercana",
+    "locked": "Bloqueada",
+    "complete": "Nivel máximo alcanzado",
+    "progressTo": "Progreso hacia {tier}",
+    "stripTitle": "Tus próximas insignias",
+    "seeAll": "Ver las {count, number} insignias",
+    "joinToStart": "Tus insignias empiezan a contar cuando te unes a la clasificación.",
+    "name": {
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Revisiones",
+      "streak": "Mejor racha",
+      "opensource": "Código abierto",
+      "rank": "Mejor puesto",
+      "activeDays": "Todo el año",
+      "repos": "Explorador",
+      "owners": "En equipo",
+      "stars": "Grandes ligas",
+      "level": "Nivel"
+    },
+    "about": {
+      "commits": "Commits de siempre",
+      "prs": "Pull requests de siempre",
+      "reviews": "Revisiones de código de siempre",
+      "streak": "Más días seguidos",
+      "opensource": "Pull requests fusionadas en repositorios con más de 1000 estrellas",
+      "rank": "Mejor puesto en la tabla de la temporada",
+      "activeDays": "Más días activos en un año",
+      "repos": "Más repositorios con commits en un año",
+      "owners": "Propietarios de repositorios con más de 1000 estrellas que fusionaron tu trabajo",
+      "stars": "Estrellas del repositorio más grande que fusionó tu trabajo",
+      "level": "Nivel de DevTrack"
+    },
+    "value": {
+      "commits": "{n, number}",
+      "prs": "{n, number}",
+      "reviews": "{n, number}",
+      "rank": "#{n, number}",
+      "level": "{n, number}",
+      "streak": "{n, number} <unit>{n, plural, one {día} other {días}}</unit>",
+      "activeDays": "{n, number} <unit>{n, plural, one {día} other {días}}</unit>",
+      "opensource": "{n, number} <unit>{n, plural, one {fusionada} other {fusionadas}}</unit>",
+      "repos": "{n, number} <unit>{n, plural, one {repo} other {repos}}</unit>",
+      "owners": "{n, number} <unit>{n, plural, one {propietario} other {propietarios}}</unit>",
+      "stars": "{n, number} <unit>{n, plural, one {estrella} other {estrellas}}</unit>"
+    },
+    "next": {
+      "commits": "{left, number} {left, plural, one {commit} other {commits}}{started, select, yes { más} other {}} para {tier}",
+      "prs": "{left, number} {left, plural, one {pull request} other {pull requests}}{started, select, yes { más} other {}} para {tier}",
+      "reviews": "{left, number} {left, plural, one {revisión de código} other {revisiones de código}}{started, select, yes { más} other {}} para {tier}",
+      "streak": "Una racha de {target, number} días para {tier}",
+      "opensource": "{left, number} {left, plural, one {PR fusionada} other {PR fusionadas}}{started, select, yes { más} other {}} en repositorios con más de 1000 estrellas para {tier}",
+      "rank": "{target, plural, =1 {Llega al #1} other {Entra en el top {target, number}}} para {tier}",
+      "activeDays": "{target, number} días activos en un año para {tier}",
+      "repos": "Commits en {target, number} repositorios en un año para {tier}",
+      "owners": "{left, number} {left, plural, one {propietario} other {propietarios}}{started, select, yes { más} other {}} de repositorios con más de 1000 estrellas para {tier}",
+      "stars": "Una PR fusionada en un repositorio con {target, number} estrellas o más para {tier}",
+      "level": "{started, select, yes {{left, number} {left, plural, one {nivel} other {niveles}} más} other {Nivel {target, number}}} para {tier}"
+    },
+    "projects": {
+      "title": "Código abierto",
+      "about": "Ha contribuido a proyectos con más de 1000 estrellas.",
+      "empty": "Todavía no hay pull requests fusionadas en repositorios con más de 1000 estrellas.",
+      "more": "+{count, number} más"
+    }
+  },
   "personality": {
     "header": {
       "title": "Personalidad",

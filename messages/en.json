@@ -934,6 +934,75 @@
     "empty": "No public GitHub achievements available yet.",
     "badgeAlt": "{title} GitHub achievement badge"
   },
+  "badges": {
+    "title": "Hall of Fame",
+    "count": "<b>{won, number}</b> of {total, number} badge tiers",
+    "closest": "Closest",
+    "locked": "Locked",
+    "complete": "Top tier reached",
+    "progressTo": "Progress to {tier}",
+    "stripTitle": "Your next badges",
+    "seeAll": "See all {count, number} badges",
+    "joinToStart": "Your badges start counting once you join the leaderboard.",
+    "name": {
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Reviews",
+      "streak": "Best streak",
+      "opensource": "Open source",
+      "rank": "Best rank",
+      "activeDays": "All year round",
+      "repos": "Explorer",
+      "owners": "Team player",
+      "stars": "Big league",
+      "level": "Level"
+    },
+    "about": {
+      "commits": "Commits, all time",
+      "prs": "Pull requests, all time",
+      "reviews": "Code reviews, all time",
+      "streak": "Longest run of days in a row",
+      "opensource": "Pull requests merged into repos with 1,000+ stars",
+      "rank": "Best rank on the season board",
+      "activeDays": "Most active days in a year",
+      "repos": "Most repos committed to in a year",
+      "owners": "Owners of repos with 1,000+ stars who merged your work",
+      "stars": "Stars of the biggest repo that merged your work",
+      "level": "DevTrack level"
+    },
+    "value": {
+      "commits": "{n, number}",
+      "prs": "{n, number}",
+      "reviews": "{n, number}",
+      "rank": "#{n, number}",
+      "level": "{n, number}",
+      "streak": "{n, number} <unit>{n, plural, one {day} other {days}}</unit>",
+      "activeDays": "{n, number} <unit>{n, plural, one {day} other {days}}</unit>",
+      "opensource": "{n, number} <unit>merged</unit>",
+      "repos": "{n, number} <unit>{n, plural, one {repo} other {repos}}</unit>",
+      "owners": "{n, number} <unit>{n, plural, one {owner} other {owners}}</unit>",
+      "stars": "{n, number} <unit>{n, plural, one {star} other {stars}}</unit>"
+    },
+    "next": {
+      "commits": "{left, number} {started, select, yes {more } other {}}{left, plural, one {commit} other {commits}} for {tier}",
+      "prs": "{left, number} {started, select, yes {more } other {}}{left, plural, one {pull request} other {pull requests}} for {tier}",
+      "reviews": "{left, number} {started, select, yes {more } other {}}{left, plural, one {code review} other {code reviews}} for {tier}",
+      "streak": "A {target, number}-day streak for {tier}",
+      "opensource": "{left, number} {started, select, yes {more } other {}}{left, plural, one {PR} other {PRs}} merged into 1,000+ star repos for {tier}",
+      "rank": "{target, plural, =1 {Reach #1} other {Reach the top {target, number}}} for {tier}",
+      "activeDays": "{target, number} active days in a year for {tier}",
+      "repos": "Commits in {target, number} repos in a year for {tier}",
+      "owners": "{left, number} {started, select, yes {more } other {}}{left, plural, one {owner} other {owners}} of 1,000+ star repos for {tier}",
+      "stars": "A PR merged into a {target, number}+ star repo for {tier}",
+      "level": "{started, select, yes {{left, number} more {left, plural, one {level} other {levels}}} other {Level {target, number}}} for {tier}"
+    },
+    "projects": {
+      "title": "Open source",
+      "about": "Contributed to projects with 1,000+ stars.",
+      "empty": "No merged pull requests into repositories with 1,000+ stars yet.",
+      "more": "+{count, number} more"
+    }
+  },
   "personality": {
     "header": {
       "title": "Personality",

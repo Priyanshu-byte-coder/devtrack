@@ -1,0 +1,131 @@
+/* Badges: the cup, its progress, and the dashboard strip. The profile's shelf
+   is in components/profile/profile.css. */
+.badge-cup {
+  max-width: 100%;
+  height: auto;
+}
+
+.badge-closest {
+  padding: 5px 16px 7px;
+  background: var(--tier);
+  clip-path: var(--step);
+  color: #05070f;
+  font: 400 26px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.badge-meter {
+  height: 22px;
+  background: #232a40;
+}
+
+.badge-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--tier);
+  /* A lit top edge and a shaded bottom one, like the cups. */
+  box-shadow:
+    inset 0 5px rgb(255 255 255 / 0.4),
+    inset 0 -5px rgb(0 0 0 / 0.28);
+}
+
+.badge-next {
+  color: var(--foreground);
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+/* ── Dashboard: the three badges closest to their next tier ── */
+.badge-strip {
+  padding-top: clamp(44px, 5vw, 68px);
+}
+
+/* Holds the place of three badges while they load, so nothing below moves. */
+.badge-strip[data-wait] {
+  min-height: 800px;
+}
+
+.badge-strip > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px 28px;
+}
+
+.nd .badge-strip > header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 18px;
+}
+
+.badge-strip > p {
+  max-width: 60ch;
+  margin-top: 14px;
+  font-size: 18px;
+}
+
+.badge-strip ul {
+  display: grid;
+  gap: 40px clamp(28px, 3vw, 52px);
+  margin-top: 30px;
+}
+
+.badge-strip li {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: end;
+  gap: 18px;
+}
+
+.badge-strip .badge-cup {
+  width: 120px;
+}
+
+/* As tall with the tag as without it, so the three line up. */
+.badge-strip__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 38px;
+  margin-bottom: 6px;
+}
+
+.badge-strip__value {
+  color: var(--tier);
+  font: 400 clamp(44px, 4vw, 60px) / 0.9 var(--font-game);
+}
+
+.badge-strip [data-tier="none"] .badge-strip__value {
+  color: var(--foreground);
+}
+
+.badge-strip__value small {
+  font-size: 0.55em;
+}
+
+.badge-strip .badge-meter {
+  height: 26px;
+  margin-block: 10px;
+}
+
+@media (min-width: 900px) {
+  .badge-strip[data-wait] {
+    min-height: 520px;
+  }
+
+  .badge-strip ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .badge-strip li {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .badge-strip .badge-cup {
+    width: 144px;
+  }
+}

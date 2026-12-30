@@ -320,7 +320,16 @@
   align-items: end;
   justify-items: center;
   width: 100%;
-  height: 172px;
+  height: 206px;
+}
+
+/* The closest badge stands in the light of the tier it is about to reach. */
+.pf-shelf > li[data-closest] .pf-shelf__stand {
+  align-content: space-between;
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--tier) 42%, transparent)
+  );
 }
 
 /* Every plank meets the next, so they read as one. */
@@ -342,7 +351,7 @@ li[data-tier="none"] .pf-shelf__plaque {
 }
 
 .pf-shelf__value {
-  margin-top: 18px;
+  margin-top: 6px;
   color: var(--tier);
   font: 400 clamp(40px, 4vw, 60px) / 0.85 var(--font-game);
 }
@@ -351,11 +360,16 @@ li[data-tier="none"] .pf-shelf__value {
   color: var(--foreground);
 }
 
+.pf-shelf__value small {
+  font-size: 0.55em;
+}
+
 .pf-shelf h3 {
-  margin-top: 4px;
+  margin-top: 16px;
   color: var(--foreground);
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
+  line-height: 1.2;
 }
 
 .pf-meter {
@@ -370,9 +384,13 @@ li[data-tier="none"] .pf-shelf__value {
   background: var(--tier);
 }
 
-.pf-shelf .pf-meter {
+.pf-shelf .badge-meter {
   width: calc(100% - 28px);
-  margin-block: 12px 8px;
+  margin-block: 14px 10px;
+}
+
+.pf-shelf .badge-next {
+  padding-inline: 10px;
 }
 
 @media (max-width: 999px) {
@@ -387,7 +405,12 @@ li[data-tier="none"] .pf-shelf__value {
     margin-inline: calc(-1 * var(--pad));
   }
 
-  .pf-shelf > li > :is(h3, p):not(.pf-shelf__plaque) {
+  /* The closest one gets the first row to itself. */
+  .pf-shelf > li[data-closest] {
+    flex-basis: 100%;
+  }
+
+  .pf-shelf > li > :is(h3, .pf-shelf__value) {
     padding-inline: 8px;
   }
 }
