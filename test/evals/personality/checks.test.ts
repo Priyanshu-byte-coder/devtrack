@@ -144,6 +144,14 @@ describe("gradePersonalityReport", () => {
       "unsupported number: 420",
     ],
     [
+      "duplicate strengths",
+      JSON.stringify({
+        ...JSON.parse(GOOD_JSON),
+        strengths: ["High-focus night sprints", " high-focus   night sprints "],
+      }),
+      "duplicate strengths",
+    ],
+    [
       "unknown quoted repository",
       JSON.stringify({
         ...JSON.parse(GOOD_JSON),
