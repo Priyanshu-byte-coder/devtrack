@@ -46,6 +46,17 @@ export function sendBuddyAway() {
   update({ away: true, from: null });
 }
 
+/**
+ * Takes Bit out of the corner for as long as something on top of the page has
+ * him; call the result to send him back. If the page's own scene has him
+ * already, that scene decides when he goes home.
+ */
+export function borrowBuddy() {
+  if (trip.away) return () => {};
+  sendBuddyAway();
+  return () => void bringBuddyHome();
+}
+
 /** False when there's nobody to come home (hidden, or home already). */
 export function bringBuddyHome(from: Spot | null = null) {
   if (!trip.away) return false;
