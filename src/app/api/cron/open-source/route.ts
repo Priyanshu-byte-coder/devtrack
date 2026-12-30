@@ -49,12 +49,19 @@ export async function GET(req: Request) {
         { status: 500 }
       );
     }
+    const retryAfterSeconds = summary.rateLimited
+      ? summary.retryAfterSeconds
+      : undefined;
     return Response.json({
       ...summary,
       // Once GitHub rate-limits the server token, every further call this
       // run is refused at once (2026-12-14: ten calls in a row synced no
-      // one). Stop; the next daily run continues from the saved cursor.
-      hasMore: summary.nextCursor !== null && !summary.rateLimited,
+      // one). End the run, unless the limit resets within the wait budget:
+      // then the workflow sleeps that long and calls again, which is what
+      // gets the whole member list refreshed instead of 15 a night (#5585).
+      hasMore:
+        summary.nextCursor !== null &&
+        (!summary.rateLimited || retryAfterSeconds !== undefined),
     });
   } catch (error) {
     console.error("[cron/open-source] failed:", error);

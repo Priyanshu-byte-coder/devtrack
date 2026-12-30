@@ -155,4 +155,12 @@ jobs:
             if [ "$(jq -r '.hasMore // false' response.json 2>/dev/null)" != "true" ]; then
               break
             fi
+            # A rate limit that resets soon is worth waiting out: the route
+            # hands back the seconds and the next call carries on from the
+            # saved cursor instead of the day ending after 15 members.
+            retry_after=$(jq -r '.retryAfterSeconds // 0' response.json 2>/dev/null)
+            if [ "${retry_after:-0}" -gt 0 ] 2>/dev/null; then
+              echo "GitHub rate limit resets in ${retry_after}s; waiting before the next call"
+              sleep "$retry_after"
+            fi
           done

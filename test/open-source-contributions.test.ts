@@ -1940,8 +1940,30 @@ describe("syncAllMembersOpenSourceContributions", () => {
       failedUsers: 0,
       nextCursor: "u1",
       rateLimited: true,
+      // The server said to wait a minute, so the caller can sleep and retry.
+      retryAfterSeconds: 60,
     });
     expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
+    consoleWarnSpy.mockRestore();
+  });
+
+  it("leaves retryAfterSeconds off when the rate limit resets too far away to wait", async () => {
+    const consoleWarnSpy = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => {});
+    createInMemorySupabase({
+      users: [{ id: "u1", github_login: "alice", is_public: true }],
+    });
+
+    // No retry-after header: the reset itself is an hour out.
+    mocks.githubRequest.mockRejectedValueOnce(
+      new GitHubRateLimitError(new Date("2026-12-07T01:00:00.000Z"))
+    );
+
+    const summary = await syncAllMembersOpenSourceContributions(now, 25, null);
+
+    expect(summary.rateLimited).toBe(true);
+    expect(summary.retryAfterSeconds).toBeUndefined();
     consoleWarnSpy.mockRestore();
   });
 

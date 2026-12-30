@@ -60,6 +60,20 @@ describe("GET /api/cron/open-source", () => {
     expect(body.hasMore).toBe(false);
   });
 
+  it("asks to be called again after a rate limit that resets within the wait budget", async () => {
+    vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
+      syncedUsers: 2,
+      failedUsers: 0,
+      nextCursor: "user-27",
+      rateLimited: true,
+      retryAfterSeconds: 45,
+    });
+    const body = await (await GET(req())).json();
+    // The workflow sleeps the reset out, so the run continues from the cursor.
+    expect(finish).toHaveBeenCalledWith("user-27");
+    expect(body).toMatchObject({ hasMore: true, retryAfterSeconds: 45 });
+  });
+
   it("fails the call and keeps the cursor when no GitHub token is available", async () => {
     vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
       syncedUsers: 0,

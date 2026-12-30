@@ -1050,6 +1050,32 @@ export async function syncOpenSourceContributionsForUser(
 
 const DEFAULT_SYNC_BATCH_SIZE = 25;
 
+/**
+ * Longest rate-limit wait handed back to the caller. GitHub's Search API
+ * refills within a minute, so sleeping out a short reset and calling again is
+ * cheaper than ending the day's run; a longer reset still ends it.
+ */
+export const MAX_RATE_LIMIT_WAIT_SECONDS = 120;
+
+/** Seconds until the limit resets, preferring the server's own wait hint. */
+function rateLimitWaitSeconds(
+  err: GitHubRateLimitError,
+  at: Date
+): number | null {
+  if (
+    typeof err.retryAfter === "number" &&
+    Number.isFinite(err.retryAfter) &&
+    err.retryAfter >= 0
+  ) {
+    return Math.ceil(err.retryAfter);
+  }
+  const resetAt = err.resetAt;
+  if (resetAt && Number.isFinite(resetAt.getTime())) {
+    return Math.max(0, Math.ceil((resetAt.getTime() - at.getTime()) / 1000));
+  }
+  return null;
+}
+
 export async function syncAllMembersOpenSourceContributions(
   now: Date = new Date(),
   batchSize: number = DEFAULT_SYNC_BATCH_SIZE,
@@ -1064,6 +1090,11 @@ export async function syncAllMembersOpenSourceContributions(
   hasMore?: boolean;
   /** True when GitHub refused more requests; the cursor is kept for later. */
   rateLimited?: boolean;
+  /**
+   * Seconds until the rate limit resets, present only when the reset is close
+   * enough that waiting beats ending the run.
+   */
+  retryAfterSeconds?: number;
   /** True when no server GitHub token could be resolved; the cursor is kept. */
   noToken?: boolean;
 }> {
@@ -1093,6 +1124,7 @@ export async function syncAllMembersOpenSourceContributions(
   let failedUsers = 0;
   let lastId: string | null = null;
   let hitRateLimit = false;
+  let rateLimitRetryAfterSeconds: number | null = null;
   let outOfTime = false;
   let missingToken = false;
 
@@ -1129,6 +1161,12 @@ export async function syncAllMembersOpenSourceContributions(
           err.message
         );
         hitRateLimit = true;
+        const wait = rateLimitWaitSeconds(err, now);
+        // A reset already in the past is no hint worth acting on: retrying at
+        // once is the back-to-back empty call this job used to make.
+        if (wait !== null && wait > 0 && wait <= MAX_RATE_LIMIT_WAIT_SECONDS) {
+          rateLimitRetryAfterSeconds = wait;
+        }
         break;
       }
       failedUsers += 1;
@@ -1150,6 +1188,9 @@ export async function syncAllMembersOpenSourceContributions(
     nextCursor,
     ...(outOfTime ? { hasMore: true } : {}),
     ...(hitRateLimit ? { rateLimited: true } : {}),
+    ...(rateLimitRetryAfterSeconds !== null
+      ? { retryAfterSeconds: rateLimitRetryAfterSeconds }
+      : {}),
     ...(missingToken ? { noToken: true } : {}),
   };
 }
