@@ -12,7 +12,6 @@ import StreakMilestoneBanner from "@/components/StreakMilestoneBanner";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { toast } from "sonner";
-import { toPng } from "html-to-image";
 import {
   Flame,
   Trophy,
@@ -177,15 +176,14 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
   const animatedActiveDays = useCountUp(activeDaysInWindow);
 
   const handleDownload = useCallback(async () => {
-    if (!containerRef.current) return;
+    if (!data) return;
     try {
       setIsDownloading(true);
-      const dataUrl = await toPng(containerRef.current, {
-        cacheBust: true,
-        backgroundColor: "#05070f",
-        filter: (node) =>
-          !(node instanceof HTMLElement && "skipCapture" in node.dataset),
-        style: { margin: "0" },
+      const { streakCardPng } = await import("@/lib/gamification/streak-image");
+      const dataUrl = await streakCardPng({
+        current: data.current,
+        longest: data.longest,
+        activeDays: data.totalActiveDays,
       });
       const link = document.createElement("a");
       link.download = "devtrack-streak.png";
@@ -193,10 +191,11 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
       link.click();
     } catch (err) {
       console.error("Failed to generate image", err);
+      toast.error("Couldn't make the picture. Please try again in a moment.");
     } finally {
       setIsDownloading(false);
     }
-  }, []);
+  }, [data]);
 
   const fetchStreakRequest = useRef(0);
   const fetchStreak = useCallback(
