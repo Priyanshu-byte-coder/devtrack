@@ -2,7 +2,11 @@ import {
   mergeTimeLabel,
   type PersonalityReportPromptParams,
 } from "../../../src/lib/ai-prompts";
-import { parsePersonalityAiReport } from "../../../src/lib/personality-ai-report";
+import { extractJson } from "../../../src/lib/llm-json";
+import {
+  normalizePersonalityStrength,
+  parsePersonalityAiReport,
+} from "../../../src/lib/personality-ai-report";
 import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
@@ -113,6 +117,20 @@ export function gradePersonalityReport(
 
   if (parsed.strengths.length < 1 || parsed.strengths.length > 4) {
     failures.push(`expected 1-4 strengths, got ${parsed.strengths.length}`);
+  }
+
+  // The parser deduplicates strengths for display; grade the raw reply so a
+  // model that repeats itself still fails the eval instead of passing clean.
+  const rawReport = extractJson<Record<string, unknown>>(trimmed, {
+    expect: "object",
+  });
+  if (Array.isArray(rawReport?.strengths)) {
+    const keys = rawReport.strengths
+      .filter((s): s is string => typeof s === "string" && s.trim() !== "")
+      .map((s) => normalizePersonalityStrength(s).toLowerCase());
+    if (new Set(keys).size !== keys.length) {
+      failures.push("duplicate strengths");
+    }
   }
 
   const combinedProse = asciiHyphens(
