@@ -46,18 +46,27 @@ function renderLayout(
 ) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <DashboardLayout>
+      <DashboardLayout loading={<p>Loading your HQ</p>}>
         <div data-testid="dashboard-child">Child Content</div>
       </DashboardLayout>
     </NextIntlClientProvider>
   );
 }
 
+/** Sign in, then back to the page set up in beforeEach. */
+const SIGN_IN_AGAIN =
+  "/auth/signin?callbackUrl=%2Fdashboard%2Fsettings%3Ftab%3Demail%23digest";
+
 describe("DashboardLayout banners and toasts", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState(
+      null,
+      "",
+      "/dashboard/settings?tab=email#digest"
+    );
     mocks.useSession.mockReturnValue({
       data: { user: { name: "Octocat" } },
       status: "authenticated",
@@ -67,9 +76,17 @@ describe("DashboardLayout banners and toasts", () => {
 
   afterEach(() => {
     cleanup();
+    window.history.replaceState(null, "", "/");
     globalThis.fetch = originalFetch;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("shows the loading screen, not a blank one, until the session is known", () => {
+    mocks.useSession.mockReturnValue({ data: null, status: "loading" });
+    renderLayout();
+    expect(screen.getByText("Loading your HQ")).toBeInTheDocument();
+    expect(screen.queryByTestId("dashboard-child")).not.toBeInTheDocument();
   });
 
   it("displays translated TokenRevokedBanner text and button label, and signs out on click", async () => {
@@ -91,7 +108,7 @@ describe("DashboardLayout banners and toasts", () => {
     fireEvent.click(button);
     await waitFor(() => {
       expect(mocks.signOut).toHaveBeenCalledWith({ redirect: false });
-      expect(mocks.push).toHaveBeenCalledWith("/auth/signin");
+      expect(mocks.push).toHaveBeenCalledWith(SIGN_IN_AGAIN);
     });
 
     unmount();
@@ -192,7 +209,7 @@ describe("DashboardLayout banners and toasts", () => {
         enMessages.dashboard.layoutBanners.sessionExpired
       );
       expect(mocks.signOut).toHaveBeenCalledWith({ redirect: false });
-      expect(mocks.push).toHaveBeenCalledWith("/auth/signin");
+      expect(mocks.push).toHaveBeenCalledWith(SIGN_IN_AGAIN);
     });
   });
 

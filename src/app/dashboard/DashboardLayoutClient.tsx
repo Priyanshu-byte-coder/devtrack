@@ -7,6 +7,13 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ReactNode } from "react";
 import AppShell from "@/components/shell/AppShell";
+import { signInHref } from "@/lib/sign-in-href";
+
+/** Sign in again, then back to the page that was open. */
+function signInAgainHref() {
+  const { pathname, search, hash } = window.location;
+  return signInHref(`${pathname}${search}${hash}`);
+}
 
 /**
  * Only a successful, empty session response proves the user is signed out.
@@ -50,8 +57,11 @@ function TokenRevokedBanner({
 
 export default function DashboardLayoutClient({
   children,
+  loading,
 }: {
   children: ReactNode;
+  /** Fills the screen until the session is known. */
+  loading: ReactNode;
 }) {
   const router = useRouter();
   const t = useTranslations("dashboard.layoutBanners");
@@ -110,7 +120,7 @@ export default function DashboardLayoutClient({
         if (!sessionStillActive) {
           toast.error(t("sessionExpired"));
           await signOut({ redirect: false });
-          router.push("/auth/signin");
+          router.push(signInAgainHref());
         }
 
         return cloned;
@@ -127,10 +137,10 @@ export default function DashboardLayoutClient({
   const handleReauthenticate = async () => {
     setShowTokenBanner(false);
     await signOut({ redirect: false });
-    router.push("/auth/signin");
+    router.push(signInAgainHref());
   };
 
-  if (status === "loading") return null;
+  if (status === "loading") return loading;
 
   return (
     <>
