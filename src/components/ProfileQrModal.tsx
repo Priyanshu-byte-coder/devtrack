@@ -3,6 +3,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useTranslations } from "next-intl";
+import { X } from "lucide-react";
 
 interface ProfileQrModalProps {
   /** The full public profile URL to encode, e.g. https://devtrack.live/u/johndoe */
@@ -13,30 +14,7 @@ interface ProfileQrModalProps {
   onClose: () => void;
 }
 
-/**
- * ProfileQrModal
- *
- * Renders a centered modal containing a scannable QR code for the given
- * profile URL, plus a "Download QR Code" button that saves a PNG.
- *
- * Usage:
- *   import { useState } from "react";
- *   import { ProfileQrModal } from "@/components/ProfileQrModal";
- *
- *   const [showQr, setShowQr] = useState(false);
- *
- *   <button onClick={() => setShowQr(true)}>Show QR Code</button>
- *   {showQr && (
- *     <ProfileQrModal
- *       profileUrl={`https://devtrack.live/u/${username}`}
- *       username={username}
- *       onClose={() => setShowQr(false)}
- *     />
- *   )}
- *
- * Dependencies (add to package.json):
- *   npm install react-qr-code
- */
+/** A scannable QR code for a profile, with a button that saves it as a PNG. */
 export function ProfileQrModal({
   profileUrl,
   username,
@@ -99,102 +77,45 @@ export function ProfileQrModal({
   }, [username]);
 
   return (
-    /* Backdrop */
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="pf-qr"
       role="dialog"
       aria-modal="true"
       aria-labelledby="qr-modal-title"
       onClick={handleBackdropClick}
     >
-      {/* Panel */}
-      <div className="relative mx-4 flex w-full max-w-sm flex-col items-center px-frame bg-[var(--card)] px-8 py-8">
-        {/* Close button */}
+      <div className="nd-panel">
         <button
+          type="button"
           onClick={onClose}
           aria-label={t("closeLabel")}
-          className="absolute right-4 top-4 rounded-full p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)]"
+          className="nd-line nd-chip"
         >
-          {/* ✕ icon (inline SVG to avoid icon-library coupling) */}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
+          <X size={22} aria-hidden="true" />
         </button>
-
-        {/* Heading */}
-        <h2
-          id="qr-modal-title"
-          className="mb-1 text-lg font-semibold text-[var(--foreground)]"
-        >
+        <h2 id="qr-modal-title" className="nd-h3">
           {t("title")}
         </h2>
-        <p className="mb-6 text-sm text-[var(--muted-foreground)]">
+        <p>
           {t.rich("scanDescription", {
             username,
-            handle: (chunks) => (
-              <span className="font-medium text-[var(--foreground)]">
-                {chunks}
-              </span>
-            ),
+            handle: (chunks) => <b>{chunks}</b>,
           })}
         </p>
-
-        {/* QR code — rendered in a white box so it scans on dark themes too */}
-        <div
-          ref={qrContainerRef}
-          className="rounded-xl bg-white p-4 shadow-inner"
-        >
+        {/* On white, so phones can read it */}
+        <div ref={qrContainerRef} className="pf-qr__code">
           <QRCodeCanvas
             value={profileUrl}
-            size={200}
+            size={220}
             level="H"
             bgColor="#ffffff"
-            fgColor="#111827"
+            fgColor="#05070f"
           />
         </div>
-
-        {/* Profile URL (read-only, copyable) */}
-        <p
-          className="mt-4 max-w-full truncate text-center text-xs text-[var(--muted-foreground)]"
-          title={profileUrl}
-        >
+        <p title={profileUrl} className="pf-qr__url">
           {profileUrl}
         </p>
-
-        {/* Download button */}
-        <button
-          onClick={handleDownload}
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-foreground)] transition-opacity hover:opacity-90"
-        >
-          {/* Download icon */}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
+        <button type="button" onClick={handleDownload} className="nd-btn">
           {t("download")}
         </button>
       </div>
