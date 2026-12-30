@@ -212,7 +212,7 @@ describe("findUngroundedClaims", () => {
     "Merged fifteen pull requests.",
     "Authored two hundred thirty commits.",
     "Grew the dashboard's audience to three hundred developers.",
-    "Added one thousand lines of code.",
+    "Added one thousand two hundred thirty-four lines of code.",
   ])("accepts an honest spelled-out number: %s", (text) => {
     expect(findUngroundedClaims(text, facts)).toEqual([]);
   });
@@ -370,6 +370,26 @@ describe("findUngroundedClaims", () => {
     ).toEqual([]);
   });
 
+  // Plain lower numbers without "+" or a K/M suffix claim an exact count and
+  // must match the underlying metric instead of passing as an implied floor.
+  it.each([
+    ["Merged 10 pull requests.", ["10"]],
+    ["Merged 14 pull requests.", ["14"]],
+    ["Merged ten pull requests.", ["ten"]],
+    ["Added 1,001 lines of code.", ["1,001"]],
+    ["Added 1,200 lines of code.", ["1,200"]],
+    ["Added one thousand lines of code.", ["one thousand"]],
+    ["Authored 200 commits.", ["200"]],
+    ["Authored two hundred commits.", ["two hundred"]],
+    ["Merged 10+ pull requests.", []],
+    ["Authored 200+ commits.", []],
+  ])(
+    "requires exact matches unless marked + or abbreviated: %s",
+    (text, expected) => {
+      expect(findUngroundedClaims(text, facts)).toEqual(expected);
+    }
+  );
+
   describe("net line counts", () => {
     const lineFacts = (additions: number, deletions: number) =>
       buildGroundingFacts({
@@ -441,8 +461,16 @@ describe("findUngroundedClaims", () => {
       ["Built a .NET API with 360 lines of code.", ["360"]],
       ["Rebuilt the neural net. Added 360 lines of code.", ["360"]],
       ["Merged a net 360 pull requests.", ["360"]],
+      ["Contributed 320 net lines.", ["320"]],
+      ["Contributed three hundred net lines.", ["three hundred"]],
     ])("flags a wrong or unlabelled count: %s", (text, expected) => {
       expect(findUngroundedClaims(text, lineFacts(420, 60))).toEqual(expected);
+    });
+
+    it("accepts an explicit lower bound on net lines", () => {
+      expect(
+        findUngroundedClaims("Contributed 300+ net lines.", lineFacts(420, 60))
+      ).toEqual([]);
     });
 
     it("accepts a net reduction", () => {

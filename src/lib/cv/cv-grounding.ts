@@ -380,13 +380,21 @@ export function buildBulletGroundingFacts(
 }
 
 /**
- * True when `claim` is an honest way to write `actual`: exact, or rounded
- * down to its leading digit ("1,000+" or "1.2K" for 1,234). "1.3K" for 1,250
- * also passes, since abbreviations round, but a plain "47" for 45 doesn't.
+ * True when `claim` is an honest way to write `actual`: exact, an explicit
+ * lower bound rounded down to its leading digit ("1,000+" for 1,234), or an
+ * abbreviation ("1.2K" for 1,234, or "1.3K" for 1,250 since abbreviations
+ * round). Plain lower numbers without "+" or a K/M suffix (e.g. "12" for 19)
+ * don't pass.
  */
-function covers(claim: number, actual: number, abbreviated: boolean): boolean {
+function covers(
+  claim: number,
+  actual: number,
+  abbreviated: boolean,
+  isLowerBound: boolean
+): boolean {
   if (actual === 0) return claim === 0 && !abbreviated;
   if (actual < 0 || claim <= 0) return false;
+  if (!abbreviated && !isLowerBound) return claim === actual;
   if (claim > actual * (abbreviated ? 1.05 : 1)) return false;
   const magnitude = 10 ** Math.floor(Math.log10(actual));
   return claim >= Math.floor(actual / magnitude) * magnitude;
@@ -567,6 +575,7 @@ function grounded(
   kind: ClaimKind,
   claim: number,
   abbreviated: boolean,
+  isLowerBound: boolean,
   facts: GroundingFacts,
   quoteUnit: string | null
 ): boolean {
@@ -577,11 +586,15 @@ function grounded(
       return (
         quoteUnit !== null &&
         facts.quoted.some(
-          (q) => q.unit === quoteUnit && covers(claim, q.value, abbreviated)
+          (q) =>
+            q.unit === quoteUnit &&
+            covers(claim, q.value, abbreviated, isLowerBound)
         )
       );
     default:
-      return facts[kind].some((actual) => covers(claim, actual, abbreviated));
+      return facts[kind].some((actual) =>
+        covers(claim, actual, abbreviated, isLowerBound)
+      );
   }
 }
 
@@ -628,6 +641,7 @@ export function findUngroundedClaims(
       continue;
 
     const abbreviated = Boolean(suffix);
+    const isLowerBound = whole.trimEnd().endsWith("+");
     const claims = [toNumber(digits, suffix)];
     if (pairDigits) claims.push(toNumber(pairDigits));
 
@@ -641,7 +655,7 @@ export function findUngroundedClaims(
 
     const quoteUnit = currency ? null : quotedUnit(unit, ratio);
     const isGrounded = (claim: number) =>
-      grounded(kind, claim, abbreviated, facts, quoteUnit);
+      grounded(kind, claim, abbreviated, isLowerBound, facts, quoteUnit);
     if (!claims.every(isGrounded)) ungrounded.push(whole.trim());
   }
 
@@ -667,7 +681,10 @@ export function findUngroundedClaims(
       spelled.end - spelled.index
     );
 
-    if (kind && !grounded(kind, spelled.value, false, facts, quotedUnit(unit)))
+    if (
+      kind &&
+      !grounded(kind, spelled.value, false, false, facts, quotedUnit(unit))
+    )
       ungrounded.push(spelled.phrase);
   }
 
