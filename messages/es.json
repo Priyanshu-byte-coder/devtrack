@@ -1214,6 +1214,24 @@
     }
   },
   "projectTutor": {
+    "fallbackQuestions": {
+      "project": "este proyecto",
+      "pair": "{tech} y {second}",
+      "purpose": "¿Qué hace {name} y qué problema resuelve?",
+      "technology": "¿Para qué se usa {tech} en {name}?",
+      "entry": "Según la estructura de archivos, ¿cuál es el punto de entrada principal de {name}?",
+      "setup": "Según el README, ¿cómo pondrías en marcha {name} en un equipo nuevo?",
+      "file": "¿Cómo se estructura {topFile} en {name} y de qué se encarga?",
+      "structure": "¿Cómo se organiza el código de {name} según su estructura de archivos?",
+      "stack": "¿Cómo se integra el uso de {stack} en {name}?",
+      "dependencies": "¿Qué partes de {name} dependen unas de otras y por qué?",
+      "design": "¿Cuál es la decisión de diseño más importante de {name} y qué ventajas e inconvenientes tuvo?",
+      "scaleTech": "¿Cómo escalarías el uso de {tech} en {name} si la demanda se multiplicara por diez?",
+      "scale": "¿Cómo escalarías {name} si la demanda se multiplicara por diez?",
+      "secure": "¿Cómo protegerías el uso de {tech} en {name}?",
+      "failures": "¿Cuáles son los principales fallos posibles de {name} y cómo los gestionarías?",
+      "maintain": "¿Qué cambiarías en {name} para facilitar su mantenimiento?"
+    },
     "title": "Tutor de proyectos",
     "description": "Pega un repositorio de GitHub para obtener una visión general, posibles preguntas de entrevista y un tutor al que puedes consultar.",
     "repoUrlLabel": "URL del repositorio de GitHub",
@@ -1256,6 +1274,7 @@
       "analyzeFailed": "No se pudo analizar el repositorio. Inténtalo de nuevo.",
       "chatFailed": "No se pudo obtener una respuesta. Inténtalo de nuevo.",
       "tutorUnavailable": "El tutor no está disponible en este momento.",
+      "tutorTimedOut": "El servicio de IA tardó demasiado en responder. Inténtalo de nuevo.",
       "unauthorized": "No autorizado",
       "rateLimitExceeded": "Límite de velocidad excedido. Inténtalo más tarde.",
       "githubRateLimited": "GitHub está limitando las solicitudes de tu cuenta. Inténtalo de nuevo en unos minutos.",
@@ -2214,6 +2233,8 @@
     }
   },
   "aiMentorWidget": {
+    "retry": "Reintentar",
+    "retryIn": "Reintentar en {seconds}s",
     "title": "Mentor de IA",
     "loading": "Cargando información del mentor de IA",
     "unavailable": "La información de IA no está disponible por ahora. Inténtalo más tarde.",

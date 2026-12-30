@@ -141,6 +141,25 @@ describe("calculateConsistencyScore time zone handling", () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ["UTC", "2026-06-15", "2026-06-16"],
+    ["Pacific/Kiritimati", "2026-07-01", "2026-07-02"],
+    ["Pacific/Pago_Pago", "2026-06-30", "2026-07-01"],
+  ])("ignores dates after the local day in %s", (zone, today, tomorrow) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(
+      new Date(zone === "UTC" ? "2026-06-15T12:00Z" : "2026-06-30T20:00Z")
+    );
+    const score = (dates: Set<string>) =>
+      calculateConsistencyScore(dates, zone);
+    expect(score(new Set([tomorrow]))).toEqual(score(new Set()));
+    const history = ["2026-06-01", today];
+    const mixed = new Set([tomorrow, ...history, "2027-01-01"]);
+    const original = new Set(mixed);
+    expect(score(mixed)).toEqual(score(new Set(history)));
+    expect(mixed).toEqual(original);
+  });
+
   // 2024-06-16T22:00Z is Monday 12:00 in Pacific/Kiritimati (UTC+14) and
   // Sunday 11:00 in Pacific/Pago_Pago (UTC-11). The server's own zone matches
   // at most one of them, so one case fails whenever "this week" is taken from
