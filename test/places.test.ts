@@ -65,6 +65,16 @@ describe("parseGitHubLocation", () => {
     ["India", { country: "IN" }],
     ["Bharat 🇮🇳", { country: "IN" }],
     ["Berlin, Germany", { country: "DE", city: "Berlin" }],
+    ["Berlin (Germany)", { country: "DE", city: "Berlin" }],
+    ["Yangon, Myanmar", { country: "MM", city: "Yangon" }],
+    ["Yangon, Burma", { country: "MM", city: "Yangon" }],
+    ["Yangon, Myanmar (Burma)", { country: "MM", city: "Yangon" }],
+    ["Myanmar (Burma)", { country: "MM" }],
+    ["Cocos (Keeling) Islands", { country: "CC" }],
+    [
+      "West Island | Cocos (Keeling) Islands",
+      { country: "CC", city: "West Island" },
+    ],
     [
       "San Francisco, CA, USA",
       { country: "US", region: "CA", city: "San Francisco" },
@@ -76,6 +86,14 @@ describe("parseGitHubLocation", () => {
     ["", {}],
   ])("%s", (input, expected) => {
     expect(parseGitHubLocation(input)).toEqual(expected);
+  });
+
+  it("round-trips country display names containing parentheses", () => {
+    for (const { code, name } of listCountries()) {
+      if (name.includes("(")) {
+        expect(parseGitHubLocation(name)).toEqual({ country: code });
+      }
+    }
   });
 
   it("ignores anything that isn't text", () => {
