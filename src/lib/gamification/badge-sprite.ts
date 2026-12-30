@@ -46,17 +46,18 @@ const EMBLEM_X = 7;
 const EMBLEM_Y = 6;
 
 const EMBLEMS: Record<AchievementTrackId, readonly string[]> = {
-  // A commit on its branch.
+  // A log: commits down a branch, each with its message. A single commit's
+  // ring reads as a zero.
   commits: [
+    "###.......",
+    "###.######",
+    ".#........",
+    "###.......",
+    "###.####..",
+    ".#........",
+    "###.......",
+    "###.#####.",
     "..........",
-    "...####...",
-    "..######..",
-    "..##..##..",
-    "####..####",
-    "####..####",
-    "..##..##..",
-    "..######..",
-    "...####...",
   ],
   // GitHub's pull request sign.
   prs: [
