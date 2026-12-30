@@ -1612,6 +1612,18 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/milestones/sync:
+    post:
+      operationId: post_api_milestones_sync
+      summary: POST /api/milestones/sync
+      tags:
+        - milestones
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/notifications/{id}:
     delete:
       operationId: delete_api_notifications_id_

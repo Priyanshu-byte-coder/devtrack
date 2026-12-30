@@ -17,7 +17,8 @@ export async function PATCH(
   }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (!user)
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
 
   let body: unknown;
   try {
@@ -27,15 +28,28 @@ export async function PATCH(
   }
 
   if (typeof body !== "object" || body === null) {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
   }
 
-  const { currentValue } = body as Record<string, unknown>;
+  const { currentValue, autoSync } = body as Record<string, unknown>;
+
+  const hasCurrentValue = currentValue !== undefined;
+  const hasAutoSync = autoSync !== undefined;
+  if (!hasCurrentValue && !hasAutoSync) {
+    return NextResponse.json(
+      { error: "currentValue or autoSync is required" },
+      { status: 400 }
+    );
+  }
 
   if (
-    typeof currentValue !== "number" ||
-    !Number.isInteger(currentValue) ||
-    currentValue < 0
+    hasCurrentValue &&
+    (typeof currentValue !== "number" ||
+      !Number.isInteger(currentValue) ||
+      currentValue < 0)
   ) {
     return NextResponse.json(
       { error: "currentValue must be a non-negative integer" },
@@ -43,9 +57,16 @@ export async function PATCH(
     );
   }
 
+  if (hasAutoSync && typeof autoSync !== "boolean") {
+    return NextResponse.json(
+      { error: "autoSync must be a boolean" },
+      { status: 400 }
+    );
+  }
+
   const { data: existing } = await supabaseAdmin
     .from("milestones")
-    .select("target_value")
+    .select("target_value, category")
     .eq("id", id)
     .eq("user_id", user.id)
     .single();
@@ -54,18 +75,30 @@ export async function PATCH(
     return NextResponse.json({ error: "Milestone not found" }, { status: 404 });
   }
 
-  const safeCurrentValue = Math.min(currentValue, existing.target_value);
+  const updates: { current_value?: number; auto_sync?: boolean } = {};
+  if (hasCurrentValue) {
+    updates.current_value = Math.min(
+      currentValue as number,
+      existing.target_value
+    );
+  }
+  if (hasAutoSync) {
+    updates.auto_sync = autoSync === true && existing.category !== "custom";
+  }
 
   const { data, error } = await supabaseAdmin
     .from("milestones")
-    .update({ current_value: safeCurrentValue })
+    .update(updates)
     .eq("id", id)
     .eq("user_id", user.id)
     .select()
     .single();
 
   if (error) {
-    return NextResponse.json({ error: "Failed to update milestone" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to update milestone" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ milestone: data });
@@ -82,7 +115,8 @@ export async function DELETE(
   }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (!user)
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
 
   const { error } = await supabaseAdmin
     .from("milestones")
@@ -91,7 +125,10 @@ export async function DELETE(
     .eq("user_id", user.id);
 
   if (error) {
-    return NextResponse.json({ error: "Failed to delete milestone" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to delete milestone" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ success: true });

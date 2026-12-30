@@ -208,7 +208,7 @@ describe("/api/milestones/[id] route", () => {
       expect(data).toEqual({ error: "Milestone not found" });
 
       expect(mocks.supabaseFrom).toHaveBeenCalledWith("milestones");
-      expect(selectMock).toHaveBeenCalledWith("target_value");
+      expect(selectMock).toHaveBeenCalledWith("target_value, category");
       expect(eqIdMock).toHaveBeenCalledWith("id", "ms-not-found");
       expect(eqUserMock).toHaveBeenCalledWith("user_id", "user-123");
     });
@@ -222,7 +222,7 @@ describe("/api/milestones/[id] route", () => {
 
       // Mock select existing milestone
       const selectSingleMock = vi.fn().mockResolvedValue({
-        data: { target_value: 10 },
+        data: { target_value: 10, category: "commits" },
         error: null,
       });
       const selectEqUser = vi
@@ -271,7 +271,7 @@ describe("/api/milestones/[id] route", () => {
 
       // Existing target_value is 10
       const selectSingleMock = vi.fn().mockResolvedValue({
-        data: { target_value: 10 },
+        data: { target_value: 10, category: "commits" },
         error: null,
       });
       const selectEqUser = vi
@@ -326,7 +326,7 @@ describe("/api/milestones/[id] route", () => {
       mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
 
       const selectSingleMock = vi.fn().mockResolvedValue({
-        data: { target_value: 10 },
+        data: { target_value: 10, category: "commits" },
         error: null,
       });
       const selectEqUser = vi
@@ -368,6 +368,174 @@ describe("/api/milestones/[id] route", () => {
       expect(data).toEqual({ milestone: updatedMilestone });
 
       expect(updateMock).toHaveBeenCalledWith({ current_value: 4 });
+    });
+
+    it("returns 400 when request body has no supported fields", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const res = await PATCH(makeRequest("PATCH", {}), makeParams());
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "currentValue or autoSync is required",
+      });
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when autoSync is present but not a boolean", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const res = await PATCH(
+        makeRequest("PATCH", { autoSync: "true" }),
+        makeParams()
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "autoSync must be a boolean" });
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("updates auto_sync for a non-custom milestone without changing current_value", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const selectSingleMock = vi.fn().mockResolvedValue({
+        data: { target_value: 10, category: "commits" },
+        error: null,
+      });
+      const selectEqUser = vi
+        .fn()
+        .mockReturnValue({ single: selectSingleMock });
+      const selectEqId = vi.fn().mockReturnValue({ eq: selectEqUser });
+      const selectMock = vi.fn().mockReturnValue({ eq: selectEqId });
+
+      const updatedMilestone = { id: "ms-123", auto_sync: true };
+      const updateSingleMock = vi.fn().mockResolvedValue({
+        data: updatedMilestone,
+        error: null,
+      });
+      const updateSelectMock = vi
+        .fn()
+        .mockReturnValue({ single: updateSingleMock });
+      const updateEqUser = vi
+        .fn()
+        .mockReturnValue({ select: updateSelectMock });
+      const updateEqId = vi.fn().mockReturnValue({ eq: updateEqUser });
+      const updateMock = vi.fn().mockReturnValue({ eq: updateEqId });
+      mocks.supabaseFrom.mockReturnValue({
+        select: selectMock,
+        update: updateMock,
+      });
+
+      const res = await PATCH(
+        makeRequest("PATCH", { autoSync: true }),
+        makeParams("ms-123")
+      );
+
+      expect(res.status).toBe(200);
+      expect(updateMock).toHaveBeenCalledWith({ auto_sync: true });
+      expect(updateEqId).toHaveBeenCalledWith("id", "ms-123");
+      expect(updateEqUser).toHaveBeenCalledWith("user_id", "user-123");
+    });
+
+    it("forces auto_sync false for custom milestones", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const selectSingleMock = vi.fn().mockResolvedValue({
+        data: { target_value: 10, category: "custom" },
+        error: null,
+      });
+      const selectEqUser = vi
+        .fn()
+        .mockReturnValue({ single: selectSingleMock });
+      const selectEqId = vi.fn().mockReturnValue({ eq: selectEqUser });
+      const selectMock = vi.fn().mockReturnValue({ eq: selectEqId });
+
+      const updateSingleMock = vi.fn().mockResolvedValue({
+        data: { id: "ms-123", auto_sync: false },
+        error: null,
+      });
+      const updateSelectMock = vi
+        .fn()
+        .mockReturnValue({ single: updateSingleMock });
+      const updateEqUser = vi
+        .fn()
+        .mockReturnValue({ select: updateSelectMock });
+      const updateEqId = vi.fn().mockReturnValue({ eq: updateEqUser });
+      const updateMock = vi.fn().mockReturnValue({ eq: updateEqId });
+      mocks.supabaseFrom.mockReturnValue({
+        select: selectMock,
+        update: updateMock,
+      });
+
+      const res = await PATCH(
+        makeRequest("PATCH", { autoSync: true }),
+        makeParams("ms-123")
+      );
+
+      expect(res.status).toBe(200);
+      expect(updateMock).toHaveBeenCalledWith({ auto_sync: false });
+    });
+
+    it("updates current_value and auto_sync together while clamping current_value", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const selectSingleMock = vi.fn().mockResolvedValue({
+        data: { target_value: 10, category: "projects" },
+        error: null,
+      });
+      const selectEqUser = vi
+        .fn()
+        .mockReturnValue({ single: selectSingleMock });
+      const selectEqId = vi.fn().mockReturnValue({ eq: selectEqUser });
+      const selectMock = vi.fn().mockReturnValue({ eq: selectEqId });
+
+      const updateSingleMock = vi.fn().mockResolvedValue({
+        data: { id: "ms-123", current_value: 10, auto_sync: true },
+        error: null,
+      });
+      const updateSelectMock = vi
+        .fn()
+        .mockReturnValue({ single: updateSingleMock });
+      const updateEqUser = vi
+        .fn()
+        .mockReturnValue({ select: updateSelectMock });
+      const updateEqId = vi.fn().mockReturnValue({ eq: updateEqUser });
+      const updateMock = vi.fn().mockReturnValue({ eq: updateEqId });
+      mocks.supabaseFrom.mockReturnValue({
+        select: selectMock,
+        update: updateMock,
+      });
+
+      const res = await PATCH(
+        makeRequest("PATCH", { currentValue: 15, autoSync: true }),
+        makeParams("ms-123")
+      );
+
+      expect(res.status).toBe(200);
+      expect(updateMock).toHaveBeenCalledWith({
+        current_value: 10,
+        auto_sync: true,
+      });
     });
   });
 

@@ -34,6 +34,8 @@ const mockMilestones = [
     target_date: "2026-12-31",
     created_at: "2026-01-01T00:00:00Z",
     category: "commits" as const,
+    auto_sync: false,
+    last_synced_at: null,
   },
   {
     id: "m-2",
@@ -45,6 +47,8 @@ const mockMilestones = [
     target_date: "2026-06-30",
     created_at: "2026-01-01T00:00:00Z",
     category: "projects" as const,
+    auto_sync: false,
+    last_synced_at: null,
   },
 ];
 
@@ -239,6 +243,46 @@ describe("MilestonePlanner Component", () => {
       expect(screen.queryByLabelText(/title \*/i)).not.toBeInTheDocument();
     });
 
+    it("shows auto-sync toggle for commits/streak/projects and hides and resets it for custom", async () => {
+      fetchMock.mockReturnValueOnce(reply(200, { milestones: [] }));
+      renderPlanner();
+      await waitFor(() => {
+        expect(
+          screen.queryByText("Loading milestones…")
+        ).not.toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /add milestone/i }));
+      expect(
+        screen.queryByLabelText(/auto-sync from github/i)
+      ).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText(/category/i), {
+        target: { value: "commits" },
+      });
+      const toggle = screen.getByLabelText(/auto-sync from github/i);
+      expect(toggle).not.toBeChecked();
+      expect(
+        screen.getByText(
+          "⚡ Updates from your GitHub activity when you press Sync."
+        )
+      ).toBeInTheDocument();
+      fireEvent.click(toggle);
+      expect(toggle).toBeChecked();
+
+      fireEvent.change(screen.getByLabelText(/category/i), {
+        target: { value: "custom" },
+      });
+      expect(
+        screen.queryByLabelText(/auto-sync from github/i)
+      ).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText(/category/i), {
+        target: { value: "projects" },
+      });
+      expect(screen.getByLabelText(/auto-sync from github/i)).not.toBeChecked();
+    });
+
     it("successfully creates a new milestone", async () => {
       fetchMock.mockReturnValueOnce(reply(200, { milestones: [] }));
 
@@ -262,6 +306,8 @@ describe("MilestonePlanner Component", () => {
         target_date: "2026-12-31",
         created_at: new Date().toISOString(),
         category: "streak" as const,
+        auto_sync: true,
+        last_synced_at: null,
       };
 
       fetchMock.mockReturnValueOnce(reply(201, { milestone: newMilestone }));
@@ -281,6 +327,7 @@ describe("MilestonePlanner Component", () => {
       fireEvent.change(screen.getByLabelText(/current value/i), {
         target: { value: "10" },
       });
+      fireEvent.click(screen.getByLabelText(/auto-sync from github/i));
 
       const submitBtn = screen.getAllByRole("button", {
         name: /add milestone/i,
@@ -304,6 +351,7 @@ describe("MilestonePlanner Component", () => {
             unit: "Streak Days",
             targetDate: "2026-12-31",
             category: "streak",
+            autoSync: true,
           }),
         })
       );
@@ -652,6 +700,229 @@ describe("MilestonePlanner Component", () => {
 
       await waitFor(() => {
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe("Auto-sync", () => {
+    it("toggles auto-sync for an existing milestone and rolls back on failure", async () => {
+      fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
+      renderPlanner();
+      await waitFor(() => {
+        expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
+      });
+
+      const toggle = screen.getByRole("checkbox", {
+        name: "Auto-sync Reach 500 commits from GitHub",
+      });
+      expect(toggle).not.toBeChecked();
+
+      fetchMock.mockReturnValueOnce(
+        reply(200, { milestone: { ...mockMilestones[0], auto_sync: true } })
+      );
+      fireEvent.click(toggle);
+      expect(toggle).toBeChecked();
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/milestones/m-1",
+          expect.objectContaining({
+            method: "PATCH",
+            body: JSON.stringify({ autoSync: true }),
+          })
+        );
+      });
+
+      fetchMock.mockReturnValueOnce(
+        reply(500, { error: "Failed to update milestone" })
+      );
+      fireEvent.click(toggle);
+      await waitFor(() => {
+        expect(toggle).toBeChecked();
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "Couldn't update the milestone. Try again."
+        );
+      });
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        "/api/milestones/m-1",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ autoSync: false }),
+        })
+      );
+    });
+
+    it("hides manual +1 for auto-synced milestones but keeps it for manual ones", async () => {
+      fetchMock.mockReturnValueOnce(
+        reply(200, {
+          milestones: [
+            {
+              ...mockMilestones[0],
+              auto_sync: true,
+              last_synced_at: "2026-12-27T10:00:00.000Z",
+            },
+            mockMilestones[1],
+          ],
+        })
+      );
+      renderPlanner();
+      await waitFor(() => {
+        expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
+      });
+
+      expect(
+        screen.queryByRole("button", { name: "Add 1 to Reach 500 commits" })
+      ).not.toBeInTheDocument();
+      expect(screen.getAllByText(/Auto-synced/i).length).toBeGreaterThan(0);
+      expect(screen.getByText(/Last synced:/)).toBeInTheDocument();
+
+      expect(
+        screen.getByRole("button", { name: "Add 1 to Ship 5 Projects" })
+      ).toBeInTheDocument();
+    });
+
+    it("sync button calls the endpoint, disables while pending, and reloads on success", async () => {
+      fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
+      renderPlanner();
+      await waitFor(() => {
+        expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
+      });
+
+      let resolveSync;
+      const syncPromise = new Promise((resolve) => {
+        resolveSync = resolve;
+      });
+      fetchMock.mockImplementationOnce(() => syncPromise);
+      fetchMock.mockReturnValueOnce(
+        reply(200, {
+          milestones: [
+            { ...mockMilestones[0], current_value: 260 },
+            mockMilestones[1],
+          ],
+        })
+      );
+
+      const syncBtn = screen.getByRole("button", {
+        name: "Sync milestones from GitHub",
+      });
+      fireEvent.click(syncBtn);
+      expect(syncBtn).toBeDisabled();
+
+      resolveSync(reply(200, { updated: 1, skipped: 0, skippedReasons: {} }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/260\/500 Commits/)).toBeInTheDocument();
+      });
+      expect(fetchMock).toHaveBeenCalledWith("/api/milestones/sync", {
+        method: "POST",
+      });
+      expect(
+        screen.getByRole("button", { name: "Sync milestones from GitHub" })
+      ).not.toBeDisabled();
+    });
+
+    it("shows a partial-sync notice when some milestones were skipped", async () => {
+      fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
+      renderPlanner();
+      await waitFor(() => {
+        expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
+      });
+
+      fetchMock.mockReturnValueOnce(
+        reply(200, {
+          updated: 1,
+          skipped: 2,
+          skippedReasons: { a: "x", b: "y" },
+        })
+      );
+      fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Sync milestones from GitHub" })
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Synced, but 2 milestones could not be updated from GitHub."
+        );
+      });
+      expect(screen.queryByText("x")).not.toBeInTheDocument();
+    });
+
+    it("shows rate-limit, unauthorized, bad-gateway and network sync errors", async () => {
+      fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
+      renderPlanner();
+      await waitFor(() => {
+        expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
+      });
+      const syncBtn = screen.getByRole("button", {
+        name: "Sync milestones from GitHub",
+      });
+
+      fetchMock.mockReturnValueOnce(
+        reply(429, {
+          error: "GITHUB_RATE_LIMITED",
+          rateLimit: { resetAt: "2026-12-27T10:05:00Z" },
+        })
+      );
+      fireEvent.click(syncBtn);
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "GitHub rate limit reached. Try again in a few minutes."
+        );
+      });
+      expect(screen.queryByText("GITHUB_RATE_LIMITED")).not.toBeInTheDocument();
+
+      fetchMock.mockReturnValueOnce(reply(401, { error: "Unauthorized" }));
+      fireEvent.click(syncBtn);
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "Sign in again to sync milestones."
+        );
+      });
+
+      fetchMock.mockReturnValueOnce(reply(502, { error: "GitHub API error" }));
+      fireEvent.click(syncBtn);
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "GitHub is temporarily unavailable. Try again soon."
+        );
+      });
+
+      fetchMock.mockRejectedValueOnce(new Error("offline"));
+      fireEvent.click(syncBtn);
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "Network error while syncing milestones."
+        );
+      });
+    });
+
+    it("shows the app's own 429 message and falls back to the translated rate-limit message", async () => {
+      fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
+      renderPlanner();
+      await waitFor(() => {
+        expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
+      });
+      const syncBtn = screen.getByRole("button", {
+        name: "Sync milestones from GitHub",
+      });
+
+      fetchMock.mockReturnValueOnce(
+        reply(429, { error: "Too many sync requests. Please retry shortly." })
+      );
+      fireEvent.click(syncBtn);
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "Too many sync requests. Please retry shortly."
+        );
+      });
+
+      fetchMock.mockReturnValueOnce(reply(429, {}));
+      fireEvent.click(syncBtn);
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "GitHub rate limit reached. Try again in a few minutes."
+        );
       });
     });
   });
