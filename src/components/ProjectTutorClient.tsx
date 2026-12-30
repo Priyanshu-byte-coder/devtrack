@@ -1,20 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MessageSquare, ListChecks, FileText, Send } from "lucide-react";
+import { MessageSquare, ListChecks, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import AiMarkdown from "@/components/AiMarkdown";
 import PageHeader from "@/components/shell/PageHeader";
-import { Button } from "@/components/ui/button";
+import Teacher from "@/components/project-tutor/Teacher";
+import TutorChat from "@/components/project-tutor/TutorChat";
 import { GITHUB_RATE_LIMITED } from "@/lib/github-rate-limit-client";
-import { cn } from "@/lib/utils";
 import {
   toTutorHistory,
   type TutorChatEntry,
 } from "@/lib/project-tutor-history";
-
-// Same limit the API enforces (MAX_QUESTION_CHARS in lib/project-tutor).
-const MAX_QUESTION_CHARS = 1000;
+import "@/components/project-tutor/tutor.css";
 
 interface Questions {
   easy: string[];
@@ -35,10 +33,10 @@ const TAB_CONFIG: { id: Tab; icon: typeof FileText }[] = [
   { id: "chat", icon: MessageSquare },
 ];
 
-const LEVEL_CONFIG: { id: keyof Questions; dot: string }[] = [
-  { id: "easy", dot: "bg-success" },
-  { id: "medium", dot: "bg-warning" },
-  { id: "advanced", dot: "bg-destructive" },
+const LEVEL_CONFIG: { id: keyof Questions; tone: string }[] = [
+  { id: "easy", tone: "#5fe896" },
+  { id: "medium", tone: "#ffc94d" },
+  { id: "advanced", tone: "#ff8fa2" },
 ];
 
 async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
@@ -58,9 +56,6 @@ async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   }
   return data;
 }
-
-const inputClass =
-  "h-9 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 
 export default function ProjectTutorClient() {
   const t = useTranslations("projectTutor");
@@ -251,223 +246,174 @@ export default function ProjectTutorClient() {
     error: t("questions.retry"),
   };
 
+  const lines = [92, 78, 88, 54, 83, 70];
+
   return (
-    <div className="max-w-4xl">
-      <PageHeader title={t("title")} description={t("description")} />
-
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleAnalyze();
-        }}
-      >
-        <label htmlFor="tutor-repo" className="sr-only">
-          {t("repoUrlLabel")}
-        </label>
-        <input
-          id="tutor-repo"
-          type="url"
-          inputMode="url"
-          value={repoUrl}
-          onChange={(e) => setRepoUrl(e.target.value)}
-          placeholder={t("repoUrlPlaceholder")}
-          className={inputClass}
-        />
-        <Button type="submit" disabled={loading || !repoUrl.trim()}>
-          {loading ? t("analyzing") : t("analyze")}
-        </Button>
-      </form>
-
-      {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-lg border border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] px-3 py-2 text-sm text-[var(--destructive)]"
-        >
-          {error}
-        </p>
-      )}
-
-      {loading && (
-        <div className="mt-6 space-y-3" aria-busy="true" aria-live="polite">
-          <span className="sr-only">{t("analyzingAria")}</span>
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-16 animate-pulse bg-[var(--card-muted)]"
-            />
-          ))}
-        </div>
-      )}
-
-      {!loading && !hasResults && !error && (
-        <div className="mt-6 border border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted-foreground)]">
-          {t("emptyState")}
-        </div>
-      )}
-
-      {hasResults && !loading && (
-        <div className="mt-6">
-          <div
-            role="tablist"
-            aria-label={t("tabs.ariaLabel")}
-            className="mb-4 inline-flex rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5"
+    <>
+      <PageHeader title={t("title")} />
+      <div className="tutor">
+        <div className="tutor-desk">
+          <Teacher frame={loading ? "jump" : error ? "blink" : "idle"}>
+            {error ? (
+              <p role="alert">{error}</p>
+            ) : (
+              <p aria-live="polite">
+                {loading ? t("analyzingAria") : t("description")}
+              </p>
+            )}
+          </Teacher>
+          <form
+            className="tutor-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleAnalyze();
+            }}
           >
-            {TAB_CONFIG.map(({ id, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === id}
-                onClick={() => setActiveTab(id)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                  activeTab === id
-                    ? "bg-[var(--control)] text-[var(--foreground)]"
-                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                )}
-              >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-                {getTabLabel(id)}
-              </button>
-            ))}
-          </div>
-
-          {activeTab === "analysis" && (
-            <div className="px-frame bg-[var(--card)] p-5">
-              {analysis ? (
-                <AiMarkdown
-                  text={analysis}
-                  className="text-sm leading-relaxed text-[var(--card-foreground)]"
-                />
-              ) : (
-                <p className="text-sm text-[var(--muted-foreground)]">
-                  {t("analysis.empty")}
-                </p>
-              )}
-            </div>
-          )}
-
-          {activeTab === "questions" && (
-            <div className="grid gap-4">
-              {questionState.status === "ready" ? (
-                LEVEL_CONFIG.map(({ id, dot }) => (
-                  <section key={id} className="px-frame bg-[var(--card)] p-5">
-                    <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
-                      <span
-                        className={cn("h-2 w-2 rounded-full", dot)}
-                        aria-hidden="true"
-                      />
-                      {getLevelLabel(id)}
-                    </h2>
-                    <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[var(--card-foreground)]">
-                      {(questionState.questions[id] ?? []).map((q, i) => (
-                        <li key={i}>{q}</li>
-                      ))}
-                    </ol>
-                  </section>
-                ))
-              ) : (
-                <div className="px-frame bg-[var(--card)] p-5">
-                  {questionState.status === "error" ? (
-                    <p
-                      role="alert"
-                      className="mb-3 text-sm text-[var(--destructive)]"
-                    >
-                      {questionState.message}
-                    </p>
-                  ) : (
-                    <p className="mb-3 text-sm text-[var(--muted-foreground)]">
-                      {t("questions.onDemand")}
-                    </p>
-                  )}
-                  <Button
-                    type="button"
-                    disabled={questionState.status === "loading"}
-                    onClick={() => void handleGenerateQuestions()}
-                  >
-                    <span aria-live="polite">
-                      {questionButtonLabels[questionState.status]}
-                    </span>
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === "chat" && (
-            <div className="overflow-hidden px-frame bg-[var(--card)]">
-              <div
-                className="flex h-[360px] flex-col gap-3 overflow-y-auto p-4"
-                aria-live="polite"
-              >
-                {chatHistory.length === 0 && (
-                  <p className="m-auto max-w-sm text-center text-sm text-[var(--muted-foreground)]">
-                    {t("chat.empty")}
-                  </p>
-                )}
-                {chatHistory.map((msg, i) => (
-                  <div
-                    key={i}
-                    className={cn(
-                      "flex",
-                      msg.role === "user" ? "justify-end" : "justify-start"
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        "max-w-[80%] rounded-lg px-3 py-2 text-sm leading-relaxed",
-                        msg.role === "user"
-                          ? "whitespace-pre-wrap bg-[var(--accent)] text-[var(--accent-foreground)]"
-                          : "bg-[var(--control)] text-[var(--foreground)]"
-                      )}
-                    >
-                      {msg.role === "user" ? (
-                        msg.text
-                      ) : (
-                        <AiMarkdown text={msg.text} />
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {chatLoading && (
-                  <div className="w-fit rounded-lg bg-[var(--control)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
-                    {t("chat.thinking")}
-                  </div>
-                )}
-              </div>
-              <form
-                className="flex gap-2 border-t border-[var(--border)] p-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleChat();
-                }}
-              >
-                <label htmlFor="tutor-question" className="sr-only">
-                  {t("chat.questionLabel")}
-                </label>
-                <input
-                  id="tutor-question"
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder={t("chat.questionPlaceholder")}
-                  maxLength={MAX_QUESTION_CHARS}
-                  className={inputClass}
-                />
-                <Button
-                  type="submit"
-                  size="icon"
-                  aria-label={t("chat.sendAria")}
-                  disabled={chatLoading || !chatInput.trim()}
-                >
-                  <Send aria-hidden="true" />
-                </Button>
-              </form>
-            </div>
-          )}
+            <label htmlFor="tutor-repo" className="sr-only">
+              {t("repoUrlLabel")}
+            </label>
+            <span className="nd-field">
+              <input
+                id="tutor-repo"
+                type="url"
+                inputMode="url"
+                value={repoUrl}
+                onChange={(e) => setRepoUrl(e.target.value)}
+                placeholder={t("repoUrlPlaceholder")}
+              />
+            </span>
+            <button
+              type="submit"
+              disabled={loading || !repoUrl.trim()}
+              className="nd-btn"
+            >
+              {loading ? t("analyzing") : t("analyze")}
+            </button>
+          </form>
         </div>
-      )}
-    </div>
+
+        <div className="min-w-0">
+          {hasResults && !loading && (
+            <div
+              role="tablist"
+              aria-label={t("tabs.ariaLabel")}
+              className="tutor-tabs"
+            >
+              {TAB_CONFIG.map(({ id, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === id}
+                  onClick={() => setActiveTab(id)}
+                >
+                  <Icon aria-hidden="true" />
+                  {getTabLabel(id)}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="tutor-board" aria-busy={loading}>
+            {loading && (
+              <div className="tutor-writing" aria-hidden="true">
+                {lines.map((width, i) => (
+                  <i
+                    key={i}
+                    style={{
+                      width: `${width}%`,
+                      animationDelay: `${i * 0.3}s`,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {!loading && !hasResults && (
+              <div className="tutor-empty">
+                <ProjectSketch />
+                {!error && <p>{t("emptyState")}</p>}
+              </div>
+            )}
+
+            {hasResults && !loading && (
+              <>
+                <p className="tutor-repo">
+                  {analyzedRepo
+                    .replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "")
+                    .replace(/\/$/, "")}
+                </p>
+
+                {activeTab === "analysis" &&
+                  (analysis ? (
+                    <AiMarkdown text={analysis} className="tutor-md" />
+                  ) : (
+                    <p>{t("analysis.empty")}</p>
+                  ))}
+
+                {activeTab === "questions" &&
+                  (questionState.status === "ready" ? (
+                    LEVEL_CONFIG.map(({ id, tone }) => (
+                      <section
+                        key={id}
+                        className="tutor-level"
+                        style={{ ["--tone" as string]: tone }}
+                      >
+                        <h2>{getLevelLabel(id)}</h2>
+                        <ol>
+                          {(questionState.questions[id] ?? []).map((q, i) => (
+                            <li key={i}>{q}</li>
+                          ))}
+                        </ol>
+                      </section>
+                    ))
+                  ) : (
+                    <>
+                      {questionState.status === "error" ? (
+                        <p role="alert" className="!text-[#ff9fb0]">
+                          {questionState.message}
+                        </p>
+                      ) : (
+                        <p>{t("questions.onDemand")}</p>
+                      )}
+                      <button
+                        type="button"
+                        className="nd-btn mt-6"
+                        disabled={questionState.status === "loading"}
+                        onClick={() => void handleGenerateQuestions()}
+                      >
+                        <span aria-live="polite">
+                          {questionButtonLabels[questionState.status]}
+                        </span>
+                      </button>
+                    </>
+                  ))}
+
+                {activeTab === "chat" && (
+                  <TutorChat
+                    history={chatHistory}
+                    waiting={chatLoading}
+                    question={chatInput}
+                    onQuestionChange={setChatInput}
+                    onAsk={() => void handleChat()}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** A folder with files under it, as drawn on the empty board. */
+function ProjectSketch() {
+  return (
+    <svg viewBox="0 0 340 170" aria-hidden="true">
+      <path d="M130 14h28l8 10h44v36h-80zM170 60v26M50 112V86h240v26M170 86v26" />
+      <path d="M24 112h52v44H24zM144 112h52v44h-52zM264 112h52v44h-52z" />
+      <path d="M34 126h32M34 136h22M34 146h28M154 126h22M154 136h32M154 146h18M274 126h28M274 136h32M274 146h20" />
+    </svg>
   );
 }
