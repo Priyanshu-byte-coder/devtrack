@@ -121,6 +121,24 @@ describe("readGroqText", () => {
 });
 
 describe("keepCompleteSentences", () => {
+  it("keeps a sentence that ends inside bold Markdown", () => {
+    expect(
+      keepCompleteSentences("**Your streak is strong.** Keep going and")
+    ).toBe("**Your streak is strong.**");
+  });
+
+  it("keeps a sentence that ends inside italic Markdown", () => {
+    expect(
+      keepCompleteSentences("_Your streak is strong._ Keep going and")
+    ).toBe("_Your streak is strong._");
+  });
+
+  it("keeps a sentence that ends inside inline code", () => {
+    expect(
+      keepCompleteSentences("`Your streak is strong.` Keep going and")
+    ).toBe("`Your streak is strong.`");
+  });
+
   it("doesn't treat a decimal point as the end of a sentence", () => {
     expect(keepCompleteSentences("Average merge time is 1.6 days")).toBe("");
   });
@@ -161,6 +179,112 @@ describe("keepCompleteSentences", () => {
         "mentor"
       )
     ).toBe("आपकी स्ट्रीक 6 दिन की है।");
+  });
+
+  describe("abbreviations and ellipsis", () => {
+    it("does not treat common abbreviation periods as sentence ends", () => {
+      // Issue #4844 exact example
+      expect(
+        keepCompleteSentences(
+          "You made 42 commits this week. Focus on frameworks e.g. React and"
+        )
+      ).toBe("You made 42 commits this week.");
+    });
+
+    it("keeps a reply whose last complete sentence ends with an ellipsis character", () => {
+      // Issue #4844 exact example
+      expect(keepCompleteSentences("Great week… You also")).toBe("Great week…");
+    });
+
+    it("handles uppercase abbreviation variants", () => {
+      expect(keepCompleteSentences("Use tools E.G. React and")).toBe("");
+      expect(keepCompleteSentences("See the docs I.E. the README and")).toBe(
+        ""
+      );
+      expect(keepCompleteSentences("Talk to Dr. Smith about")).toBe("");
+    });
+
+    it("does not treat an abbreviation at the very end as a complete sentence", () => {
+      expect(keepCompleteSentences("Focus on frameworks e.g.")).toBe("");
+      expect(keepCompleteSentences("Shipped a lot. Try e.g.")).toBe(
+        "Shipped a lot."
+      );
+    });
+
+    it('still treats "etc." as a sentence end', () => {
+      expect(keepCompleteSentences("Use React, Vue, etc. Then pick one")).toBe(
+        "Use React, Vue, etc."
+      );
+    });
+
+    it("does not change normal sentences", () => {
+      expect(keepCompleteSentences("One. Two. Three")).toBe("One. Two.");
+      expect(keepCompleteSentences("All done.")).toBe("All done.");
+    });
+
+    it("keeps a real sentence after a title abbreviation", () => {
+      expect(keepCompleteSentences("Thanks Mr. Smith. He shipped it")).toBe(
+        "Thanks Mr. Smith."
+      );
+    });
+
+    it.each([
+      ["Compare React vs. Vue and", ""],
+      ["Compare cf. the docs and", ""],
+      ["It costs approx. five and", ""],
+      ["Tools incl. React and", ""],
+      ["Thanks Mrs. Smith and", ""],
+      ["Thanks Ms. Smith and", ""],
+    ])(
+      "does not end a sentence at the abbreviation in %s",
+      (input, expected) => {
+        expect(keepCompleteSentences(input)).toBe(expected);
+      }
+    );
+
+    it("still ends a sentence after a unit like ms, not the title Ms.", () => {
+      expect(keepCompleteSentences("Latency was 120ms. Next")).toBe(
+        "Latency was 120ms."
+      );
+    });
+
+    it.each([
+      ["You commit most at 9 a.m. on weekdays and you", ""],
+      ["Your peak is 10 p.m. (local time) and the", ""],
+      ["Most of your users are in the U.S. and the", ""],
+      ["Ask Prof. Lee about", ""],
+    ])(
+      "does not end a sentence at the initialism or title in %s",
+      (input, expected) => {
+        expect(keepCompleteSentences(input)).toBe(expected);
+      }
+    );
+
+    it("ends a sentence at an initialism when a new sentence follows", () => {
+      expect(
+        keepCompleteSentences(
+          "Most of your users are in the U.S. The rest are in"
+        )
+      ).toBe("Most of your users are in the U.S.");
+      expect(
+        keepCompleteSentences("You code most at 9 a.m. Try moving reviews to")
+      ).toBe("You code most at 9 a.m.");
+    });
+
+    it("keeps file names and versions that contain dots as sentence ends", () => {
+      expect(keepCompleteSentences("Your top repo is foo.js. It has")).toBe(
+        "Your top repo is foo.js."
+      );
+      expect(keepCompleteSentences("Ran tests on node v22.x. Then")).toBe(
+        "Ran tests on node v22.x."
+      );
+    });
+
+    it("keeps closing quotes after an ellipsis", () => {
+      expect(keepCompleteSentences('He said "wait…" and')).toBe(
+        'He said "wait…"'
+      );
+    });
   });
 
   describe("markdown replies", () => {

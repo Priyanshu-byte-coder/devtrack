@@ -106,6 +106,23 @@ describe("findUngroundedClaims", () => {
     expect(findUngroundedClaims(text, facts)).toEqual([]);
   });
 
+  // Repository descriptions are evidence for a quantity *and its unit*, not
+  // a bag of numbers the model can reuse for unrelated achievements.
+  it.each([
+    ["Improved throughput by 300%.", ["300%"]],
+    ["Made processing 300x faster.", ["300x"]],
+    ["Wrote 300 integration tests.", ["300"]],
+    ["Processed 300 transactions.", ["300"]],
+    ["Maintained the application for 300 days.", ["300"]],
+    ["Wrote three hundred integration tests.", ["three hundred"]],
+    ["Used by 300 developers.", []],
+    ["Used by three hundred developers.", []],
+    ["Used by 300+ developers.", []],
+    ["Used by 300 followers.", ["300"]],
+  ])("keeps quoted counts tied to their unit: %s", (text, expected) => {
+    expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+
   it("rejects merged PR counts used as review counts", () => {
     expect(findUngroundedClaims("Reviewed 15 pull requests.", facts)).toEqual([
       "15",
@@ -146,6 +163,13 @@ describe("findUngroundedClaims", () => {
     ["Cut load time by 40 percent.", ["40 percent"]],
     ["Made the API 3x faster.", ["3x"]],
     ["Scaled the dashboard to 10,000 active users.", ["10,000"]],
+    // Audience and money units were missing, so these claims were never
+    // checked at all (digit and spelled-out forms alike).
+    ["Grew the project to 50,000 followers.", ["50,000"]],
+    ["Reached 2 million views.", ["2"]],
+    ["Project has 900 forks and 400 subscribers.", ["900", "400"]],
+    ["Earned five thousand dollars from the tool.", ["five thousand"]],
+    ["Saved 40,000 rupees in hosting costs.", ["40,000"]],
     ["Merged 45 pull requests.", ["45"]],
     ["Merged 16 pull requests.", ["16"]],
     ["Added 5,000 lines of code.", ["5,000"]],
@@ -329,6 +353,21 @@ describe("findUngroundedClaims", () => {
         ratioFacts
       )
     ).toEqual(["70%", "4x", "60", "$60"]);
+
+    // A multiplier must not validate a percentage (or vice versa), and
+    // neither should validate an unrelated count.
+    expect(
+      findUngroundedClaims(
+        "Reduced latency by 3%, sped up queries 60x and wrote 60 tests.",
+        ratioFacts
+      )
+    ).toEqual(["3%", "60x", "60"]);
+    expect(
+      findUngroundedClaims(
+        "Cut build time by 60 percent and made queries 3× faster.",
+        ratioFacts
+      )
+    ).toEqual([]);
   });
 
   describe("net line counts", () => {
@@ -377,6 +416,13 @@ describe("findUngroundedClaims", () => {
       "Grew the codebase by 360 lines net.",
       "Wrote 360 lines of net new code.",
       "Added a net 860 lines across 2 repositories.",
+      "Changed 480 lines, a net gain of three hundred sixty lines.",
+      "Contributed three hundred and sixty net lines.",
+      "Added 420 lines and removed 60 lines.",
+      "Changed 480 lines with net growth of 360 lines.",
+      "Contributed 360 net lines from 420 additions.",
+      "Net 360 lines after 60 deletions.",
+      "Updated the neural net with 420 lines.",
     ])("accepts a count that matches the data: %s", (text) => {
       expect(findUngroundedClaims(text, lineFacts(420, 60))).toEqual([]);
     });
@@ -384,6 +430,11 @@ describe("findUngroundedClaims", () => {
     it.each([
       ["Delivered a net increase of 370 lines of code.", ["370"]],
       ["Delivered a net increase of 290 lines of code.", ["290"]],
+      // Additions, deletions and their sum are all real, but none is the net change.
+      ["A net increase of 420 lines.", ["420"]],
+      ["Contributed 60 net lines.", ["60"]],
+      ["Grew the codebase by 480 lines net.", ["480"]],
+      ["Netting four hundred eighty lines.", ["four hundred eighty"]],
       // Nothing says these are net counts, and 420 lines were added.
       ["Added 360 lines of code.", ["360"]],
       ["Built an ASP.NET API with 360 lines of code.", ["360"]],
@@ -397,6 +448,15 @@ describe("findUngroundedClaims", () => {
     it("accepts a net reduction", () => {
       expect(
         findUngroundedClaims("Cut a net 360 lines of code.", lineFacts(60, 420))
+      ).toEqual([]);
+    });
+
+    it("keeps a zero net change when additions and deletions cancel out", () => {
+      expect(
+        findUngroundedClaims(
+          "Changed 840 lines, 0 net lines.",
+          lineFacts(420, 420)
+        )
       ).toEqual([]);
     });
   });
