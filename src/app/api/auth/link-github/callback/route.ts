@@ -17,8 +17,13 @@ interface GitHubUserResponse {
   login: string;
 }
 
-function buildSettingsRedirect(errorOrSuccess: string, value: string): URL {
-  const baseUrl = process.env.NEXTAUTH_URL ?? "";
+function buildSettingsRedirect(
+  errorOrSuccess: string,
+  value: string,
+  requestOrigin?: string
+): URL {
+  const baseUrl =
+    process.env.NEXTAUTH_URL || requestOrigin || "http://localhost:3000";
   const url = new URL("/dashboard/settings", baseUrl);
   url.searchParams.set(errorOrSuccess, value);
   return url;
@@ -30,8 +35,13 @@ function buildSettingsRedirect(errorOrSuccess: string, value: string): URL {
  * other than JSON (an HTML error page during an outage), so every failure
  * reaches Settings as `token_exchange_failed` instead of a bare 500.
  */
-async function exchangeCode(code: string): Promise<string | null> {
-  const redirectUri = `${process.env.NEXTAUTH_URL ?? ""}/api/auth/link-github/callback`;
+async function exchangeCode(
+  code: string,
+  requestOrigin?: string
+): Promise<string | null> {
+  const baseUrl =
+    process.env.NEXTAUTH_URL || requestOrigin || "http://localhost:3000";
+  const redirectUri = `${baseUrl}/api/auth/link-github/callback`;
   try {
     const tokenResponse = await githubRequest(
       "https://github.com/login/oauth/access_token",
@@ -147,7 +157,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const accessToken = await exchangeCode(code);
+  const accessToken = await exchangeCode(code, req.nextUrl.origin);
 
   if (!accessToken) {
     return NextResponse.redirect(
