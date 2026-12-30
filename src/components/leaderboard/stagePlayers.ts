@@ -1,24 +1,48 @@
 "use client";
 
 import { useEffect } from "react";
+import type { Tier } from "@/lib/gamification/scoring";
 
 export interface StagePlayer {
   username: string;
   avatarUrl: string;
+  tier: Tier | null;
+  /** On the open board. Null when it isn't known. */
+  rank: number | null;
   /** What they're ranked by, formatted. */
-  value: string;
+  value?: string;
+  /** The signed-in visitor. */
+  isYou?: boolean;
 }
 
-let players: StagePlayer[] = [];
+/** Who stands on the pyramid. */
+export interface StageCast {
+  /** Ranks 1 to 3. */
+  top: StagePlayer[];
+  /** The best of every tier, further down. */
+  crowd: StagePlayer[];
+  /** Whoever the visitor looked up last. */
+  guest: StagePlayer | null;
+}
 
-/** The board's best players, read by the pyramid (outside React). */
-export const getStagePlayers = () => players;
+const EMPTY: StageCast = { top: [], crowd: [], guest: null };
+let cast = EMPTY;
 
-/** Puts the open board's best players on the pyramid once it has loaded. */
-export default function StagePlayers({ top }: { top: StagePlayer[] }) {
+/** Read by the pyramid (outside React); a new object after every change. */
+export const getStageCast = () => cast;
+
+export function dropGuest(guest: StagePlayer) {
+  cast = { ...cast, guest };
+}
+
+/** Puts the open board's players on the pyramid once it has loaded. */
+export default function StagePlayers({
+  top,
+  crowd,
+}: Pick<StageCast, "top" | "crowd">) {
   useEffect(() => {
-    players = top;
-    return () => void (players = []);
-  }, [top]);
+    cast = { ...cast, top, crowd };
+    return () => void (cast = EMPTY);
+  }, [top, crowd]);
   return null;
 }

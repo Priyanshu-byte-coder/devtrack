@@ -47,32 +47,193 @@
   white-space: normal;
 }
 
-/* The pyramid's steps, laid flat: each longer than the one above it. */
+/* ── Names on the pyramid (stage/tags.ts) ── */
+.lb-signs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lb-sign {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: #05070f;
+  text-decoration: none;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.lb-sign > span {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 12px 6px;
+  background: var(--tier);
+  font: 400 26px / 1 var(--font-game);
+  translate: -50% 0;
+}
+
+.nd .lb-sign :is(b, i) {
+  color: inherit;
+  font-weight: 400;
+  font-style: normal;
+}
+
+.lb-sign > span > span {
+  max-width: 11em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lb-sign[data-kind="1"] > span {
+  background: #ffc52e;
+  font-size: 34px;
+}
+
+.lb-sign[data-kind="2"] > span {
+  background: #dfe6f5;
+}
+
+.lb-sign[data-kind="3"] > span {
+  background: #f0883e;
+}
+
+.lb-sign[data-kind="guest"] {
+  z-index: 2;
+}
+
+.lb-sign[data-kind="guest"] > span {
+  background: #fff;
+  font-size: 30px;
+}
+
+/* The crowd: only the face can be pointed at, and that shows its name. */
+.lb-sign[data-kind="fan"] {
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+}
+
+.lb-sign[data-kind="fan"] > span {
+  left: 50%;
+  bottom: calc(100% + 4px);
+  visibility: hidden;
+}
+
+.lb-sign[data-kind="fan"]:hover {
+  z-index: 3;
+}
+
+.lb-sign[data-kind="fan"]:hover > span {
+  visibility: visible;
+}
+
+@media (max-width: 899px) {
+  .lb-hero .nd-stage {
+    position: relative;
+    height: clamp(320px, 52svh, 520px);
+  }
+
+  .lb-sign > span {
+    gap: 7px;
+    padding: 2px 8px 4px;
+    font-size: 20px;
+  }
+
+  .lb-sign[data-kind="1"] > span {
+    font-size: 25px;
+  }
+
+  .lb-sign[data-kind="guest"] > span {
+    font-size: 23px;
+  }
+}
+
+/* ── Look someone up and they drop onto the pyramid ── */
+.lb-landed {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: min(100%, 500px);
+  margin-top: 14px;
+  padding: 10px 18px 10px 10px;
+  background: var(--tier, #dfe6f5);
+  color: #05070f;
+  font: 400 28px / 1 var(--font-game);
+}
+
+.lb-landed img {
+  width: 72px;
+  height: 72px;
+  image-rendering: pixelated;
+}
+
+.lb-landed p {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.lb-landed p a {
+  overflow: hidden;
+  font-size: 32px;
+  text-overflow: ellipsis;
+}
+
+.lb-landed p span {
+  font: 600 17px / 1.2 var(--font-body, inherit);
+}
+
+.lb-landed b {
+  font-size: 48px;
+  font-weight: 400;
+}
+
+.nd .lb-landed__claim {
+  padding: 10px 14px 13px;
+  background: #05070f;
+  color: var(--foreground);
+  font-size: 24px;
+  text-align: center;
+}
+
+.lb-drop [role] > .nd-note {
+  margin-top: 12px;
+}
+
+/* ── One button per tier, above the ranking ── */
 .lb-steps {
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin-bottom: clamp(24px, 3vw, 40px);
 }
 
 .lb-steps button {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 50px;
-  padding: 6px 14px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  min-height: 72px;
+  padding: 6px 14px 9px;
   /* Dark glass with a lit top edge, like the pyramid's pillars. */
   border-top: 5px solid var(--tier);
   background: color-mix(in srgb, var(--tier) 24%, #05060c);
   color: var(--foreground);
   font: 400 27px / 1 var(--font-game);
   text-transform: uppercase;
-  transition:
-    transform 0.12s steps(3),
-    background 0.12s steps(2);
+  transition: background 0.12s steps(2);
 }
 
 .lb-steps button > span {
-  font-size: 22px;
+  font-size: 21px;
 }
 
 .nd .lb-steps button:is([data-lit], :focus-visible, [aria-pressed="true"]) {
@@ -87,50 +248,8 @@
   }
 
   .lb-steps button {
-    min-height: 64px;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    padding: 6px 10px 8px;
-    font-size: 25px;
-  }
-}
-
-@media (min-width: 900px) {
-  .lb-steps {
-    width: min(100%, 500px);
-  }
-
-  .lb-steps button {
-    width: calc(42% + var(--i) * 11.6%);
-  }
-
-  .lb-steps button:nth-child(1) {
-    --i: 0;
-  }
-
-  .lb-steps button:nth-child(2) {
-    --i: 1;
-  }
-
-  .lb-steps button:nth-child(3) {
-    --i: 2;
-  }
-
-  .lb-steps button:nth-child(4) {
-    --i: 3;
-  }
-
-  .lb-steps button:nth-child(5) {
-    --i: 4;
-  }
-
-  .lb-steps button:nth-child(6) {
-    --i: 5;
-  }
-
-  .lb-steps button:is([data-lit], [aria-pressed="true"]) {
-    transform: translateX(14px);
+    padding-inline: 10px;
+    font-size: 24px;
   }
 }
 
