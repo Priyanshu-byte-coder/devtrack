@@ -442,3 +442,49 @@ export const README_RETRIEVAL_CASES: RetrievalCase[] = [
     ],
   },
 ];
+
+export interface SingleSectionRetrievalCase {
+  name: string;
+  readme: string;
+  question: string;
+  evidence: string;
+  followUp: {
+    earlier: string[];
+    question: string;
+    evidence: string;
+  };
+  undocumentedQuestion: string;
+}
+
+const SINGLE_SECTION_PADDING =
+  "This service stores encrypted configuration bundles for internal tools and keeps an audit trail for every release. ".repeat(
+    24
+  );
+
+export const SINGLE_SECTION_RETRIEVAL_CASES: SingleSectionRetrievalCase[] = [
+  {
+    name: "keyvault (single heading)",
+    readme: `# KeyVault\n\n${SINGLE_SECTION_PADDING}\n\nTo rotate the signing credentials without downtime, run \`pnpm rotate-secret --env prod\` and verify the active key version.\n`,
+    question: "How do I rotate the signing credentials?",
+    evidence: "pnpm rotate-secret --env prod",
+    followUp: {
+      earlier: ["How do I rotate the signing credentials?"],
+      question: "Is it safe to do?",
+      evidence: "verify the active key version",
+    },
+    undocumentedQuestion: "Does it expose a GraphQL federation endpoint?",
+  },
+  {
+    name: "ledger-cli (no headings)",
+    readme: `${SINGLE_SECTION_PADDING}\n\nIf a schema migration fails mid-run, roll it back with \`pnpm db:rollback --steps 1\` before replaying queued events.\n`,
+    question: "How do I roll back a failed schema migration?",
+    evidence: "pnpm db:rollback --steps 1",
+    followUp: {
+      earlier: ["How do I roll back a failed schema migration?"],
+      question: "What should happen after that?",
+      evidence: "replaying queued events",
+    },
+    undocumentedQuestion:
+      "How do I configure Kubernetes horizontal autoscaling?",
+  },
+];
