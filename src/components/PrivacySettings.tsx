@@ -2,12 +2,14 @@
 
 import { signOut } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import { Download } from "lucide-react";
 import Widget from "@/components/dashboard/Widget";
 
 export default function PrivacySettings() {
   const t = useTranslations("settings.privacy");
+  const locale = useLocale();
   const [downloading, setDownloading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -118,7 +120,7 @@ export default function PrivacySettings() {
 
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error || t("deleteFailed"));
+        throw new Error(serverMessage(locale, data.error, t("deleteFailed")));
       }
 
       await signOut({ callbackUrl: "/" });

@@ -34,7 +34,11 @@ export default function CopyLinkButton({
       title={t("copyProfileLink")}
       className={className}
     >
-      <CopyFeedback copied={isCopied()} label={t("copyLink")} />
+      <CopyFeedback
+        copied={isCopied()}
+        label={t("copyLink")}
+        copiedLabel={t("linkCopied")}
+      />
     </button>
   );
 }

@@ -1,10 +1,13 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from "react";
+import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import { SettingRow } from "@/components/settings/SettingsParts";
 import type { UserSettings } from "@/components/settings/types";
+
+const MAX_PINS = 3;
 
 interface SpotlightSectionProps {
   settings: UserSettings;
@@ -30,6 +33,7 @@ export default function SpotlightSection({
   onUnpinRepo,
   onMovePin,
 }: SpotlightSectionProps) {
+  const t = useTranslations("hq.settings.spotlight");
   const pinned = settings.pinned_repos || [];
   const query = repoSearchQuery.toLowerCase();
   const matches = userRepos
@@ -39,12 +43,12 @@ export default function SpotlightSection({
     .slice(0, 5);
 
   return (
-    <Widget id="settings-spotlight" title="Repository Spotlight">
-      <h3 className="nd-h3">Pinned Repositories ({pinned.length}/3)</h3>
+    <Widget id="settings-spotlight" title={t("title")}>
+      <h3 className="nd-h3">
+        {t("pinned", { count: pinned.length, max: MAX_PINS })}
+      </h3>
       {pinned.length === 0 ? (
-        <WidgetMessage>
-          Pin your best projects to your dashboard and public profile.
-        </WidgetMessage>
+        <WidgetMessage>{t("empty")}</WidgetMessage>
       ) : (
         <ol className="mt-2">
           {pinned.map((repoName, index) => (
@@ -55,8 +59,8 @@ export default function SpotlightSection({
                     type="button"
                     onClick={() => onMovePin(index, "up")}
                     disabled={index === 0 || saving}
-                    title="Move Up"
-                    aria-label={`Move ${repoName} up`}
+                    title={t("moveUp")}
+                    aria-label={t("moveUpRepo", { repo: repoName })}
                     className="dash-key nd-line"
                   >
                     <ArrowUp aria-hidden="true" />
@@ -65,8 +69,8 @@ export default function SpotlightSection({
                     type="button"
                     onClick={() => onMovePin(index, "down")}
                     disabled={index === pinned.length - 1 || saving}
-                    title="Move Down"
-                    aria-label={`Move ${repoName} down`}
+                    title={t("moveDown")}
+                    aria-label={t("moveDownRepo", { repo: repoName })}
                     className="dash-key nd-line"
                   >
                     <ArrowDown aria-hidden="true" />
@@ -75,11 +79,11 @@ export default function SpotlightSection({
                     type="button"
                     onClick={() => onUnpinRepo(repoName)}
                     disabled={saving}
-                    aria-label={`Unpin ${repoName}`}
+                    aria-label={t("unpinRepo", { repo: repoName })}
                     className="nd-line nd-chip"
                     style={{ ["--line" as string]: "var(--c-red)" }}
                   >
-                    Unpin
+                    {t("unpin")}
                   </button>
                 </div>
               </SettingRow>
@@ -88,9 +92,9 @@ export default function SpotlightSection({
         </ol>
       )}
 
-      {pinned.length < 3 && (
+      {pinned.length < MAX_PINS && (
         <div className="set-group">
-          <h3 className="nd-h3">Search & Pin Repositories</h3>
+          <h3 className="nd-h3">{t("searchTitle")}</h3>
           <div className="nd-field">
             <input
               type="search"
@@ -100,15 +104,15 @@ export default function SpotlightSection({
               value={repoSearchQuery}
               onChange={(e) => setRepoSearchQuery(e.target.value)}
               disabled={saving}
-              placeholder="Type a repository name"
-              aria-label="Search repositories to pin"
+              placeholder={t("searchPlaceholder")}
+              aria-label={t("searchAria")}
             />
           </div>
 
           {loadingRepos ? (
-            <p role="status">Loading your repositories…</p>
+            <p role="status">{t("loading")}</p>
           ) : matches.length === 0 ? (
-            <p>No repositories available to pin.</p>
+            <p>{t("none")}</p>
           ) : (
             <ul>
               {matches.map((repoName) => (
@@ -118,10 +122,10 @@ export default function SpotlightSection({
                       type="button"
                       onClick={() => onPinRepo(repoName)}
                       disabled={saving}
-                      aria-label={`Pin ${repoName}`}
+                      aria-label={t("pinRepo", { repo: repoName })}
                       className="nd-line nd-chip"
                     >
-                      Pin
+                      {t("pin")}
                     </button>
                   </SettingRow>
                 </li>

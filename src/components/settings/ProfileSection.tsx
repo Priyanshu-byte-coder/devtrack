@@ -1,7 +1,7 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import Link from "@/components/Link";
 import MarkdownBio from "@/components/MarkdownBio";
@@ -18,35 +18,19 @@ import {
 } from "@/hooks/useHeatmapTheme";
 import type { UserSettings } from "@/components/settings/types";
 
-const WIDGET_OPTIONS = [
-  {
-    key: "streak",
-    label: "Streak stats",
-    description: "Current streak, longest streak, active days",
-  },
-  {
-    key: "contributions",
-    label: "Contribution graph",
-    description: "30-day commit activity heatmap",
-  },
-  {
-    key: "languages",
-    label: "Top languages",
-    description: "Language breakdown from recent repos",
-  },
-  { key: "prs", label: "Pull requests", description: "Total PRs authored" },
-  {
-    key: "opensource",
-    label: "Open-source contributions",
-    description: "Hall of Fame projects you have contributed to",
-  },
+const WIDGETS = [
+  "streak",
+  "contributions",
+  "languages",
+  "prs",
+  "opensource",
 ] as const;
 
-const HEATMAP_OPTIONS: { key: HeatmapTheme; label: string }[] = [
-  { key: "default", label: "Default" },
-  { key: "colour-blind-friendly", label: "Colour-blind friendly" },
-  { key: "theme", label: "Purple" },
-];
+const HEATMAPS = [
+  "default",
+  "colour-blind-friendly",
+  "theme",
+] as const satisfies readonly HeatmapTheme[];
 
 const BIO_LIMIT = 500;
 
@@ -103,7 +87,10 @@ export default function ProfileSection({
   isDirty,
   setIsDirty,
 }: ProfileSectionProps) {
+  const t = useTranslations("hq.settings.profile");
+  const hq = useTranslations("hq");
   const common = useTranslations("common");
+  const locale = useLocale();
 
   async function saveWeeklyGoals(value: boolean) {
     setSaving(true);
@@ -124,16 +111,16 @@ export default function ProfileSection({
   return (
     <Widget
       id="settings-profile"
-      title="Public Profile"
+      title={t("title")}
       controls={
         <Toggle
           name="is_public"
-          aria-label="Toggle Public Profile"
+          aria-label={t("toggle")}
           checked={settings.is_public}
           onChange={(e) => onTogglePublic(e.target.checked)}
           disabled={saving}
         >
-          {settings.is_public ? "Public" : "Private"}
+          {settings.is_public ? t("public") : t("private")}
         </Toggle>
       }
     >
@@ -146,28 +133,32 @@ export default function ProfileSection({
             spellCheck={false}
             value={profileUrl}
             readOnly
-            aria-label="Public profile URL"
+            aria-label={t("url")}
           />
           <button
             type="button"
             onClick={copyShareLink}
-            aria-label="Copy public profile URL"
+            aria-label={t("copyUrl")}
             className="nd-btn nd-btn-cyan"
           >
-            <CopyFeedback copied={isCopied()} label="Copy" copiedClassName="" />
+            <CopyFeedback
+              copied={isCopied()}
+              label={t("copy")}
+              copiedLabel={hq("copied")}
+              copiedClassName=""
+            />
           </button>
         </div>
         <p className="nd-note">
           {!settings.is_public
-            ? "Nobody can open this link until you make your profile public. "
+            ? t("privateNote")
             : settings.public_since &&
-              `Public since ${new Date(
-                settings.public_since
-              ).toLocaleDateString("en-US", {
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-              })}. `}
+              t("publicSince", {
+                date: new Date(settings.public_since).toLocaleDateString(
+                  locale,
+                  { month: "long", day: "numeric", year: "numeric" }
+                ),
+              })}{" "}
           <Link href="/guides/github-stats-readme" className="nd-link">
             {common("addBadgesToReadme")}
           </Link>
@@ -177,12 +168,12 @@ export default function ProfileSection({
       {settings.is_public && (
         <div className="set-group">
           <SettingRow
-            title={<h3 className="nd-h3">Weekly Goal Progress</h3>}
-            note="Shows how much of your weekly goals you finished."
+            title={<h3 className="nd-h3">{t("goalsTitle")}</h3>}
+            note={t("goalsNote")}
           >
             <Toggle
               name="show_weekly_goals"
-              aria-label="Toggle weekly goal progress on profile"
+              aria-label={t("goalsToggle")}
               checked={settings.show_weekly_goals ?? false}
               onChange={(e) => saveWeeklyGoals(e.target.checked)}
               disabled={saving}
@@ -193,41 +184,55 @@ export default function ProfileSection({
 
       {settings.is_public && (
         <div className="set-group">
-          <h3 className="nd-h3">Visible Widgets</h3>
+          <h3 className="nd-h3">{t("widgetsTitle")}</h3>
           <div className="set-checks">
-            {WIDGET_OPTIONS.map(({ key, label, description }) => (
+            {WIDGETS.map((key) => (
               <CheckRow
                 key={key}
                 name="public_widgets"
                 value={key}
-                label={label}
-                note={description}
+                label={t(`widgets.${key}.label`)}
+                note={t(`widgets.${key}.note`)}
                 checked={publicWidgets.includes(key)}
                 onChange={(e) => onToggleWidget(key, e.target.checked)}
               />
             ))}
           </div>
+          <p className="nd-note">
+            {settings.leaderboard_opt_in && (
+              <>
+                {t.rich("widgetsBoard", {
+                  link: (text) => (
+                    <a href="#settings-leaderboard" className="nd-link">
+                      {text}
+                    </a>
+                  ),
+                })}{" "}
+              </>
+            )}
+            {t("widgetsBadges")}
+          </p>
           <button
             type="button"
             onClick={onSaveWidgets}
             disabled={savingWidgets}
             className="nd-btn"
           >
-            {savingWidgets ? "Saving…" : "Save Widget Settings"}
+            {savingWidgets ? common("saving") : t("widgetsSave")}
           </button>
         </div>
       )}
 
       <div className="set-group">
         <div className="nd-row justify-between">
-          <h3 className="nd-h3">Profile Bio</h3>
+          <h3 className="nd-h3">{t("bioTitle")}</h3>
           <button
             type="button"
             onClick={() => setShowBioPreview((value) => !value)}
             aria-expanded={showBioPreview}
             className="nd-line nd-chip"
           >
-            {showBioPreview ? "Hide Preview" : "Show Preview"}
+            {showBioPreview ? t("bioHide") : t("bioShow")}
           </button>
         </div>
 
@@ -235,7 +240,7 @@ export default function ProfileSection({
           <textarea
             id="profile-bio"
             name="bio"
-            aria-label="Profile Bio"
+            aria-label={t("bioTitle")}
             value={bioDraft}
             onChange={(e) => {
               setBioDraft(e.target.value);
@@ -243,7 +248,7 @@ export default function ProfileSection({
             }}
             maxLength={BIO_LIMIT}
             rows={5}
-            placeholder="Write a short bio with **bold**, _italic_, `code`, or links."
+            placeholder={t("bioPlaceholder")}
           />
         </div>
 
@@ -254,7 +259,7 @@ export default function ProfileSection({
               className="bg-[var(--card)] p-5 !text-[17px]"
             />
           ) : (
-            <p className="nd-note">Nothing to preview yet.</p>
+            <p className="nd-note">{t("bioEmpty")}</p>
           ))}
 
         <div className="nd-row justify-between">
@@ -262,7 +267,7 @@ export default function ProfileSection({
             className="nd-note"
             data-error={bioDraft.length >= BIO_LIMIT - 10 || undefined}
           >
-            {bioDraft.length}/{BIO_LIMIT} characters
+            {t("bioCount", { count: bioDraft.length, limit: BIO_LIMIT })}
           </span>
           <button
             type="button"
@@ -274,21 +279,22 @@ export default function ProfileSection({
             }
             className="nd-btn"
           >
-            {savingBio ? "Saving…" : "Save Bio"}
+            {savingBio ? common("saving") : t("bioSave")}
           </button>
         </div>
       </div>
 
       <div className="set-group">
         <h3 className="nd-h3" id="heatmap-colours">
-          Heatmap colours
+          {t("heatmapTitle")}
         </h3>
         <div
           role="radiogroup"
           aria-labelledby="heatmap-colours"
           className="set-ramps"
         >
-          {HEATMAP_OPTIONS.map(({ key, label }) => {
+          {HEATMAPS.map((key) => {
+            const label = t(`heatmap.${key}`);
             const colors = getHeatmapThemeConfig(key);
             return (
               <label
@@ -300,7 +306,7 @@ export default function ProfileSection({
                   type="radio"
                   name="heatmap-theme"
                   value={key}
-                  aria-label={`${label} heatmap colour scheme`}
+                  aria-label={t("heatmapOption", { name: label })}
                   checked={theme === key}
                   onChange={() => {
                     setTheme(key);
@@ -332,11 +338,11 @@ export default function ProfileSection({
             type="button"
             onClick={() => {
               setIsDirty(false);
-              toast.success("Settings saved successfully!");
+              toast.success(t("saved"));
             }}
             className="nd-btn"
           >
-            Save Changes
+            {t("saveChanges")}
           </button>
         </div>
       )}

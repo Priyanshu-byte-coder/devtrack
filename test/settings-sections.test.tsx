@@ -112,6 +112,26 @@ describe("ProfileSection", () => {
     expect(screen.getByText("Heatmap colours")).toBeTruthy();
   });
 
+  it("says what the leaderboard shows whatever the widget choices are", () => {
+    const { unmount } = renderWithIntl(
+      <ProfileSection {...profileProps({ leaderboard_opt_in: true })} />
+    );
+    expect(
+      screen.getByRole("link", { name: "public leaderboard" })
+    ).toHaveProperty("hash", "#settings-leaderboard");
+    expect(
+      screen.getByText(/badges always show on a public profile/)
+    ).toBeTruthy();
+    unmount();
+
+    renderWithIntl(
+      <ProfileSection {...profileProps({ leaderboard_opt_in: false })} />
+    );
+    expect(
+      screen.queryByRole("link", { name: "public leaderboard" })
+    ).toBeNull();
+  });
+
   it("hides widget and weekly-goal controls and shows the private hint when private", () => {
     renderWithIntl(<ProfileSection {...profileProps({ is_public: false })} />);
     expect(screen.queryByText("Visible Widgets")).toBeNull();
@@ -544,13 +564,16 @@ describe("page states and status messages", () => {
   it("maps link-account query params to status messages", () => {
     expect(getStatusMessage("account_linked", null)).toEqual({
       kind: "success",
-      message: "Account linked successfully",
+      key: "linked",
     });
     expect(getStatusMessage(null, null)).toBeNull();
-    expect(getStatusMessage(null, "already_linked")?.kind).toBe("error");
+    expect(getStatusMessage(null, "already_linked")).toEqual({
+      kind: "error",
+      key: "already_linked",
+    });
     expect(getStatusMessage(null, "something_else")).toEqual({
       kind: "error",
-      message: "Account linking failed. Please try again.",
+      key: "failed",
     });
   });
 });

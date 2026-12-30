@@ -1,21 +1,10 @@
 "use client";
 
 import Link from "@/components/Link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import { SettingRow } from "@/components/settings/SettingsParts";
 import type { LinkedAccount } from "@/components/settings/types";
-
-function formatAddedDate(addedAt: string): string {
-  return (
-    "Added " +
-    new Date(addedAt).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    })
-  );
-}
 
 interface ConnectedAccountsSectionProps {
   linkedAccounts: LinkedAccount[];
@@ -36,6 +25,9 @@ export default function ConnectedAccountsSection({
   onRemoveAccount,
 }: ConnectedAccountsSectionProps) {
   const t = useTranslations("settings");
+  const hq = useTranslations("hq.settings.accounts");
+  const common = useTranslations("common");
+  const locale = useLocale();
 
   return (
     <Widget
@@ -67,19 +59,25 @@ export default function ConnectedAccountsSection({
             <li key={account.id}>
               <SettingRow
                 title={<b>{account.githubLogin}</b>}
-                note={formatAddedDate(account.addedAt)}
+                note={hq("added", {
+                  date: new Date(account.addedAt).toLocaleDateString(locale, {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  }),
+                })}
               >
                 <button
                   type="button"
                   onClick={() => onRemoveAccount(account.githubId)}
-                  aria-label={`Remove ${account.githubLogin}`}
+                  aria-label={hq("remove", { login: account.githubLogin })}
                   disabled={removingAccountId === account.githubId}
                   className="nd-line nd-chip"
                   style={{ ["--line" as string]: "var(--c-red)" }}
                 >
                   {removingAccountId === account.githubId
-                    ? "Removing…"
-                    : "Remove"}
+                    ? common("removing")
+                    : common("remove")}
                 </button>
               </SettingRow>
             </li>

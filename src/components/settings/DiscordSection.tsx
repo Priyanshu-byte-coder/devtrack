@@ -1,9 +1,26 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Widget from "@/components/dashboard/Widget";
 import { Field } from "@/components/settings/SettingsParts";
+
+const ZONES = [
+  ["America/New_York", "newYork"],
+  ["America/Chicago", "chicago"],
+  ["America/Denver", "denver"],
+  ["America/Los_Angeles", "losAngeles"],
+  ["Europe/London", "london"],
+  ["Europe/Paris", "paris"],
+  ["Asia/Kolkata", "kolkata"],
+  ["Asia/Tokyo", "tokyo"],
+  ["Australia/Sydney", "sydney"],
+  ["America/Sao_Paulo", "saoPaulo"],
+  ["Asia/Dubai", "dubai"],
+  ["Asia/Singapore", "singapore"],
+] as const;
+
+const MUTE_DAYS = [1, 3, 7];
 
 interface DiscordSectionProps {
   discordWebhook: string;
@@ -40,7 +57,9 @@ export default function DiscordSection({
   onUnmuteDiscord,
 }: DiscordSectionProps) {
   const t = useTranslations("settings");
+  const hq = useTranslations("hq.settings.discord");
   const common = useTranslations("common");
+  const locale = useLocale();
   const muted =
     discordMutedUntil && new Date(discordMutedUntil).getTime() > Date.now();
 
@@ -51,11 +70,7 @@ export default function DiscordSection({
           <Field
             label={t("webhookUrl")}
             htmlFor="discord-webhook"
-            hint={
-              discordWebhook
-                ? "Clear this and save to unlink Discord."
-                : t("discordDescription")
-            }
+            hint={discordWebhook ? hq("unlinkHint") : t("discordDescription")}
           >
             <input
               id="discord-webhook"
@@ -84,22 +99,11 @@ export default function DiscordSection({
               }}
             >
               <option value="UTC">UTC</option>
-              <option value="America/New_York">Eastern Time (ET)</option>
-              <option value="America/Chicago">Central Time (CT)</option>
-              <option value="America/Denver">Mountain Time (MT)</option>
-              <option value="America/Los_Angeles">Pacific Time (PT)</option>
-              <option value="Europe/London">London (GMT/BST)</option>
-              <option value="Europe/Paris">Central European Time (CET)</option>
-              <option value="Asia/Kolkata">India Standard Time (IST)</option>
-              <option value="Asia/Tokyo">Japan Standard Time (JST)</option>
-              <option value="Australia/Sydney">
-                Australian Eastern Time (AET)
-              </option>
-              <option value="America/Sao_Paulo">Brasilia Time (BRT)</option>
-              <option value="Asia/Dubai">Gulf Standard Time (GST)</option>
-              <option value="Asia/Singapore">
-                Singapore Standard Time (SGT)
-              </option>
+              {ZONES.map(([zone, name]) => (
+                <option key={zone} value={zone}>
+                  {hq(`zones.${name}`)}
+                </option>
+              ))}
             </select>
           </Field>
         </div>
@@ -131,13 +135,13 @@ export default function DiscordSection({
             {muted ? (
               <>
                 <p>
-                  Muted until{" "}
-                  <b>
-                    {new Intl.DateTimeFormat("en-US", {
+                  {hq.rich("mutedUntil", {
+                    date: new Intl.DateTimeFormat(locale, {
                       dateStyle: "long",
                       timeStyle: "short",
-                    }).format(new Date(discordMutedUntil))}
-                  </b>
+                    }).format(new Date(discordMutedUntil)),
+                    b: (text) => <b>{text}</b>,
+                  })}
                 </p>
                 <button
                   type="button"
@@ -154,13 +158,15 @@ export default function DiscordSection({
                   <select
                     id="discord-mute-duration"
                     name="discord_mute_duration"
-                    aria-label="Discord mute duration"
+                    aria-label={hq("muteDuration")}
                     value={muteDuration}
                     onChange={(e) => setMuteDuration(Number(e.target.value))}
                   >
-                    <option value={1}>1 day</option>
-                    <option value={3}>3 days</option>
-                    <option value={7}>7 days</option>
+                    {MUTE_DAYS.map((count) => (
+                      <option key={count} value={count}>
+                        {hq("days", { count })}
+                      </option>
+                    ))}
                   </select>
                 </span>
                 <button
