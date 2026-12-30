@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
@@ -52,7 +53,11 @@ const mockDoc = {
   setDrawColor: vi.fn(),
   text: vi.fn(),
   line: vi.fn(),
-  roundedRect: vi.fn(),
+  rect: vi.fn(),
+  addPage: vi.fn(),
+  addImage: vi.fn(),
+  addFileToVFS: vi.fn(),
+  addFont: vi.fn(),
   save: vi.fn(),
 };
 
@@ -79,6 +84,9 @@ function mockJsonResponse(data: unknown, status = 200) {
     })
   );
 }
+
+const FONT_URL = "/fonts/jersey-10.ttf";
+const BIT_URL = "/email/bit.png";
 
 const SAMPLE_PR_DATA = {
   open: 3,
@@ -155,6 +163,9 @@ describe("ExportButton", () => {
       }
       if (url.includes("/api/user/data-export")) {
         return mockJsonResponse(SAMPLE_DB_EXPORT_DATA);
+      }
+      if (url === FONT_URL || url === BIT_URL) {
+        return new Response(new Uint8Array([1, 2, 3]));
       }
       return mockJsonResponse({});
     });
@@ -464,12 +475,16 @@ describe("ExportButton", () => {
         if (url.includes("/api/user/data-export")) {
           return new Response(
             JSON.stringify({
-              error: "Rate limit exceeded. You may export your data once per hour.",
+              error:
+                "Rate limit exceeded. You may export your data once per hour.",
               retryAfterSeconds: 180,
             }),
             {
               status: 429,
-              headers: { "Content-Type": "application/json", "Retry-After": "180" },
+              headers: {
+                "Content-Type": "application/json",
+                "Retry-After": "180",
+              },
             }
           );
         }
@@ -726,6 +741,58 @@ describe("ExportButton", () => {
   });
 
   describe("Successful PDF export", () => {
+    const exportAs = async (format: string) => {
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: `Export dashboard metrics as ${format}`,
+        })
+      );
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          `${format} exported successfully.`
+        );
+      });
+    };
+    const assets = () =>
+      fetchMock.mock.calls
+        .map(([url]) => url)
+        .filter((url) => url === FONT_URL || url === BIT_URL);
+
+    it("loads the font and Bit only for a PDF", async () => {
+      expect(existsSync(`public${FONT_URL}`)).toBe(true);
+      expect(existsSync(`public${BIT_URL}`)).toBe(true);
+      renderWithIntl(<ExportButton />);
+      await exportAs("CSV");
+      expect(assets()).toEqual([]);
+      await exportAs("PDF");
+      expect(assets()).toEqual([FONT_URL, BIT_URL]);
+    });
+
+    it("still makes the PDF, in Helvetica, without the font and Bit", async () => {
+      const answer = fetchMock.getMockImplementation() as (
+        url: string
+      ) => Promise<Response>;
+      fetchMock.mockImplementation(async (url: string) =>
+        url === FONT_URL || url === BIT_URL
+          ? new Response("gone", { status: 404 })
+          : answer(url)
+      );
+      mockDoc.setFont.mockClear();
+      mockDoc.addFont.mockClear();
+      mockDoc.addImage.mockClear();
+      mockDoc.save.mockClear();
+      renderWithIntl(<ExportButton />);
+      await exportAs("PDF");
+      expect(mockDoc.save).toHaveBeenCalledTimes(1);
+      expect(mockDoc.addFont).not.toHaveBeenCalled();
+      expect(mockDoc.addImage).not.toHaveBeenCalled();
+      expect(mockDoc.setFont).toHaveBeenCalledWith("helvetica", "bold");
+      expect(mockDoc.setFont).not.toHaveBeenCalledWith(
+        "Jersey 10",
+        expect.anything()
+      );
+    });
+
     it("invokes jsPDF document operations, autoTable, and triggers file save", async () => {
       renderWithIntl(<ExportButton />);
 
@@ -745,8 +812,26 @@ describe("ExportButton", () => {
       expect(mockDoc.setFont).toHaveBeenCalled();
       expect(mockDoc.setTextColor).toHaveBeenCalled();
       expect(mockDoc.text).toHaveBeenCalled();
-      expect(mockDoc.roundedRect).toHaveBeenCalled();
-      expect(mockDoc.line).toHaveBeenCalled();
+      expect(mockDoc.rect).toHaveBeenCalled();
+      expect(mockDoc.addFont).toHaveBeenCalledWith(
+        "jersey-10.ttf",
+        "Jersey 10",
+        "normal"
+      );
+      expect(mockDoc.addImage).toHaveBeenCalledWith(
+        `data:image/png;base64,${btoa("\x01\x02\x03")}`,
+        "PNG",
+        expect.any(Number),
+        expect.any(Number),
+        expect.any(Number),
+        expect.any(Number),
+        undefined,
+        "FAST"
+      );
+      const written = mockDoc.text.mock.calls.map(([text]) => text);
+      expect(written).toEqual(
+        expect.arrayContaining(["@alice", "Total commits", "20", "Page 2 of 2"])
+      );
       expect(mockDoc.setPage).toHaveBeenCalled();
 
       expect(autoTable).toHaveBeenCalled();
