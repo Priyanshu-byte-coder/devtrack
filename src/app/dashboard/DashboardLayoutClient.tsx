@@ -2,7 +2,7 @@
 
 import { useSession, signOut } from "next-auth/react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ReactNode } from "react";
@@ -72,6 +72,23 @@ export default function DashboardLayoutClient({
 
   const [showTokenBanner, setShowTokenBanner] = useState(false);
 
+  // Several requests can find the session expired at once. Only the first one
+  // signs out and navigates: a later one could already be on the sign-in page.
+  const leaving = useRef(false);
+  const signInAgain = useCallback(
+    async (href: string) => {
+      leaving.current = true;
+      try {
+        await signOut({ redirect: false });
+        router.push(href);
+      } catch (error) {
+        leaving.current = false;
+        throw error;
+      }
+    },
+    [router]
+  );
+
   useEffect(() => {
     if (session?.error === "TokenRevoked") {
       setShowTokenBanner(true);
@@ -115,12 +132,13 @@ export default function DashboardLayoutClient({
 
       if (response.status === 401) {
         const cloned = response.clone();
+        // Read now: the page can change while the checks below run.
+        const href = signInAgainHref();
         const sessionStillActive = await hasActiveSession(originalFetch);
 
-        if (!sessionStillActive) {
+        if (!sessionStillActive && !leaving.current) {
           toast.error(t("sessionExpired"));
-          await signOut({ redirect: false });
-          router.push(signInAgainHref());
+          await signInAgain(href);
         }
 
         return cloned;
@@ -132,12 +150,11 @@ export default function DashboardLayoutClient({
     return () => {
       window.fetch = originalFetch;
     };
-  }, [router, t]);
+  }, [signInAgain, t]);
 
   const handleReauthenticate = async () => {
     setShowTokenBanner(false);
-    await signOut({ redirect: false });
-    router.push(signInAgainHref());
+    if (!leaving.current) await signInAgain(signInAgainHref());
   };
 
   if (status === "loading") return loading;

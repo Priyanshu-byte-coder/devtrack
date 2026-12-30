@@ -213,6 +213,64 @@ describe("DashboardLayout banners and toasts", () => {
     });
   });
 
+  describe("when several requests find the session expired", () => {
+    beforeEach(() => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) =>
+          String(input) === "/api/auth/session"
+            ? Response.json({})
+            : Response.json({ error: "Unauthorized" }, { status: 401 })
+        )
+      );
+      mocks.push.mockImplementation((href: string) =>
+        window.history.replaceState(null, "", href)
+      );
+    });
+
+    afterEach(() => {
+      mocks.push.mockReset();
+      mocks.signOut.mockReset();
+    });
+
+    it("signs out once and keeps the page that was open", async () => {
+      // The second sign-out would end after the first one has navigated.
+      mocks.signOut
+        .mockResolvedValueOnce(undefined)
+        .mockImplementationOnce(
+          () => new Promise((resolve) => setTimeout(resolve, 20))
+        );
+
+      renderLayout();
+      const responses = await Promise.all([
+        window.fetch("/api/goals"),
+        window.fetch("/api/streak"),
+      ]);
+
+      expect(responses.map((res) => res.status)).toEqual([401, 401]);
+      expect(mocks.push.mock.calls).toEqual([[SIGN_IN_AGAIN]]);
+      expect(mocks.signOut).toHaveBeenCalledTimes(1);
+      expect(mocks.toastError).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns to the page open when the 401 came, not a later one", async () => {
+      mocks.signOut.mockImplementationOnce(async () => {
+        window.history.replaceState(null, "", "/auth/signin");
+      });
+      renderLayout();
+      await window.fetch("/api/goals");
+      expect(mocks.push.mock.calls).toEqual([[SIGN_IN_AGAIN]]);
+    });
+
+    it("tries again on the next 401 if signing out failed", async () => {
+      mocks.signOut.mockRejectedValueOnce(new Error("offline"));
+      renderLayout();
+      await expect(window.fetch("/api/goals")).rejects.toThrow("offline");
+      await window.fetch("/api/goals");
+      expect(mocks.push.mock.calls).toEqual([[SIGN_IN_AGAIN]]);
+    });
+  });
+
   it("does not sign out when session verification fails transiently after a 401", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
