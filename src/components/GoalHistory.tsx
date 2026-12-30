@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { ChevronDown } from "lucide-react";
+import { WidgetMessage } from "@/components/dashboard/Widget";
 import { formatGoalUnit } from "@/lib/goal-tracker";
 
 interface GoalHistoryEntry {
@@ -54,86 +56,61 @@ export default function GoalHistory() {
   }, [open, fetched, fetchHistory]);
 
   return (
-    <div className="mt-6 border-t border-[var(--border)] pt-4">
+    <div className="mt-10">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between text-sm font-semibold text-[var(--card-foreground)] hover:text-[var(--accent)] transition-colors"
+        className="nd-line nd-chip !min-h-11"
         aria-expanded={open}
         aria-controls="goal-history-panel"
       >
-        <span>{th("toggle")}</span>
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          className={`w-4 h-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+        {th("toggle")}
+        <ChevronDown
+          className={`h-5 w-5 ${open ? "rotate-180" : ""}`}
           aria-hidden="true"
-        >
-          <path
-            fillRule="evenodd"
-            d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-            clipRule="evenodd"
-          />
-        </svg>
+        />
       </button>
 
       {open && (
-        <div id="goal-history-panel" className="mt-3">
+        <div id="goal-history-panel" className="mt-4">
           {loading && (
-            <div
-              role="status"
-              aria-live="polite"
-              aria-busy="true"
-              className="space-y-3"
-            >
+            <div role="status" aria-live="polite" aria-busy="true">
               <span className="sr-only">{th("loading")}</span>
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  aria-hidden="true"
-                  className="h-12 rounded-lg bg-[var(--card-muted)] animate-pulse"
-                />
-              ))}
+              <div aria-hidden="true" className="dash-wait h-32" />
             </div>
           )}
 
           {error && !loading && (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-[var(--destructive)] flex items-center justify-between gap-2">
-              <span>⚠️ {error}</span>
-              <button
-                type="button"
-                onClick={fetchHistory}
-                className="underline hover:opacity-70 font-medium"
-              >
-                {th("retry")}
-              </button>
-            </div>
+            <WidgetMessage
+              error
+              action={
+                <button
+                  type="button"
+                  onClick={fetchHistory}
+                  className="nd-line nd-chip"
+                >
+                  {th("retry")}
+                </button>
+              }
+            >
+              {error}
+            </WidgetMessage>
           )}
 
           {!loading && !error && fetched && history.length === 0 && (
-            <p className="text-sm text-[var(--muted-foreground)]">
-              {th("empty")}
-            </p>
+            <p className="text-lg">{th("empty")}</p>
           )}
 
           {!loading && !error && history.length > 0 && (
-            <ul className="space-y-2" aria-label={th("listAriaLabel")}>
+            <ul className="dash-items" aria-label={th("listAriaLabel")}>
               {history.map((entry) => {
                 const pct =
                   entry.target > 0
-                    ? Math.min(
-                        Math.round((entry.achieved / entry.target) * 100),
-                        100
-                      )
+                    ? Math.min((entry.achieved / entry.target) * 100, 100)
                     : 0;
                 const formattedStart = format.dateTime(
                   new Date(entry.period_start),
-                  {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  }
+                  { month: "short", day: "numeric", year: "numeric" }
                 );
                 const unitLabel = formatGoalUnit(
                   entry.goal_unit,
@@ -144,28 +121,18 @@ export default function GoalHistory() {
                 return (
                   <li
                     key={entry.id}
-                    className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-3 py-2.5"
+                    className="!py-5"
+                    style={{
+                      ["--tone" as string]: entry.completed
+                        ? "var(--c-green)"
+                        : "#59618a",
+                    }}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="text-base leading-none"
-                          aria-label={
-                            entry.completed ? th("completed") : th("missed")
-                          }
-                        >
-                          {entry.completed ? "✅" : "❌"}
-                        </span>
-                        <span className="text-sm font-medium text-[var(--card-foreground)] truncate">
-                          {entry.goal_title}
-                        </span>
-                      </div>
+                    <p className="dash-name">{entry.goal_title}</p>
+                    <p className="dash-tags mb-3">
                       <span
-                        className={`shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full ${
-                          entry.completed
-                            ? "bg-success/15 text-success"
-                            : "bg-destructive/10 text-[var(--destructive)]"
-                        }`}
+                        data-good={entry.completed || undefined}
+                        data-bad={!entry.completed || undefined}
                       >
                         {entry.completed
                           ? th("completed")
@@ -174,21 +141,14 @@ export default function GoalHistory() {
                               target: entry.target,
                             })}
                       </span>
-                    </div>
-
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--card-muted)]">
-                      <div
-                        className={`h-full rounded-full ${
-                          entry.completed ? "bg-success" : "bg-accent/50"
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-
-                    <p className="mt-1.5 text-xs text-[var(--muted-foreground)]">
-                      {th("weekOf", { date: formattedStart })} &middot;{" "}
-                      {entry.achieved}/{entry.target} {unitLabel}
+                      <span>{th("weekOf", { date: formattedStart })}</span>
+                      <span>
+                        {entry.achieved}/{entry.target} {unitLabel}
+                      </span>
                     </p>
+                    <div className="dash-meter !h-5">
+                      <span style={{ width: `${pct}%` }} />
+                    </div>
                   </li>
                 );
               })}

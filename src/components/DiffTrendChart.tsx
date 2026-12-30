@@ -17,8 +17,11 @@ import {
   type DiffTrendWeek,
   weekEndingLabel,
 } from "@/lib/diff-trend";
-import { SkeletonBlock } from "./WidgetSkeleton";
 import { useAccount } from "@/components/AccountContext";
+import { BlockBar, CHART_AXIS, CHART_GRID } from "@/components/dashboard/chart";
+import Facts from "@/components/dashboard/Facts";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import "@/components/dashboard/repos/repos.css";
 
 type ChartWeek = DiffTrendWeek & { label: string };
 
@@ -45,40 +48,19 @@ function ChartTooltip({
   const countFormatter = new Intl.NumberFormat(locale);
 
   return (
-    <div className="border-2 border-[var(--border)] bg-[var(--card)] p-3 text-sm">
-      <p className="font-medium text-[var(--card-foreground)]">
+    <div className="repo-tip">
+      <p className="font-semibold">
         {t("diffTrend.chartTooltipWeekEnding", { date: week.label })}
       </p>
-      <p className="text-[var(--success)]">
+      <p>
         {t("diffTrend.chartTooltipAdded", {
           count: countFormatter.format(week.additions),
         })}
       </p>
-      <p className="text-[var(--destructive)]">
+      <p>
         {t("diffTrend.chartTooltipRemoved", {
           count: countFormatter.format(week.deletions),
         })}
-      </p>
-    </div>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  className,
-}: {
-  label: string;
-  value: string;
-  className: string;
-}) {
-  return (
-    <div className="border border-[var(--border)] bg-[var(--control)] p-3">
-      <p className="text-xs text-[var(--muted-foreground)]">{label}</p>
-      <p
-        className={`font-pixel text-sm uppercase tracking-[0.12em] sm:text-xl ${className}`}
-      >
-        {value}
       </p>
     </div>
   );
@@ -177,98 +159,66 @@ function DiffTrendChartContent({
   const pending = data?.pending ?? [];
   const unavailable = data?.unavailable ?? [];
 
-  return (
-    <section className="px-frame bg-[var(--card)] p-5">
-      <div className="mb-5">
-        <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          {t("diffTrend.title")}
-        </h2>
-        <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-          {repos.length > 0
-            ? t("diffTrend.descriptionSpecific", {
-                repos: repos.join(", "),
-                weeks: DIFF_TREND_WEEKS,
-              })
-            : t("diffTrend.descriptionGeneral", { weeks: DIFF_TREND_WEEKS })}
-        </p>
-      </div>
+  const again = (label: string) => (
+    <button
+      type="button"
+      onClick={() => load(true)}
+      className="nd-line nd-chip"
+    >
+      {label}
+    </button>
+  );
 
+  return (
+    <Widget title={t("diffTrend.title")} tone="var(--c-green)">
       {state.status === "loading" ? (
         <div role="status" aria-live="polite" aria-busy="true">
           <span className="sr-only">{t("diffTrend.loading")}</span>
-          <SkeletonBlock className="h-72" />
+          <div aria-hidden="true" className="dash-wait h-72" />
         </div>
       ) : state.status === "computing" ? (
-        <div className="flex h-72 flex-col items-center justify-center gap-3 border-2 border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
+        <WidgetMessage action={again(t("actions.checkAgain"))}>
           <p role="status">{t("diffTrend.computingStats")}</p>
-          <button
-            type="button"
-            onClick={() => load(true)}
-            className="px-btn px-btn-sm px-btn-ghost"
-          >
-            {t("actions.checkAgain")}
-          </button>
-        </div>
+        </WidgetMessage>
       ) : state.status === "error" ? (
-        <div className="border-2 border-destructive/40 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-          <p>{state.message}</p>
-          <button
-            type="button"
-            onClick={() => load(true)}
-            className="px-btn px-btn-sm px-btn-ghost mt-3"
-          >
-            {t("actions.tryAgain")}
-          </button>
-        </div>
+        <WidgetMessage error action={again(t("actions.tryAgain"))}>
+          {state.message}
+        </WidgetMessage>
       ) : totals.additions + totals.deletions === 0 &&
-        unavailable.length > 0 && pending.length === 0 ? (
-        <div
-          role="status"
-          className="border-2 border-[var(--border)] p-4 text-sm"
-        >
-          <p>{t("diffTrend.unavailable", { repos: unavailable.join(", ") })}</p>
-        </div>
+        unavailable.length > 0 &&
+        pending.length === 0 ? (
+        <WidgetMessage>
+          <p role="status">
+            {t("diffTrend.unavailable", { repos: unavailable.join(", ") })}
+          </p>
+        </WidgetMessage>
       ) : totals.additions + totals.deletions === 0 && pending.length === 0 ? (
-        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
+        <WidgetMessage>
           {t("diffTrend.noChanges", { weeks: DIFF_TREND_WEEKS })}
-        </div>
+        </WidgetMessage>
       ) : (
         <>
-          {unavailable.length > 0 && (
-            <p
-              role="status"
-              className="mb-4 text-xs text-[var(--muted-foreground)]"
-            >
-              {t("diffTrend.unavailable", { repos: unavailable.join(", ") })}
-            </p>
-          )}
-          {pending.length > 0 && (
-            <p className="mb-4 text-xs text-[var(--muted-foreground)]">
-              {t("diffTrend.stillComputingPending", {
-                repos: pending.join(", "),
-              })}
-            </p>
-          )}
-          <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
-            <Stat
-              label={t("diffTrend.addedStat")}
-              value={`+${compact.format(totals.additions)}`}
-              className="text-[var(--success)]"
-            />
-            <Stat
-              label={t("diffTrend.removedStat")}
-              value={`−${compact.format(totals.deletions)}`}
-              className="text-[var(--destructive)]"
-            />
-            <Stat
-              label={t("diffTrend.netStat")}
-              value={`${net < 0 ? "−" : "+"}${compact.format(Math.abs(net))}`}
-              className="text-[var(--card-foreground)]"
-            />
-          </div>
+          <Facts
+            facts={[
+              {
+                label: t("diffTrend.addedStat"),
+                value: `+${compact.format(totals.additions)}`,
+                color: "var(--c-green)",
+              },
+              {
+                label: t("diffTrend.removedStat"),
+                value: `−${compact.format(totals.deletions)}`,
+                color: "var(--c-red)",
+              },
+              {
+                label: t("diffTrend.netStat"),
+                value: `${net < 0 ? "−" : "+"}${compact.format(Math.abs(net))}`,
+              },
+            ]}
+          />
 
           <div
-            className="h-64 w-full"
+            className="mt-8 h-72 w-full"
             role="img"
             aria-label={t("diffTrend.chartAriaLabel", {
               additions: count.format(totals.additions),
@@ -277,41 +227,58 @@ function DiffTrendChartContent({
             })}
           >
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={weeks}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis
-                  dataKey="label"
-                  stroke="var(--muted-foreground)"
-                  tick={{ fontSize: 12 }}
-                  minTickGap={12}
-                />
+              <BarChart data={weeks} margin={{ top: 8, right: 8, left: 0 }}>
+                <CartesianGrid {...CHART_GRID} />
+                <XAxis dataKey="label" {...CHART_AXIS} minTickGap={16} />
                 <YAxis
-                  stroke="var(--muted-foreground)"
+                  {...CHART_AXIS}
                   allowDecimals={false}
                   tickFormatter={(value: number) => compact.format(value)}
-                  width={48}
+                  width={52}
                 />
                 <Tooltip
                   content={<ChartTooltip locale={locale} t={t} />}
-                  cursor={{ fill: "var(--control)" }}
+                  cursor={{ fill: "#161b2c" }}
                 />
                 <Bar
                   dataKey="additions"
                   name={t("diffTrend.addedStat")}
                   stackId="lines"
-                  fill="var(--success)"
+                  fill="var(--c-green)"
+                  shape={<BlockBar />}
                 />
                 <Bar
                   dataKey="deletions"
                   name={t("diffTrend.removedStat")}
                   stackId="lines"
-                  fill="var(--destructive)"
+                  fill="var(--c-red)"
+                  shape={<BlockBar />}
                 />
               </BarChart>
             </ResponsiveContainer>
           </div>
+          <p className="nd-note mt-4">
+            {repos.length > 0
+              ? t("diffTrend.descriptionSpecific", {
+                  repos: repos.join(", "),
+                  weeks: DIFF_TREND_WEEKS,
+                })
+              : t("diffTrend.descriptionGeneral", { weeks: DIFF_TREND_WEEKS })}
+          </p>
+          {unavailable.length > 0 && (
+            <p role="status" className="nd-note mt-3">
+              {t("diffTrend.unavailable", { repos: unavailable.join(", ") })}
+            </p>
+          )}
+          {pending.length > 0 && (
+            <p className="nd-note mt-3">
+              {t("diffTrend.stillComputingPending", {
+                repos: pending.join(", "),
+              })}
+            </p>
+          )}
         </>
       )}
-    </section>
+    </Widget>
   );
 }

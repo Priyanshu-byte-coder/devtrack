@@ -29,6 +29,11 @@ vi.mock("sonner", () => ({
   },
 }));
 
+// jsdom has no WebGL.
+vi.mock("@/components/dashboard/mind/MindStage", () => ({
+  default: () => null,
+}));
+
 // The radar (chart) is not under test here.
 vi.mock("@/components/PersonalityRadar", () => ({
   default: ({ report }: { report: PersonalityReportData }) => (
@@ -139,7 +144,7 @@ describe("PersonalityReport", () => {
     const generateButton = screen.getByRole("button", {
       name: /Generate My Personality Report/i,
     });
-    expect(generateButton).toHaveClass("px-btn");
+    expect(generateButton).toHaveClass("nd-btn");
     fireEvent.click(generateButton);
 
     await waitFor(() => {
@@ -149,10 +154,11 @@ describe("PersonalityReport", () => {
       expect(screen.getByTestId("personality-radar")).toBeInTheDocument();
     });
 
-    expect(screen.getByRole("button", { name: /Regenerate report/i })).toHaveClass(
-      "px-btn",
-      "px-btn-ghost"
-    );
+    expect(
+      screen.getByRole("button", { name: /Regenerate report/i })
+    ).toHaveClass("nd-btn", "nd-btn-alt");
+    // The scores behind the columns are on the page as text too.
+    expect(screen.getByText("72")).toBeInTheDocument();
     // The component sends the browser time zone so commit hours are
     // bucketed on the developer's clock.
     expect(fetchMock).toHaveBeenCalledWith(

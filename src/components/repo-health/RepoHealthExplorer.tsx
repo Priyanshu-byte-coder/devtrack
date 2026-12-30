@@ -16,176 +16,110 @@ import { parseGitHubRateLimit } from "@/lib/github-rate-limit-client";
 import RepoHealthCard from "@/components/repo-health/RepoHealthCard";
 import RepoHealthBreakdown from "@/components/repo-health/RepoHealthBreakdown";
 import RepoHealthInsights from "@/components/repo-health/RepoHealthInsights";
-import { GRADE_TEXT } from "@/components/repo-health/grade-tone";
-import { hudLabelClass } from "@/components/ui/arcade";
-import { nativeSelectClass } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { GRADE_COLOR } from "@/components/repo-health/grade-tone";
+import { BigHeart } from "@/components/repo-health/Heart";
+import { WidgetMessage } from "@/components/dashboard/Widget";
+import "@/components/dashboard/parts.css";
+import "@/components/repo-health/repo-health.css";
 
-// Lazy-load recharts-backed components so the charting bundle is only fetched
+// Lazy-load the recharts-backed chart so the charting bundle is only fetched
 // when the explorer page is actually visited.
-const RepoHealthGauge = dynamic(
-  () => import("@/components/repo-health/RepoHealthGauge"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="aspect-[160/92] w-full max-w-[200px] animate-pulse bg-[var(--card-muted)]" />
-    ),
-  }
-);
-
 const RepoHealthRadar = dynamic(
   () => import("@/components/repo-health/RepoHealthRadar"),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-[230px] w-full animate-pulse bg-[var(--card-muted)]" />
-    ),
+    loading: () => <div className="dash-wait h-[290px]" />,
   }
 );
 
 const WINDOWS = [7, 30, 90] as const;
 const RANGE_KEY = "devtrack_health_range";
 
-const actionClass =
-  "inline-flex items-center gap-1.5 border-2 border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-sm text-[var(--card-foreground)] transition-colors hover:border-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50";
-
-// ---------------------------------------------------------------------------
-// Detail panel
-// ---------------------------------------------------------------------------
-
-interface DetailPanelProps {
+/** The chosen repository: its heart, filled to the score, and its grade. */
+const HealthNow = memo(function HealthNow({
+  health,
+}: {
   health: RepoHealthScore;
-}
-
-const DetailPanel = memo(function DetailPanel({ health }: DetailPanelProps) {
+}) {
   const t = useTranslations("repoHealth");
+  const format = new Intl.NumberFormat(useLocale());
   const letter = gradeLetter(health.score);
   const label = t(`grades.${health.grade}`);
-  const shortName = health.repo.split("/")[1] ?? health.repo;
-  const radarData = useMemo(() => buildRadarData(health.signals), [health]);
-  const insights = useMemo(() => generateInsights(health.signals), [health]);
-  const colorClass = GRADE_TEXT[health.grade] ?? GRADE_TEXT.red;
   const { prStatsSampled, prStatsIncomplete } = health.signals;
 
   return (
-    <div className="space-y-5">
-      {/* ── Header: repo name + GitHub link ────────────────────────── */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="break-words text-lg font-semibold leading-tight text-[var(--foreground)]">
-            {shortName}
-          </h2>
-          <p className="mt-0.5 break-all text-xs text-[var(--muted-foreground)]">
-            {health.repo}
-          </p>
-        </div>
+    <div
+      className="health-now"
+      style={{
+        ["--tone" as string]: GRADE_COLOR[health.grade] ?? GRADE_COLOR.red,
+      }}
+    >
+      <div
+        className="health-big"
+        role="img"
+        aria-label={t("gauge.ariaLabel", {
+          score: format.format(health.score),
+          max: format.format(100),
+        })}
+      >
+        <BigHeart key={health.repo} score={health.score} />
+        <p aria-hidden="true">
+          {format.format(health.score)}
+          <small>{t("gauge.outOf", { max: format.format(100) })}</small>
+        </p>
+      </div>
+      <div className="min-w-0">
+        <h2 className="nd-h2">{health.repo.split("/")[1] ?? health.repo}</h2>
+        <p className="mt-2 break-all">{health.repo}</p>
+        <p className="health-grade">
+          <b aria-hidden="true">{letter}</b>
+          <span aria-hidden="true">{label}</span>
+          <span className="sr-only">
+            {t("detail.gradeAria", { letter, label })}
+          </span>
+        </p>
         <a
           href={`https://github.com/${health.repo}`}
           target="_blank"
           rel="noopener noreferrer"
-          className={cn(actionClass, "shrink-0 px-2.5 text-xs")}
+          className="nd-line nd-chip !min-h-11"
           aria-label={t("detail.openOnGithub", { repo: health.repo })}
         >
-          <ExternalLink size={12} aria-hidden="true" />
+          <ExternalLink className="h-5 w-5" aria-hidden="true" />
           {t("detail.github")}
         </a>
-      </div>
-
-      {/* ── Score: gauge + grade ────────────────────────────────────── */}
-      <div className="px-frame bg-[var(--card)] p-4">
-        <div className="grid grid-cols-2 items-center gap-4">
-          <div className="flex justify-center">
-            <RepoHealthGauge score={health.score} grade={health.grade} />
-          </div>
-          <div className="text-center">
-            <p
-              className={cn(
-                "font-pixel text-4xl leading-none sm:text-5xl",
-                colorClass
-              )}
-            >
-              <span aria-hidden="true">{letter}</span>
-              <span className="sr-only">
-                {t("detail.gradeAria", { letter, label })}
-              </span>
-            </p>
-            <p
-              className={cn(
-                "mt-3 text-xs font-semibold uppercase tracking-wide",
-                colorClass
-              )}
-              aria-hidden="true"
-            >
-              {label}
-            </p>
-          </div>
-        </div>
         {(prStatsSampled || prStatsIncomplete) && (
-          <p className="mt-4 border-t border-[var(--border)] pt-3 text-xs text-[var(--muted-foreground)]">
+          <p className="nd-note mt-4">
             {prStatsIncomplete ? t("prStatsIncomplete") : t("prStatsSampled")}
           </p>
         )}
-      </div>
-
-      {/* ── Radar chart ─────────────────────────────────────────────── */}
-      <section
-        className="px-frame bg-[var(--card)] p-4"
-        aria-label={t("radar.ariaLabel")}
-      >
-        <h3 className={hudLabelClass}>{t("radar.title")}</h3>
-        <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-          {t("radar.description")}
-        </p>
-        <RepoHealthRadar data={radarData} grade={health.grade} />
-      </section>
-
-      {/* ── Score breakdown ─────────────────────────────────────────── */}
-      <div className="px-frame bg-[var(--card)] p-4">
-        <RepoHealthBreakdown signals={health.signals} />
-      </div>
-
-      {/* ── Recommendations ─────────────────────────────────────────── */}
-      <div className="px-frame bg-[var(--card)] p-4">
-        <RepoHealthInsights insights={insights} />
       </div>
     </div>
   );
 });
 
-// ---------------------------------------------------------------------------
-// Skeletons
-// ---------------------------------------------------------------------------
+/** What the score is made of, and what to do about it. */
+const HealthMore = memo(function HealthMore({
+  health,
+}: {
+  health: RepoHealthScore;
+}) {
+  const t = useTranslations("repoHealth");
+  const radarData = useMemo(() => buildRadarData(health.signals), [health]);
+  const insights = useMemo(() => generateInsights(health.signals), [health]);
 
-function CardSkeleton() {
   return (
-    <div className="animate-pulse border-2 border-[var(--border)] p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="h-4 w-32 bg-[var(--card-muted)]" />
-        <div className="h-5 w-8 bg-[var(--card-muted)]" />
-      </div>
-      <div className="mt-1.5 flex justify-between">
-        <div className="h-3 w-20 bg-[var(--card-muted)]" />
-        <div className="h-3 w-12 bg-[var(--card-muted)]" />
-      </div>
-      <div className="mt-2 h-1 bg-[var(--card-muted)]" />
+    <div className="health-more dash-parts">
+      <RepoHealthBreakdown signals={health.signals} />
+      <RepoHealthInsights insights={insights} />
+      <section aria-label={t("radar.ariaLabel")}>
+        <h3 className="nd-h3">{t("radar.title")}</h3>
+        <RepoHealthRadar data={radarData} grade={health.grade} />
+        <p className="nd-note">{t("radar.description")}</p>
+      </section>
     </div>
   );
-}
-
-function DetailSkeleton() {
-  return (
-    <div className="space-y-5" aria-hidden="true">
-      <div className="h-10 w-48 animate-pulse bg-[var(--card-muted)]" />
-      <div className="h-36 animate-pulse bg-[var(--card-muted)]" />
-      <div className="h-[290px] animate-pulse bg-[var(--card-muted)]" />
-      <div className="h-64 animate-pulse bg-[var(--card-muted)]" />
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Main explorer
-// ---------------------------------------------------------------------------
+});
 
 type HealthSnapshot = {
   account: string | null;
@@ -312,7 +246,7 @@ export default function RepoHealthExplorer() {
 
   const selectRepo = useCallback((repo: string) => {
     setSelectedRepo(repo);
-    // On one column the details sit under the list, so bring them up.
+    // On one column the heart sits above the list, so bring it back.
     const detail = detailRef.current;
     if (detail && window.matchMedia?.("(max-width: 1023px)").matches) {
       const reduce = window.matchMedia(
@@ -332,29 +266,25 @@ export default function RepoHealthExplorer() {
     <>
       <PageHeader
         title={t("explorer.title")}
-        description={t("explorer.description")}
         actions={
           <>
-            <label htmlFor="health-days-select" className="sr-only">
-              {t("explorer.analysisWindow")}
-            </label>
-            <select
-              id="health-days-select"
-              value={days}
-              onChange={(e) => {
-                setDays(Number(e.target.value));
-                setSelectedRepo(null);
-              }}
-              className={cn(nativeSelectClass, "border-2 px-3 py-1.5 text-sm")}
-              aria-label={t("explorer.analysisWindow")}
-            >
-              {WINDOWS.map((w) => (
-                <option key={w} value={w}>
-                  {t(`explorer.windowOptions.${w}`)}
-                </option>
-              ))}
-            </select>
-
+            <span className="nd-line nd-chip dash-select !min-h-11">
+              <select
+                id="health-days-select"
+                value={days}
+                onChange={(e) => {
+                  setDays(Number(e.target.value));
+                  setSelectedRepo(null);
+                }}
+                aria-label={t("explorer.analysisWindow")}
+              >
+                {WINDOWS.map((w) => (
+                  <option key={w} value={w}>
+                    {t(`explorer.windowOptions.${w}`)}
+                  </option>
+                ))}
+              </select>
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -362,12 +292,11 @@ export default function RepoHealthExplorer() {
                 fetchScores();
               }}
               disabled={loading}
-              className={actionClass}
+              className="nd-line nd-chip !min-h-11"
               aria-label={t("explorer.refreshAria")}
             >
               <RefreshCw
-                size={14}
-                className={loading ? "animate-spin" : ""}
+                className={`h-5 w-5 ${loading ? "motion-safe:animate-spin" : ""}`}
                 aria-hidden="true"
               />
               {t("explorer.refresh")}
@@ -376,72 +305,87 @@ export default function RepoHealthExplorer() {
         }
       />
 
-      {/* ── Error state ─────────────────────────────────────────────── */}
-      {error && (
-        <div
-          role="alert"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 border-2 border-destructive/40 bg-destructive/10 p-4"
-        >
-          <p className="text-sm text-[var(--destructive)]">{error}</p>
-          <button
-            type="button"
-            onClick={fetchScores}
-            className={cn(actionClass, "border-destructive/40 text-xs")}
-          >
-            {t("explorer.tryAgain")}
-          </button>
-        </div>
-      )}
+      <div className="health-page">
+        {error && (
+          <div role="alert" className="col-span-full">
+            <WidgetMessage
+              error
+              action={
+                <button
+                  type="button"
+                  onClick={fetchScores}
+                  className="nd-line nd-chip"
+                >
+                  {t("explorer.tryAgain")}
+                </button>
+              }
+            >
+              {error}
+            </WidgetMessage>
+          </div>
+        )}
 
-      {/* ── Empty state ─────────────────────────────────────────────── */}
-      {!showSkeleton && !hasScores && !error && (
-        <div className="px-frame bg-[var(--card)] px-6 py-10 text-center">
-          <p className="text-sm text-[var(--muted-foreground)]">
-            {t("explorer.noRepos")}
-          </p>
-        </div>
-      )}
-
-      {/* ── Two-column layout ────────────────────────────────────────── */}
-      {(showSkeleton || hasScores) && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <aside aria-label={t("explorer.repoListAria")} className="min-w-0">
-            <h2 className={`mb-3 ${hudLabelClass}`}>
-              {t("explorer.repositories")}
-              {hasScores && (
-                <span className="ml-1.5 text-[var(--card-foreground)]">
-                  {new Intl.NumberFormat(locale).format(healthScores.length)}
-                </span>
-              )}
-            </h2>
-            <div className="space-y-2">
-              {showSkeleton
-                ? Array.from({ length: 5 }, (_, i) => <CardSkeleton key={i} />)
-                : healthScores.map((h) => (
-                    <RepoHealthCard
-                      key={h.repo}
-                      health={h}
-                      isSelected={selectedRepo === h.repo}
-                      onClick={() => selectRepo(h.repo)}
-                    />
-                  ))}
+        {!showSkeleton && !hasScores && !error && (
+          <div className="health-now col-span-full">
+            <div className="health-big">
+              <BigHeart score={0} />
             </div>
-          </aside>
+            <WidgetMessage>{t("explorer.noRepos")}</WidgetMessage>
+          </div>
+        )}
 
-          <section
-            ref={detailRef}
-            aria-label={t("explorer.detailAria")}
-            aria-busy={loading}
-            className="min-w-0 scroll-mt-20"
-          >
+        {(showSkeleton || hasScores) && (
+          <>
+            <section
+              ref={detailRef}
+              aria-label={t("explorer.detailAria")}
+              aria-busy={loading}
+              className="min-w-0"
+            >
+              {selectedHealth ? (
+                <HealthNow health={selectedHealth} />
+              ) : (
+                <div className="health-now" aria-hidden="true">
+                  <div className="health-big">
+                    <BigHeart score={0} />
+                  </div>
+                  <div className="dash-wait h-40" />
+                </div>
+              )}
+            </section>
+            <aside aria-label={t("explorer.repoListAria")} className="min-w-0">
+              <h2 className="nd-h3 mb-4">
+                {t("explorer.repositories")}
+                {hasScores && (
+                  <span className="ml-3 text-[var(--nav-c)]">
+                    {new Intl.NumberFormat(locale).format(healthScores.length)}
+                  </span>
+                )}
+              </h2>
+              {showSkeleton ? (
+                <div className="dash-wait h-80" aria-hidden="true" />
+              ) : (
+                <ul className="health-list">
+                  {healthScores.map((h) => (
+                    <li key={h.repo}>
+                      <RepoHealthCard
+                        health={h}
+                        isSelected={selectedRepo === h.repo}
+                        onClick={() => selectRepo(h.repo)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </aside>
             {selectedHealth ? (
-              <DetailPanel health={selectedHealth} />
+              <HealthMore health={selectedHealth} />
             ) : (
-              <DetailSkeleton />
+              <div className="health-more dash-wait h-96" aria-hidden="true" />
             )}
-          </section>
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </>
   );
 }

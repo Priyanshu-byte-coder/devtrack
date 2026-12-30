@@ -84,7 +84,7 @@
     inset 0 -4px var(--nav-c),
     inset 0 -6px #0a0f22;
   color: #0a0f22;
-  font-size: 34px;
+  font-size: 30px;
 }
 
 .dash-side li a[aria-current] svg {
@@ -781,6 +781,7 @@
 /* ── Two halves of a wide widget ── */
 .dash-split {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 44px clamp(32px, 5vw, 80px);
 }
 

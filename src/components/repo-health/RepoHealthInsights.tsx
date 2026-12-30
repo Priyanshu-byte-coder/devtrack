@@ -4,7 +4,6 @@ import { memo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AlertTriangle, Check, Info, type LucideIcon } from "lucide-react";
 import type { HealthInsight } from "@/lib/repo-health-insights";
-import { hudLabelClass } from "@/components/ui/arcade";
 
 interface Props {
   insights: HealthInsight[];
@@ -12,30 +11,17 @@ interface Props {
 
 const SEVERITY_STYLES: Record<
   HealthInsight["severity"],
-  { box: string; text: string; Icon: LucideIcon }
+  { tone: string; Icon: LucideIcon }
 > = {
-  warning: {
-    box: "border-destructive/40 bg-destructive/10",
-    text: "text-[var(--destructive)]",
-    Icon: AlertTriangle,
-  },
-  info: {
-    box: "border-warning/40 bg-warning/10",
-    text: "text-[var(--warning)]",
-    Icon: Info,
-  },
-  success: {
-    box: "border-success/40 bg-success/10",
-    text: "text-[var(--success)]",
-    Icon: Check,
-  },
+  warning: { tone: "var(--c-red)", Icon: AlertTriangle },
+  info: { tone: "var(--c-gold)", Icon: Info },
+  success: { tone: "var(--c-green)", Icon: Check },
 };
 
 /**
  * Rule-based recommendations panel.
  *
- * Each `HealthInsight` is rendered as a bordered box colour-coded by
- * severity.  The insights themselves are produced by `generateInsights()` in
+ * Each `HealthInsight` is colour-coded by severity.  The insights themselves are produced by `generateInsights()` in
  * `@/lib/repo-health-insights` and are fully data-driven.
  */
 function RepoHealthInsights({ insights }: Props) {
@@ -46,10 +32,8 @@ function RepoHealthInsights({ insights }: Props) {
   if (insights.length === 0) {
     return (
       <section aria-label={t("insights.heading")}>
-        <h3 className={`mb-3 ${hudLabelClass}`}>{t("insights.heading")}</h3>
-        <p className="text-sm text-[var(--muted-foreground)]">
-          {t("insights.empty")}
-        </p>
+        <h3 className="nd-h3 mb-4">{t("insights.heading")}</h3>
+        <p>{t("insights.empty")}</p>
       </section>
     );
   }
@@ -61,10 +45,10 @@ function RepoHealthInsights({ insights }: Props) {
 
   return (
     <section aria-label={t("insights.heading")}>
-      <h3 className={`mb-3 flex flex-wrap items-center gap-2 ${hudLabelClass}`}>
+      <h3 className="nd-h3 mb-7 flex flex-wrap items-baseline gap-x-5 gap-y-2">
         {t("insights.heading")}
         {warnings.length > 0 && (
-          <span className="inline-flex items-center border border-destructive/40 bg-destructive/15 px-1.5 py-0.5 font-sans text-[11px] normal-case tracking-normal text-[var(--destructive)]">
+          <span className="font-sans text-[17px] normal-case tracking-normal text-[var(--c-red)]">
             {warnings.length === 1
               ? t("insights.actionsBadgeSingle", {
                   count: numberFormatter.format(warnings.length),
@@ -76,7 +60,7 @@ function RepoHealthInsights({ insights }: Props) {
         )}
       </h3>
 
-      <ul className="space-y-2" role="list">
+      <ul className="health-advice" role="list">
         {ordered.map((insight) => {
           const styles = SEVERITY_STYLES[insight.severity];
 
@@ -109,28 +93,13 @@ function RepoHealthInsights({ insights }: Props) {
             : insight.metric;
 
           return (
-            <li
-              key={insight.id}
-              className={`border-2 px-3 py-2.5 ${styles.box}`}
-            >
-              <div className="flex items-start gap-2">
-                <styles.Icon
-                  size={14}
-                  className={`mt-px shrink-0 ${styles.text}`}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0">
-                  <p className={`text-xs font-semibold ${styles.text}`}>
-                    {title}
-                  </p>
-                  <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-                    {description}
-                  </p>
-                  <span className="mt-1 inline-block text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">
-                    {metricLabel}
-                  </span>
-                </div>
-              </div>
+            <li key={insight.id} style={{ ["--tone" as string]: styles.tone }}>
+              <strong>
+                <styles.Icon aria-hidden="true" />
+                {title}
+              </strong>
+              <p className="text-[17px]">{description}</p>
+              <span className="nd-note">{metricLabel}</span>
             </li>
           );
         })}

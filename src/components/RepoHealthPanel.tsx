@@ -5,9 +5,9 @@ import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "@/components/Link";
 import RepoHealthBreakdown from "@/components/repo-health/RepoHealthBreakdown";
-import { GRADE_TEXT } from "@/components/repo-health/grade-tone";
+import { GRADE_COLOR } from "@/components/repo-health/grade-tone";
+import { Hearts } from "@/components/repo-health/Heart";
 import type { RepoHealthScore } from "@/types/repo-health";
-import { cn } from "@/lib/utils";
 
 interface Props {
   health: RepoHealthScore;
@@ -80,57 +80,50 @@ export default function RepoHealthPanel({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end justify-center p-3 sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="health-panel-title"
     >
       <div
-        className="absolute inset-0 bg-black/60"
+        className="absolute inset-0 bg-black/75"
         onClick={onClose}
         aria-hidden="true"
       />
-      <div
-        ref={dialogRef}
-        className="px-frame relative z-10 m-0 max-h-[90vh] w-full max-w-md overflow-y-auto bg-[var(--card)] p-5 sm:m-1 sm:p-6"
-      >
-        <div className="mb-5 flex items-start justify-between gap-3">
+      <div ref={dialogRef} className="nd-panel health-dialog">
+        <div className="mb-7 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2
-              id="health-panel-title"
-              className="font-pixel text-sm uppercase tracking-[0.08em] text-[var(--card-foreground)]"
-            >
+            <h2 id="health-panel-title" className="nd-h3">
               {t("healthPanel.title")}
             </h2>
             <p
-              className="mt-1 truncate text-sm text-[var(--muted-foreground)]"
+              className="mt-2 break-words text-lg font-semibold text-[var(--foreground)]"
               title={health.repo}
             >
               {shortName}
             </p>
+            <p className="mt-3 flex items-center gap-4">
+              <b
+                className="font-[family-name:var(--font-game)] text-6xl font-normal leading-[0.7]"
+                style={{ color: GRADE_COLOR[health.grade] ?? GRADE_COLOR.red }}
+              >
+                {health.score}
+              </b>
+              <Hearts score={health.score} />
+            </p>
           </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <span
-              className={cn(
-                "font-pixel text-2xl leading-none",
-                GRADE_TEXT[health.grade] ?? GRADE_TEXT.red
-              )}
-            >
-              {health.score}
-            </span>
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={onClose}
-              className="inline-flex h-8 w-8 items-center justify-center border-2 border-[var(--border)] text-[var(--muted-foreground)] transition-colors hover:border-accent/50 hover:text-[var(--card-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-              aria-label={t("healthPanel.closePanel")}
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            className="dash-close"
+            aria-label={t("healthPanel.closePanel")}
+          >
+            <X aria-hidden="true" />
+          </button>
         </div>
         {(s.prStatsSampled || s.prStatsIncomplete) && (
-          <p className="mb-4 text-xs text-[var(--muted-foreground)]">
+          <p className="nd-note mb-5">
             {s.prStatsIncomplete
               ? tHealth("prStatsIncomplete")
               : tHealth("prStatsSampled")}
@@ -139,17 +132,14 @@ export default function RepoHealthPanel({
 
         <RepoHealthBreakdown signals={s} showHeading={false} />
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
-          <p className="text-xs text-[var(--muted-foreground)]">
-            {t("healthPanel.footer", { days })}
-          </p>
-          <Link
-            href={`/dashboard/repo-health?repo=${encodeURIComponent(health.repo)}`}
-            className="shrink-0 text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-          >
-            {t("healthPanel.fullAnalysis")}
-          </Link>
-        </div>
+        <p className="nd-note mt-3">{t("healthPanel.footer", { days })}</p>
+        <Link
+          href={`/dashboard/repo-health?repo=${encodeURIComponent(health.repo)}`}
+          className="nd-btn nd-btn-alt mt-6"
+          style={{ ["--line" as string]: "var(--c-red)" }}
+        >
+          {t("healthPanel.fullAnalysis")}
+        </Link>
       </div>
     </div>
   );

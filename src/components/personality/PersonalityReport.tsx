@@ -1,21 +1,23 @@
 "use client";
 
-import { useState } from "react";
-import PageHeader from "@/components/shell/PageHeader";
+import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { Sparkles, ChevronRight, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import PageHero from "@/components/nd/PageHero";
+import { WidgetMessage } from "@/components/dashboard/Widget";
+import MindStage from "@/components/dashboard/mind/MindStage";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  mindScene,
+  TRAITS,
+  traitScores,
+} from "@/components/dashboard/mind/traits";
 import PersonalityCard from "@/components/PersonalityCard";
 import PersonalityRadar from "@/components/PersonalityRadar";
 import type { PersonalityReport as PersonalityReportData } from "@/lib/personality-analysis";
+import "@/components/dashboard/parts.css";
+import "@/components/dashboard/mind/mind.css";
 
 type Step = "idle" | "loading" | "ready" | "insufficient";
 
@@ -93,111 +95,96 @@ export default function PersonalityReport() {
     }
   }
 
+  const thinking = step === "loading" || regenerating;
+  const scores = useMemo(() => (report ? traitScores(report) : null), [report]);
+  mindScene.useShare(thinking ? "thinking" : scores);
+
   return (
-    <div className="max-w-4xl space-y-6">
-      <PageHeader
-        title={t("header.title")}
-        description={t("header.description")}
-      />
+    <>
+      <PageHero
+        title={<span className="text-[var(--nav-c)]">{t("header.title")}</span>}
+        stage={<MindStage />}
+        className="dash-scene mind-hero"
+      >
+        {error && step !== "loading" && (
+          <div role="alert">
+            <WidgetMessage error>
+              <b>{t("errors.errorPrefix")}</b> {error}
+            </WidgetMessage>
+          </div>
+        )}
 
-      {error && step !== "loading" && (
-        <div
-          role="alert"
-          className="flex items-center gap-3 border-2 border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] p-4 text-sm text-[var(--destructive)]"
-        >
-          <span className="font-semibold">{t("errors.errorPrefix")}</span>
-          <span className="min-w-0 break-words">{error}</span>
-        </div>
-      )}
-
-      {step === "idle" && (
-        <Card>
-          <CardHeader className="text-center py-8 space-y-2">
-            <CardTitle className="font-pixel text-lg leading-snug">
-              {t("initial.title")}
-            </CardTitle>
-            <CardDescription className="max-w-md mx-auto">
-              {t("initial.description")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex justify-center pb-8">
+        {step === "idle" && (
+          <>
+            <h2 className="nd-h3">{t("initial.title")}</h2>
+            <p className="max-w-md text-lg">{t("initial.description")}</p>
             <button
               type="button"
               onClick={() => fetchReport(false)}
-              className="px-btn max-w-full text-center leading-snug"
+              className="nd-btn"
             >
-              <Sparkles className="h-4 w-4 shrink-0" />
               {t("initial.generateButton")}
-              <ChevronRight className="h-4 w-4 shrink-0" />
             </button>
-          </CardContent>
-        </Card>
-      )}
+          </>
+        )}
 
-      {step === "loading" && (
-        <Card className="p-8">
-          <div className="py-12 flex flex-col items-center justify-center gap-4">
-            <div className="h-10 w-10 rounded-full border-4 border-[var(--accent)] border-t-transparent motion-safe:animate-spin" />
-            <div className="text-center space-y-1">
-              <p className="font-pixel text-sm">{t("loading.title")}</p>
-              <p className="text-xs text-[var(--muted-foreground)]">
-                {t("loading.subtitle")}
-              </p>
-            </div>
+        {step === "loading" && (
+          <div role="status">
+            <p className="nd-h3">{t("loading.title")}</p>
+            <p className="mt-3 text-lg">{t("loading.subtitle")}</p>
           </div>
-        </Card>
-      )}
+        )}
 
-      {step === "insufficient" && minimum && (
-        <Card>
-          <CardHeader className="text-center py-8 space-y-2">
-            <CardTitle className="font-pixel text-lg leading-snug">
-              {t("insufficient.title")}
-            </CardTitle>
-            <CardDescription className="max-w-md mx-auto">
+        {step === "insufficient" && minimum && (
+          <>
+            <h2 className="nd-h3">{t("insufficient.title")}</h2>
+            <p className="max-w-md text-lg">
               {t("insufficient.description", {
                 commits: minimum.commits,
                 activeDays: minimum.activeDays,
               })}
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      )}
+            </p>
+          </>
+        )}
+
+        {step === "ready" && scores && (
+          <ul className="mind-traits">
+            {TRAITS.map(({ key, color }, i) => (
+              <li key={key} style={{ ["--tone" as string]: color }}>
+                <b>{scores[i]}</b>
+                {t(`radar.metrics.${key}`)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </PageHero>
 
       {step === "ready" && report && (
-        <div className="space-y-6">
+        <div className="mind-page">
           <PersonalityCard report={report} username={username} />
 
-          <Card className="p-6 md:p-8">
-            <h3 className="mb-1 font-pixel text-base leading-snug">
-              {t("radar.title")}
-            </h3>
-            <p className="text-xs text-[var(--muted-foreground)] mb-4">
-              {t("radar.description")}
-            </p>
+          <section className="min-w-0">
+            <h2 className="nd-h3 mb-4">{t("radar.title")}</h2>
             <PersonalityRadar report={report} />
-          </Card>
-
-          <div className="flex flex-col items-center gap-2">
             {report.source === "fallback" && (
-              <p className="text-xs text-[var(--muted-foreground)]">
-                {t("ready.templateNotice")}
-              </p>
+              <p className="nd-note mt-4">{t("ready.templateNotice")}</p>
             )}
             <button
               type="button"
               disabled={regenerating}
               onClick={() => fetchReport(true)}
-              className="px-btn px-btn-sm px-btn-ghost max-w-full disabled:cursor-not-allowed disabled:opacity-60"
+              className="nd-btn nd-btn-alt mt-6"
+              style={{ ["--line" as string]: "var(--nav-c)" }}
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 shrink-0 ${regenerating ? "motion-safe:animate-spin" : ""}`}
+                aria-hidden="true"
+                className={`h-5 w-5 ${regenerating ? "motion-safe:animate-spin" : ""}`}
               />
               {regenerating ? t("loading.title") : t("ready.regenerate")}
             </button>
-          </div>
+          </section>
         </div>
       )}
-    </div>
+    </>
   );
 }

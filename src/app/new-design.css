@@ -108,7 +108,8 @@
 }
 
 .nd-btn:disabled {
-  background: #6c7080;
+  background: #14552e;
+  color: #a5e8bd;
 }
 
 /* An outline would be clipped away with the corners. */
