@@ -2173,6 +2173,9 @@
       "errorRetryFallback": "No pudimos enviar tu mensaje en este momento. Por favor, inténtalo de nuevo."
     }
   },
+  "publicProfile": {
+    "partialLanguages": "Desglose de lenguajes incompleto. Se basa en {count, plural, one {# repositorio} other {# repositorios}} con un lenguaje detectado."
+  },
   "claim": {
     "pageTitle": "Reclama tu perfil",
     "eyebrow": "Reclama tu perfil",

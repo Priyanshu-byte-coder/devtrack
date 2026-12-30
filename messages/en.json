@@ -2173,6 +2173,9 @@
       "errorRetryFallback": "We could not submit your message right now. Please try again."
     }
   },
+  "publicProfile": {
+    "partialLanguages": "Incomplete language breakdown. Based on {count, plural, one {# repository} other {# repositories}} with a detected language."
+  },
   "claim": {
     "pageTitle": "Claim your profile",
     "eyebrow": "Claim your profile",

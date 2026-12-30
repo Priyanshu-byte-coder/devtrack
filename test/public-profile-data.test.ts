@@ -100,6 +100,54 @@ describe("public-profile-data", () => {
     expect(builder.single).toHaveBeenCalledOnce();
   });
 
+  it("labels an incomplete REST language sample on the public profile", async () => {
+    vi.mocked(resolveServerGitHubToken).mockResolvedValueOnce(undefined);
+    vi.mocked(getUserByUsername).mockResolvedValueOnce({
+      id: "sample-owner-id",
+      github_login: "sample-owner",
+    } as NonNullable<Awaited<ReturnType<typeof getUserByUsername>>>);
+    const builder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [] }),
+      single: vi
+        .fn()
+        .mockResolvedValue({ data: { public_widgets: ["languages"] } }),
+    };
+    vi.mocked(supabaseAdmin.from).mockImplementation(
+      () => builder as unknown as ReturnType<typeof supabaseAdmin.from>
+    );
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      String(input).includes("/users/sample-owner/repos?")
+        ? Response.json(
+            [{ language: "Rust" }, { language: null }, { language: "Go" }],
+            {
+              headers: {
+                Link: '<https://api.github.com/users/sample-owner/repos?page=2>; rel="next"',
+                "X-RateLimit-Remaining": "0",
+              },
+            }
+          )
+        : Response.json({ total_count: 0, items: [] })
+    );
+
+    const profile = await fetchPublicProfile("sample-owner");
+    expect(profile?.topLanguages).toEqual([
+      { name: "Go", count: 1, percentage: 50 },
+      { name: "Rust", count: 1, percentage: 50 },
+    ]);
+    expect(profile?.topLanguagesSampleSize).toBe(2);
+    expect(filterPublicProfileData(profile!).topLanguagesSampleSize).toBe(2);
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) =>
+          String(url).includes("/users/sample-owner/repos?")
+        )
+    ).toHaveLength(1);
+  });
+
   describe("fetchPublicTopRepos", () => {
     it("should return sorted top repositories on successful API response", async () => {
       const mockFetch = vi.fn().mockResolvedValue({
@@ -138,6 +186,7 @@ describe("public-profile-data", () => {
         streak: { current: 4 },
         contributions: { days: 30, total: 12, data: {} },
         topLanguages: [{ name: "TypeScript", count: 1, percentage: 100 }],
+        topLanguagesSampleSize: 1,
         pullRequests: 8,
       } as unknown as PublicProfileData;
 
@@ -146,6 +195,7 @@ describe("public-profile-data", () => {
       expect(filtered.contributions).toEqual(profile.contributions);
       expect(filtered).not.toHaveProperty("streak");
       expect(filtered).not.toHaveProperty("topLanguages");
+      expect(filtered).not.toHaveProperty("topLanguagesSampleSize");
       expect(filtered).not.toHaveProperty("pullRequests");
     });
   });

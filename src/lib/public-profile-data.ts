@@ -19,6 +19,8 @@ import {
 } from "@/lib/profile-stats";
 
 const GITHUB_API = "https://api.github.com";
+// Keep REST and GraphQL language sampling budgets aligned (6 x 100 repos).
+const MAX_PUBLIC_LANGUAGE_EXTRA_PAGES = 5;
 
 export interface TopRepo {
   name: string;
@@ -70,6 +72,8 @@ export interface PublicProfileData {
   contributions: ContributionData;
   streak: StreakData;
   topLanguages: PublicLanguage[];
+  /** Number of repositories with a detected language when the REST result is partial. */
+  topLanguagesSampleSize?: number;
   pullRequests: number;
   achievements: GitHubAchievement[];
   achievementsError?: string | null;
@@ -97,7 +101,10 @@ export function filterPublicProfileData(
   }
   if (!publicWidgets.includes("contributions"))
     delete visibleProfile.contributions;
-  if (!publicWidgets.includes("languages")) delete visibleProfile.topLanguages;
+  if (!publicWidgets.includes("languages")) {
+    delete visibleProfile.topLanguages;
+    delete visibleProfile.topLanguagesSampleSize;
+  }
   if (!publicWidgets.includes("prs")) delete visibleProfile.pullRequests;
 
   return visibleProfile;
@@ -271,43 +278,95 @@ export async function fetchTopLanguage(
   return topLang;
 }
 
+interface PublicLanguageStats {
+  topLanguages: PublicLanguage[];
+  topLanguagesSampleSize?: number;
+}
+
 /**
- * Fetches the top programming languages used in the user's recently updated public repositories.
- * @param username - The GitHub username.
- * @param token - Optional GitHub personal access token.
- * @returns An array of the top languages with their usage percentages.
+ * Read the same public, owned, recently pushed repository sample as GraphQL.
+ * Keep requests bounded and do not retry once the GitHub budget is exhausted.
+ * If a later page fails, the profile can show the successful sample with an
+ * explicit coverage warning instead of claiming it represents every repo.
+ */
+async function fetchPublicLanguageStats(
+  username: string,
+  token?: string
+): Promise<PublicLanguageStats> {
+  const counts = new Map<string, number>();
+  const seenPages = new Set<string>();
+  let url = `${GITHUB_API}/users/${encodeURIComponent(username)}/repos?type=owner&sort=pushed&direction=desc&per_page=100&page=1`;
+  let complete = false;
+
+  for (let page = 0; page <= MAX_PUBLIC_LANGUAGE_EXTRA_PAGES; page++) {
+    seenPages.add(url);
+    try {
+      const res = await ghFetch(url, token);
+      if (!res.ok) throw new Error("Public languages unavailable");
+
+      const repos = (await res.json()) as Array<{ language: string | null }>;
+      for (const repo of repos) {
+        if (repo.language) {
+          counts.set(repo.language, (counts.get(repo.language) ?? 0) + 1);
+        }
+      }
+
+      const next = res.headers
+        ?.get("link")
+        ?.match(/<([^>]+)>\s*;\s*rel="next"/i);
+      if (!next) {
+        complete = true;
+        break;
+      }
+      if (res.headers.get("x-ratelimit-remaining") === "0") break;
+
+      // Never send the caller's token to another origin. Repeated URLs
+      // would double-count the same repositories.
+      if (!URL.canParse(next[1])) break;
+      const nextUrl = new URL(next[1]);
+      if (nextUrl.origin !== GITHUB_API || seenPages.has(nextUrl.toString())) {
+        break;
+      }
+      url = nextUrl.toString();
+    } catch (error) {
+      if (page === 0) throw error;
+      break;
+    }
+  }
+
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  const topLanguages =
+    total === 0
+      ? []
+      : [...counts.entries()]
+          .map(([name, count]) => ({
+            name,
+            count,
+            percentage: Math.round((count / total) * 1000) / 10,
+          }))
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+          .slice(0, 5);
+
+  return {
+    topLanguages,
+    ...(complete ? {} : { topLanguagesSampleSize: total }),
+  };
+}
+
+/**
+ * Fetches the top programming languages from the user's public repositories.
+ * Array-only callers have no way to display partial coverage, so reject
+ * incomplete samples; the public profile uses fetchPublicLanguageStats.
  */
 export async function fetchPublicTopLanguages(
   username: string,
   token?: string
 ): Promise<PublicLanguage[]> {
-  const res = await ghFetch(
-    `${GITHUB_API}/users/${username}/repos?sort=updated&per_page=30`,
-    token
-  );
-
-  if (!res.ok) throw new Error("Public languages unavailable");
-
-  const repos = (await res.json()) as Array<{ language: string | null }>;
-  const counts: Record<string, number> = {};
-
-  for (const repo of repos) {
-    if (repo.language) {
-      counts[repo.language] = (counts[repo.language] ?? 0) + 1;
-    }
+  const stats = await fetchPublicLanguageStats(username, token);
+  if (stats.topLanguagesSampleSize !== undefined) {
+    throw new Error("Public languages incomplete");
   }
-
-  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
-  if (total === 0) return [];
-
-  return Object.entries(counts)
-    .map(([name, count]) => ({
-      name,
-      count,
-      percentage: Math.round((count / total) * 1000) / 10,
-    }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 5);
+  return stats.topLanguages;
 }
 
 /**
@@ -332,7 +391,6 @@ export async function fetchPublicPullRequests(
 }
 
 const PROFILE_WINDOW_DAYS = 30;
-const MAX_PUBLIC_LANGUAGE_EXTRA_PAGES = 5;
 
 /** Streak freeze days a member has used; they keep a streak alive. */
 async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
@@ -554,6 +612,7 @@ export async function fetchPublicProfile(
           contributions: stats.contributions,
           streak,
           topLanguages: stats.topLanguages,
+          topLanguagesSampleSize: undefined,
           pullRequests: stats.pullRequests,
         };
       })
@@ -566,7 +625,7 @@ export async function fetchPublicProfile(
           PROFILE_WINDOW_DAYS
         ),
         fetchPublicStreak(user.github_login, user),
-        fetchPublicTopLanguages(user.github_login),
+        fetchPublicLanguageStats(user.github_login),
         fetchPublicPullRequests(user.github_login),
       ]).then(
         ([
@@ -574,7 +633,7 @@ export async function fetchPublicProfile(
           repos,
           contributions,
           streak,
-          topLanguages,
+          languageStats,
           pullRequests,
         ]) => ({
           publicGists,
@@ -582,7 +641,7 @@ export async function fetchPublicProfile(
           repos,
           contributions,
           streak,
-          topLanguages,
+          ...languageStats,
           pullRequests,
         })
       );
@@ -615,6 +674,7 @@ export async function fetchPublicProfile(
     contributions,
     streak,
     topLanguages,
+    topLanguagesSampleSize,
     pullRequests,
   } = stats;
 
@@ -664,6 +724,7 @@ export async function fetchPublicProfile(
     contributions,
     streak,
     topLanguages,
+    ...(topLanguagesSampleSize !== undefined ? { topLanguagesSampleSize } : {}),
     pullRequests,
     achievements: achievementsCache.achievements,
     achievementsError: achievementsCache.error,

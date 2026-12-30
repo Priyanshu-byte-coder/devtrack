@@ -2173,6 +2173,9 @@
       "errorRetryFallback": "Não foi possível enviar sua mensagem agora. Tente novamente."
     }
   },
+  "publicProfile": {
+    "partialLanguages": "Distribuição de linguagens incompleta. Baseada em {count, plural, one {# repositório} other {# repositórios}} com uma linguagem detectada."
+  },
   "claim": {
     "pageTitle": "Reivindique seu perfil",
     "eyebrow": "Reivindique seu perfil",

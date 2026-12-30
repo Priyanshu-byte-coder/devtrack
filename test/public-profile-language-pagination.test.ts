@@ -8,6 +8,7 @@ vi.mock("@/lib/github-request", () => ({
 
 import {
   fetchProfileStatsGraphql,
+  fetchPublicTopLanguages,
   fetchPublicPullRequests,
 } from "@/lib/public-profile-data";
 
@@ -30,7 +31,7 @@ function baseUser(repositories: {
   };
 }
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => githubRequestMock.mockReset());
 
 describe("public profile language pagination", () => {
   it("counts public PRs through Search even when a server token is available", async () => {
@@ -193,5 +194,171 @@ describe("public profile language pagination", () => {
     expect(stats?.topLanguages).toEqual([
       { name: "Go", count: 1, percentage: 100 },
     ]);
+  });
+});
+
+describe("REST public profile language pagination", () => {
+  const nextPageHeader = (page: number) =>
+    `<https://api.github.com/users/alice/repos?sort=pushed&per_page=100&page=${page}>; rel="next"`;
+
+  function restPage(
+    languages: Array<string | null>,
+    link?: string,
+    remaining?: string
+  ) {
+    return Response.json(
+      languages.map((language) => ({ language })),
+      {
+        headers: {
+          ...(link ? { Link: link } : {}),
+          ...(remaining ? { "X-RateLimit-Remaining": remaining } : {}),
+        },
+      }
+    );
+  }
+
+  it("includes all pages and matches GraphQL for the reported 80 repositories", async () => {
+    const rust = Array<string>(30).fill("Rust");
+    const go = Array<string>(50).fill("Go");
+    githubRequestMock
+      .mockResolvedValueOnce(restPage(rust, nextPageHeader(2)))
+      .mockResolvedValueOnce(restPage(go))
+      .mockResolvedValueOnce(
+        response({
+          user: baseUser({
+            nodes: [...rust, ...go].map((name) => ({
+              primaryLanguage: { name },
+            })),
+          }),
+        })
+      );
+
+    const languages = await fetchPublicTopLanguages("alice");
+    expect(languages).toEqual([
+      { name: "Go", count: 50, percentage: 62.5 },
+      { name: "Rust", count: 30, percentage: 37.5 },
+    ]);
+    const graph = await fetchProfileStatsGraphql("alice", "token");
+    expect(languages).toEqual(graph?.topLanguages);
+    expect(githubRequestMock).toHaveBeenCalledTimes(3);
+    for (const [url, options] of githubRequestMock.mock.calls.slice(0, 2)) {
+      const query = new URL(url).searchParams;
+      expect(query.get("per_page")).toBe("100");
+      expect(query.get("sort")).toBe("pushed");
+      expect(options.headers.Authorization).toBeUndefined();
+    }
+    expect(
+      new URL(githubRequestMock.mock.calls[1][0]).searchParams.get("page")
+    ).toBe("2");
+  });
+
+  it("does not fetch another page for a full final page with no next link", async () => {
+    githubRequestMock.mockResolvedValueOnce(
+      restPage(
+        Array<string>(100).fill("Go"),
+        '<https://api.github.com/users/alice/repos?page=1>; rel="first"'
+      )
+    );
+
+    await expect(fetchPublicTopLanguages("alice")).resolves.toEqual([
+      { name: "Go", count: 100, percentage: 100 },
+    ]);
+    expect(githubRequestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores missing languages and uses the GraphQL alphabetical tie-breaker", async () => {
+    githubRequestMock
+      .mockResolvedValueOnce(restPage(["Rust", null, "Go"], nextPageHeader(2)))
+      .mockResolvedValueOnce(
+        restPage(["TypeScript", "Rust", null, "Go", "Zig", "C", "Python"])
+      );
+
+    await expect(fetchPublicTopLanguages("alice", "token")).resolves.toEqual([
+      { name: "Go", count: 2, percentage: 25 },
+      { name: "Rust", count: 2, percentage: 25 },
+      { name: "C", count: 1, percentage: 12.5 },
+      { name: "Python", count: 1, percentage: 12.5 },
+      { name: "TypeScript", count: 1, percentage: 12.5 },
+    ]);
+    for (const [, options] of githubRequestMock.mock.calls) {
+      expect(options.headers.Authorization).toBe("Bearer token");
+    }
+  });
+
+  it("returns an empty array for an empty language collection", async () => {
+    githubRequestMock.mockResolvedValueOnce(restPage([null, null]));
+    await expect(fetchPublicTopLanguages("alice")).resolves.toEqual([]);
+    expect(githubRequestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("caps requests at six pages and rejects incomplete array-only results", async () => {
+    for (let page = 1; page <= 6; page++) {
+      githubRequestMock.mockResolvedValueOnce(
+        restPage(
+          Array<string>(100).fill(page === 1 ? "Go" : "Rust"),
+          nextPageHeader(page + 1)
+        )
+      );
+    }
+
+    await expect(fetchPublicTopLanguages("alice")).rejects.toThrow(
+      "Public languages incomplete"
+    );
+    expect(githubRequestMock).toHaveBeenCalledTimes(6);
+  });
+
+  it("rejects incomplete array-only results on later-page HTTP failure", async () => {
+    githubRequestMock
+      .mockResolvedValueOnce(restPage(["Go"], nextPageHeader(2)))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+
+    await expect(fetchPublicTopLanguages("alice")).rejects.toThrow(
+      "Public languages incomplete"
+    );
+    expect(githubRequestMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects incomplete array-only results when a later request throws", async () => {
+    githubRequestMock
+      .mockResolvedValueOnce(restPage(["Go"], nextPageHeader(2)))
+      .mockRejectedValueOnce(new Error("GitHub is unavailable"));
+
+    await expect(fetchPublicTopLanguages("alice")).rejects.toThrow(
+      "Public languages incomplete"
+    );
+    expect(githubRequestMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops after a successful page if GitHub's remaining rate limit is zero", async () => {
+    githubRequestMock.mockResolvedValueOnce(
+      restPage(["Go"], nextPageHeader(2), "0")
+    );
+
+    await expect(fetchPublicTopLanguages("alice")).rejects.toThrow(
+      "Public languages incomplete"
+    );
+    expect(githubRequestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects if the first page fails rather than returning false zeroes", async () => {
+    githubRequestMock.mockResolvedValueOnce(
+      new Response(null, { status: 503 })
+    );
+
+    await expect(fetchPublicTopLanguages("alice")).rejects.toThrow(
+      "Public languages unavailable"
+    );
+    expect(githubRequestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not follow an arbitrary host from the Link header", async () => {
+    githubRequestMock.mockResolvedValueOnce(
+      restPage(["Go"], '<https://evil.example/repos?page=2>; rel="next"')
+    );
+
+    await expect(fetchPublicTopLanguages("alice", "token")).rejects.toThrow(
+      "Public languages incomplete"
+    );
+    expect(githubRequestMock).toHaveBeenCalledTimes(1);
   });
 });

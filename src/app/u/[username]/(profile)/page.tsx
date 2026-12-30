@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
 import { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import Link from "@/components/Link";
 import { buttonVariants } from "@/components/ui/button";
 import Image from "next/image";
@@ -335,6 +336,12 @@ export default async function PublicProfilePage({
   const showContributions = widgets.includes("contributions");
   const showLanguages = widgets.includes("languages");
   const showPRs = widgets.includes("prs");
+  const languageSampleWarning =
+    showLanguages && profile.topLanguagesSampleSize !== undefined
+      ? (await getTranslations("publicProfile"))("partialLanguages", {
+          count: profile.topLanguagesSampleSize,
+        })
+      : null;
 
   const memberSinceFormatted = profile.memberSince
     ? new Date(profile.memberSince).toLocaleDateString("en-US", {
@@ -563,11 +570,16 @@ export default async function PublicProfilePage({
         )}
 
         {/* Languages (gated) */}
-        {showLanguages && profile.topLanguages.length > 0 && (
-          <div className="mt-6">
-            <PublicLanguageBreakdown languages={profile.topLanguages} />
-          </div>
-        )}
+        {showLanguages &&
+          (profile.topLanguages.length > 0 ||
+            languageSampleWarning !== null) && (
+            <div className="mt-6">
+              <PublicLanguageBreakdown
+                languages={profile.topLanguages}
+                sampleWarning={languageSampleWarning}
+              />
+            </div>
+          )}
 
         {/* Pull Requests (gated) */}
         {showPRs && (
@@ -824,14 +836,21 @@ function PublicStreakTracker({
 
 function PublicLanguageBreakdown({
   languages,
+  sampleWarning,
 }: {
   languages: Array<{ name: string; count: number; percentage: number }>;
+  sampleWarning: string | null;
 }) {
   return (
     <div className="px-frame bg-[var(--card)] p-6">
       <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
         Top Languages
       </h2>
+      {sampleWarning !== null && (
+        <p className="mb-4 text-sm text-[var(--muted-foreground)]">
+          {sampleWarning}
+        </p>
+      )}
       <div className="space-y-3">
         {languages.map((lang) => (
           <div key={lang.name}>
