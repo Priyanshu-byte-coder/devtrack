@@ -934,6 +934,76 @@
     "empty": "अभी तक कोई सार्वजनिक GitHub उपलब्धियां उपलब्ध नहीं हैं।",
     "badgeAlt": "{title} GitHub उपलब्धि बैज"
   },
+  "badges": {
+    "title": "हॉल ऑफ फेम",
+    "count": "{total, number} में से <b>{won, number}</b> बैज स्तर",
+    "closest": "सबसे करीब",
+    "locked": "लॉक है",
+    "complete": "सबसे ऊंचा स्तर मिल गया",
+    "completed": "{badge}: सबसे ऊंचा स्तर मिल गया",
+    "progressTo": "{badge}: {tier} की ओर प्रगति",
+    "stripTitle": "आपके अगले बैज",
+    "seeAll": "सभी {count, number} बैज देखें",
+    "joinToStart": "लीडरबोर्ड में शामिल होते ही आपके बैज की गिनती शुरू हो जाती है।",
+    "name": {
+      "commits": "कमिट",
+      "prs": "पुल रिक्वेस्ट",
+      "reviews": "रिव्यू",
+      "streak": "सबसे लंबी स्ट्रीक",
+      "opensource": "ओपन सोर्स",
+      "rank": "सबसे अच्छी रैंक",
+      "activeDays": "पूरे साल",
+      "repos": "खोजी",
+      "owners": "टीम प्लेयर",
+      "stars": "बड़ी लीग",
+      "level": "लेवल"
+    },
+    "about": {
+      "commits": "अब तक के सभी कमिट",
+      "prs": "अब तक की सभी पुल रिक्वेस्ट",
+      "reviews": "अब तक के सभी कोड रिव्यू",
+      "streak": "लगातार सबसे ज्यादा दिन",
+      "opensource": "1,000+ स्टार वाले रिपॉजिटरी में मर्ज हुई पुल रिक्वेस्ट",
+      "rank": "सीजन बोर्ड पर सबसे अच्छी रैंक",
+      "activeDays": "एक साल में सबसे ज्यादा सक्रिय दिन",
+      "repos": "एक साल में सबसे ज्यादा रिपॉजिटरी में कमिट",
+      "owners": "1,000+ स्टार वाले रिपॉजिटरी के मालिक जिन्होंने आपका काम मर्ज किया",
+      "stars": "आपका काम मर्ज करने वाले सबसे बड़े रिपॉजिटरी के स्टार",
+      "level": "DevTrack लेवल"
+    },
+    "value": {
+      "commits": "{n, number}",
+      "prs": "{n, number}",
+      "reviews": "{n, number}",
+      "rank": "#{n, number}",
+      "level": "{n, number}",
+      "streak": "{n, number} <unit>दिन</unit>",
+      "activeDays": "{n, number} <unit>दिन</unit>",
+      "opensource": "{n, number} <unit>मर्ज</unit>",
+      "repos": "{n, number} <unit>रिपो</unit>",
+      "owners": "{n, number} <unit>मालिक</unit>",
+      "stars": "{n, number} <unit>स्टार</unit>"
+    },
+    "next": {
+      "commits": "{tier} के लिए {started, select, yes {और } other {}}{left, number} कमिट",
+      "prs": "{tier} के लिए {started, select, yes {और } other {}}{left, number} पुल रिक्वेस्ट",
+      "reviews": "{tier} के लिए {started, select, yes {और } other {}}{left, number} कोड रिव्यू",
+      "streak": "{tier} के लिए {target, number} दिन की स्ट्रीक",
+      "opensource": "{tier} के लिए 1,000+ स्टार वाले रिपो में {started, select, yes {और } other {}}{left, number} मर्ज PR",
+      "rank": "{tier} के लिए {target, plural, =1 {#1 पर पहुंचें} other {टॉप {target, number} में पहुंचें}}",
+      "activeDays": "{tier} के लिए एक साल में {target, number} सक्रिय दिन",
+      "repos": "{tier} के लिए एक साल में {target, number} रिपो में कमिट",
+      "owners": "{tier} के लिए 1,000+ स्टार वाले रिपो के {started, select, yes {और } other {}}{left, number} मालिक",
+      "stars": "{tier} के लिए {target, number}+ स्टार वाले रिपो में एक मर्ज PR",
+      "level": "{tier} के लिए {started, select, yes {और {left, number} लेवल} other {लेवल {target, number}}}"
+    },
+    "projects": {
+      "title": "ओपन सोर्स",
+      "about": "1,000+ स्टार वाले प्रोजेक्ट में योगदान दिया।",
+      "empty": "1,000+ स्टार वाले रिपॉजिटरी में अभी तक कोई पुल रिक्वेस्ट मर्ज नहीं हुई।",
+      "more": "+{count, number} और"
+    }
+  },
   "personality": {
     "header": {
       "title": "पर्सनालिटी",

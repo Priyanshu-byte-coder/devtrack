@@ -253,6 +253,26 @@ test("dashboard widgets render with mocked metrics", async ({ page }) => {
   });
 });
 
+test("the badge strip shows the three closest badges", async ({ page }) => {
+  await page.goto("/dashboard", { waitUntil: "load" });
+  const strip = page.getByRole("region", { name: "Your next badges" });
+  await expect(strip).toBeVisible({ timeout: 30000 });
+  await expect(strip.getByRole("listitem")).toHaveCount(3);
+  await expect(strip.getByRole("progressbar")).toHaveCount(3);
+  await expect(strip.getByText("Closest")).toHaveCount(1);
+  await expect(
+    strip.getByRole("link", { name: "See all 11 badges" })
+  ).toHaveAttribute("href", "/u/playwright-user#badges");
+
+  for (const width of [360, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  }
+});
+
 test("contribution graph range buttons request a new range", async ({
   page,
 }) => {

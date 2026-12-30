@@ -16,6 +16,18 @@ describe("stat visibility", () => {
     expect(visible(["streak", "contributions"])).not.toContain("opensource");
   });
 
+  it("hides numbers a hidden stat could be worked out from", () => {
+    const noCommits = visible(["streak", "opensource"]);
+    // A level is mostly commits; days and repositories are counted from them.
+    for (const id of ["level", "activeDays", "repos"]) {
+      expect(noCommits).not.toContain(id);
+    }
+    expect(visible(["contributions"])).not.toContain("activeDays");
+    const noOpenSource = visible(["streak", "contributions"]);
+    expect(noOpenSource).not.toContain("owners");
+    expect(noOpenSource).not.toContain("stars");
+  });
+
   it("always shows what the leaderboard shows: PRs, reviews and rank", () => {
     expect(visible([])).toEqual(["prs", "reviews", "rank"]);
   });

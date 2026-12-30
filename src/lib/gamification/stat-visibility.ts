@@ -9,20 +9,27 @@ export const DEFAULT_PUBLIC_WIDGETS: readonly PublicWidgetKey[] = [
 ];
 
 /**
- * The profile widget that covers each stat; hiding the widget hides the stat
+ * The profile widgets that cover each stat; hiding any of them hides the stat
  * on the trophy shelf, the share card and the README cards.
  *
- * Null: always shown to people on the leaderboard. That covers pull requests
+ * None: always shown to people on the leaderboard. That covers pull requests
  * and reviews too: their widget is off by default, so an unticked box doesn't
  * mean "hide this", and the leaderboard shows them anyway.
  */
-const STAT_WIDGET: Record<AchievementTrackId, PublicWidgetKey | null> = {
-  commits: "contributions",
-  streak: "streak",
-  opensource: "opensource",
-  prs: null,
-  reviews: null,
-  rank: null,
+const STAT_WIDGETS: Record<AchievementTrackId, readonly PublicWidgetKey[]> = {
+  commits: ["contributions"],
+  streak: ["streak"],
+  opensource: ["opensource"],
+  prs: [],
+  reviews: [],
+  rank: [],
+  // Counted from contributions, and shown beside the streak.
+  activeDays: ["contributions", "streak"],
+  repos: ["contributions"],
+  owners: ["opensource"],
+  stars: ["opensource"],
+  // Mostly commits, so a level would give away roughly how many.
+  level: ["contributions"],
 };
 
 /** `users.public_widgets` as stored, or the defaults when it isn't a list. */
@@ -36,6 +43,5 @@ export function isStatPublic(
   stat: AchievementTrackId,
   widgets: readonly string[]
 ): boolean {
-  const widget = STAT_WIDGET[stat];
-  return widget === null || widgets.includes(widget);
+  return STAT_WIDGETS[stat].every((widget) => widgets.includes(widget));
 }

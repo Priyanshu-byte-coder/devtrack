@@ -934,6 +934,76 @@
     "empty": "Nenhuma conquista pública do GitHub disponível ainda.",
     "badgeAlt": "Emblema de conquista do GitHub: {title}"
   },
+  "badges": {
+    "title": "Hall da Fama",
+    "count": "<b>{won, number}</b> de {total, number} níveis de insígnias",
+    "closest": "Mais perto",
+    "locked": "Bloqueada",
+    "complete": "Nível máximo alcançado",
+    "completed": "{badge}: nível máximo alcançado",
+    "progressTo": "{badge}: progresso até {tier}",
+    "stripTitle": "Suas próximas insígnias",
+    "seeAll": "Ver todas as {count, number} insígnias",
+    "joinToStart": "Suas insígnias começam a contar quando você entra no ranking.",
+    "name": {
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Revisões",
+      "streak": "Melhor sequência",
+      "opensource": "Código aberto",
+      "rank": "Melhor posição",
+      "activeDays": "O ano todo",
+      "repos": "Explorador",
+      "owners": "Em equipe",
+      "stars": "Liga principal",
+      "level": "Nível"
+    },
+    "about": {
+      "commits": "Commits de todos os tempos",
+      "prs": "Pull requests de todos os tempos",
+      "reviews": "Revisões de código de todos os tempos",
+      "streak": "Mais dias seguidos",
+      "opensource": "Pull requests mesclados em repositórios com mais de 1.000 estrelas",
+      "rank": "Melhor posição no ranking da temporada",
+      "activeDays": "Mais dias ativos em um ano",
+      "repos": "Mais repositórios com commits em um ano",
+      "owners": "Donos de repositórios com mais de 1.000 estrelas que mesclaram seu trabalho",
+      "stars": "Estrelas do maior repositório que mesclou seu trabalho",
+      "level": "Nível no DevTrack"
+    },
+    "value": {
+      "commits": "{n, number}",
+      "prs": "{n, number}",
+      "reviews": "{n, number}",
+      "rank": "#{n, number}",
+      "level": "{n, number}",
+      "streak": "{n, number} <unit>{n, plural, one {dia} other {dias}}</unit>",
+      "activeDays": "{n, number} <unit>{n, plural, one {dia} other {dias}}</unit>",
+      "opensource": "{n, number} <unit>{n, plural, one {mesclado} other {mesclados}}</unit>",
+      "repos": "{n, number} <unit>{n, plural, one {repositório} other {repositórios}}</unit>",
+      "owners": "{n, number} <unit>{n, plural, one {dono} other {donos}}</unit>",
+      "stars": "{n, number} <unit>{n, plural, one {estrela} other {estrelas}}</unit>"
+    },
+    "next": {
+      "commits": "{left, number} {left, plural, one {commit} other {commits}}{started, select, yes { a mais} other {}} para {tier}",
+      "prs": "{left, number} {left, plural, one {pull request} other {pull requests}}{started, select, yes { a mais} other {}} para {tier}",
+      "reviews": "{left, number} {left, plural, one {revisão de código} other {revisões de código}}{started, select, yes { a mais} other {}} para {tier}",
+      "streak": "Uma sequência de {target, number} dias para {tier}",
+      "opensource": "{left, number} {left, plural, one {PR mesclado} other {PRs mesclados}}{started, select, yes { a mais} other {}} em repositórios com mais de 1.000 estrelas para {tier}",
+      "rank": "{target, plural, =1 {Chegue ao #1} other {Entre no top {target, number}}} para {tier}",
+      "activeDays": "{target, number} dias ativos em um ano para {tier}",
+      "repos": "Commits em {target, number} repositórios em um ano para {tier}",
+      "owners": "{left, number} {left, plural, one {dono} other {donos}}{started, select, yes { a mais} other {}} de repositórios com mais de 1.000 estrelas para {tier}",
+      "stars": "Um PR mesclado em um repositório com {target, number} estrelas ou mais para {tier}",
+      "level": "{started, select, yes {{left, number} {left, plural, one {nível} other {níveis}} a mais} other {Nível {target, number}}} para {tier}"
+    },
+    "projects": {
+      "title": "Código aberto",
+      "about": "Contribuiu com projetos com mais de 1.000 estrelas.",
+      "empty": "Ainda não há pull requests mesclados em repositórios com mais de 1.000 estrelas.",
+      "more": "+{count, number}"
+    }
+  },
   "personality": {
     "header": {
       "title": "Personalidade",

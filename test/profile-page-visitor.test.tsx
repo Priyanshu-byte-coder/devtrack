@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   session: null as { githubLogin: string } | null,
   lookup: null as unknown,
   sharedStreak: vi.fn(),
+  sharedLevel: vi.fn(),
+  progress: null as unknown,
+  rankRow: null as unknown,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -30,11 +33,11 @@ vi.mock("@/lib/public-profile-cache", () => ({
     (mocks.lookup as { profile: unknown }).profile,
 }));
 vi.mock("@/lib/gamification/queries", () => ({
-  getProgressForLogin: async () => null,
+  getProgressForLogin: async () => mocks.progress,
   getScoreHistoryForLogin: async () => null,
 }));
 vi.mock("@/lib/gamification/live-rank", () => ({
-  getRankRow: async () => null,
+  getRankRow: async () => mocks.rankRow,
 }));
 vi.mock("@/lib/gamification/hall-of-fame", () => ({
   getHallOfFameForLogin: async () => null,
@@ -43,8 +46,15 @@ vi.mock("@/components/profile/YearWheel", () => ({ default: () => null }));
 vi.mock("@/components/GitHubAchievements", () => ({ default: () => null }));
 vi.mock("@/components/BadgeSection", () => ({ default: () => null }));
 vi.mock("@/components/ShareProfileSection", () => ({
-  default: ({ streak }: { streak: number }) => {
+  default: ({
+    streak,
+    rank,
+  }: {
+    streak: number;
+    rank: { level: number | null } | null;
+  }) => {
     mocks.sharedStreak(streak);
+    mocks.sharedLevel(rank?.level);
     return null;
   },
 }));
@@ -114,6 +124,9 @@ beforeEach(() => {
   mocks.session = null;
   mocks.lookup = { kind: "member", profile: HIDDEN_PROFILE };
   mocks.sharedStreak.mockClear();
+  mocks.sharedLevel.mockClear();
+  mocks.progress = null;
+  mocks.rankRow = null;
 });
 afterEach(cleanup);
 
@@ -146,6 +159,36 @@ describe("profile page", () => {
     expect(container.textContent).toContain("7,011 commits");
     expect(screen.getByLabelText(/^Commits per day/)).toBeTruthy();
   });
+
+  it.each([
+    { shown: true, publicWidgets: ["contributions"] as const },
+    { shown: false, publicWidgets: ["streak", "prs"] as const },
+  ])(
+    "shows XP and level only with contributions ($publicWidgets)",
+    async ({ shown, publicWidgets }) => {
+      mocks.lookup = {
+        kind: "member",
+        profile: filterPublicProfileData({
+          ...FULL_PROFILE,
+          publicWidgets: [...publicWidgets],
+        }),
+      };
+      mocks.progress = { xp: 9620, level: 22, tier: "gold" };
+      mocks.rankRow = {
+        rank: 3,
+        total: 50,
+        tier: "gold",
+        scoreV2: 640,
+        previousRank: null,
+        hasPrevious: false,
+        level: 22,
+      };
+      const { container } = await renderPage();
+      expect(/9,620 XP/.test(container.textContent ?? "")).toBe(shown);
+      expect(/Level \d/.test(container.textContent ?? "")).toBe(shown);
+      expect(mocks.sharedLevel).toHaveBeenCalledWith(shown ? 22 : null);
+    }
+  );
 
   it("asks signed-out visitors to join, after the hero", async () => {
     await renderPage();

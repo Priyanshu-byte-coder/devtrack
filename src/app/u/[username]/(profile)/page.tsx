@@ -46,6 +46,7 @@ import "@/components/profile/profile.css";
 import HallOfFame from "@/components/profile/HallOfFame";
 import { getHallOfFameForLogin } from "@/lib/gamification/hall-of-fame";
 import { rankMovement } from "@/lib/gamification/ranking";
+import { isStatPublic } from "@/lib/gamification/stat-visibility";
 import { SHARE_CARD_SIZE } from "@/lib/gamification/share-card";
 import { JsonLd, breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
 
@@ -342,6 +343,8 @@ export default async function PublicProfilePage({
   const showContributions = widgets.includes("contributions");
   const showLanguages = widgets.includes("languages");
   const showPRs = widgets.includes("prs");
+  // XP is mostly commits: with the public PR count it gives away the total.
+  const showLevel = isStatPublic("level", widgets);
 
   const memberSinceFormatted = profile.memberSince
     ? new Date(profile.memberSince).toLocaleDateString("en-US", {
@@ -418,7 +421,7 @@ export default async function PublicProfilePage({
           status={isOwner ? "This is you" : "DevTrack member"}
           bio={profile.bio}
           tier={tier}
-          xp={progress?.xp ?? null}
+          xp={showLevel ? (progress?.xp ?? null) : null}
           stats={stats}
           days={days}
           unit="commit"
@@ -576,7 +579,7 @@ export default async function PublicProfilePage({
                   rank: globalRank.rank,
                   total: globalRank.total,
                   tier: globalRank.tier,
-                  level: globalRank.level,
+                  level: showLevel ? globalRank.level : null,
                 }
               : null
           }

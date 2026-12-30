@@ -46,7 +46,7 @@ async function cardData(rawLogin: string): Promise<CardSource> {
   if (row) {
     // Without an answer, hide every stat the member could have hidden.
     const widgets = await getPublicWidgetsForLogin(login).catch(() => null);
-    const shown = (stat: "streak" | "commits" | "prs") =>
+    const shown = (stat: "streak" | "commits" | "prs" | "level") =>
       isStatPublic(stat, widgets ?? []) ? row[stat] : null;
     return {
       incomplete: widgets === null,
@@ -56,7 +56,7 @@ async function cardData(rawLogin: string): Promise<CardSource> {
       total: row.total,
       tier: row.tier,
       scoreV2: row.scoreV2,
-      level: row.level,
+      level: shown("level"),
       movement: rankMovement(
         row.rank,
         row.previousRank ?? undefined,
