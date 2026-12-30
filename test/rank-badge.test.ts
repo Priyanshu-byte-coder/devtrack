@@ -108,6 +108,7 @@ describe("pixel font", () => {
 
 const mocks = vi.hoisted(() => ({ getRankBadgeRow: vi.fn() }));
 vi.mock("@/lib/gamification/queries", () => ({
+  getPublicWidgetsForLogin: vi.fn(async () => ["contributions"]),
   getRankBadgeRow: mocks.getRankBadgeRow,
 }));
 
