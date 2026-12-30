@@ -988,6 +988,58 @@ body:has(.app-shell) .site-footer {
   animation: buddy-jump 0.42s steps(6, end) both;
 }
 
+/* Drawn in 3D he's bigger. The canvas around him leaves room to flip. */
+.buddy-dock[data-solid] {
+  --bit: 104px;
+}
+
+.buddy-dock[data-solid] .buddy-button {
+  width: calc(var(--bit) * 0.62);
+  height: var(--bit);
+  transform-origin: 50% 100%;
+}
+
+.buddy-dock[data-solid] .buddy-button > span:has(canvas) {
+  position: absolute;
+  inset: 0;
+}
+
+.buddy-dock[data-solid] .buddy-bob {
+  animation: none; /* he breathes by himself */
+}
+
+.buddy-dock[data-solid] .buddy-jump {
+  animation-timing-function: ease-out;
+}
+
+.buddy-dock[data-solid] .buddy-shadow {
+  width: calc(var(--bit) * 0.5);
+  height: 6px;
+  background: rgb(0 0 0 / 0.5);
+  filter: blur(3px);
+}
+
+.buddy-dock[data-away] {
+  visibility: hidden;
+}
+
+.buddy-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--bit) * 1.5);
+  height: calc(var(--bit) * 1.5);
+  max-width: none;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .buddy-dock[data-solid] {
+    --bit: 76px;
+  }
+}
+
 .buddy-shadow {
   position: absolute;
   left: 50%;
