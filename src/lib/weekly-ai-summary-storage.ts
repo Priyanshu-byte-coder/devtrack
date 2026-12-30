@@ -2,14 +2,17 @@
  * Browser-side copy of the last generated weekly AI summary.
  *
  * The generation cooldown belongs to the authenticated user,
- * while the generated text belongs to a specific account.
+ * while the generated text belongs to a specific account and UI language.
  * Legacy entries retain their cooldown but cannot be matched
  * to an account.
  */
+import { isValidLocale, type AppLocale } from "@/i18n/config";
+
 const KEY_PREFIX = "devtrack:weekly-ai-summary:";
 
 export interface WeeklySummaryIdentity {
   accountScope: string | null;
+  locale: AppLocale;
 }
 
 export interface StoredAiSummary {
@@ -30,9 +33,10 @@ function isValidIdentity(value: unknown): value is WeeklySummaryIdentity {
   const identity = value as Record<string, unknown>;
 
   return (
-    identity.accountScope === null ||
-    (typeof identity.accountScope === "string" &&
-      identity.accountScope.length > 0)
+    (identity.accountScope === null ||
+      (typeof identity.accountScope === "string" &&
+        identity.accountScope.length > 0)) &&
+    isValidLocale(identity.locale)
   );
 }
 
@@ -40,7 +44,11 @@ export function matchesSummaryIdentity(
   stored: WeeklySummaryIdentity | null,
   current: WeeklySummaryIdentity
 ): boolean {
-  return stored !== null && stored.accountScope === current.accountScope;
+  return (
+    stored !== null &&
+    stored.accountScope === current.accountScope &&
+    stored.locale === current.locale
+  );
 }
 
 export function storeAiSummary(

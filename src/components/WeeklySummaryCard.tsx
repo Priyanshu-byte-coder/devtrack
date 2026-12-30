@@ -2,7 +2,7 @@
 
 import { ChevronDown, Download, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useAccount } from "@/components/AccountContext";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
@@ -14,6 +14,7 @@ import {
   readStoredAiSummary,
   storeAiSummary,
 } from "@/lib/weekly-ai-summary-storage";
+import { isValidLocale, defaultLocale } from "@/i18n/config";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
 interface WeeklySummaryData {
@@ -63,6 +64,8 @@ export default function WeeklySummaryCard() {
 
 function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
   const t = useTranslations("activity.weeklySummary");
+  const rawLocale = useLocale();
+  const locale = isValidLocale(rawLocale) ? rawLocale : defaultLocale;
   const { selectedAccount } = useAccount();
   const [report, setReport] = useState<{
     accountScope: string | null;
@@ -116,6 +119,7 @@ function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
     summary.complete !== false &&
     matchesSummaryIdentity(ai.identity, {
       accountScope: selectedAccount,
+      locale,
     }) &&
     (!ai.rateLimitReset || ai.rateLimitReset.getTime() > Date.now())
       ? ai.text
@@ -126,6 +130,7 @@ function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
     !loading &&
     matchesSummaryIdentity(ai.errorIdentity, {
       accountScope: selectedAccount,
+      locale,
     })
       ? ai.error
       : null;
@@ -251,6 +256,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
 
     const identity: WeeklySummaryIdentity = {
       accountScope: selectedAccount,
+      locale,
     };
 
     setAi((prev) => ({
@@ -328,6 +334,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
     ai.loading,
     ai.rateLimitReset,
     githubLogin,
+    locale,
     t,
   ]);
 

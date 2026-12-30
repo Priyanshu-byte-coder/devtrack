@@ -12,10 +12,12 @@ const KEY = "devtrack:weekly-ai-summary:alice";
 
 const DEFAULT_IDENTITY: WeeklySummaryIdentity = {
   accountScope: null,
+  locale: "en",
 };
 
 const LINKED_IDENTITY: WeeklySummaryIdentity = {
   accountScope: "123456",
+  locale: "en",
 };
 
 describe("weekly AI summary storage", () => {
@@ -168,7 +170,14 @@ describe("weekly AI summary storage", () => {
     ).toBe(false);
   });
 
-  it.each([{ accountScope: 123456 }, { accountScope: "" }, {}, null])(
+  it.each([
+    { accountScope: 123456, locale: "en" },
+    { accountScope: "", locale: "en" },
+    { accountScope: null },
+    { accountScope: null, locale: "fr" },
+    {},
+    null,
+  ])(
     "rejects malformed report identity while preserving cooldown",
     (identity) => {
       window.localStorage.setItem(
@@ -190,14 +199,42 @@ describe("weekly AI summary storage", () => {
   it("distinguishes combined and organization-scoped reports", () => {
     const combined: WeeklySummaryIdentity = {
       accountScope: "combined",
+      locale: "en",
     };
 
     const organization: WeeklySummaryIdentity = {
       accountScope: "org:123456:my-org",
+      locale: "en",
     };
 
     expect(matchesSummaryIdentity(combined, organization)).toBe(false);
 
     expect(matchesSummaryIdentity(LINKED_IDENTITY, organization)).toBe(false);
+  });
+});
+
+describe("weekly AI summary locale identity", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("rejects a summary generated in another UI language", () => {
+    const hindi: WeeklySummaryIdentity = { accountScope: null, locale: "hi" };
+    expect(matchesSummaryIdentity(hindi, DEFAULT_IDENTITY)).toBe(false);
+    expect(matchesSummaryIdentity(hindi, { ...hindi })).toBe(true);
+  });
+
+  it("preserves the cooldown for entries stored before locale was recorded", () => {
+    window.localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        text: "Stored summary.",
+        rateLimitReset: IN_ONE_HOUR.toISOString(),
+        identity: { accountScope: null },
+      })
+    );
+    const stored = readStoredAiSummary("alice", NOW);
+    expect(stored?.identity).toBeNull();
+    expect(stored?.rateLimitReset).toEqual(IN_ONE_HOUR);
   });
 });
