@@ -7,6 +7,12 @@ import ProfileChips from "@/components/profile/ProfileChips";
 import RepoRows from "@/components/profile/RepoRows";
 import StreakBand from "@/components/profile/StreakBand";
 import ShareProfileSection from "@/components/ShareProfileSection";
+import CardFrame from "@/components/profile/CardFrame";
+import {
+  evaluateHallOfFame,
+  medalCount,
+} from "@/lib/gamification/achievements";
+import { SHARE_CARD_SIZE, ShareCard } from "@/lib/gamification/share-card";
 import type {
   GuestProfile,
   GuestScoreEstimate,
@@ -45,6 +51,12 @@ export default function GuestProfileView({
 
   const canonical = profile.login.toLowerCase();
   const { login, lifetime, streak } = profile;
+  // Without the all-time totals the count would be far too low.
+  const badgeTiers = profile.partial
+    ? 0
+    : medalCount(
+        evaluateHallOfFame({ ...lifetime, bestStreak: streak.longest })
+      );
 
   return (
     // data-guest-profile tells the page cache it may keep this for a week. A
@@ -101,11 +113,20 @@ export default function GuestProfileView({
 
       {/* The locked rank is the hook */}
       <section aria-labelledby="claim-heading" className="pf-claim">
-        <Padlock />
+        <CardFrame {...SHARE_CARD_SIZE} label={`@${login}'s card: rank locked`}>
+          <ShareCard data={{ state: "locked", login }} art="/og/art/ask.png" />
+        </CardFrame>
         <div>
           <h2 id="claim-heading" className="nd-h2">
+            <Padlock />
             Rank locked
           </h2>
+          {badgeTiers > 0 && (
+            <p className="pf-claim__start">
+              You would start with about <b>{badgeTiers}</b> badge{" "}
+              {badgeTiers === 1 ? "tier" : "tiers"}
+            </p>
+          )}
           <p>
             If you are @{login}, sign in with GitHub to see your rank
             {estimate && ` among ${fmt.format(estimate.total)} players`}, keep

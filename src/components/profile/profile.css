@@ -873,21 +873,37 @@ li[data-tier="none"] .pf-shelf__value {
 /* ── Claim: the locked rank ── */
 .pf-claim {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: clamp(28px, 5vw, 76px);
+  gap: clamp(28px, 4vw, 60px);
   margin-top: clamp(36px, 5vw, 64px);
   font-size: 18px;
   line-height: 1.5;
 }
 
-.pf-claim svg {
-  width: clamp(130px, 17vw, 234px);
+.pf-claim h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.22em;
+  color: var(--c-gold);
+  font-size: clamp(50px, 5.6vw, 88px);
 }
 
-.pf-claim h2 {
+.pf-claim h2 svg {
+  flex: none;
+  width: 0.72em;
+}
+
+.nd .pf-claim .pf-claim__start {
+  margin-block: 18px 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.nd .pf-claim__start b {
+  margin-inline: 4px;
   color: var(--c-gold);
-  font-size: clamp(56px, 7.6vw, 112px);
+  font: 400 44px / 0.7 var(--font-game);
 }
 
 .pf-claim p {
@@ -903,12 +919,14 @@ li[data-tier="none"] .pf-shelf__value {
   line-height: 1.5;
 }
 
-@media (max-width: 599px) {
+@media (max-width: 899px) {
   .pf-claim {
     grid-template-columns: 1fr;
-    gap: 22px;
+    gap: 26px;
   }
+}
 
+@media (max-width: 599px) {
   .pf-numbers {
     display: grid;
     grid-template-columns: 1fr 1fr;
