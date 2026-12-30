@@ -254,8 +254,8 @@ export async function GET(req: NextRequest) {
             stars: repoData.stargazers_count,
             forks: repoData.forks_count,
             openIssues,
-            watchers:
-              repoData.subscribers_count || repoData.watchers_count || 0,
+            // GitHub's legacy watchers_count mirrors stars, not subscribers.
+            watchers: repoData.subscribers_count ?? 0,
             license: repoData.license?.name || "No License",
             defaultBranch: repoData.default_branch,
             createdAt: repoData.created_at,
