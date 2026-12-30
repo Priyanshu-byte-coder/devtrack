@@ -21,7 +21,10 @@
     "allBadges": "सभी बैज",
     "copyAll": "सभी कॉपी करें",
     "copyReadmeSnippet": "README स्निपेट कॉपी करें",
-    "copyMarkdownFailed": "Markdown कॉपी नहीं हो सका। कृपया इसे मैन्युअल रूप से कॉपी करें।"
+    "copyMarkdownFailed": "Markdown कॉपी नहीं हो सका। कृपया इसे मैन्युअल रूप से कॉपी करें।",
+    "skipToContent": "मुख्य सामग्री पर जाएं",
+    "backToTop": "ऊपर जाएं",
+    "offline": "ऑफ़लाइन। सहेजा गया डेटा दिख रहा है।"
   },
   "navigation": {
     "main": "मुख्य नेविगेशन",
@@ -2540,5 +2543,15 @@
       "saveFailed": "आपकी योजना सहेजी नहीं जा सकी। फिर से कोशिश करें।",
       "tryAgain": "फिर से कोशिश करें"
     }
+  },
+  "celebration": {
+    "tierUp": "टियर बढ़ा!",
+    "levelUp": "लेवल बढ़ा!",
+    "reachedTier": "आप {tier} टियर पर पहुंच गए",
+    "reachedLevel": "आप लेवल {level} पर पहुंच गए",
+    "levelChange": "LV {from} → LV {to}",
+    "shareCard": "मेरा कार्ड शेयर करें",
+    "addToReadme": "README में जोड़ें",
+    "close": "बंद करें"
   }
 }

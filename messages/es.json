@@ -21,7 +21,10 @@
     "allBadges": "Todas las insignias",
     "copyAll": "Copiar todo",
     "copyReadmeSnippet": "Copiar fragmento del README",
-    "copyMarkdownFailed": "No se pudo copiar el Markdown. Cópialo manualmente."
+    "copyMarkdownFailed": "No se pudo copiar el Markdown. Cópialo manualmente.",
+    "skipToContent": "Saltar al contenido principal",
+    "backToTop": "Volver arriba",
+    "offline": "Sin conexión. Mostramos datos guardados."
   },
   "navigation": {
     "main": "Navegación principal",
@@ -2540,5 +2543,15 @@
       "saveFailed": "No se pudo guardar tu plan. Inténtalo de nuevo.",
       "tryAgain": "Intentar de nuevo"
     }
+  },
+  "celebration": {
+    "tierUp": "¡Nuevo nivel!",
+    "levelUp": "¡Subes de nivel!",
+    "reachedTier": "Has llegado al nivel {tier}",
+    "reachedLevel": "Has llegado al nivel {level}",
+    "levelChange": "LV {from} → LV {to}",
+    "shareCard": "Compartir mi tarjeta",
+    "addToReadme": "Añadir al README",
+    "close": "Cerrar"
   }
 }
