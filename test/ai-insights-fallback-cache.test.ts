@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   metrics: vi.fn(),
   groq: vi.fn(),
   quota: vi.fn(),
+  refund: vi.fn(),
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -23,7 +24,7 @@ vi.mock("@/lib/ai-prompts", () => ({
 }));
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: mocks.quota,
-  refundAiQuota: vi.fn(),
+  refundAiQuota: mocks.refund,
 }));
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: mocks.groq }));
 vi.mock("@/lib/insight-metrics", () => ({
@@ -41,29 +42,32 @@ declare global {
     Map<string, { value: unknown; expiresAt: number }> | undefined;
 }
 
-function cacheMiss() {
-  const upsert = vi.fn().mockResolvedValue({ error: null });
-  const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
-  const chain = {
-    eq: () => chain,
-    gte: () => chain,
-    order: () => chain,
-    limit: () => ({ maybeSingle }),
-  };
+function setupEmptyCache() {
+  // Keep the last write so repeated requests exercise the route's expiry filter.
+  type Row = { content: unknown; generated_at: string; expires_at: string };
+  let row: Row | null = null;
+  const upsert = vi.fn(async (value: Row) => {
+    row = value;
+    return { error: null };
+  });
   // The route also reads the saved time zone from `users`; none is saved here.
-  mocks.supabaseFrom.mockImplementation((table: string) =>
-    table === "users"
-      ? supabaseQueryStub({ data: null, error: null })
-      : { select: () => chain, upsert }
-  );
+  mocks.supabaseFrom.mockImplementation((table: string) => {
+    if (table === "users")
+      return supabaseQueryStub({ data: null, error: null });
+    const query = supabaseQueryStub({ data: row, error: null });
+    query.upsert = upsert;
+    query.gte = (column: string, cutoff: string) => {
+      expect(column).toBe("expires_at");
+      const data = row && row.expires_at >= cutoff ? row : null;
+      return supabaseQueryStub({ data, error: null });
+    };
+    return query;
+  });
   return upsert;
 }
 
-function ttlOf(upsert: ReturnType<typeof vi.fn>): number {
-  const row = upsert.mock.calls[0][0] as {
-    generated_at: string;
-    expires_at: string;
-  };
+function ttlOf(upsert: ReturnType<typeof setupEmptyCache>): number {
+  const row = upsert.mock.calls[0][0];
   return Date.parse(row.expires_at) - Date.parse(row.generated_at);
 }
 
@@ -79,6 +83,7 @@ async function run(type = "weekly_summary", accountId?: string) {
 describe("GET /api/ai-insights — caching when the AI summary fails", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.groq.mockReset();
     globalThis.metricsMemoryCache?.clear();
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -105,7 +110,7 @@ describe("GET /api/ai-insights — caching when the AI summary fails", () => {
   });
 
   it("caches a successful AI summary for 24 hours", async () => {
-    const upsert = cacheMiss();
+    const upsert = setupEmptyCache();
     mocks.groq.mockResolvedValue(
       Response.json({ choices: [{ message: { content: "Nice week." } }] })
     );
@@ -114,48 +119,80 @@ describe("GET /api/ai-insights — caching when the AI summary fails", () => {
     expect(ttlOf(upsert)).toBe(DAY);
   });
 
-  it("caches only briefly when Groq returns an error", async () => {
-    const upsert = cacheMiss();
-    mocks.groq.mockResolvedValue(new Response("rate limited", { status: 429 }));
-    const body = await (await run()).json();
-    expect(body.data.aiSummary).toBeNull();
-    expect(ttlOf(upsert)).toBeLessThanOrEqual(15 * 60 * 1000);
-  });
+  for (const accountId of [undefined, "combined"]) {
+    const reply = (content: string) =>
+      Response.json({ choices: [{ message: { content } }] });
+    it.each([
+      ["HTTP 503", () => new Response(null, { status: 503 })],
+      ["HTTP 429", () => new Response(null, { status: 429 })],
+      [
+        "a timeout",
+        () => Promise.reject(new DOMException("timed out", "TimeoutError")),
+      ],
+      ["an empty reply", () => reply("")],
+      ["whitespace", () => reply(" \t\n ")],
+      ["missing choices", () => Response.json({ choices: [] })],
+    ] as const)(
+      `retries after 10 minutes for ${accountId ?? "primary"} when Groq returns %s`,
+      async (_, failure) => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        setupEmptyCache();
+        mocks.groq
+          .mockImplementationOnce(failure)
+          .mockResolvedValueOnce(reply("  Nice week.\n"));
+        const read = async () =>
+          (await run("weekly_summary", accountId)).json();
 
-  it("caches only briefly when the Groq call throws (e.g. timeout)", async () => {
-    const upsert = cacheMiss();
-    mocks.groq.mockRejectedValue(new DOMException("timed out", "TimeoutError"));
-    await run();
-    expect(ttlOf(upsert)).toBeLessThanOrEqual(15 * 60 * 1000);
-  });
+        expect(await read()).toMatchObject({
+          cached: false,
+          data: { aiSummary: null },
+        });
+        expect(mocks.refund).toHaveBeenCalledWith("1");
 
-  it("treats a blank AI response as a failure", async () => {
-    const upsert = cacheMiss();
-    mocks.groq.mockResolvedValue(
-      Response.json({ choices: [{ message: { content: "   " } }] })
+        const expiresAt = Date.now() + FALLBACK_TTL;
+        vi.setSystemTime(expiresAt - 1);
+        expect(await read()).toMatchObject({
+          cached: true,
+          data: { aiSummary: null },
+        });
+        expect(mocks.groq).toHaveBeenCalledTimes(1);
+        expect(mocks.quota).toHaveBeenCalledTimes(1);
+
+        vi.setSystemTime(expiresAt + 1);
+        expect(await read()).toMatchObject({
+          cached: false,
+          data: { aiSummary: "Nice week." },
+        });
+
+        vi.advanceTimersByTime(DAY - 1);
+        expect(await read()).toMatchObject({
+          cached: true,
+          data: { aiSummary: "Nice week." },
+        });
+        expect(mocks.groq).toHaveBeenCalledTimes(2);
+        expect(mocks.quota).toHaveBeenCalledTimes(2);
+        expect(mocks.refund).toHaveBeenCalledTimes(1);
+      }
     );
-    const body = await (await run()).json();
-    expect(body.data.aiSummary).toBeNull();
-    expect(ttlOf(upsert)).toBeLessThanOrEqual(15 * 60 * 1000);
-  });
+  }
 
   it("keeps the 24 hour cache when AI is not configured", async () => {
     vi.stubEnv("GROQ_API_KEY", "");
-    const upsert = cacheMiss();
+    const upsert = setupEmptyCache();
     await run();
     expect(mocks.groq).not.toHaveBeenCalled();
     expect(ttlOf(upsert)).toBe(DAY);
   });
 
   it("keeps the 24 hour cache for non-summary insight types", async () => {
-    const upsert = cacheMiss();
+    const upsert = setupEmptyCache();
     await run("pattern");
     expect(mocks.groq).not.toHaveBeenCalled();
     expect(ttlOf(upsert)).toBe(DAY);
   });
 
   it("degrades gracefully to rule-based insights and brief cache when AI quota blocks", async () => {
-    const upsert = cacheMiss();
+    const upsert = setupEmptyCache();
     mocks.quota.mockResolvedValue(
       Response.json({ error: "AI usage limit reached" }, { status: 429 })
     );
@@ -169,7 +206,7 @@ describe("GET /api/ai-insights — caching when the AI summary fails", () => {
   });
 
   it("caches a truncated AI summary for 10 minutes in Supabase ai_insights", async () => {
-    const upsert = cacheMiss();
+    const upsert = setupEmptyCache();
     mocks.groq.mockResolvedValue(
       Response.json({
         choices: [
@@ -188,7 +225,7 @@ describe("GET /api/ai-insights — caching when the AI summary fails", () => {
   it("applies 24 hours for complete summaries and 10 minutes for truncated summaries in scoped metrics-cache", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-01T00:00:00.000Z"));
-    cacheMiss();
+    setupEmptyCache();
 
     mocks.groq.mockResolvedValueOnce(
       Response.json({
