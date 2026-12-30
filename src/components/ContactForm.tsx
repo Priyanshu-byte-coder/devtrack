@@ -121,7 +121,6 @@ export default function ContactForm() {
   return (
     <form className="ct-form" onSubmit={handleSubmit} noValidate>
       <h2 className="nd-h3">{t("heading")}</h2>
-      <p>{t("description")}</p>
 
       <div className="ct-fields">
         {/* Honeypot field - completely hidden from human users */}
