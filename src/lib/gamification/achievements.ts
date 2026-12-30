@@ -41,6 +41,11 @@ export interface AchievementTrack {
   better: "max" | "min";
   /** On the README cards too, which have room for six tracks. */
   core: boolean;
+  /**
+   * A best-ever number: being near the next tier once doesn't make it near
+   * now. A 29-day record still needs a whole new run to reach 30.
+   */
+  record?: boolean;
 }
 
 export const ACHIEVEMENT_TRACKS: readonly AchievementTrack[] = [
@@ -79,6 +84,7 @@ export const ACHIEVEMENT_TRACKS: readonly AchievementTrack[] = [
     thresholds: [7, 14, 30, 60, 100, 200],
     better: "max",
     core: true,
+    record: true,
   },
   {
     id: "opensource",
@@ -97,6 +103,7 @@ export const ACHIEVEMENT_TRACKS: readonly AchievementTrack[] = [
     thresholds: [100, 50, 25, 10, 3, 1],
     better: "min",
     core: true,
+    record: true,
   },
   {
     id: "activeDays",
@@ -133,6 +140,7 @@ export const ACHIEVEMENT_TRACKS: readonly AchievementTrack[] = [
     thresholds: [1000, 5000, 10000, 25000, 50000, 100000],
     better: "max",
     core: false,
+    record: true,
   },
   {
     id: "level",
@@ -247,20 +255,23 @@ export function evaluateHallOfFame(
 }
 
 /**
- * The same tracks with the one closest to its next tier first. Tracks at
- * zero, or without a number, come after every started one, and finished ones
- * last; ties keep catalog order.
+ * The same tracks with the one closest to its next tier first. Records come
+ * after the numbers that build up, then tracks at zero or without a number,
+ * and finished ones last; ties keep catalog order.
  */
 export function byCloseness(results: TrackResult[]): TrackResult[] {
-  const closeness = (r: TrackResult) =>
-    !r.next ? -2 : r.value ? r.progress : -1;
+  const closeness = (r: TrackResult) => {
+    if (!r.next) return -3;
+    if (!r.value) return -2;
+    return r.track.record ? r.progress - 1 : r.progress;
+  };
   return [...results].sort((a, b) => closeness(b) - closeness(a));
 }
 
-/** The track closest to its next tier, or null when none has begun. */
+/** The track closest to its next tier, or null when none is under way. */
 export function closestBadge(results: TrackResult[]): TrackResult | null {
   const first = byCloseness(results)[0];
-  return first?.next && first.value ? first : null;
+  return first?.next && first.value && !first.track.record ? first : null;
 }
 
 /** The tracks the README cards draw. */

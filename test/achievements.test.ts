@@ -207,6 +207,33 @@ describe("closestBadge", () => {
     expect(closestBadge(results)?.track.id).toBe("reviews");
   });
 
+  it("passes over records, however near they once were", () => {
+    const results = evaluateHallOfFame({
+      ...zero,
+      commits: 480, // 95% of the way to silver
+      bestStreak: 29, // 94% to gold, but the next run starts at day one
+      bestRank: 11, // 93% to platinum, on a season that may be over
+      topRepoStars: 4900, // 98% to silver, but no work closes that gap
+    });
+    expect(byCloseness(results).map((r) => r.track.id)).toEqual([
+      "commits",
+      "stars",
+      "streak",
+      "rank",
+      "prs",
+      "reviews",
+      "opensource",
+      "activeDays",
+      "repos",
+      "owners",
+      "level",
+    ]);
+    expect(closestBadge(results)?.track.id).toBe("commits");
+    expect(
+      closestBadge(evaluateHallOfFame({ ...zero, topRepoStars: 4900 }))
+    ).toBeNull();
+  });
+
   it("is null when nothing has begun, or everything is won", () => {
     expect(closestBadge(evaluateHallOfFame(zero))).toBeNull();
     expect(
