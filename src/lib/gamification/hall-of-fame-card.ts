@@ -328,30 +328,34 @@ export function renderHallOfFameCard(
   parts.push(
     tile(PAD, 18, 52, images.avatar, login.charAt(0).toUpperCase(), p)
   );
-  parts.push(t("DEVTRACK HALL OF FAME", PAD + 66, 16, 2, p.accent));
-  const handle = `@${login}`;
-  const handleRoom = 420;
-  const handleScale = w(handle, 3) <= handleRoom ? 3 : 2;
-  parts.push(
-    t(handle, PAD + 66, handleScale === 3 ? 43 : 46, handleScale, p.fg)
-  );
-
+  // Level and rank share the top row with the card's name, so the member's
+  // own name has the whole row below: GitHub names run to 39 characters.
+  const textX = PAD + 66;
+  const heading = "DEVTRACK HALL OF FAME";
+  parts.push(t(heading, textX, 16, 2, p.accent));
   const right = CARD_WIDTH - PAD;
+  const handle = `@${login}`;
+  const handleScale =
+    [3, 2].find((scale) => w(handle, scale) <= right - textX) ?? 1;
+  parts.push(t(handle, textX, 45 + (3 - handleScale) * 5, handleScale, p.fg));
+
   if (data.ranked && data.tier) {
-    parts.push(
-      chip(TIER_STYLE[data.tier].label.toUpperCase(), right, 14, data.tier)
+    const label = TIER_STYLE[data.tier].label.toUpperCase();
+    parts.push(chip(label, right, 13, data.tier));
+    const lineRight = right - w(label, 2) - 12 - 14;
+    const room = lineRight - (textX + w(heading, 2) + 20);
+    const level = data.level !== null ? `LV ${data.level}` : "";
+    const rank = data.rank !== null ? `RANK ${fmt(data.rank)}` : "";
+    const total = rank && data.total ? `/${fmt(data.total)}` : "";
+    const both = level && rank ? "  " : "";
+    // Everything if it fits, then without the total, then the rank alone.
+    const line = [level + both + rank + total, level + both + rank, rank].find(
+      (text) => w(text, 2) <= room
     );
-    const bits = [
-      data.level !== null ? `LV ${data.level}` : null,
-      data.rank !== null
-        ? `RANK ${fmt(data.rank)}${data.total ? `/${fmt(data.total)}` : ""}`
-        : null,
-    ].filter(Boolean) as string[];
-    const line = bits.join("  ");
-    parts.push(t(line, right - w(line, 2), 50, 2, p.fg));
+    if (line) parts.push(t(line, lineRight - w(line, 2), 16, 2, p.fg));
   } else {
     const line = "NOT ON THE LEADERBOARD";
-    parts.push(t(line, right - w(line, 2), 34, 2, p.muted));
+    parts.push(t(line, right - w(line, 2), 16, 2, p.muted));
   }
   parts.push(rect(PAD, HEADER_H, CARD_WIDTH - PAD * 2, 2, p.track));
 
@@ -369,9 +373,9 @@ export function renderHallOfFameCard(
   // ── Open source wall ──────────────────────────────────────────────────
   const orgs = data.showOpenSource === false ? [] : data.orgs;
   if (data.showOpenSource !== false) {
-    const heading =
+    const wall =
       orgs.length > 0 ? "CONTRIBUTED TO 1K+ STAR PROJECTS" : "OPEN SOURCE";
-    parts.push(t(heading, PAD, y, 2, p.muted));
+    parts.push(t(wall, PAD, y, 2, p.muted));
     y += 26;
     if (orgs.length > 0) {
       const shown = orgs.length > MAX_LOGOS ? MAX_LOGOS - 1 : orgs.length;
