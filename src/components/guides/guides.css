@@ -1,0 +1,592 @@
+/*
+ * The guides, as an arcade game's strategy guide: every guide is a chapter
+ * with its own colour, --c.
+ */
+
+.gd-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 92px;
+  aspect-ratio: 1;
+  background: #05070f;
+  clip-path: var(--step);
+}
+
+.gd-icon svg {
+  width: 62%;
+  height: 62%;
+}
+
+/* ── Tape under the hero ── */
+.gd-tape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 30px;
+  padding: 20px var(--bleed) 24px;
+  background: var(--c-red);
+  box-shadow:
+    inset 0 5px var(--c-red),
+    inset 0 8px #05070f,
+    inset 0 -5px var(--c-red),
+    inset 0 -8px #05070f;
+  color: #05070f;
+  font-size: 20px;
+  font-weight: 600;
+  transform: rotate(-1deg);
+}
+
+.gd-tape b {
+  font: 400 clamp(36px, 3.4vw, 50px) / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd .gd-tape b {
+  color: inherit;
+}
+
+/* ── Chapters ── */
+.gd-list {
+  display: grid;
+  gap: 6px;
+}
+
+.gd-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 170px 92px minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(18px, 2.4vw, 34px);
+  min-height: 176px;
+  padding-right: clamp(18px, 3vw, 44px);
+  background: #0b0d16;
+  transition: transform 0.12s steps(3);
+}
+
+.gd-row__num {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  padding-bottom: 10px;
+  background: var(--c);
+  color: #05070f;
+  font: 400 124px / 1 var(--font-game);
+}
+
+.gd-row > div {
+  padding-block: 24px 28px;
+}
+
+.gd-row a {
+  display: block;
+  font: 400 clamp(33px, 3.3vw, 50px) / 0.9 var(--font-game);
+  text-wrap: balance;
+}
+
+/* The link covers its whole row. */
+.gd-row a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.nd .gd-row a:focus-visible {
+  outline: 0;
+}
+
+.nd .gd-row a:focus-visible::after {
+  outline: 4px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
+.gd-row p {
+  max-width: 78ch;
+  margin-top: 12px;
+  color: var(--muted-foreground);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.gd-row .gd-row__read {
+  margin-top: 10px;
+  color: var(--c);
+  font: 400 27px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.gd-row:is(:hover, :focus-within, [data-next]) {
+  background: var(--c);
+  color: #05070f;
+}
+
+.gd-row:hover {
+  transform: translateX(10px);
+}
+
+.gd-row:is(:hover, :focus-within, [data-next]) p {
+  color: inherit;
+}
+
+/* In an article: the next chapter whole, the others as slim rows. */
+.gd-more .gd-row:not([data-next]) {
+  grid-template-columns: 84px minmax(0, 1fr);
+  min-height: 74px;
+}
+
+.gd-more .gd-row:not([data-next]) .gd-icon {
+  display: none;
+}
+
+.gd-more .gd-row:not([data-next]) .gd-row__num {
+  padding-bottom: 5px;
+  font-size: 50px;
+}
+
+.gd-more .gd-row:not([data-next]) > div {
+  padding-block: 12px 15px;
+}
+
+.gd-more .gd-row:not([data-next]) a {
+  font-size: 31px;
+}
+
+.gd-row[data-next] {
+  min-height: 210px;
+  box-shadow: inset 0 -12px color-mix(in srgb, var(--c) 62%, #05070f);
+}
+
+.gd-row[data-next] .gd-row__num {
+  background: none;
+}
+
+.gd-row .gd-row__next {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .gd-list {
+    gap: 5px;
+  }
+
+  .gd-row,
+  .gd-row[data-next] {
+    grid-template-columns: 74px minmax(0, 1fr);
+    column-gap: 16px;
+    min-height: 0;
+    padding-right: 14px;
+  }
+
+  .gd-row > .gd-icon {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+    justify-self: center;
+    width: 54px;
+    margin-bottom: 18px;
+  }
+
+  .gd-row__num {
+    grid-column: 1;
+    grid-row: 1;
+    place-items: start center;
+    padding-top: 12px;
+    font-size: 66px;
+  }
+
+  .gd-row > div {
+    grid-column: 2;
+    min-height: 158px;
+    padding-block: 16px 20px;
+  }
+
+  .gd-row a {
+    font-size: 31px;
+  }
+
+  .gd-row p {
+    font-size: 16px;
+  }
+
+  .gd-row:hover {
+    transform: none;
+  }
+
+  .gd-more .gd-row:not([data-next]) {
+    grid-template-columns: 58px minmax(0, 1fr);
+  }
+
+  .gd-more .gd-row:not([data-next]) .gd-row__num {
+    place-items: center;
+    padding-top: 0;
+    font-size: 38px;
+  }
+
+  .gd-more .gd-row:not([data-next]) > div {
+    min-height: 0;
+  }
+
+  .gd-more .gd-row:not([data-next]) a {
+    font-size: 27px;
+  }
+}
+
+/* ── An article ── */
+.gd-article {
+  --lit: color-mix(in srgb, var(--c) 45%, #fff);
+}
+
+.gd-head {
+  display: grid;
+  gap: 28px clamp(32px, 5vw, 80px);
+  align-items: center;
+  padding-block: clamp(8px, 2vw, 32px) clamp(28px, 4vw, 52px);
+}
+
+.nd .gd-head nav {
+  color: var(--muted-foreground);
+  font-size: 17px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.gd-head nav :is(a, span) {
+  display: inline-block;
+  padding-block: 10px;
+}
+
+.nd .gd-head nav [aria-current] {
+  max-width: none;
+  color: var(--c);
+  white-space: normal;
+}
+
+.gd-head h1 {
+  margin-block: 14px 24px;
+  color: var(--c);
+  font: 400 clamp(46px, 6.1vw, 98px) / 0.84 var(--font-game);
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.gd-head p {
+  color: var(--muted-foreground);
+  font-size: 18px;
+}
+
+/* The chapter's plate: its number and picture on a slab of its colour. */
+.gd-plate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 22px 28px;
+  background: var(--c);
+  box-shadow:
+    inset 0 8px var(--lit),
+    inset 0 -12px color-mix(in srgb, var(--c) 62%, #05070f);
+  color: #05070f;
+  font: 400 118px / 0.8 var(--font-game);
+}
+
+.gd-plate .gd-icon {
+  width: 96px;
+}
+
+@media (min-width: 1024px) {
+  .gd-head {
+    grid-template-columns: minmax(0, 1fr) 250px;
+  }
+
+  .gd-plate {
+    flex-direction: column;
+    padding: 30px 26px 40px;
+    font-size: 176px;
+  }
+
+  .gd-plate .gd-icon {
+    width: 160px;
+  }
+}
+
+.gd-read {
+  display: grid;
+  gap: 32px clamp(40px, 6vw, 100px);
+}
+
+@media (min-width: 1024px) {
+  .gd-read {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+
+/* ── Contents ── */
+.gd-contents ol {
+  display: grid;
+  gap: 3px;
+}
+
+.gd-contents a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 9px 14px;
+  background: #0b0d16;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.gd-contents a:hover {
+  background: #1b1f2e;
+}
+
+.gd-contents a[aria-current] {
+  background: var(--c);
+  color: #05070f;
+}
+
+.gd-contents svg {
+  flex: none;
+  margin-block: -2px;
+}
+
+.nd .gd-contents button {
+  --line: var(--c);
+  width: 100%;
+}
+
+@media (min-width: 1024px) {
+  .gd-contents {
+    position: sticky;
+    top: 104px;
+    align-self: start;
+    max-height: calc(100vh - 128px);
+    overflow-y: auto;
+  }
+
+  .nd .gd-contents button {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .gd-contents ol {
+    margin-top: 6px;
+  }
+
+  .gd-contents ol[data-open="false"] {
+    display: none;
+  }
+}
+
+/* ── Text ── */
+.gd-text {
+  max-width: 44rem;
+  min-width: 0;
+  font-size: 19px;
+  line-height: 1.75;
+}
+
+.gd-text > :first-child {
+  margin-top: 0;
+}
+
+/* The opening paragraph. */
+.gd-text > p:first-child {
+  font-size: clamp(22px, 1.8vw, 25px);
+  line-height: 1.55;
+}
+
+.gd-text > h2 {
+  margin-top: 1.5em;
+}
+
+.gd-text h2 {
+  color: var(--c);
+  font: 400 clamp(38px, 3.4vw, 50px) / 0.9 var(--font-game);
+  text-wrap: balance;
+  scroll-margin-top: 104px;
+}
+
+.gd-text h2 + * {
+  margin-top: 18px;
+}
+
+.gd-text :is(p, ul, ol, pre, blockquote, table) {
+  margin-top: 1.25em;
+}
+
+.gd-text li {
+  position: relative;
+  padding-left: 32px;
+}
+
+.gd-text li + li {
+  margin-top: 0.7em;
+}
+
+.gd-text ul > li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 3px;
+  width: 11px;
+  height: 11px;
+  background: var(--c);
+}
+
+.gd-text ol {
+  counter-reset: step;
+}
+
+.gd-text ol > li {
+  padding-left: 46px;
+  counter-increment: step;
+}
+
+.gd-text ol > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0.06em;
+  left: 0;
+  width: 31px;
+  background: var(--c);
+  color: #05070f;
+  font: 400 27px / 31px var(--font-game);
+  text-align: center;
+}
+
+.gd-text a {
+  color: var(--lit);
+  text-decoration: underline;
+  text-decoration-color: var(--c);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+  overflow-wrap: anywhere;
+}
+
+.gd-text a:hover {
+  background: var(--c);
+  color: #05070f;
+}
+
+.gd-text code {
+  padding: 3px 7px;
+  background: #171a27;
+  color: var(--lit);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+}
+
+.gd-text pre {
+  overflow-x: auto;
+  padding: 26px 24px 22px;
+  background: #0b0d16;
+  box-shadow: inset 0 8px var(--c);
+}
+
+.gd-text pre code {
+  padding: 0;
+  background: none;
+  color: var(--foreground);
+  font-size: 16px;
+  line-height: 1.75;
+  overflow-wrap: normal;
+}
+
+.gd-text blockquote {
+  padding: 20px 24px;
+  background: color-mix(in srgb, var(--c) 18%, #05060c);
+}
+
+.gd-text table {
+  display: block;
+  overflow-x: auto;
+  font-size: 17px;
+}
+
+.gd-text :is(th, td) {
+  padding: 12px 18px 12px 0;
+  border-bottom: 2px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.gd-text th {
+  color: var(--c);
+}
+
+.nd .gd-copy {
+  --line: var(--c);
+  margin-top: 14px;
+}
+
+/* ── Quick answers: the page printed in the chapter's colour ── */
+.gd-faq {
+  margin-top: 64px;
+  padding: clamp(28px, 3.4vw, 46px) clamp(20px, 3vw, 42px)
+    clamp(36px, 4vw, 54px);
+  background: var(--c);
+  box-shadow:
+    inset 0 8px var(--lit),
+    inset 0 -12px color-mix(in srgb, var(--c) 62%, #05070f);
+  color: #05070f;
+  scroll-margin-top: 104px;
+}
+
+.gd-faq h2 {
+  margin-top: 0;
+  color: inherit;
+}
+
+.gd-faq dl {
+  display: grid;
+  gap: 28px;
+  margin-top: 26px;
+}
+
+.gd-faq dt {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.gd-faq dd {
+  margin-top: 8px;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+@media (max-width: 767px) {
+  /* The title is right below: one line of it is enough here. */
+  .nd .gd-head nav [aria-current] {
+    overflow: hidden;
+    max-width: 40vw;
+    white-space: nowrap;
+  }
+
+  .gd-text {
+    font-size: 18px;
+    line-height: 1.7;
+  }
+
+  .gd-text pre {
+    padding: 24px 16px 18px;
+  }
+
+  .gd-text pre code {
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gd-row {
+    transition: none;
+  }
+}
