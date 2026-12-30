@@ -263,7 +263,10 @@ html:not(.stage-on) .wr .nd-stage {
   display: block;
   height: 100%;
   transform-origin: left;
-  animation: wr-fill 6s linear forwards;
+  animation: wr-fill linear forwards;
+  /* It's the clock: with reduced motion, where the site cuts every animation
+     short, the stories would race past. */
+  animation-duration: var(--ms) !important;
 }
 
 .wr[data-paused="true"] .wr-fill {
@@ -593,6 +596,19 @@ html:not(.stage-on) .wr .nd-stage {
 .wr-card-foot b {
   color: var(--class);
   font-size: 22px;
+}
+
+.wr-card[data-format="post"] .wr-card-body {
+  gap: 4px;
+  padding-block: 9px 9px;
+}
+
+.wr-card[data-format="post"] .wr-card-numbers li:first-child b {
+  font-size: 54px;
+}
+
+.wr-card[data-format="post"] .wr-card-numbers b {
+  font-size: 32px;
 }
 
 /* ── Phones and tablets: words on top, the show below ── */

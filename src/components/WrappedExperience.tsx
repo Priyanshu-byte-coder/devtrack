@@ -575,7 +575,9 @@ export default function WrappedExperience() {
                     <i
                       key={`${run}-${index}`}
                       className="wr-fill"
-                      style={{ animationDuration: `${item.durationMs}ms` }}
+                      style={
+                        { "--ms": `${item.durationMs}ms` } as CSSProperties
+                      }
                       onAnimationEnd={() => go(index + 1)}
                     />
                   )}

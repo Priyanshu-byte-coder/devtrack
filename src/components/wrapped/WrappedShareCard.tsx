@@ -196,16 +196,15 @@ const ShareCard = forwardRef<HTMLDivElement, CardProps>(function ShareCard(
             cell={cell}
           />
         )}
-        {story && (
-          <dl className="wr-card-facts">
-            {facts.map((fact) => (
-              <div key={fact.label}>
-                <dt>{fact.label}</dt>
-                <dd>{fact.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
+        <dl className="wr-card-facts">
+          {/* The square has room for two. */}
+          {(story ? facts : facts.slice(0, 2)).map((fact) => (
+            <div key={fact.label}>
+              <dt>{fact.label}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
         {story && languageMix.length > 0 && (
           <div className="wr-card-mix">
             {languageMix.map((language) => (

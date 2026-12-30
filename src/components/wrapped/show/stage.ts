@@ -87,7 +87,9 @@ function createSigns(canvas: HTMLCanvasElement) {
         const y = ((1 - at.y) / 2) * layer.clientHeight;
         label.style.visibility =
           x < layer.clientWidth * edge ? "hidden" : "visible";
-        label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+        // The important one never leaves through the top.
+        const top = sign.strong ? Math.max(y, 26) : y;
+        label.style.transform = `translate(${x.toFixed(1)}px, ${top.toFixed(1)}px) translate(-50%, -50%)`;
       });
     },
     dispose: () => layer.remove(),
