@@ -248,6 +248,38 @@ describe("keepCompleteSentences", () => {
       );
     });
 
+    it.each([
+      ["You commit most at 9 a.m. on weekdays and you", ""],
+      ["Your peak is 10 p.m. (local time) and the", ""],
+      ["Most of your users are in the U.S. and the", ""],
+      ["Ask Prof. Lee about", ""],
+    ])(
+      "does not end a sentence at the initialism or title in %s",
+      (input, expected) => {
+        expect(keepCompleteSentences(input)).toBe(expected);
+      }
+    );
+
+    it("ends a sentence at an initialism when a new sentence follows", () => {
+      expect(
+        keepCompleteSentences(
+          "Most of your users are in the U.S. The rest are in"
+        )
+      ).toBe("Most of your users are in the U.S.");
+      expect(
+        keepCompleteSentences("You code most at 9 a.m. Try moving reviews to")
+      ).toBe("You code most at 9 a.m.");
+    });
+
+    it("keeps file names and versions that contain dots as sentence ends", () => {
+      expect(keepCompleteSentences("Your top repo is foo.js. It has")).toBe(
+        "Your top repo is foo.js."
+      );
+      expect(keepCompleteSentences("Ran tests on node v22.x. Then")).toBe(
+        "Ran tests on node v22.x."
+      );
+    });
+
     it("keeps closing quotes after an ellipsis", () => {
       expect(keepCompleteSentences('He said "wait…" and')).toBe(
         'He said "wait…"'
