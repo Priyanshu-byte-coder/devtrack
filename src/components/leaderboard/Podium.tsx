@@ -99,7 +99,7 @@ export default function Podium({
           <div>
             <h3 className="nd-h3">Could this be you?</h3>
             <p>
-              See where you&apos;d land
+              Sign in with GitHub to see where you&apos;d land
               {invite.place ? ` in ${invite.place}` : ""}.
             </p>
           </div>

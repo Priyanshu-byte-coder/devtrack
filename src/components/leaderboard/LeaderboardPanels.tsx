@@ -80,7 +80,7 @@ export function FollowingSignIn({ returnTo }: { returnTo: string }) {
         </Link>
       }
     >
-      Find out where the people you follow on GitHub rank.
+      Sign in with GitHub to see where the people you follow rank.
     </Notice>
   );
 }

@@ -79,7 +79,7 @@ describe("Podium", () => {
       returnTo: "/leaderboard?city=Pune",
     }).replace(/<!-- -->/g, "");
     expect(html).toContain("where you&#x27;d land in Pune.");
-    expect(html).toContain("Sign in with GitHub");
+    expect(html).toContain("Sign in with GitHub</a>");
     expect(html).toContain(
       'href="/auth/signin?callbackUrl=%2Fleaderboard%3Fcity%3DPune"'
     );
