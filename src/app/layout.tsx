@@ -1,12 +1,14 @@
 import { headers } from "next/headers";
 import type { Metadata, Viewport } from "next";
+import type { CSSProperties } from "react";
 import {
   Chakra_Petch,
-  Inter,
   Jersey_10,
   JetBrains_Mono,
+  Mukta,
   Silkscreen,
   Syne,
+  Teko,
 } from "next/font/google";
 import AppNavbar from "@/components/AppNavbar";
 import Footer from "@/components/Footer";
@@ -28,7 +30,6 @@ import {
 } from "@/i18n/messages";
 import { OG_DEFAULTS } from "@/lib/seo/metadata";
 
-const inter = Inter({ subsets: ["latin"], display: "swap" });
 const syne = Syne({
   subsets: ["latin"],
   variable: "--font-syne",
@@ -44,7 +45,7 @@ const jetbrains = JetBrains_Mono({
   preload: false,
 });
 
-// The arcade display face: headings, HUD labels and scores. Never body text.
+// The old display face, still behind a few shared components.
 // Its fallback is "Pixel Fallback" in globals.css, not the generated one: that
 // is Arial at 150%, about 40% too wide for this uppercase text,
 // so the hero re-wrapped when the font arrived and the page jumped.
@@ -53,26 +54,46 @@ const pixel = Silkscreen({
   variable: "--font-pixel",
   weight: ["400", "700"],
   display: "swap",
+  preload: false,
   adjustFontFallback: false,
   fallback: ["Pixel Fallback", "ui-monospace", "monospace"],
 });
 
 // The new design's two faces (new-design.css): Jersey 10 for anything big,
-// Chakra Petch for text.
+// Chakra Petch for text. Every page opens with both, so they are preloaded.
 const game = Jersey_10({
   subsets: ["latin"],
   variable: "--font-game",
   weight: "400",
   display: "swap",
-  preload: false,
 });
 const body = Chakra_Petch({
   subsets: ["latin"],
   variable: "--font-body",
   weight: ["500", "600"],
   display: "swap",
-  preload: false,
 });
+
+// The same pair for Hindi, which neither of them has letters for. Only a page
+// in Hindi names these, so nobody else downloads them.
+const gameHindi = Teko({
+  subsets: ["devanagari"],
+  weight: "600",
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+const bodyHindi = Mukta({
+  subsets: ["devanagari"],
+  weight: ["500", "600"],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+const HINDI_FONTS = {
+  "--font-game": `${game.style.fontFamily}, ${gameHindi.style.fontFamily}`,
+  "--font-body": `${body.style.fontFamily}, ${bodyHindi.style.fontFamily}`,
+} as CSSProperties;
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -188,7 +209,8 @@ export default async function RootLayout({
       </head>
 
       <body
-        className={`nd ${inter.className} ${syne.variable} ${jetbrains.variable} ${pixel.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
+        className={`nd ${syne.variable} ${jetbrains.variable} ${pixel.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
+        style={locale === "hi" ? HINDI_FONTS : undefined}
       >
         <a
           href="#main-content"
