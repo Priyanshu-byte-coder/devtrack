@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import DocPage, { type DocSection } from "@/components/doc/DocPage";
+import { PERMISSIONS, READ_ONLY_NOTE } from "@/content/permissions";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
@@ -12,6 +13,10 @@ const SECTIONS: DocSection[] = [
   {
     title: "Information We Collect",
     body: "DevTrack may collect information required for authentication, account management, and platform functionality. This can include GitHub profile information, contribution statistics, repository activity, and user preferences.",
+  },
+  {
+    title: "GitHub Permissions",
+    body: `${PERMISSIONS.map(({ name, scope, use }) => `${name} (${scope}): ${use}`).join("\n\n")}\n\n${READ_ONLY_NOTE} You can revoke access at any time in your GitHub settings.`,
   },
   {
     title: "Public Profile and Leaderboard",
@@ -31,7 +36,7 @@ const SECTIONS: DocSection[] = [
   },
   {
     title: "AI Features",
-    body: "DevTrack's AI Mentor, Code Personality Report, Project Tutor and AI resume generator send data to Groq, and the weekly AI summary sends data to Anthropic. A separate AI roast endpoint uses Google Gemini and is not reachable from the interface.\n\nEach feature calls its provider only when you use it and only when the operator has configured that provider's API key; without the key the feature either falls back to output DevTrack computes itself or is unavailable.\n\nAI Mentor, the Code Personality Report and the weekly summary send activity statistics such as commit and pull request counts, active days, streaks, merge times and the times of day you commit, together with your top repository's name.\n\nThe Project Tutor only works with public repositories: it sends the name, description, languages, topics, star count and a README excerpt for the public repository you ask about, read with your own GitHub token, along with the questions you type.\n\nThe AI resume generator sends the target role you choose and, for public repositories you own or contribute to, their names (including the owner), descriptions, URLs, languages, topics, merged pull request counts and lines changed.\n\nYour email address and access tokens are not sent to these providers, which process what they receive under their own terms.\n\nAI Mentor, Code Personality and AI resume results are stored with your account and reused for up to 24 hours; Project Tutor replies, roasts and the weekly summary text are not stored.",
+    body: "DevTrack's AI Mentor, Code Personality Report, Project Tutor and AI resume generator send data to Groq, and the weekly AI summary sends data to Anthropic. A separate AI roast endpoint uses Google Gemini and is not reachable from the interface.\n\nEach feature calls its provider only when you use it and only when the operator has configured that provider's API key; without the key the feature either falls back to output DevTrack computes itself or is unavailable.\n\nAI Mentor, the Code Personality Report and the weekly summary send activity statistics such as commit and pull request counts, active days, streaks, merge times and the times of day you commit, together with your top repository's name.\n\nThe Project Tutor only works with public repositories: it sends the name, description, languages, topics, star count, a README excerpt, file names, recent commit messages and excerpts of a few files from the public repository you ask about, read with your own GitHub token, along with the questions you type.\n\nThe AI resume generator sends the target role you choose and, for public repositories you own or contribute to, their names (including the owner), descriptions, URLs, languages, topics, merged pull request counts and lines changed.\n\nYour email address and access tokens are not sent to these providers, which process what they receive under their own terms.\n\nAI Mentor, Code Personality and AI resume results are stored with your account and reused for up to 24 hours; Project Tutor replies, roasts and the weekly summary text are not stored.",
   },
   {
     title: "Analytics",

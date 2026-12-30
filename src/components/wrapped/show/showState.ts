@@ -4,9 +4,14 @@ import type { Scene, SceneId } from "./scenes";
 interface ShowState {
   id: SceneId;
   scenes: Record<SceneId, Scene> | null;
+  /**
+   * Pixels kept clear at the bottom of a narrow stage, where buttons lie over
+   * it. The picture moves up; the floor runs on behind them.
+   */
+  foot: number;
 }
 
-let state: ShowState = { id: "intro", scenes: null };
+let state: ShowState = { id: "intro", scenes: null, foot: 0 };
 
 export const getShow = () => state;
 

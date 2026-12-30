@@ -1,21 +1,72 @@
-/* The public Year in Code page, for crawlers and visitors without scripts. */
+/* The public Year in Code page. */
+.nd .wl-hero .nd-btn {
+  min-height: 66px;
+  font-size: clamp(28px, 2.5vw, 36px);
+}
+
+.wl-hero .nd-hero__copy > p {
+  max-width: 34em;
+  color: var(--muted-foreground);
+}
+
+/* The year's spare blocks lie around its feet: none behind the words. */
+@media (min-width: 900px) {
+  .wl-hero .nd-stage canvas {
+    mask-image:
+      linear-gradient(90deg, transparent 47%, #000 57%),
+      linear-gradient(#000 84%, transparent);
+    mask-composite: intersect;
+  }
+}
+
+/* One solid slab for each slide, numbered as they play. */
 .wl-slides {
+  display: grid;
+  gap: 6px;
   margin-top: 28px;
+  counter-reset: slide;
 }
 
 .wl-slides li {
+  position: relative;
   display: grid;
-  gap: 4px 32px;
-  padding: 18px 0;
-  border-top: 2px solid var(--border);
+  grid-template-columns: 74px 1fr;
+  align-content: center;
+  gap: 6px 18px;
+  min-height: 132px;
+  padding: 24px 22px 32px;
+  background: var(--c);
+  box-shadow:
+    inset 0 7px color-mix(in srgb, var(--c) 45%, #fff),
+    inset 0 -10px color-mix(in srgb, var(--c) 62%, #05070f);
+  color: #05070f;
+  counter-increment: slide;
+}
+
+.wl-slides li::before {
+  grid-row: span 2;
+  align-self: center;
+  font: 400 118px / 0.7 var(--font-game);
+  text-align: center;
+  content: counter(slide);
 }
 
 .wl-slides h3 {
-  font: 400 clamp(38px, 5vw, 64px) / 0.85 var(--font-game);
+  align-self: end;
+  font: 400 clamp(36px, 3.6vw, 56px) / 0.85 var(--font-game);
   text-transform: uppercase;
 }
 
-.wl-slides p,
+.wl-slides p {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.nd .wl-go {
+  margin-top: 44px;
+}
+
 .wl-faq dd {
   color: var(--muted-foreground);
   font-size: 18px;
@@ -37,8 +88,23 @@
 }
 
 @media (min-width: 900px) {
-  .wl-slides li {
+  .wl-slides {
     grid-template-columns: 1fr 1fr;
-    align-items: center;
+  }
+
+  .wl-slides li {
+    grid-template-columns: 110px 1fr;
+    min-height: 184px;
+    padding-inline: clamp(24px, 4vw, 64px);
+  }
+
+  .wl-slides li::before {
+    font-size: 176px;
+  }
+}
+
+@media (max-width: 639px) {
+  .wl-hero .nd-row .nd-btn {
+    width: 100%;
   }
 }

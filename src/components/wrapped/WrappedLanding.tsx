@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Github } from "lucide-react";
 import Link from "@/components/Link";
 import PageHero from "@/components/nd/PageHero";
@@ -7,6 +8,7 @@ import {
   wrappedFaq,
   wrappedSignInHref,
 } from "@/content/wrapped";
+import YearStage from "./YearStage";
 import "./wrapped-landing.css";
 
 /** One colour a slide, as in the recap. */
@@ -22,9 +24,9 @@ const COLORS = [
 ];
 
 /**
- * Year in Code for signed-out visitors and crawlers. The recap itself needs a
- * GitHub sign-in, so this page says what it is, shows what's in it and asks
- * people in. Shared recap links land here too.
+ * Year in Code for signed-out visitors, crawlers and shared recap links. The
+ * recap itself needs a GitHub sign-in, so this page shows what's in it and
+ * asks people in.
  */
 export default function WrappedLanding({ year }: { year: number }) {
   const faq = wrappedFaq(year);
@@ -58,12 +60,11 @@ export default function WrappedLanding({ year }: { year: number }) {
         ]}
       />
 
-      <PageHero title={`GitHub Wrapped ${year}`}>
-        <p className="max-w-2xl">
-          Year in Code is a free GitHub Wrapped: sign in with GitHub and
-          DevTrack turns your {year} into a short recap you can share, built
-          from your real commits, pull requests and contribution calendar.
-        </p>
+      <PageHero
+        className="wl-hero"
+        title={`GitHub Wrapped ${year}`}
+        stage={<YearStage key={year} year={year} />}
+      >
         <div className="nd-row">
           <a href={signIn} className="nd-btn">
             <Github className="h-6 w-6" aria-hidden="true" />
@@ -73,15 +74,20 @@ export default function WrappedLanding({ year }: { year: number }) {
             Browse the leaderboard
           </Link>
         </div>
+        <p>
+          Year in Code is a free GitHub Wrapped: sign in with GitHub and
+          DevTrack turns your {year} into a short recap you can share, built
+          from your real commits, pull requests and contribution calendar.
+        </p>
       </PageHero>
 
       <section aria-labelledby="wrapped-slides" className="nd-section">
         <h2 id="wrapped-slides" className="nd-h2">
           What&apos;s in your recap
         </h2>
-        <ol className="wl-slides">
+        <ol className="wl-slides nd-bleed">
           {WRAPPED_SLIDES.map((slide, i) => (
-            <li key={slide.name} style={{ color: COLORS[i] }}>
+            <li key={slide.name} style={{ "--c": COLORS[i] } as CSSProperties}>
               <h3>{slide.name}</h3>
               <p>{slide.about}</p>
             </li>
@@ -101,6 +107,10 @@ export default function WrappedLanding({ year }: { year: number }) {
             </div>
           ))}
         </dl>
+        <a href={signIn} className="nd-btn wl-go">
+          <Github className="h-6 w-6" aria-hidden="true" />
+          Sign in with GitHub
+        </a>
       </section>
 
       <p className="mt-12 text-lg text-[var(--muted-foreground)]">

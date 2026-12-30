@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import PageHero from "@/components/nd/PageHero";
 import Breadcrumbs from "@/components/seo/Breadcrumbs";
 import MonumentStage from "@/components/top/MonumentStage";
+import YouRow from "@/components/top/YouRow";
 import { flagColors } from "@/components/top/flags";
 import { LANGUAGE_LOOKS } from "@/components/top/glyphs";
 import { JsonLd, SITE_URL } from "@/lib/seo/json-ld";
@@ -60,6 +61,45 @@ export default function TopBoardView({
       ? [LANGUAGE_LOOKS[board.slug].color]
       : flagColors(board.slug);
   const [first] = developers;
+  const row = (dev: TopDeveloper, i: number) => (
+    <li
+      key={dev.login}
+      className="tp-dev"
+      data-top={i < 3 ? i + 1 : undefined}
+      style={
+        {
+          "--c": colors[i % colors.length],
+          "--share": dev.followers / first.followers,
+        } as CSSProperties
+      }
+    >
+      <span className="tp-dev__rank">{i + 1}</span>
+      {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
+      <img
+        src={avatar(dev.login, i < 3 ? 240 : 120)}
+        alt=""
+        width={60}
+        height={60}
+        loading="lazy"
+      />
+      <div className="tp-dev__who">
+        <Link href={`/u/${dev.login.toLowerCase()}`}>@{dev.login}</Link>
+        <p>{[dev.name, dev.location].filter(Boolean).join(" · ") || dev.bio}</p>
+      </div>
+      <p className="tp-dev__fans">
+        <b>{fmt.format(dev.followers)}</b> followers
+      </p>
+      <Link
+        href={duelHref(dev.login)}
+        // Keep crawlers on profiles: every duel is two GitHub fetches.
+        rel="nofollow"
+        className="nd-line nd-chip tp-duel"
+        aria-label={`Duel @${dev.login}`}
+      >
+        Duel
+      </Link>
+    </li>
+  );
 
   return (
     <div style={{ "--c": colors[0] } as CSSProperties}>
@@ -122,49 +162,14 @@ export default function TopBoardView({
       </PageHero>
 
       <ol id="list" className="tp-list">
-        {developers.map((dev, i) => (
-          <li
-            key={dev.login}
-            className="tp-dev"
-            data-top={i < 3 ? i + 1 : undefined}
-            style={
-              {
-                "--c": colors[i % colors.length],
-                "--share": dev.followers / first.followers,
-              } as CSSProperties
-            }
-          >
-            <span className="tp-dev__rank">{i + 1}</span>
-            {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
-            <img
-              src={avatar(dev.login, i < 3 ? 240 : 120)}
-              alt=""
-              width={60}
-              height={60}
-              loading="lazy"
-            />
-            <div className="tp-dev__who">
-              <Link href={`/u/${dev.login.toLowerCase()}`}>@{dev.login}</Link>
-              <p>
-                {[dev.name, dev.location].filter(Boolean).join(" · ") ||
-                  dev.bio}
-              </p>
-            </div>
-            <p className="tp-dev__fans">
-              <b>{fmt.format(dev.followers)}</b> followers
-            </p>
-            <Link
-              href={duelHref(dev.login)}
-              // Keep crawlers on profiles: every duel is two GitHub fetches.
-              rel="nofollow"
-              className="nd-line nd-chip tp-duel"
-              aria-label={`Duel @${dev.login}`}
-            >
-              Duel
-            </Link>
-          </li>
-        ))}
+        {developers.slice(0, 3).map(row)}
       </ol>
+      <YouRow />
+      {developers.length > 3 && (
+        <ol start={4} className="tp-list">
+          {developers.slice(3).map((dev, i) => row(dev, i + 3))}
+        </ol>
+      )}
 
       {/* What lib/top-developers.ts does, in words: people (and answer
           engines) ask how these lists are ranked and why someone is missing. */}
@@ -190,8 +195,7 @@ export default function TopBoardView({
             Only accounts with more than 100 followers count, organisations are
             left out, and up to 30 of the most followed are shown. The list
             refreshes daily. Followers measure reach, not skill: open a profile
-            to see the streak, contributions and where they&apos;d rank on
-            DevTrack.
+            to see the streak, contributions and tier.
           </p>
         </div>
       </section>

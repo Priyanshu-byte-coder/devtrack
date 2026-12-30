@@ -155,7 +155,7 @@ export function llmsFullTxt(): string {
     ]),
     "## Top developer boards",
     "",
-    `The most-followed GitHub developers, refreshed daily, with each one's streak, contributions and where they'd rank on DevTrack. Hub: ${url("/top")}`,
+    `The most-followed GitHub developers, refreshed daily, with each one's streak, contributions and tier. Hub: ${url("/top")}`,
     "",
     ...boards(),
     "",

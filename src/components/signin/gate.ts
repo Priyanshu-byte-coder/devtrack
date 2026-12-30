@@ -8,7 +8,7 @@ import {
   hash,
   newBlock,
 } from "@/components/nd/stage/glass";
-import type { CreateProp } from "@/components/nd/stage/mountProp";
+import { HALF_H, type CreateProp } from "@/components/nd/stage/mountProp";
 import { getDoor } from "./door";
 
 /** Blocks: each door is half as wide as the gate. */
@@ -18,6 +18,12 @@ const SCALE = 0.5;
 const GREEN = "#2fdc6c";
 const TREASURE = ["#ffbe2e", "#22d8ff", "#b061ff", "#ff4f6d", "#ff7a2b"];
 const LOOSE = 54;
+/** On wide screens the words end just before the middle of the picture. */
+const WORDS_END = 0.02;
+/** From the middle of the gate to the outside of its left pillar. */
+const PILLAR = (HALF + 3) * SCALE;
+/** Pictures narrower than this step back until the whole gate fits. */
+const ROOMY = 1.84;
 const ANGLE = { ajar: 0.62, near: 1.05, open: 1.75 };
 
 /** GitHub's cat, half on each door. */
@@ -132,7 +138,32 @@ export const createGate: CreateProp = ({ random, onClick }) => {
   let cheerAt = -9;
   let angle = 0;
   let wide = true;
+  let back = 1;
   const eye = new THREE.Vector3();
+  const spot = new THREE.Vector3();
+  /** Kept from the last frame, to see where a block lands on the screen. */
+  let view: THREE.PerspectiveCamera | null = null;
+  const across = new THREE.Vector3();
+
+  /**
+   * Turns a loose block that would cross the words back to the right, as if
+   * there were a pane of glass between them.
+   */
+  const keepOffWords = () => {
+    if (!view) return;
+    object.localToWorld(spot.set(block.x, block.y, block.z));
+    spot.applyMatrix4(view.matrixWorldInverse);
+    // Half a block, seen from any side.
+    const half = block.size * SCALE * 0.75;
+    const edge = (WORDS_END * -spot.z) / view.projectionMatrix.elements[0];
+    const over = edge + half - spot.x;
+    if (over <= 0) return;
+    across.setFromMatrixColumn(view.matrixWorld, 0);
+    const shift = (over * 1.6) / SCALE;
+    block.x += across.x * shift;
+    block.y += across.y * shift;
+    block.z += across.z * shift;
+  };
   onClick(() => (cheerAt = clock));
 
   return {
@@ -140,7 +171,14 @@ export const createGate: CreateProp = ({ random, onClick }) => {
     haze: ["#0c3a22", "#0a2c3a"],
     layout(area) {
       wide = area.wide;
-      object.position.set(wide ? area.halfW * 0.5 : 0, FLOOR, 0);
+      // The camera looks at x = 0: from there on it's all gate, and before
+      // it, all words.
+      object.position.set(
+        wide ? Math.max(PILLAR + 0.15, area.halfW * 0.5) : 0,
+        FLOOR,
+        0
+      );
+      back = wide ? Math.max(1, ROOMY / (area.halfW / HALF_H)) : 1;
     },
     aim(camera, { pointer }) {
       // Walks up to the gate as it opens.
@@ -148,7 +186,7 @@ export const createGate: CreateProp = ({ random, onClick }) => {
       eye.set(
         (wide ? -2.5 : -2.6) + pointer.x * 0.6,
         2.7 + pointer.y * 0.3,
-        (wide ? 17 : 18.5) - near * 7
+        (wide ? 17 * back : 18.5) - near * 7
       );
       camera.position.copy(eye);
       camera.lookAt(
@@ -156,6 +194,8 @@ export const createGate: CreateProp = ({ random, onClick }) => {
         FLOOR + (wide ? 4.3 : 4.5) - near * 0.8,
         0
       );
+      camera.updateMatrixWorld();
+      view = camera;
     },
     update({ t, dt, age }) {
       clock += dt;
@@ -223,6 +263,7 @@ export const createGate: CreateProp = ({ random, onClick }) => {
           (0.35 + hash(i * 11) * 0.45) *
           Math.sin(Math.min(1, way * 1.02) * Math.PI) *
           clamp01(age - 1);
+        if (wide) keepOffWords();
         block.color.set(TREASURE[i % TREASURE.length]);
         block.glow = 0.95;
         loose.set(i, block);

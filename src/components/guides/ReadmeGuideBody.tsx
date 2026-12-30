@@ -1,14 +1,21 @@
 "use client";
 
+import { useId, useState } from "react";
 import { useSession } from "next-auth/react";
 import CopyGuideCode from "@/components/guides/CopyGuideCode";
+import { parseGitHubLookup } from "@/lib/parse-github-lookup";
+import { signInHref } from "@/lib/sign-in-href";
 
 const SITE = "https://devtrack.live";
 
 export default function ReadmeGuideBody() {
   const { data: session } = useSession();
-  const login =
+  const inputId = useId();
+  const own =
     typeof session?.githubLogin === "string" ? session.githubLogin.trim() : "";
+  // Until something is typed, the signed-in player's own name.
+  const [typed, setTyped] = useState<string | null>(null);
+  const login = typed === null ? own : parseGitHubLookup(typed);
   const user = login ? encodeURIComponent(login) : "YOUR_LOGIN";
 
   const snippet = [
@@ -19,18 +26,30 @@ export default function ReadmeGuideBody() {
 
   return (
     <>
-      {login ? (
-        <p>
-          Your GitHub username has been filled in. Copy this snippet into your
-          profile README:
-        </p>
-      ) : (
-        <p>
-          Replace <code>YOUR_LOGIN</code> with your GitHub username, or{" "}
-          <a href="/claim">sign in</a> to get your snippet filled in
-          automatically.
-        </p>
-      )}
+      <div className="gd-you">
+        <label htmlFor={inputId}>Your GitHub username</label>
+        <div className="nd-field">
+          <input
+            id={inputId}
+            value={typed ?? own}
+            onChange={(event) => setTyped(event.target.value)}
+            placeholder="GitHub username"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-invalid={Boolean(typed?.trim() && !login) || undefined}
+          />
+        </div>
+        {!own && (
+          <p>
+            Not on DevTrack yet?{" "}
+            <a href={signInHref("/guides/github-stats-readme")} rel="nofollow">
+              Sign in with GitHub
+            </a>{" "}
+            so the badges have your numbers.
+          </p>
+        )}
+      </div>
       <pre>
         <code>{snippet}</code>
       </pre>

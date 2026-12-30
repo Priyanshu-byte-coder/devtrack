@@ -98,7 +98,9 @@ for (const viewport of viewports) {
         } else {
           await expect(page.locator("article")).toContainText("YOUR_LOGIN");
           await expect(
-            page.getByRole("link", { name: "sign in", exact: true })
+            page
+              .locator("article")
+              .getByRole("link", { name: "Sign in with GitHub", exact: true })
           ).toBeVisible();
           await expect(
             page.getByRole("button", { name: "Copy README snippet" })

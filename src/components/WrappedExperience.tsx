@@ -28,6 +28,7 @@ import { nativeSelectClass } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { Chiptune } from "@/components/wrapped/chiptune";
 import { createScenes, type Words } from "@/components/wrapped/show/scenes";
+import { blankYear } from "@/components/wrapped/show/blankYear";
 import { setShow } from "@/components/wrapped/show/showState";
 import {
   buildStories,
@@ -42,27 +43,12 @@ import "@/components/wrapped/wrapped.css";
 
 const MUTE_KEY = "devtrack:wrapped-muted";
 const HOLD_MS = 180;
+/** Pixels the start button and the year take at the bottom of a phone. */
+const START_ROW = 92;
 const GOLD = "#ffbe2e";
 
 const loadShow = () =>
   import("@/components/wrapped/show/stage").then((m) => m.createShow);
-
-/** What the stage builds before the recap has loaded: only the year. */
-const blankYear = (year: number): WrappedStats => ({
-  year,
-  username: "",
-  totalCommits: 0,
-  activeDays: 0,
-  longestStreak: 0,
-  mostProductiveMonth: { name: "", commits: 0 },
-  topLanguages: [],
-  prsMerged: 0,
-  mostContributedRepo: { name: "", commits: 0 },
-  peakCodingHour: { hour: null, label: "", commits: 0 },
-  personality: { id: "", name: "", icon: "", description: "", reason: "" },
-  generatedAt: "",
-  partial: false,
-});
 
 const KNOWN_PERSONAS = new Set([
   "weekend_warrior",
@@ -398,7 +384,10 @@ export default function WrappedExperience() {
     setShow({ scenes: createScenes(shown, words) });
   }, [formatNumber, formatPeakHour, locale, selectedYear, stats]);
   const sceneId = playing ? story.id : "intro";
-  useEffect(() => setShow({ id: sceneId }), [sceneId]);
+  useEffect(
+    () => setShow({ id: sceneId, foot: playing ? 0 : START_ROW }),
+    [playing, sceneId]
+  );
 
   const go = useCallback(
     (next: number) => {

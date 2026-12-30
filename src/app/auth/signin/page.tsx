@@ -1,6 +1,6 @@
 "use client";
 
-import { signIn } from "next-auth/react";
+import { signIn, useSession } from "next-auth/react";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/Link";
@@ -10,6 +10,8 @@ import { toast } from "sonner";
 import PageHero from "@/components/nd/PageHero";
 import GateStage from "@/components/signin/GateStage";
 import { setDoor } from "@/components/signin/door";
+import { signInReason } from "@/components/signin/reason";
+import { PERMISSIONS } from "@/content/permissions";
 import { isDemoMode } from "@/lib/demo-mode";
 import { safeCallbackPath } from "@/lib/safe-callback-url";
 import "@/components/signin/signin.css";
@@ -40,8 +42,29 @@ const UNLOCKS = [
   { key: "unlockReadmeBadges", color: "var(--c-cyan)" },
 ];
 
+/** The colour of each permission's name. */
+const PERMISSION_COLORS = [
+  "var(--c-green)",
+  "var(--c-purple)",
+  "var(--c-cyan)",
+  "var(--c-gold)",
+  "var(--c-orange)",
+];
+
 function AuthErrorBanner({ error }: { error: string }) {
   const t = useTranslations("auth");
+  // NextAuth's code for pressing Cancel on GitHub, which is not an error.
+  if (error === "Callback") {
+    return (
+      <div role="status" className="si-note" data-calm>
+        <b>{t("notFinishedHeading")}</b>
+        <p>{t("callbackError")}</p>
+        <Link href="/leaderboard" className="nd-link">
+          {t("lookAround")}
+        </Link>
+      </div>
+    );
+  }
   const errorKey = AUTH_ERROR_KEYS[error] ?? AUTH_ERROR_KEYS.Default;
   return (
     <div role="alert" aria-live="assertive" className="si-note" data-error>
@@ -68,6 +91,29 @@ function DemoModeNotice() {
   );
 }
 
+/** What each permission on GitHub's page is for, before they get there. */
+function Permissions() {
+  const t = useTranslations("auth");
+  return (
+    <section aria-labelledby="permissions" className="si-asks">
+      <h2 id="permissions" className="nd-h3">
+        {t("permissionsHeading")}
+      </h2>
+      <dl>
+        {PERMISSIONS.map(({ id }, i) => (
+          <div key={id}>
+            <dt style={{ color: PERMISSION_COLORS[i] }}>
+              {t(`permissions.${id}.name`)}
+            </dt>
+            <dd>{t(`permissions.${id}.use`)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>{t("readOnlyNote")}</p>
+    </section>
+  );
+}
+
 /**
  * Inner component that reads search params — must live inside a Suspense
  * boundary because useSearchParams() opts the subtree out of static rendering.
@@ -76,8 +122,22 @@ function SignInContent() {
   const t = useTranslations("auth");
   const searchParams = useSearchParams();
   const rawError = searchParams.get("error");
-  const error = rawError && !PROVIDER_IDS.has(rawError) ? rawError : null;
+  // Kept from the first render: cleaning the URL below also empties
+  // searchParams, and the message has to stay up to be read.
+  const [error] = useState(
+    rawError && !PROVIDER_IDS.has(rawError) ? rawError : null
+  );
   const [starting, setStarting] = useState(false);
+  const { data: session } = useSession();
+  // A session whose GitHub access was revoked has to sign in again.
+  const login =
+    session && session.error !== "TokenRevoked" ? session.githubLogin : null;
+
+  // NextAuth sends people back with a full URL, which only counts on the
+  // site's real address: known once this runs in the browser.
+  const [origin, setOrigin] = useState("http://localhost");
+  useEffect(() => setOrigin(window.location.origin), []);
+  const returnTo = safeCallbackPath(searchParams.get("callbackUrl"), origin);
 
   // Clear the ?error= param from the URL immediately after reading it so
   // that refreshing the page or navigating back doesn't show a stale error
@@ -101,10 +161,7 @@ function SignInContent() {
     try {
       const res = await signIn("github", {
         // Back to the page that sent them here (/wrapped, a claim link…).
-        callbackUrl: safeCallbackPath(
-          searchParams.get("callbackUrl"),
-          window.location.origin
-        ),
+        callbackUrl: returnTo,
         redirect: false,
       });
 
@@ -133,6 +190,14 @@ function SignInContent() {
     }
   };
 
+  /** The gate opens a little for whoever reaches for a button. */
+  const door = {
+    onPointerEnter: () => setDoor("near"),
+    onPointerLeave: () => !starting && setDoor("ajar"),
+    onFocus: () => setDoor("near"),
+    onBlur: () => !starting && setDoor("ajar"),
+  };
+
   return (
     <main className="nd-frame">
       <PageHero
@@ -148,23 +213,36 @@ function SignInContent() {
         {/* In demo mode the notice replaces the ?error= banner too: it
             already says why sign-in fails (no OAuth app). */}
         {isDemoMode() ? (
-          <DemoModeNotice />
+          <>
+            <DemoModeNotice />
+            <p>{t("signInSubtitle")}</p>
+          </>
         ) : (
           <>
             {error && <AuthErrorBanner error={error} />}
+            <p className="si-why">{t(signInReason(returnTo))}</p>
+            {login && (
+              <Link
+                href={returnTo}
+                prefetch={false}
+                className="nd-btn si-go"
+                {...door}
+              >
+                {t("continueAs", { login })}
+              </Link>
+            )}
             <button
               type="button"
               onClick={start}
-              onPointerEnter={() => setDoor("near")}
-              onPointerLeave={() => !starting && setDoor("ajar")}
-              onFocus={() => setDoor("near")}
-              onBlur={() => !starting && setDoor("ajar")}
+              {...door}
               disabled={starting}
-              aria-label={t("signInWithGitHub")}
-              className="nd-btn si-go"
+              aria-label={login ? undefined : t("signInWithGitHub")}
+              className={login ? "nd-btn nd-btn-alt" : "nd-btn si-go"}
             >
               <Github aria-hidden="true" />
-              {starting ? t("connectingToGithub") : t("continueWithGithub")}
+              {starting
+                ? t("connectingToGithub")
+                : t(login ? "signInAgain" : "continueWithGithub")}
             </button>
             <p className="si-terms">
               {t("agreePrefix")}{" "}
@@ -177,9 +255,9 @@ function SignInContent() {
               </Link>
               .
             </p>
+            <Permissions />
           </>
         )}
-        <p>{t("signInSubtitle")}</p>
       </PageHero>
 
       <section aria-labelledby="unlocks" className="si-unlocks">

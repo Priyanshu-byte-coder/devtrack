@@ -72,6 +72,19 @@ test("[Auth E2E] /dashboard sends unauthenticated users to sign in and back", as
   });
 });
 
+test("[Auth E2E] the cancelled sign-in message stays once the URL is clean", async ({
+  page,
+}) => {
+  await page.goto("/auth/signin?callbackUrl=%2Fclaim&error=Callback");
+  await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=%2Fclaim$/);
+  // Give the router time to follow the cleaned URL.
+  await page.waitForTimeout(500);
+  await expect(page.getByText("Sign-in didn't finish")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Look around without signing in" })
+  ).toBeVisible();
+});
+
 test("[Auth E2E] landing page shows DevTrack feature section", async ({
   page,
 }) => {

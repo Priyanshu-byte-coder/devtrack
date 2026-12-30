@@ -31,6 +31,8 @@ import {
   type BadgeBoardPeriod,
 } from "@/lib/gamification/queries";
 import { getRankRow } from "@/lib/gamification/live-rank";
+import { leaderboardMembership } from "@/lib/leaderboard-membership";
+import RankWatcher from "@/components/gamification/RankWatcher";
 import ScoreHistoryCard from "@/components/gamification/ScoreHistoryCard";
 import Activity from "@/components/profile/Activity";
 import Languages from "@/components/profile/Languages";
@@ -331,6 +333,11 @@ export default async function PublicProfilePage({
 
   const isOwner =
     loggedInUsername?.toLowerCase() === profile.username.toLowerCase();
+  // The owner's first visit can come before their rank is counted.
+  const membership =
+    isOwner && !globalRank
+      ? await leaderboardMembership({ login: profile.username })
+      : "out";
   const showCompareButton =
     loggedInUsername !== null &&
     loggedInUsername.toLowerCase() !== profile.username.toLowerCase();
@@ -371,6 +378,8 @@ export default async function PublicProfilePage({
             globalRank.hasPrevious
           )}
         />
+      ) : membership === "new" ? (
+        "Counting it now"
       ) : (
         "Not ranked yet"
       ),
@@ -474,6 +483,14 @@ export default async function PublicProfilePage({
         />
 
         {loggedInUsername === null && <GuestBand />}
+        {membership !== "out" && (
+          <section aria-label="Your rank" className="rank-watch-band nd-bleed">
+            <RankWatcher
+              board="all"
+              start={membership === "new" ? "counting" : "late"}
+            />
+          </section>
+        )}
 
         {hallOfFame && (
           <HallOfFame

@@ -253,8 +253,8 @@
       "monthSeason": "Temporada de {month}",
       "notOnLeaderboardTitle": "Você ainda não está na classificação",
       "notOnLeaderboardDescription": "Torne seu perfil público e entre na classificação para conquistar um nível, ganhar XP e ver sua posição global.",
-      "joiningLeaderboardTitle": "Você está entrando na classificação",
-      "joiningLeaderboardDescription": "Estamos adicionando suas estatísticas. Sua posição, nível e pontuação aparecerão aqui em breve.",
+      "joiningLeaderboardTitle": "Contando o seu ano",
+      "joiningLeaderboardDescription": "Sua posição, nível e pontuação aparecem aqui sozinhos.",
       "joinLeaderboard": "Entrar na classificação",
       "seeWhosOnIt": "Ver participantes",
       "addToReadme": "Adicionar ao seu README →",
@@ -263,7 +263,15 @@
       "scoreOutOfThousand": "{score} / 1000 pontos",
       "xpAppearsAfterUpdate": "O XP aparecerá após a próxima atualização diária.",
       "bestThisFar": "Melhor até agora: {tier}",
-      "bestRank": "melhor posição #{rank}"
+      "bestRank": "melhor posição #{rank}",
+      "rankReadyTitle": "Sua posição chegou",
+      "rankReadyDescription": "Colocando na classificação…",
+      "rankLateTitle": "Sua posição ainda não está pronta",
+      "rankLateDescription": "O GitHub está demorando. Sua posição estará aqui em algumas horas.",
+      "rankPrivateTitle": "Seu perfil é privado",
+      "rankPrivateDescription": "Só perfis públicos na classificação têm posição.",
+      "checkRankAgain": "Verificar de novo",
+      "openSettings": "Abrir Configurações"
     },
     "nextTier": {
       "title": "Missão: próximo nível",
@@ -489,7 +497,42 @@
     "readTheCode": "ler o código",
     "demoModeHeading": "Modo demo: login desativado",
     "demoModeSignInOff": "pnpm dev:demo roda sem um app OAuth do GitHub, então entrar terminaria em um erro 404 do GitHub. Explore as páginas públicas com dados de exemplo, ou siga o DEVELOPMENT.md para configurar o OAuth e rodar pnpm dev.",
-    "demoModeExplore": "Explorar o ranking"
+    "demoModeExplore": "Explorar o ranking",
+    "reasonClaim": "Entre para reivindicar seu perfil e ver sua posição.",
+    "reasonDuel": "Entre e que comece o duelo.",
+    "reasonRecap": "Entre para rever o seu ano em código.",
+    "reasonPlace": "Entre para ver sua posição onde você mora.",
+    "reasonBoard": "Entre para ver em que posição você está.",
+    "reasonReadme": "Entre e seus selos de README são preenchidos para você.",
+    "continueAs": "Continuar como @{login}",
+    "signInAgain": "Entrar com o GitHub de novo",
+    "notFinishedHeading": "O login não foi concluído",
+    "callbackError": "Se você clicou em Cancelar, nada foi compartilhado.",
+    "lookAround": "Dar uma olhada sem entrar",
+    "permissionsHeading": "O que o GitHub vai pedir",
+    "permissions": {
+      "repositories": {
+        "name": "Repositórios",
+        "use": "Conta seus commits, pull requests e linguagens, inclusive os privados. O tutor de projetos lê os arquivos dos repositórios públicos que você escolher."
+      },
+      "organizations": {
+        "name": "Organizações",
+        "use": "Permite filtrar suas estatísticas por organização."
+      },
+      "discussions": {
+        "name": "Discussões",
+        "use": "Conta as discussões de que você participa."
+      },
+      "email": {
+        "name": "E-mail",
+        "use": "Envia seu resumo semanal. Desative quando quiser."
+      },
+      "profile": {
+        "name": "Perfil",
+        "use": "Lê seu nome de usuário, foto e calendário de contribuições."
+      }
+    },
+    "readOnlyNote": "O GitHub não tem uma versão somente leitura do acesso a repositórios, por isso a página dele também menciona escrita. O DevTrack só lê: nunca escreve nos seus repositórios."
   },
   "careerIntelligence": {
     "openSavedResume": {

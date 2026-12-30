@@ -154,6 +154,7 @@ export const createShow: CreateProp = ({
   const eye = new THREE.Vector3();
   const look = new THREE.Vector3();
   let cut = true;
+  let foot = 0;
   onClick(() => (cheerAt = clock));
 
   const mix = new THREE.Color();
@@ -180,6 +181,7 @@ export const createShow: CreateProp = ({
       const [x, y, z] = shot.from;
       eye.lerp(point.set(x, y, z), ease);
       look.lerp(point.set(...shot.to), ease);
+      foot += ((wide ? 0 : getShow().foot) - foot) * ease;
       cut = false;
       camera.position
         .copy(eye)
@@ -190,7 +192,10 @@ export const createShow: CreateProp = ({
       );
       // Slide the picture beside the copy without bending it.
       const { clientWidth: w, clientHeight: h } = canvas;
-      camera.setViewOffset(w, h, wide ? -w * 0.215 : 0, 0, w, h);
+      // Buttons over the bottom: frame it for what's left above them.
+      const above = Math.max(0.4, 1 - foot / h);
+      const left = wide ? -w * 0.215 : (w * above - w) / 2;
+      camera.setViewOffset(w * above, h * above, left, 0, w, h);
       camera.updateMatrixWorld();
       object.updateWorldMatrix(true, true);
       signs.show(

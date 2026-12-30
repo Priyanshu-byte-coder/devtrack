@@ -13,7 +13,7 @@ vi.mock("next-auth/jwt", () => ({
 vi.mock("../src/lib/auth-rate-limit", () => ({
   checkAuthRateLimit: vi.fn(),
   isAuthSensitivePath: vi.fn(),
-  AUTH_LIMIT: 5,
+  AUTH_LIMIT: 60,
   AUTH_SENSITIVE_PREFIXES: ["/api/auth/signin"],
 }));
 

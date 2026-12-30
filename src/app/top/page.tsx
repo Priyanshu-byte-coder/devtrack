@@ -12,7 +12,7 @@ import {
 import { pageOpenGraph } from "@/lib/seo/metadata";
 
 const DESCRIPTION =
-  "The most-followed GitHub developers for JavaScript, TypeScript, Python, Go, Rust and more, and in India, the US, Germany, Brazil and beyond, with their streaks, contributions and DevTrack rank.";
+  "The most-followed GitHub developers for JavaScript, TypeScript, Python, Go, Rust and more, and in India, the US, Germany, Brazil and beyond, with their streaks, contributions and tier.";
 
 export const metadata: Metadata = {
   title: "Top GitHub developers",
@@ -93,8 +93,8 @@ export default function TopDevelopersHub() {
           <p className="nd-h2">Hall of fame</p>
           <p className="tp-about__lead">
             The most-followed developers on GitHub, by language and by country.
-            Each list updates daily; open anyone to see their stats and where
-            they&apos;d rank on DevTrack.
+            Each list updates daily; open anyone to see their streak,
+            contributions and tier.
           </p>
         </div>
         <p>

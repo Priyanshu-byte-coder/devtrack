@@ -1,0 +1,97 @@
+/* --level-c is the colour of what it explains. */
+.info-tip {
+  --line: var(--level-c, #22d8ff);
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.nd .info-tip__button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--line);
+  color: #05070f;
+  clip-path: var(--step);
+  cursor: help;
+  transition: background 0.12s steps(2);
+}
+
+.nd .info-tip__button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  outline: 0;
+  background: #fff;
+}
+
+.info-tip__panel {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 30;
+  display: block;
+  width: min(420px, calc(100vw - 48px));
+  /* Bridges the gap to the button, so the mouse can cross it. */
+  padding-bottom: 12px;
+  transition:
+    opacity 0.15s steps(3),
+    transform 0.15s steps(3);
+}
+
+.info-tip__panel.invisible {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+.info-tip__plate {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  padding: 22px 24px 26px;
+  background: var(--line);
+  color: #f1f4ff;
+  font: 400 17px / 1.5 var(--font-body);
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  clip-path: var(--step);
+}
+
+.info-tip__plate::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  background: #05070f;
+  clip-path: var(--step);
+}
+
+.info-tip__plate > span {
+  display: block;
+}
+
+.info-tip__plate > span + span {
+  margin-top: 12px;
+}
+
+.info-tip__title {
+  color: var(--line);
+  font: 400 32px / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+/* The worked example, on a solid block. */
+.info-tip__example {
+  padding: 12px 14px 14px;
+  background: var(--line);
+  color: #05070f;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-line;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .info-tip__panel,
+  .nd .info-tip__button {
+    transition: none;
+  }
+}
