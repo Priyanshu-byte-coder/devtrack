@@ -75,10 +75,20 @@ describe("HallOfFame shelf", () => {
     expect(first).toHaveTextContent("All year round");
     expect(first).toHaveTextContent("150 active days in a year for Gold");
     expect(within(first).getByRole("progressbar")).toHaveAccessibleName(
-      "Progress to Gold"
+      "All year round: progress to Gold"
     );
     expect(second).toHaveTextContent("400 more commits for Silver");
     expect(screen.getAllByText("Closest")).toHaveLength(1);
+  });
+
+  it("names every progress bar after its badge", () => {
+    show({ data: { ...data, stats: { ...data.stats, commits: 10000 } } });
+    const names = screen
+      .getAllByRole("progressbar")
+      .map((bar) => bar.getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(11);
+    expect(names).toContain("Commits: top tier reached");
+    expect(names).toContain("Reviews: progress to Silver");
   });
 
   it("marks none as closest before anything has begun", () => {

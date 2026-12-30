@@ -60,13 +60,16 @@ export function BadgeProgress({ r }: { r: TrackResult }) {
   const t = useTranslations("badges");
   const pct = Math.floor(r.progress * 100);
   const tier = r.next && TIER_STYLE[r.next.tier].label;
+  const badge = t(`name.${r.track.id}`);
   return (
     <>
       <div
         className="badge-meter"
         data-tier={r.next?.tier ?? r.tier ?? "none"}
         role="progressbar"
-        aria-label={tier ? t("progressTo", { tier }) : t("complete")}
+        aria-label={
+          tier ? t("progressTo", { badge, tier }) : t("completed", { badge })
+        }
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={pct}
