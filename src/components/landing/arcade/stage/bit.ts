@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { createBlockGeometry } from "./blockGeometry";
 
 /** Bit is 16 blocks tall with his cap on; scale by size / BIT_HEIGHT. */
 export const BIT_HEIGHT = 16;
@@ -63,7 +63,7 @@ export interface BitModel {
 
 /** The mascot from buddy/sprites.ts, rebuilt as jointed blocks. */
 export function createBit(random: () => number): BitModel {
-  const geometry = new RoundedBoxGeometry(1, 1, 1, 1, 0.07);
+  const geometry = createBlockGeometry(1, 1, 1, 1, 0.07);
   const material = new THREE.MeshStandardMaterial({ roughness: 0.4 });
 
   const part = (cells: Cell[], pivot: [number, number, number]) => {
@@ -123,7 +123,7 @@ export function createBit(random: () => number): BitModel {
   cap.scale.setScalar(1.05); // a snug fit over the head
   head.add(cap);
 
-  const eyeGeometry = new RoundedBoxGeometry(1.1, 1.5, 0.5, 2, 0.12);
+  const eyeGeometry = createBlockGeometry(1.1, 1.5, 0.5, 2, 0.12);
   const eyeMaterial = new THREE.MeshStandardMaterial({
     color: "#0a0d16",
     roughness: 0.55,
@@ -141,7 +141,7 @@ export function createBit(random: () => number): BitModel {
   });
 
   const mouth = new THREE.Mesh(
-    new RoundedBoxGeometry(1.5, 0.5, 0.4, 2, 0.1),
+    createBlockGeometry(1.5, 0.5, 0.4, 2, 0.1),
     new THREE.MeshStandardMaterial({ color: "#6b2a20", roughness: 0.6 })
   );
   mouth.position.set(0, 0.25, 3.42);

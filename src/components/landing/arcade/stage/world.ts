@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { createBlockGeometry } from "./blockGeometry";
 
 /** Height of the floor in world units; the camera looks straight ahead. */
 export const FLOOR = -3.4;
@@ -39,7 +39,9 @@ export function createBackdrop() {
     })
   );
   mesh.position.z = -70;
-  mesh.renderOrder = -10;
+  // Opaque things are drawn first, so the fog's costly shader only runs where it
+  // shows. Nothing opaque stands behind it, so the picture is the same.
+  mesh.renderOrder = 10;
   return { mesh, uniforms };
 }
 
@@ -96,7 +98,7 @@ export function createFloor(resolution: number) {
 
 /** The blocks: instanced cubes with their own colour and glow. */
 export function createBlocks(count: number) {
-  const geometry = new RoundedBoxGeometry(1, 1, 1, 1, 0.08);
+  const geometry = createBlockGeometry(1, 1, 1, 1, 0.08);
   const glow = new THREE.InstancedBufferAttribute(new Float32Array(count), 1);
   glow.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute("glow", glow);

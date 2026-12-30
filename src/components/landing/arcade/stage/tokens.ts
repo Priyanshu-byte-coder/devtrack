@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { createBlockGeometry } from "./blockGeometry";
 import { TOKENS } from "./pixels";
 
 /** Block size next to Bit's, and how far out the symbols circle. */
@@ -14,7 +14,7 @@ const DEPTH = 2;
  * turned toward the reader. Units are Bit's own blocks.
  */
 export function createTokens() {
-  const geometry = new RoundedBoxGeometry(1, 1, 1, 1, 0.08);
+  const geometry = createBlockGeometry(1, 1, 1, 1, 0.08);
   const group = new THREE.Group();
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
