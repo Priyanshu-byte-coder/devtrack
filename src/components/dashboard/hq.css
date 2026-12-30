@@ -97,7 +97,7 @@
 }
 
 /* A dash beside a huge number reads as part of it. */
-.hq-rank__place > [aria-label="No change"] {
+.hq-rank__place > [data-movement="same"] {
   display: none;
 }
 

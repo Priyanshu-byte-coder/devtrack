@@ -42,6 +42,8 @@ export default function RankMovementBadge({
     case "same":
       return (
         <span
+          // hq.css hides this one beside the big rank number.
+          data-movement="same"
           title={t("same")}
           aria-label={t("same")}
           className="font-mono text-[10px] leading-none text-[var(--muted-foreground)]"
