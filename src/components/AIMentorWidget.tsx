@@ -209,7 +209,7 @@ export function AIMentorWidget() {
         </p>
         <button
           type="button"
-          className="px-btn-sm mt-3"
+          className="px-btn px-btn-sm mt-3 disabled:opacity-50 disabled:cursor-not-allowed"
           disabled={retrySeconds > 0}
           onClick={() => {
             if (inFlight.current || (retryAt !== null && Date.now() < retryAt))
