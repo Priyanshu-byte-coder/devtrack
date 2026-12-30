@@ -7,10 +7,6 @@ import HallOfFame from "@/components/profile/HallOfFame";
 import messages from "../../messages/en.json";
 import type { HallOfFameData } from "@/lib/gamification/hall-of-fame-types";
 
-vi.mock("@/components/profile/HallOfFameShare", () => ({
-  default: () => null,
-}));
-
 afterEach(cleanup);
 
 const show = (props: Partial<React.ComponentProps<typeof HallOfFame>> = {}) =>

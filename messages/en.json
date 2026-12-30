@@ -2540,5 +2540,58 @@
       "saveFailed": "Couldn't save your plan. Try again.",
       "tryAgain": "Try again"
     }
+  },
+  "shareStudio": {
+    "title": "Make your card",
+    "tabs": {
+      "card": "Card",
+      "readme": "README",
+      "qr": "QR code"
+    },
+    "backdrop": "Backdrop",
+    "scenes": {
+      "trophy": "Trophy",
+      "pyramid": "Pyramid",
+      "rocket": "Rocket",
+      "arcade": "Arcade"
+    },
+    "color": "Color",
+    "colors": {
+      "tier": "My tier",
+      "cyan": "Cyan",
+      "green": "Green",
+      "orange": "Orange",
+      "pink": "Pink"
+    },
+    "stats": "Stats",
+    "stat": {
+      "score": "Score",
+      "streak": "Streak",
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Reviews",
+      "level": "Level",
+      "opensource": "Open source PRs",
+      "badges": "Badges"
+    },
+    "hidden": "Hidden in your settings",
+    "noRank": "Join the leaderboard to put your rank and stats on it",
+    "size": "Size",
+    "sizes": {
+      "wide": "Link",
+      "square": "Square",
+      "readme": "README"
+    },
+    "previewAlt": "Preview of {username}'s DevTrack card",
+    "download": "Download",
+    "making": "Drawing it…",
+    "shuffle": "Surprise me",
+    "copyLink": "Copy link",
+    "copyReadme": "Copy README code",
+    "copied": "Copied!",
+    "downloadFailed": "Couldn't download the card. Try again in a moment.",
+    "copyFailed": "Couldn't copy it. Try again.",
+    "makeYourOwn": "Make your own card",
+    "onReadme": "Put it on your README"
   }
 }

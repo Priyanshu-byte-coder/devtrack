@@ -2,16 +2,24 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
+import Choice from "@/components/profile/Choice";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Link from "@/components/Link";
 import { useTranslations } from "next-intl";
 
+const BOARDS = [
+  { value: "all", label: "Global" },
+  { value: "month", label: "Season" },
+  { value: "week", label: "This week" },
+] as const;
+type Board = (typeof BOARDS)[number]["value"];
+
 interface BadgeSectionProps {
   username: string;
 }
 
-/** Owner-only: every README badge with the markdown to paste. */
+/** Every README badge with the markdown to paste. */
 export default function BadgeSection({ username }: BadgeSectionProps) {
   const t = useTranslations("common");
   // Relative URLs for preview images — always correct regardless of env vars
@@ -44,7 +52,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
   const linked = (alt: string, image: string, badge: string) =>
     `[![${alt}](${image})](${profileLink(badge)})`;
 
-  const [board, setBoard] = useState<"all" | "month" | "week">("all");
+  const [board, setBoard] = useState<Board>("all");
   const rankQuery = `user=${encodedUsername}${board === "all" ? "" : `&board=${board}`}`;
   const rankBadgePreviewUrl = `/api/badge/rank?${rankQuery}`;
   const rankBadgeUrl = baseUrl
@@ -128,45 +136,19 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
 
   return (
     <>
-      <section
-        id="readme-badges"
-        className="nd-section pf-badges"
-        aria-labelledby="badges-heading"
-      >
-        <div className="pf-title">
-          <h2 id="badges-heading" className="nd-h2">
-            Show it off on GitHub
-          </h2>
-          <Link href="/guides/github-stats-readme" className="nd-link">
-            {t("addBadgesToReadme")}
-          </Link>
-        </div>
+      <div className="pf-badges">
+        <Link href="/guides/github-stats-readme" className="nd-link">
+          {t("addBadgesToReadme")}
+        </Link>
 
         <div>
           <h3 className="nd-h3">Rank badge</h3>
-          <div
-            role="group"
-            aria-label="Which board the badge shows"
-            className="pf-choice"
-          >
-            {(
-              [
-                ["all", "Global"],
-                ["month", "Season"],
-                ["week", "This week"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={board === value}
-                onClick={() => setBoard(value)}
-                className="nd-line nd-chip"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <Choice
+            name="Which board the badge shows"
+            options={BOARDS}
+            value={board}
+            onChange={setBoard}
+          />
           <BadgeImage
             src={rankBadgePreviewUrl}
             alt="Your DevTrack rank badge"
@@ -201,7 +183,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
           Badges show public data only, refresh within an hour and link back to
           this profile.
         </p>
-      </section>
+      </div>
 
       <Toast visible={toastVisible} />
     </>

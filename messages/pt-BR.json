@@ -2540,5 +2540,58 @@
       "saveFailed": "Não foi possível salvar seu plano. Tente novamente.",
       "tryAgain": "Tentar novamente"
     }
+  },
+  "shareStudio": {
+    "title": "Crie seu cartão",
+    "tabs": {
+      "card": "Cartão",
+      "readme": "README",
+      "qr": "QR code"
+    },
+    "backdrop": "Fundo",
+    "scenes": {
+      "trophy": "Troféu",
+      "pyramid": "Pirâmide",
+      "rocket": "Foguete",
+      "arcade": "Arcade"
+    },
+    "color": "Cor",
+    "colors": {
+      "tier": "Meu nível",
+      "cyan": "Ciano",
+      "green": "Verde",
+      "orange": "Laranja",
+      "pink": "Rosa"
+    },
+    "stats": "Estatísticas",
+    "stat": {
+      "score": "Pontos",
+      "streak": "Sequência",
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Revisões",
+      "level": "Nível",
+      "opensource": "PRs open source",
+      "badges": "Insígnias"
+    },
+    "hidden": "Oculto nas suas configurações",
+    "noRank": "Entre no ranking para mostrar sua posição e seus números",
+    "size": "Tamanho",
+    "sizes": {
+      "wide": "Link",
+      "square": "Quadrado",
+      "readme": "README"
+    },
+    "previewAlt": "Prévia do cartão do DevTrack de {username}",
+    "download": "Baixar",
+    "making": "Desenhando…",
+    "shuffle": "Me surpreenda",
+    "copyLink": "Copiar link",
+    "copyReadme": "Copiar código do README",
+    "copied": "Copiado!",
+    "downloadFailed": "Não foi possível baixar o cartão. Tente de novo em instantes.",
+    "copyFailed": "Não foi possível copiar. Tente de novo.",
+    "makeYourOwn": "Crie seu próprio cartão",
+    "onReadme": "Coloque no seu README"
   }
 }

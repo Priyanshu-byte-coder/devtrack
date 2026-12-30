@@ -1,6 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import {
+  act,
+  fireEvent,
+  render as rtlRender,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../messages/en.json";
 import ShareProfileSection from "../../src/components/ShareProfileSection";
@@ -22,7 +27,7 @@ vi.mock("qrcode.react", () => ({ QRCodeCanvas: () => <canvas /> }));
 const RANK = { rank: 1, total: 13, tier: "legend" as const, level: 54 };
 
 describe("ShareProfileSection QR code", () => {
-  it("opens the QR dialog on demand and closes it again", () => {
+  it("opens the QR dialog on demand and closes it again", async () => {
     render(
       <ShareProfileSection
         username="octocat"
@@ -36,7 +41,7 @@ describe("ShareProfileSection QR code", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /qr code/i }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Close QR code modal" })
@@ -81,6 +86,103 @@ describe("ShareProfileSection card and links", () => {
     expect(url.searchParams.get("utm_source")).toBe("x");
     expect(url.searchParams.get("utm_campaign")).toBe("share");
     expect(new URL(href).searchParams.get("text")).toContain("I'm #1 of 13");
+  });
+});
+
+describe("ShareProfileSection for the owner", () => {
+  const card = {
+    state: "ranked" as const,
+    login: "octocat",
+    rank: 1,
+    total: 13,
+    tier: "legend" as const,
+    scoreV2: 900,
+    level: 54,
+    movement: { kind: "same" as const },
+    streak: 3,
+    commits: 100,
+    prs: 20,
+    reviews: 5,
+    opensource: 1,
+    badges: 9,
+  };
+  let seen: (() => void) | undefined;
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          seen = () => callback([{ isIntersecting: true }]);
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    vi.unstubAllGlobals();
+  });
+
+  const show = () =>
+    render(
+      <ShareProfileSection
+        username="Octocat"
+        streak={3}
+        profileUrl="https://devtrack.example/u/octocat"
+        isOwner
+        rank={RANK}
+        studio={{ card, hidden: [] }}
+      />
+    );
+
+  it("loads the studio when it comes near the screen", async () => {
+    show();
+    expect(screen.queryByRole("img")).toBeNull();
+    act(() => seen!());
+    expect(
+      await screen.findByRole("img", { name: /preview of octocat's/i })
+    ).toBeInTheDocument();
+    // The other tabs' pictures stay unloaded.
+    expect(document.querySelector('img[src*="/api/badge/rank"]')).toBeNull();
+  });
+
+  it("opens the README tab for links to #readme-badges, again and again", async () => {
+    window.history.replaceState(null, "", "/u/octocat#readme-badges");
+    show();
+    const tab = (name: string) => screen.getByRole("tab", { name });
+    expect(tab("README")).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByAltText("Your DevTrack rank badge")
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Hall of Fame card" })
+    ).toBeInTheDocument();
+    fireEvent.click(tab("Card"));
+    expect(window.location.hash).toBe("");
+    expect(tab("Card")).toHaveAttribute("aria-selected", "true");
+    window.history.replaceState(null, "", "/u/octocat#readme-badges");
+    fireEvent(window, new HashChangeEvent("hashchange"));
+    expect(tab("README")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("moves between tabs with the arrow keys", () => {
+    show();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Card" }), {
+      key: "ArrowLeft",
+    });
+    const qr = screen.getByRole("tab", { name: "QR code" });
+    expect(qr).toHaveAttribute("aria-selected", "true");
+    expect(qr).toHaveFocus();
   });
 });
 

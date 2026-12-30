@@ -14,7 +14,6 @@ import {
 } from "@/lib/gamification/achievements";
 import type { HallOfFameData } from "@/lib/gamification/hall-of-fame-types";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
-import HallOfFameShare from "./HallOfFameShare";
 
 const LOGO_LIMIT = 24;
 
@@ -57,6 +56,7 @@ export default function HallOfFame({
   showOpenSource: boolean;
 }) {
   const t = useTranslations("badges");
+  const tShare = useTranslations("shareStudio");
   const results = evaluateHallOfFame(data.stats);
   const closest = closestBadge(results);
   // Only the closest one moves; the rest keep their places.
@@ -128,7 +128,11 @@ export default function HallOfFame({
         </div>
       )}
 
-      {isOwner && <HallOfFameShare login={data.login} />}
+      {isOwner && (
+        <a href="#readme-badges" className="nd-btn nd-btn-alt pf-to-readme">
+          {tShare("onReadme")}
+        </a>
+      )}
     </section>
   );
 }

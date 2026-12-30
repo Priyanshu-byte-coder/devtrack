@@ -1,16 +1,41 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { Download, QrCode } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
+import { Download, QrCode } from "lucide-react";
+import { toast } from "sonner";
 import CopyLinkButton from "@/components/CopyLinkButton";
-import { ProfileQrModal } from "@/components/ProfileQrModal";
-import {
-  buildShareText,
-  shareUrl,
-  type ShareRank,
-} from "@/lib/gamification/share-text";
+import Link from "@/components/Link";
+import type { StudioCard } from "@/components/profile/CardStudio";
+import ShareLinks from "@/components/profile/ShareLinks";
+import { downloadImage } from "@/lib/download-image";
+import { buildShareText, type ShareRank } from "@/lib/gamification/share-text";
+import "@/components/profile/studio.css";
+
+const Waiting = () => <div className="cs-wait" />;
+// Each is fetched when it is first shown, so visitors don't pay for the studio
+// and nobody pays for the QR code library until they ask for a code.
+const CardStudio = dynamic(() => import("@/components/profile/CardStudio"), {
+  ssr: false,
+  loading: Waiting,
+});
+const BadgeSection = dynamic(() => import("@/components/BadgeSection"), {
+  ssr: false,
+  loading: Waiting,
+});
+const HallOfFameShare = dynamic(
+  () => import("@/components/profile/HallOfFameShare"),
+  { ssr: false }
+);
+const ProfileQrModal = dynamic(
+  () => import("@/components/ProfileQrModal").then((m) => m.ProfileQrModal),
+  { ssr: false }
+);
+const ProfileQrCode = dynamic(
+  () => import("@/components/ProfileQrModal").then((m) => m.ProfileQrCode),
+  { ssr: false, loading: Waiting }
+);
 
 interface ShareProfileSectionProps {
   username: string;
@@ -20,63 +45,181 @@ interface ShareProfileSectionProps {
   isOwner: boolean;
   /** Global rank, when the profile is on the leaderboard. */
   rank: ShareRank | null;
+  /** The owner's card, to make their own version of. */
+  studio?: StudioCard | null;
 }
 
-/**
- * Share a profile. The card shown here is the profile's Open Graph image, so
- * what people preview, download and see in their X or LinkedIn feed is the
- * same arcade card.
- */
+/** Share a profile: owners make their own card, visitors get the standard one. */
 export default function ShareProfileSection({
+  studio,
+  ...props
+}: ShareProfileSectionProps) {
+  const shareText = buildShareText(props);
+  return props.isOwner && studio ? (
+    <OwnerShare
+      studio={studio}
+      username={props.username}
+      profileUrl={props.profileUrl}
+      shareText={shareText}
+    />
+  ) : (
+    <VisitorShare {...props} shareText={shareText} />
+  );
+}
+
+const TABS = ["card", "readme", "qr"] as const;
+type Tab = (typeof TABS)[number];
+const README_HASH = "#readme-badges";
+
+function OwnerShare({
+  studio,
   username,
-  streak,
+  profileUrl,
+  shareText,
+}: {
+  studio: StudioCard;
+  username: string;
+  profileUrl: string;
+  shareText: string;
+}) {
+  const t = useTranslations("shareStudio");
+  const section = useRef<HTMLElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const [tab, setTab] = useState<Tab>("card");
+  const [near, setNear] = useState(false);
+
+  // Load what the open tab needs just before it scrolls into view.
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && setNear(true),
+      { rootMargin: "600px" }
+    );
+    observer.observe(section.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  // Links to #readme-badges open that tab, on this page and from others.
+  useEffect(() => {
+    const open = () => {
+      if (window.location.hash !== README_HASH) return;
+      setTab("readme");
+      setNear(true);
+      section.current?.scrollIntoView();
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
+
+  const show = (next: Tab) => {
+    setTab(next);
+    // Leaving the tab leaves its address, so the link to it works again.
+    if (window.location.hash === README_HASH)
+      history.replaceState(
+        history.state,
+        "",
+        window.location.pathname + window.location.search
+      );
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const at = (TABS.indexOf(tab) + step + TABS.length) % TABS.length;
+    show(TABS[at]);
+    tabs.current?.querySelectorAll<HTMLElement>("[role=tab]")[at].focus();
+  };
+
+  return (
+    <section
+      id="share"
+      ref={section}
+      className="nd-section"
+      aria-labelledby="share-heading"
+    >
+      <div className="pf-title">
+        <h2 id="share-heading" className="nd-h2">
+          {t("title")}
+        </h2>
+        <div
+          ref={tabs}
+          role="tablist"
+          aria-labelledby="share-heading"
+          onKeyDown={onKeyDown}
+          className="cs-tabs"
+        >
+          {TABS.map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              id={`share-tab-${name}`}
+              aria-selected={tab === name}
+              aria-controls="share-panel"
+              tabIndex={tab === name ? 0 : -1}
+              onClick={() => show(name)}
+              className="nd-line nd-chip"
+            >
+              {t(`tabs.${name}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div
+        role="tabpanel"
+        id="share-panel"
+        aria-labelledby={`share-tab-${tab}`}
+      >
+        {!near ? (
+          <Waiting />
+        ) : tab === "card" ? (
+          <CardStudio
+            studio={studio}
+            username={username}
+            profileUrl={profileUrl}
+            shareText={shareText}
+            onOpenQr={() => {
+              show("qr");
+              section.current?.scrollIntoView();
+            }}
+          />
+        ) : tab === "readme" ? (
+          <>
+            <BadgeSection username={username} />
+            <HallOfFameShare login={username} />
+          </>
+        ) : (
+          <div className="cs-qr">
+            <ProfileQrCode username={username} profileUrl={profileUrl} />
+            <CopyLinkButton url={profileUrl} className="nd-line nd-chip" />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function VisitorShare({
+  username,
   profileUrl,
   isOwner,
   rank,
-}: ShareProfileSectionProps) {
+  shareText,
+}: ShareProfileSectionProps & { shareText: string }) {
   const t = useTranslations("settings.share");
-  const [canUseNativeShare, setCanUseNativeShare] = useState(false);
+  const tStudio = useTranslations("shareStudio");
   const [showQrModal, setShowQrModal] = useState(false);
   const [downloading, setDownloading] = useState(false);
-
-  useEffect(() => {
-    setCanUseNativeShare(
-      typeof navigator !== "undefined" && "share" in navigator
-    );
-  }, []);
-
-  const text = buildShareText({ username, isOwner, rank, streak });
+  // The profile's link preview image, so what people see here is what shows
+  // in their X or LinkedIn feed.
   const cardPath = `/u/${username.toLowerCase()}/opengraph-image`;
-
-  const xShareUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl(profileUrl, "x"))}`;
-  const linkedInShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl(profileUrl, "linkedin"))}`;
-
-  const handleNativeShare = async () => {
-    if (!navigator.share) return;
-    try {
-      await navigator.share({
-        title: `${username} on DevTrack`,
-        text,
-        url: shareUrl(profileUrl, "native"),
-      });
-    } catch (error) {
-      if ((error as DOMException).name !== "AbortError") {
-        toast.error(t("failedOpenShareSheet"));
-      }
-    }
-  };
 
   const downloadCard = async () => {
     setDownloading(true);
     try {
-      const res = await fetch(cardPath);
-      if (!res.ok) throw new Error(String(res.status));
-      const href = URL.createObjectURL(await res.blob());
-      const link = document.createElement("a");
-      link.download = `${username}-devtrack-card.png`;
-      link.href = href;
-      link.click();
-      URL.revokeObjectURL(href);
+      await downloadImage(cardPath, `${username}-devtrack-card.png`);
     } catch {
       toast.error(t("downloadCardFailed"));
     } finally {
@@ -111,38 +254,14 @@ export default function ShareProfileSection({
           <h2 id="share-heading" className="nd-h2">
             {isOwner ? t("shareYourCard") : t("shareThisProfile")}
           </h2>
-          <p>{text}</p>
+          <p>{shareText}</p>
           <div className="nd-row">
-            {canUseNativeShare && (
-              <button
-                type="button"
-                onClick={handleNativeShare}
-                aria-label={t("nativeShareAria", { username })}
-                className="nd-btn"
-              >
-                {t("share")}
-              </button>
-            )}
-            <a
-              href={xShareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t("shareOnXAria", { username })}
-              className="nd-line nd-chip pf-line-white"
-            >
-              <span aria-hidden="true">𝕏</span>
-              {t("post")}
-            </a>
-            <a
-              href={linkedInShareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t("shareOnLinkedInAria", { username })}
-              className="nd-line nd-chip pf-line-blue"
-            >
-              <span aria-hidden="true">in</span>
-              {t("linkedIn")}
-            </a>
+            <ShareLinks
+              username={username}
+              text={shareText}
+              url={profileUrl}
+              main
+            />
             <button
               type="button"
               onClick={downloadCard}
@@ -162,6 +281,14 @@ export default function ShareProfileSection({
             </button>
             <CopyLinkButton url={profileUrl} className="nd-line nd-chip" />
           </div>
+          <Link
+            href="/claim"
+            rel="nofollow"
+            prefetch={false}
+            className="nd-btn nd-btn-alt cs-own"
+          >
+            {tStudio("makeYourOwn")}
+          </Link>
         </div>
       </section>
 

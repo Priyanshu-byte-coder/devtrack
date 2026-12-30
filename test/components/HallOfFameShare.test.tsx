@@ -44,12 +44,9 @@ describe("HallOfFameShare", () => {
 
     const themes = screen.getByRole("radiogroup", { name: "Card color" });
     expect(
-      [...themes.querySelectorAll("button")].map((b) => b.textContent)
+      [...themes.querySelectorAll("label")].map((b) => b.textContent)
     ).toEqual(["Dark", "Light"]);
-    expect(screen.getByRole("radio", { name: "Dark" })).toHaveAttribute(
-      "aria-checked",
-      "true"
-    );
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
     expect(snippet("Markdown")).toContain("?user=octo&style=classic)");
 
     fireEvent.click(screen.getByRole("radio", { name: "Light" }));

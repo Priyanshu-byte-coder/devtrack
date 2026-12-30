@@ -3,6 +3,8 @@ import IntlScope from "@/components/IntlScope";
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <IntlScope namespaces={["achievements", "settings"]}>{children}</IntlScope>
+    <IntlScope namespaces={["achievements", "settings", "shareStudio"]}>
+      {children}
+    </IntlScope>
   );
 }

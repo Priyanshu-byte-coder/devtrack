@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   lookup: null as unknown,
   sharedStreak: vi.fn(),
   sharedLevel: vi.fn(),
+  studio: vi.fn(),
   progress: null as unknown,
   rankRow: null as unknown,
 }));
@@ -48,15 +49,17 @@ vi.mock("@/lib/gamification/hall-of-fame", () => ({
 }));
 vi.mock("@/components/profile/YearWheel", () => ({ default: () => null }));
 vi.mock("@/components/GitHubAchievements", () => ({ default: () => null }));
-vi.mock("@/components/BadgeSection", () => ({ default: () => null }));
 vi.mock("@/components/ShareProfileSection", () => ({
   default: ({
     streak,
     rank,
+    studio,
   }: {
     streak: number;
     rank: { level: number | null } | null;
+    studio: unknown;
   }) => {
+    mocks.studio(studio);
     mocks.sharedStreak(streak);
     mocks.sharedLevel(rank?.level);
     return null;
@@ -129,6 +132,7 @@ beforeEach(() => {
   mocks.lookup = { kind: "member", profile: HIDDEN_PROFILE };
   mocks.sharedStreak.mockClear();
   mocks.sharedLevel.mockClear();
+  mocks.studio.mockClear();
   mocks.progress = null;
   mocks.rankRow = null;
 });
@@ -194,6 +198,31 @@ describe("profile page", () => {
     }
   );
 
+  it("gives only the owner the share studio, without hidden numbers", async () => {
+    mocks.rankRow = {
+      rank: 3,
+      total: 50,
+      tier: "gold",
+      scoreV2: 640,
+      previousRank: null,
+      hasPrevious: false,
+      level: 22,
+      streak: 7400,
+      commits: 7300,
+      prs: 96,
+    };
+    await renderPage();
+    expect(mocks.studio).toHaveBeenLastCalledWith(null);
+    cleanup();
+
+    mocks.session = { githubLogin: "dev" };
+    await renderPage();
+    const [studio] = mocks.studio.mock.lastCall!;
+    expect(studio.hidden).toEqual(["streak", "commits", "level", "opensource"]);
+    expect(studio.card).toMatchObject({ login: "dev", rank: 3, prs: 96 });
+    expect(JSON.stringify(studio)).not.toMatch(/7\d{3}|22/);
+  });
+
   it("asks signed-out visitors to join, after the hero", async () => {
     await renderPage();
     const section = band();
@@ -254,6 +283,33 @@ describe("profile link previews", () => {
   it("use a member's own card", async () => {
     const card = ["/u/dev/opengraph-image"];
     expect(await imageUrls()).toEqual([card, card]);
+  });
+
+  it("show the card its owner made, with its own address", async () => {
+    const preview = async (card: string | string[]) => {
+      const metadata = await generateMetadata({
+        ...props(),
+        searchParams: Promise.resolve({ card }),
+      });
+      const [image] = metadata.openGraph!.images as { url: string }[];
+      expect(metadata.twitter!.images).toEqual([image]);
+      // Search engines keep one page, whatever card it is shared with.
+      expect(metadata.alternates!.canonical).toBe("/u/dev");
+      return [metadata.openGraph!.url, image.url];
+    };
+    expect(await preview("wide-rocket-pink-score.prs")).toEqual([
+      "/u/dev?card=wide-rocket-pink-score.prs",
+      "/api/badge/card/dev/wide-rocket-pink-score.prs",
+    ]);
+    // Previews are always in the link shape.
+    expect((await preview("square-arcade-cyan-score"))[1]).toBe(
+      "/api/badge/card/dev/wide-arcade-cyan-score"
+    );
+    for (const wrong of ["nonsense", "wide-rocket-pink-prs.score", ["a", "b"]])
+      expect(await preview(wrong)).toEqual([
+        "/u/dev",
+        "/u/dev/opengraph-image",
+      ]);
   });
 
   it("use the card address for people who haven't joined too", async () => {

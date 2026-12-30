@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import {
@@ -10,6 +10,7 @@ import {
   type CardStyle,
   type CardTheme,
 } from "@/lib/gamification/hall-of-fame-types";
+import Choice from "./Choice";
 
 const STYLES: { value: CardStyle; label: string }[] = [
   { value: "arcade", label: "Arcade" },
@@ -80,13 +81,13 @@ export default function HallOfFameShare({ login }: { login: string }) {
 
   return (
     <div className="pf-embed">
-      <h3 className="nd-h3">Show it on your GitHub README</h3>
+      <h3 className="nd-h3">Hall of Fame card</h3>
       <div className="nd-row">
         <Choice
           name="Card style"
           options={STYLES}
           value={style}
-          onChange={(v) => pickStyle(v as CardStyle)}
+          onChange={pickStyle}
           line="var(--c-purple)"
         />
         <Choice
@@ -140,39 +141,6 @@ export default function HallOfFameShare({ login }: { login: string }) {
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-function Choice({
-  name,
-  options,
-  value,
-  onChange,
-  line,
-}: {
-  name: string;
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (value: string) => void;
-  /** Outline colour of its chips. */
-  line: string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={name} className="pf-choice">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={value === option.value}
-          onClick={() => onChange(option.value)}
-          className="nd-line nd-chip"
-          style={{ "--line": line } as CSSProperties}
-        >
-          {option.label}
-        </button>
-      ))}
     </div>
   );
 }

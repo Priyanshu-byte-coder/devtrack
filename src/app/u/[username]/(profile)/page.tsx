@@ -4,7 +4,6 @@ import { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getServerSession } from "@/lib/server-session";
-import BadgeSection from "@/components/BadgeSection";
 import GitHubAchievements from "@/components/GitHubAchievements";
 import ShareProfileSection from "@/components/ShareProfileSection";
 import { authOptions } from "@/lib/auth";
@@ -49,6 +48,14 @@ import HallOfFame from "@/components/profile/HallOfFame";
 import { getHallOfFameForLogin } from "@/lib/gamification/hall-of-fame";
 import { rankMovement } from "@/lib/gamification/ranking";
 import { isStatPublic } from "@/lib/gamification/stat-visibility";
+import { rankedCard } from "@/lib/gamification/card-facts";
+import {
+  CARD_STATS,
+  formatCardSpec,
+  isCardStatPublic,
+  parseCardSpec,
+  type CardSpec,
+} from "@/lib/gamification/card-spec";
 import { SHARE_CARD_SIZE } from "@/lib/gamification/share-card";
 import { JsonLd, breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
 
@@ -96,10 +103,16 @@ function getProfileUrl(username: string) {
  * The share card drawn by ../opengraph-image.tsx. Next only adds that file to
  * pages in its own folder: this page is in a route group below it, and its
  * openGraph replaces the parent's, image included. So it is named here.
+ *
+ * With ?card= it is the card the owner made in the share studio instead,
+ * always in the shape link previews use.
  */
-function shareImage(login: string) {
+function shareImage(login: string, card: CardSpec | null = null) {
+  const name = login.toLowerCase();
   return {
-    url: `/u/${login.toLowerCase()}/opengraph-image`,
+    url: card
+      ? `/api/badge/card/${name}/${formatCardSpec({ ...card, size: "wide" })}`
+      : `/u/${name}/opengraph-image`,
     ...SHARE_CARD_SIZE,
     alt: `${login}'s DevTrack card`,
   };
@@ -107,10 +120,12 @@ function shareImage(login: string) {
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ username: string }>;
+  searchParams: Promise<{ card?: string | string[] }>;
 }): Promise<Metadata> {
-  const { username } = await params;
+  const [{ username }, query] = await Promise.all([params, searchParams]);
   const canonicalPath = `/u/${username.toLowerCase()}`;
 
   let lookup: Awaited<ReturnType<typeof getProfileForPage>>;
@@ -137,6 +152,8 @@ export async function generateMetadata({
   const title = `${displayName}'s GitHub stats`;
   const shareTitle = `${displayName}'s GitHub stats, streak & rank`;
   const description = `${displayName}'s coding activity on DevTrack: contribution streak, commits, pull requests, top languages and global rank.`;
+  const card = parseCardSpec(query.card);
+  const image = shareImage(displayName, card);
 
   return {
     title,
@@ -145,17 +162,18 @@ export async function generateMetadata({
     openGraph: {
       title: shareTitle,
       description,
-      url: canonicalPath,
+      // Chat apps keep one preview per og:url, so a custom card needs its own.
+      url: card ? `${canonicalPath}?card=${query.card}` : canonicalPath,
       siteName: "DevTrack",
       type: "profile",
       username: displayName,
-      images: [shareImage(displayName)],
+      images: [image],
     },
     twitter: {
       card: "summary_large_image",
       title: shareTitle,
       description,
-      images: [shareImage(displayName)],
+      images: [image],
     },
   };
 }
@@ -364,6 +382,16 @@ export default async function PublicProfilePage({
     ? fillDays(profile.contributions.data ?? {}, profile.contributions.days)
     : [];
   const tier = progress?.tier ?? globalRank?.tier ?? null;
+  // Only the owner gets the share studio. Hidden numbers stay out of it too:
+  // a card is public whoever makes it.
+  const studio = isOwner
+    ? {
+        card: globalRank
+          ? rankedCard(canonicalUsername, globalRank, widgets, hallOfFame)
+          : { state: "unranked" as const, login: canonicalUsername },
+        hidden: CARD_STATS.filter((stat) => !isCardStatPublic(stat, widgets)),
+      }
+    : null;
 
   // The hero's three giant numbers, best first; hidden widgets never show.
   const statCandidates: Array<PlayerStat | false> = [
@@ -590,6 +618,7 @@ export default async function PublicProfilePage({
           streak={showStreak ? profile.streak.current : 0}
           profileUrl={profileUrl}
           isOwner={isOwner}
+          studio={studio}
           rank={
             globalRank
               ? {
@@ -601,9 +630,6 @@ export default async function PublicProfilePage({
               : null
           }
         />
-
-        {/* README badges: only useful to the profile owner */}
-        {isOwner && <BadgeSection username={profile.username} />}
 
         <p className="pf-foot">
           <Link href="/" className="nd-link">

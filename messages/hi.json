@@ -2540,5 +2540,58 @@
       "saveFailed": "आपकी योजना सहेजी नहीं जा सकी। फिर से कोशिश करें।",
       "tryAgain": "फिर से कोशिश करें"
     }
+  },
+  "shareStudio": {
+    "title": "अपना कार्ड बनाएं",
+    "tabs": {
+      "card": "कार्ड",
+      "readme": "README",
+      "qr": "QR कोड"
+    },
+    "backdrop": "बैकग्राउंड",
+    "scenes": {
+      "trophy": "ट्रॉफी",
+      "pyramid": "पिरामिड",
+      "rocket": "रॉकेट",
+      "arcade": "आर्केड"
+    },
+    "color": "रंग",
+    "colors": {
+      "tier": "मेरा टियर",
+      "cyan": "सियान",
+      "green": "हरा",
+      "orange": "नारंगी",
+      "pink": "गुलाबी"
+    },
+    "stats": "आंकड़े",
+    "stat": {
+      "score": "स्कोर",
+      "streak": "स्ट्रीक",
+      "commits": "कमिट",
+      "prs": "पुल रिक्वेस्ट",
+      "reviews": "रिव्यू",
+      "level": "लेवल",
+      "opensource": "ओपन सोर्स PR",
+      "badges": "बैज"
+    },
+    "hidden": "आपकी सेटिंग्स में छिपा है",
+    "noRank": "अपनी रैंक और आंकड़े जोड़ने के लिए लीडरबोर्ड से जुड़ें",
+    "size": "आकार",
+    "sizes": {
+      "wide": "लिंक",
+      "square": "चौकोर",
+      "readme": "README"
+    },
+    "previewAlt": "{username} के DevTrack कार्ड का प्रीव्यू",
+    "download": "डाउनलोड करें",
+    "making": "बन रहा है…",
+    "shuffle": "कुछ नया दिखाएं",
+    "copyLink": "लिंक कॉपी करें",
+    "copyReadme": "README कोड कॉपी करें",
+    "copied": "कॉपी हो गया!",
+    "downloadFailed": "कार्ड डाउनलोड नहीं हो सका। थोड़ी देर में फिर कोशिश करें।",
+    "copyFailed": "कॉपी नहीं हो सका। फिर कोशिश करें।",
+    "makeYourOwn": "अपना कार्ड बनाएं",
+    "onReadme": "इसे अपने README पर लगाएं"
   }
 }

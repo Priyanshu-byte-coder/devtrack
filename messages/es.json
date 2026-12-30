@@ -2540,5 +2540,58 @@
       "saveFailed": "No se pudo guardar tu plan. Inténtalo de nuevo.",
       "tryAgain": "Intentar de nuevo"
     }
+  },
+  "shareStudio": {
+    "title": "Crea tu tarjeta",
+    "tabs": {
+      "card": "Tarjeta",
+      "readme": "README",
+      "qr": "Código QR"
+    },
+    "backdrop": "Fondo",
+    "scenes": {
+      "trophy": "Trofeo",
+      "pyramid": "Pirámide",
+      "rocket": "Cohete",
+      "arcade": "Arcade"
+    },
+    "color": "Color",
+    "colors": {
+      "tier": "Mi nivel",
+      "cyan": "Cian",
+      "green": "Verde",
+      "orange": "Naranja",
+      "pink": "Rosa"
+    },
+    "stats": "Estadísticas",
+    "stat": {
+      "score": "Puntos",
+      "streak": "Racha",
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Revisiones",
+      "level": "Nivel",
+      "opensource": "PRs open source",
+      "badges": "Insignias"
+    },
+    "hidden": "Oculto en tus ajustes",
+    "noRank": "Únete a la clasificación para añadir tu puesto y tus números",
+    "size": "Tamaño",
+    "sizes": {
+      "wide": "Enlace",
+      "square": "Cuadrada",
+      "readme": "README"
+    },
+    "previewAlt": "Vista previa de la tarjeta de DevTrack de {username}",
+    "download": "Descargar",
+    "making": "Dibujando…",
+    "shuffle": "Sorpréndeme",
+    "copyLink": "Copiar enlace",
+    "copyReadme": "Copiar código README",
+    "copied": "¡Copiado!",
+    "downloadFailed": "No se pudo descargar la tarjeta. Inténtalo de nuevo en un momento.",
+    "copyFailed": "No se pudo copiar. Inténtalo de nuevo.",
+    "makeYourOwn": "Crea tu propia tarjeta",
+    "onReadme": "Ponlo en tu README"
   }
 }

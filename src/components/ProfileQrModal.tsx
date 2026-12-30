@@ -15,40 +15,12 @@ interface ProfileQrModalProps {
 }
 
 /** A scannable QR code for a profile, with a button that saves it as a PNG. */
-export function ProfileQrModal({
+export function ProfileQrCode({
   profileUrl,
   username,
-  onClose,
-}: ProfileQrModalProps) {
+}: Omit<ProfileQrModalProps, "onClose">) {
   const t = useTranslations("settings.qrModal");
   const qrContainerRef = useRef<HTMLDivElement>(null);
-
-  // Close on Escape key
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
-  // Prevent background scroll while modal is open. Restore the previous
-  // inline overflow instead of hardcoding "" so we don't clobber a value
-  // that was already set before this modal mounted.
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, []);
-
-  const handleBackdropClick = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (e.target === e.currentTarget) onClose();
-    },
-    [onClose]
-  );
 
   const handleDownload = useCallback(() => {
     // QRCodeCanvas renders a <canvas>, so the pixels are already there — read
@@ -77,6 +49,62 @@ export function ProfileQrModal({
   }, [username]);
 
   return (
+    <>
+      {/* On white, so phones can read it */}
+      <div ref={qrContainerRef} className="pf-qr__code">
+        <QRCodeCanvas
+          value={profileUrl}
+          size={220}
+          level="H"
+          bgColor="#ffffff"
+          fgColor="#05070f"
+        />
+      </div>
+      <p title={profileUrl} className="pf-qr__url">
+        {profileUrl}
+      </p>
+      <button type="button" onClick={handleDownload} className="nd-btn">
+        {t("download")}
+      </button>
+    </>
+  );
+}
+
+/** The code in a dialog. */
+export function ProfileQrModal({
+  profileUrl,
+  username,
+  onClose,
+}: ProfileQrModalProps) {
+  const t = useTranslations("settings.qrModal");
+  // Close on Escape key
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  // Prevent background scroll while modal is open. Restore the previous
+  // inline overflow instead of hardcoding "" so we don't clobber a value
+  // that was already set before this modal mounted.
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  const handleBackdropClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (e.target === e.currentTarget) onClose();
+    },
+    [onClose]
+  );
+
+  return (
     <div
       className="pf-qr"
       role="dialog"
@@ -102,22 +130,7 @@ export function ProfileQrModal({
             handle: (chunks) => <b>{chunks}</b>,
           })}
         </p>
-        {/* On white, so phones can read it */}
-        <div ref={qrContainerRef} className="pf-qr__code">
-          <QRCodeCanvas
-            value={profileUrl}
-            size={220}
-            level="H"
-            bgColor="#ffffff"
-            fgColor="#05070f"
-          />
-        </div>
-        <p title={profileUrl} className="pf-qr__url">
-          {profileUrl}
-        </p>
-        <button type="button" onClick={handleDownload} className="nd-btn">
-          {t("download")}
-        </button>
+        <ProfileQrCode username={username} profileUrl={profileUrl} />
       </div>
     </div>
   );
