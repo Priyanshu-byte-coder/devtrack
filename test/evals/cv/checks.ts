@@ -7,6 +7,7 @@ import {
   buildGroundingFacts,
   buildProjectGroundingFacts,
   findUngroundedClaims,
+  reposNamedInText,
 } from "../../../src/lib/cv/cv-grounding";
 import {
   buildQualitativeFacts,
@@ -121,21 +122,32 @@ export function gradeResumeContent(
     const resolvedRepo = bullet.repository
       ? resolveRepo(classification, bullet.repository)
       : null;
-    const bulletFacts = buildBulletGroundingFacts(
-      text,
-      resolvedRepo,
-      facts,
-      classification.repositoryAnalyses.length
-    );
-    for (const claim of findUngroundedClaims(text, bulletFacts)) {
-      failures.push(`bullet[${idx}] ungrounded claim: ${claim}`);
-    }
-    for (const claim of findUnsupportedQualitativeClaims(
-      text,
-      qualitativeFacts,
-      resolvedRepo
-    )) {
-      failures.push(`bullet[${idx}] unsupported qualitative claim: ${claim}`);
+    const groundingRepos = [
+      ...new Set(
+        [resolvedRepo, ...reposNamedInText(classification, text)].filter(
+          (repo): repo is RepositoryAnalysis => repo !== null
+        )
+      ),
+    ];
+    const reposToCheck: Array<RepositoryAnalysis | null> =
+      groundingRepos.length > 0 ? groundingRepos : [null];
+    for (const repo of reposToCheck) {
+      const bulletFacts = buildBulletGroundingFacts(
+        text,
+        repo,
+        facts,
+        classification.repositoryAnalyses.length
+      );
+      for (const claim of findUngroundedClaims(text, bulletFacts)) {
+        failures.push(`bullet[${idx}] ungrounded claim: ${claim}`);
+      }
+      for (const claim of findUnsupportedQualitativeClaims(
+        text,
+        qualitativeFacts,
+        repo
+      )) {
+        failures.push(`bullet[${idx}] unsupported qualitative claim: ${claim}`);
+      }
     }
   }
 

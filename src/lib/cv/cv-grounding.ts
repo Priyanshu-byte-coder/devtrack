@@ -359,6 +359,41 @@ export function buildProjectGroundingFacts(
 const MULTI_REPO_BULLET_RE =
   /\b(?:across|spanning)\s+(?:\d+|[a-z-]+)\s+(?:repositor(?:y|ies)|repos?|projects?|codebases?)\b|\bmultiple\s+(?:repositor(?:y|ies)|repos?|projects?|codebases?)\b/i;
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Repositories a bullet names in its own text. The full owner/name always
+ * counts; a short name counts only when exactly one repository has it, the
+ * same rule the repository field follows. A bullet can name a repo here
+ * while its repository field says something generic like "various", so
+ * callers ground against these as well as the field.
+ */
+export function reposNamedInText(
+  classification: ContributionClassification,
+  text: string
+): RepositoryAnalysis[] {
+  const repos = classification.repositoryAnalyses;
+  const shortNameCounts = new Map<string, number>();
+  for (const repo of repos) {
+    const key = repo.name.toLowerCase();
+    shortNameCounts.set(key, (shortNameCounts.get(key) ?? 0) + 1);
+  }
+  return repos.filter((repo) => {
+    const names = [repo.nameWithOwner];
+    if (shortNameCounts.get(repo.name.toLowerCase()) === 1) {
+      names.push(repo.name);
+    }
+    return names.some((name) =>
+      new RegExp(
+        `(?<![A-Za-z0-9_-])${escapeRegExp(name)}(?![A-Za-z0-9_-])`,
+        "i"
+      ).test(text)
+    );
+  });
+}
+
 /**
  * Grounding facts for a resume bullet point.
  *
