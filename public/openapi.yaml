@@ -841,6 +841,18 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/leaderboard/me:
+    get:
+      operationId: get_api_leaderboard_me
+      summary: GET /api/leaderboard/me
+      tags:
+        - leaderboard
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/leaderboard/rebuild:
     post:
       tags:
@@ -1159,7 +1171,9 @@ paths:
       parameters:
         - name: includeRepoLanguages
           in: query
-          description: Set to 1 to include language metadata for up to 100 repositories per GitHub account in the contribution window.
+          description: >-
+            Set to 1 to include language metadata for up to 100 repositories per GitHub account in the
+            contribution window.
           schema:
             type: string
             enum:
@@ -1174,7 +1188,9 @@ paths:
                 properties:
                   repoLanguages:
                     type: object
-                    description: Language names keyed by lowercase owner/repository. Included when requested. Repositories without available metadata are omitted.
+                    description: >-
+                      Language names keyed by lowercase owner/repository. Included when requested.
+                      Repositories without available metadata are omitted.
                     additionalProperties:
                       type: array
                       items:
@@ -2009,6 +2025,37 @@ paths:
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security: []
+  /api/user/card/{spec}:
+    get:
+      operationId: get_api_user_card_spec_
+      summary: Your own share card, drawn now (PNG)
+      description: The signed-in member's card without a cache. spec is the same as for /api/badge/card.
+      tags:
+        - user
+      parameters:
+        - name: spec
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: PNG card. Stats the member hides are left off
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Not signed in
+        '404':
+          description: Any other spelling, or no public profile
+        '429':
+          description: More than 20 cards in a minute
+        '503':
+          description: Some of the numbers could not be read; try again
+      security:
+        - cookieAuth: []
   /api/user/data-export:
     delete:
       operationId: delete_api_user_data_export

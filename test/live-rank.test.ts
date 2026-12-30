@@ -10,7 +10,7 @@ vi.mock("@/lib/leaderboard", () => ({
   getLeaderboardData: (...args: unknown[]) => getLeaderboardData(...args),
 }));
 
-import { getRankRow } from "@/lib/gamification/live-rank";
+import { getRankRow, readRank } from "@/lib/gamification/live-rank";
 
 function entry(id: string, username: string, scoreV2: number) {
   return {
@@ -89,5 +89,58 @@ describe("getRankRow", () => {
     getRankBadgeRow.mockResolvedValue(null);
     getLeaderboardData.mockRejectedValue(new Error("GitHub busy"));
     await expect(getRankRow("newdev", "all")).resolves.toBeNull();
+  });
+});
+
+describe("readRank", () => {
+  beforeEach(() => {
+    getRankBadgeRow.mockReset().mockResolvedValue(null);
+    getLeaderboardData.mockReset().mockResolvedValue(board);
+  });
+
+  it("is sure about a snapshot, a live place and no place", async () => {
+    getRankBadgeRow.mockResolvedValueOnce(snapshotRow);
+    expect(await readRank("someone", "all")).toEqual({
+      row: snapshotRow,
+      failed: false,
+    });
+    expect(await readRank("newdev", "all")).toMatchObject({
+      row: { rank: 2 },
+      failed: false,
+    });
+    expect(await readRank("private-person", "all")).toEqual({
+      row: null,
+      failed: false,
+    });
+  });
+
+  it("says when the snapshot couldn't be read, even with a live place", async () => {
+    getRankBadgeRow.mockRejectedValue(new Error("timeout"));
+    expect(await readRank("newdev", "all")).toMatchObject({
+      row: { rank: 2 },
+      failed: true,
+    });
+    expect(await readRank("private-person", "all")).toEqual({
+      row: null,
+      failed: true,
+    });
+  });
+
+  it("says when the live board failed or took too long", async () => {
+    getLeaderboardData.mockRejectedValueOnce(new Error("GitHub busy"));
+    expect(await readRank("newdev", "all")).toEqual({
+      row: null,
+      failed: true,
+    });
+
+    vi.useFakeTimers();
+    try {
+      getLeaderboardData.mockReturnValueOnce(new Promise(() => {}));
+      const read = readRank("newdev", "all");
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(await read).toEqual({ row: null, failed: true });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

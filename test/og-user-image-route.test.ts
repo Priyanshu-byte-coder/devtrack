@@ -23,7 +23,10 @@ vi.mock("@/lib/gamification/share-card", async (original) => {
   };
 });
 vi.mock("@/lib/gamification/live-rank", () => ({
-  getRankRow: (...args: unknown[]) => getRankRow(...args),
+  readRank: async (...args: unknown[]) => ({
+    row: await getRankRow(...args),
+    failed: false,
+  }),
 }));
 vi.mock("@/lib/guest-profile", () => ({
   getRegistration: (...args: unknown[]) => getRegistration(...args),
@@ -188,10 +191,10 @@ describe("profile share card", () => {
 
     const member = await Image(params("OctoCat"));
     expect(member.headers.get("vercel-cache-tag")).toBe(
-      "public-profile:octocat"
+      "public-profile:octocat,gamification"
     );
     expect(member.headers.get("netlify-cache-tag")).toBe(
-      "public-profile:octocat"
+      "public-profile:octocat,gamification"
     );
 
     getRegistration.mockResolvedValue(null);

@@ -7,6 +7,8 @@ import type { ShareCard as RealShareCard } from "@/lib/gamification/share-card";
 
 const mocks = vi.hoisted(() => ({
   row: vi.fn(),
+  rankFailed: false,
+  viewer: null as string | null,
   registration: vi.fn(),
   widgets: vi.fn(),
   badges: vi.fn(),
@@ -15,7 +17,15 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/gamification/live-rank", () => ({ getRankRow: mocks.row }));
+vi.mock("@/lib/gamification/live-rank", () => ({
+  readRank: async (...args: unknown[]) => ({
+    row: await mocks.row(...args),
+    failed: mocks.rankFailed,
+  }),
+}));
+vi.mock("@/lib/viewer-login", () => ({
+  getViewerLogin: async () => mocks.viewer,
+}));
 vi.mock("@/lib/guest-profile", () => ({ getRegistration: mocks.registration }));
 vi.mock("@/lib/gamification/queries", () => ({
   getPublicWidgetsForLogin: mocks.widgets,
@@ -40,6 +50,7 @@ vi.mock("@/lib/gamification/share-card", async (original) => {
 });
 
 import { GET } from "@/app/api/badge/card/[login]/[spec]/route";
+import { GET as GET_OWN } from "@/app/api/user/card/[spec]/route";
 
 const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -101,6 +112,8 @@ const expectStaticCard = (res: Response) => {
 
 beforeEach(() => {
   mocks.drawn.length = 0;
+  mocks.rankFailed = false;
+  mocks.viewer = null;
   for (const mock of [
     mocks.row,
     mocks.registration,
@@ -138,11 +151,11 @@ describe("GET /api/badge/card/<login>/<spec>", () => {
     20_000
   );
 
-  it("is kept by the CDN for a day, under the member's tag", async () => {
+  it("is kept by the CDN for a day, until the member's page or the ranks change", async () => {
     const { headers } = await get("octocat");
     expect(headers.get("cache-control")).toContain("s-maxage=86400");
     for (const name of ["netlify-cache-tag", "vercel-cache-tag"])
-      expect(headers.get(name)).toBe("public-profile:octocat");
+      expect(headers.get(name)).toBe("public-profile:octocat,gamification");
   });
 
   it("refuses hidden numbers whatever the address asks for", async () => {
@@ -199,6 +212,20 @@ describe("GET /api/badge/card/<login>/<spec>", () => {
     });
   });
 
+  it.each([ROW, null])(
+    "keeps a member's card briefly when their rank can't be read (found: %o)",
+    async (row) => {
+      mocks.row.mockResolvedValue(row);
+      mocks.rankFailed = true;
+      mocks.registration.mockResolvedValue({ isPublic: true });
+      const res = await get("octocat");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe(
+        "public, max-age=60, s-maxage=300"
+      );
+    }
+  );
+
   it("answers for a private account exactly as it does for a stranger", async () => {
     mocks.row.mockResolvedValue(null);
     const stranger = await get("someone");
@@ -235,4 +262,63 @@ describe("GET /api/badge/card/<login>/<spec>", () => {
     expect(data).toMatchObject({ login: "octocat" });
     expect(look?.scene).toBe("rocket");
   });
+});
+
+describe("GET /api/user/card/<spec>", () => {
+  const own = (spec = CARD) =>
+    GET_OWN(new Request(`https://devtrack.live/api/user/card/${spec}`), {
+      params: Promise.resolve({ spec }),
+    });
+
+  beforeEach(() => {
+    mocks.viewer = "OctoCat";
+  });
+
+  it("draws the signed-in member's card as it is now", async () => {
+    const res = await own("square-rocket-pink-score.streak");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    // Kept nowhere: an older copy wouldn't match the preview.
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("netlify-cache-tag")).toBeNull();
+    expect(mocks.limit).toHaveBeenCalledWith("card:octocat");
+    const card = await drawnCard();
+    expect(card).toMatchObject({ width: 1080, height: 1080 });
+    expect(card.data).toMatchObject({ login: "octocat", rank: 3, streak: 42 });
+  });
+
+  it("leaves hidden numbers off the owner's file too", async () => {
+    mocks.widgets.mockResolvedValue([]);
+    await own();
+    expect((await drawnCard()).data).toMatchObject({
+      streak: null,
+      commits: null,
+    });
+  });
+
+  it.each([
+    ["a wrong spelling", 404, () => {}, "wide-rocket-pink-prs.score"],
+    ["nobody signed in", 401, () => (mocks.viewer = null)],
+    [
+      "too many requests",
+      429,
+      () => mocks.limit.mockReturnValue({ allowed: false }),
+    ],
+    ["a failed rank read", 503, () => (mocks.rankFailed = true)],
+    [
+      "failed settings",
+      503,
+      () => mocks.widgets.mockRejectedValue(new Error("timeout")),
+    ],
+    ["no public profile", 404, () => mocks.row.mockResolvedValue(null)],
+  ] as [string, number, () => unknown, string?][])(
+    "gives no picture for %s",
+    async (_why, status, given, spec) => {
+      given();
+      const res = await own(spec);
+      expect(res.status).toBe(status);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(mocks.drawn).toHaveLength(0);
+    }
+  );
 });

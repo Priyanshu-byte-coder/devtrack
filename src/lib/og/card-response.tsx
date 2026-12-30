@@ -9,7 +9,10 @@ import {
   type CardSize,
   type ShareCardData,
 } from "@/lib/gamification/share-card";
-import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
+import {
+  GAMIFICATION_CACHE_TAG,
+  profileCacheTagHeaders,
+} from "@/lib/public-profile-tags";
 import { cardArt, cardFonts } from "./card-files";
 
 type Options = Partial<CardSize> & { headers?: Record<string, string> };
@@ -41,16 +44,16 @@ export async function shareCardResponse(
 }
 
 /**
- * How long a member's card is kept: a day plus a week stale. Ranks move once a
- * day with the nightly snapshot, and the tag lets a settings change or an
- * account deletion purge the card along with the profile.
+ * How long a member's card is kept: a day plus a week stale. The tags purge it
+ * sooner: with the nightly snapshot, when ranks move, and with the profile
+ * when a setting changes or the account is deleted.
  */
 export function memberCardHeaders(login: string, incomplete = false) {
   return {
     "Cache-Control": incomplete
       ? "public, max-age=60, s-maxage=300"
       : "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
-    ...profileCacheTagHeaders([login]),
+    ...profileCacheTagHeaders([login], [GAMIFICATION_CACHE_TAG]),
   };
 }
 

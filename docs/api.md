@@ -190,6 +190,7 @@ All metrics routes need a session. Most accept `accountId` (a linked account, or
 | GET    | `/api/user/data-export`           | Session | Export your data as JSON (`?format=csv` for CSV). One export per hour   |
 | DELETE | `/api/user/data-export`           | Session | Delete your account (body `{ "confirmText": "DELETE" }`)                |
 | GET    | `/api/user/export`                | Session | Export your data as a ZIP archive. Shares the one-per-hour limit        |
+| GET    | `/api/user/card/[spec]`           | Session | Your own share card as a PNG, drawn now. 20 a minute                    |
 
 #### Example: GET /api/user/settings (abridged)
 

@@ -2,6 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { isSupabaseAdminAvailable, supabaseAdmin } from "@/lib/supabase-admin";
 import type { LeaderboardPeriod } from "@/lib/leaderboard";
+import { GAMIFICATION_CACHE_TAG } from "@/lib/public-profile-tags";
 import { publicWidgetsFrom } from "@/lib/gamification/stat-visibility";
 import type { Tier } from "@/lib/gamification/scoring";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@/lib/leaderboard-demo";
 
 /** Every read below is cached under this tag; the daily cron revalidates it. */
-export const GAMIFICATION_CACHE_TAG = "gamification";
+export { GAMIFICATION_CACHE_TAG };
 const TTL_SECONDS = 600;
 
 const isPlaywright = () => process.env.PLAYWRIGHT_TEST === "true";

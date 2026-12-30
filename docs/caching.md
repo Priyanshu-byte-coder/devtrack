@@ -175,7 +175,7 @@ The handler also sends the same value as `Netlify-CDN-Cache-Control`, with `dura
 
 This layer is on when `VERCEL_ENV=production` or `PUBLIC_PAGE_CACHE=on` (set it on Netlify and other hosts).
 
-Profile pages and share cards carry `Netlify-Cache-Tag` and `Vercel-Cache-Tag` headers (`public-profile:<login>`). When a user saves settings or deletes their account, `invalidatePublicProfile()` in `src/lib/public-profile-tags.ts` calls `revalidateTag(..., { expire: 0 })`, which drops the cached profile data and the CDN copies tagged with it.
+Profile pages and share cards carry `Netlify-Cache-Tag` and `Vercel-Cache-Tag` headers (`public-profile:<login>`; members' share cards also `gamification`, which the nightly snapshot drops, so they show the new rank). When a user saves settings or deletes their account, `invalidatePublicProfile()` in `src/lib/public-profile-tags.ts` calls `revalidateTag(..., { expire: 0 })`, which drops the cached profile data and the CDN copies tagged with it.
 
 ---
 

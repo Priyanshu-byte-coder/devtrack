@@ -111,6 +111,7 @@ const nextConfig = {
   outputFileTracingIncludes: {
     "/**/opengraph-image*": ["./public/fonts/*.ttf", "./public/og/art/*.png"],
     "/api/badge/card/**": ["./public/fonts/*.ttf", "./public/og/art/*.png"],
+    "/api/user/card/**": ["./public/fonts/*.ttf", "./public/og/art/*.png"],
   },
   images: {
     remotePatterns: [
