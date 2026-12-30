@@ -188,11 +188,25 @@ test("worker cleans legacy private caches and never serves an API response offli
   expect(seeded.caches).not.toContain("legacy-private-api");
   expect(seeded.databases).not.toContain("keyval-store");
   await page.reload();
+  // The page registers /sw.js again and that worker replaces the one above.
+  // Going offline in the middle of the swap leaves the next navigation hanging,
+  // so wait until the new worker is in control and nothing is installing.
   await expect
-    .poll(() =>
-      page.evaluate(() => Boolean(navigator.serviceWorker.controller))
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          const { controller } = navigator.serviceWorker;
+          return (
+            controller?.state === "activated" &&
+            controller.scriptURL.endsWith("/sw.js") &&
+            !registration?.installing &&
+            !registration?.waiting
+          );
+        }),
+      { timeout: 20_000 }
     )
-    .toBeTruthy();
+    .toBe(true);
   await context.addCookies([
     {
       name: "next-auth.session-token",
