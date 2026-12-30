@@ -115,17 +115,19 @@ export function mergeCIAnalytics(
     Math.round((a.successRate / 100) * a.totalRuns) +
     Math.round((b.successRate / 100) * b.totalRuns);
 
-  const workflowStats = { ...(a.workflowStats ?? {}) };
+  // Workflow names are arbitrary strings, including Object prototype keys.
+  const workflowStats = new Map(Object.entries(a.workflowStats ?? {}));
 
   for (const [name, stats] of Object.entries(b.workflowStats ?? {})) {
-    const existing = workflowStats[name] ?? { failures: 0, total: 0 };
+    const existing = workflowStats.get(name) ?? { failures: 0, total: 0 };
 
-    workflowStats[name] = {
+    workflowStats.set(name, {
       failures: existing.failures + stats.failures,
       total: existing.total + stats.total,
-    };
+    });
   }
 
+  const workflowStatsRecord = Object.fromEntries(workflowStats);
   const hasWorkflowStats =
     a.workflowStats !== undefined || b.workflowStats !== undefined;
 
@@ -136,12 +138,12 @@ export function mergeCIAnalytics(
     durationSampleCount,
     durationTotalMinutes,
     flakiestWorkflow: hasWorkflowStats
-      ? selectFlakiestWorkflow(workflowStats)
+      ? selectFlakiestWorkflow(workflowStatsRecord)
       : (a.flakiestWorkflow ?? b.flakiestWorkflow),
     totalRuns,
     reposChecked: a.reposChecked + b.reposChecked,
     failedRepos: [...(a.failedRepos ?? []), ...(b.failedRepos ?? [])],
-    ...(hasWorkflowStats && { workflowStats }),
+    ...(hasWorkflowStats && { workflowStats: workflowStatsRecord }),
   };
 }
 

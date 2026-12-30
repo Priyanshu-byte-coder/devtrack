@@ -191,6 +191,38 @@ describe("GET /api/metrics/ci", () => {
     });
   });
 
+  it.each(["__proto__", "constructor"])(
+    "returns valid combined workflow stats for %s",
+    async (name) => {
+      mocks.fetchCIAnalyticsForAccount
+        .mockResolvedValueOnce(
+          makeCIResponse({
+            totalRuns: 1,
+            workflowStats: { CI: { failures: 0, total: 1 } },
+          })
+        )
+        .mockResolvedValueOnce(
+          makeCIResponse({
+            totalRuns: 1,
+            successRate: 0,
+            flakiestWorkflow: name,
+            workflowStats: { [name]: { failures: 1, total: 1 } },
+          })
+        );
+
+      const res = await GET(
+        new NextRequest("http://localhost/api/metrics/ci?accountId=combined")
+      );
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.successRate).toBe(50);
+      expect(body.flakiestWorkflow).toBe(name);
+      expect(Object.hasOwn(body.workflowStats, name)).toBe(true);
+      expect(body.workflowStats[name]).toEqual({ failures: 1, total: 1 });
+    }
+  );
+
   it("marks partial combined account failures incomplete and does not cache degraded results", async () => {
     mocks.fetchCIAnalyticsForAccount
       .mockResolvedValueOnce(

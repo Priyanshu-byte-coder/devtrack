@@ -139,6 +139,42 @@ describe("mergeCIAnalytics", () => {
     });
   });
 
+  it.each(["constructor", "toString", "valueOf", "__proto__"])(
+    "merges workflow named %s as an own stats entry",
+    (name) => {
+      const first: CIAnalyticsResponse = {
+        successRate: 100,
+        averageDurationMinutes: 4,
+        flakiestWorkflow: null,
+        totalRuns: 1,
+        reposChecked: 1,
+        workflowStats: { CI: { failures: 0, total: 1 } },
+      };
+      const second: CIAnalyticsResponse = {
+        ...first,
+        successRate: 0,
+        flakiestWorkflow: name,
+        workflowStats: { [name]: { failures: 1, total: 1 } },
+      };
+      const result = mergeCIAnalytics(first, second);
+      const expected = {
+        CI: { failures: 0, total: 1 },
+        [name]: { failures: 1, total: 1 },
+      };
+      expect(result.successRate).toBe(50);
+      expect(result.flakiestWorkflow).toBe(name);
+      expect(result.workflowStats).toEqual(expected);
+      expect(Object.hasOwn(result.workflowStats!, name)).toBe(true);
+      expect(Object.getPrototypeOf(result.workflowStats)).toBe(Object.prototype);
+      expect(JSON.parse(JSON.stringify(result.workflowStats))).toEqual(expected);
+      expect(mergeCIAnalytics(second, first).workflowStats).toEqual(expected);
+      expect(mergeCIAnalytics(result, second).workflowStats).toEqual({
+        ...expected,
+        [name]: { failures: 2, total: 2 },
+      });
+    }
+  );
+
   it("uses flakiest from second when first is null", () => {
     const a: CIAnalyticsResponse = {
       successRate: 100,
