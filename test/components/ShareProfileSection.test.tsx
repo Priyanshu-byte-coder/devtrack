@@ -4,10 +4,12 @@ import {
   fireEvent,
   render as rtlRender,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../messages/en.json";
+import type { StudioCard } from "../../src/components/profile/CardStudio";
 import ShareProfileSection from "../../src/components/ShareProfileSection";
 import {
   buildShareText,
@@ -173,6 +175,50 @@ describe("ShareProfileSection for the owner", () => {
     window.history.replaceState(null, "", "/u/octocat#readme-badges");
     fireEvent(window, new HashChangeEvent("hashchange"));
     expect(tab("README")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("has somewhere to scroll when that link is followed twice", async () => {
+    show();
+    render(<a href="#readme-badges">Put it on your README</a>);
+    const link = screen.getByRole("link", { name: "Put it on your README" });
+    const readme = screen.getByRole("tab", { name: "README" });
+    fireEvent.click(link);
+    await waitFor(() =>
+      expect(readme).toHaveAttribute("aria-selected", "true")
+    );
+    // The second click changes nothing in the address, so no event fires and
+    // the browser scrolls to the element it names.
+    fireEvent.click(link);
+    expect(window.location.hash).toBe("#readme-badges");
+    expect(document.getElementById("readme-badges")).toContainElement(readme);
+    expect(readme).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("offers the ranked choices when the first rank arrives", async () => {
+    const section = (studio: StudioCard) => (
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ShareProfileSection
+          username="Octocat"
+          streak={3}
+          profileUrl="https://devtrack.example/u/octocat"
+          isOwner
+          rank={null}
+          studio={studio}
+        />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = rtlRender(
+      section({
+        card: { state: "unranked", login: "octocat" },
+        hidden: [],
+        counting: true,
+      })
+    );
+    act(() => seen!());
+    await screen.findByRole("radio", { name: "Rocket" });
+    rerender(section({ card, hidden: [] }));
+    expect(screen.getByRole("radio", { name: "Trophy" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Commits/ })).toBeChecked();
   });
 
   it("moves between tabs with the arrow keys", () => {

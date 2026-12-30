@@ -138,7 +138,9 @@ function OwnerShare({
       className="nd-section"
       aria-labelledby="share-heading"
     >
-      <div className="pf-title">
+      {/* A real target, so the link scrolls here again when the address
+          already ends in it and no hashchange fires. */}
+      <div id={README_HASH.slice(1)} className="pf-title">
         <h2 id="share-heading" className="nd-h2">
           {t("title")}
         </h2>
@@ -176,6 +178,8 @@ function OwnerShare({
           <Waiting />
         ) : tab === "card" ? (
           <CardStudio
+            // A rank that arrives while the page is open brings new choices.
+            key={studio.card.state}
             studio={studio}
             username={username}
             profileUrl={profileUrl}
