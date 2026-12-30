@@ -266,6 +266,8 @@ function countryLookup(): Map<string, string> {
     czechia: "CZ",
     turkey: "TR",
     vietnam: "VN",
+    myanmar: "MM",
+    burma: "MM",
   })) {
     countryByKey.set(alias, code);
   }
@@ -418,14 +420,21 @@ export interface PlaceGuess {
  */
 export function parseGitHubLocation(text: unknown): PlaceGuess {
   if (typeof text !== "string") return {};
+  const countries = countryLookup();
   const raw = text
-    .split(/[,/|·•()]+/)
-    .map(clean)
+    .split(/[,/|·•]+/)
+    .flatMap((segment) => {
+      const value = clean(segment);
+      // Preserve complete country names such as "Cocos (Keeling) Islands".
+      // Other parentheses remain separators for locations like "Berlin (Germany)".
+      return countries.has(matchKey(value))
+        ? [value]
+        : value.split(/[()]+/).map(clean);
+    })
     .filter((part) => matchKey(part));
   const parts = raw.map(matchKey);
   if (parts.length === 0) return {};
 
-  const countries = countryLookup();
   let country: string | undefined;
   let countryIndex = parts.length;
   for (let i = parts.length - 1; i >= 0; i -= 1) {
