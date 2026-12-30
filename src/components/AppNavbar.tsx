@@ -18,11 +18,8 @@ import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import StripMenu from "@/components/StripMenu";
-import ThemeToggle from "@/components/ThemeToggle";
-import DevLookup from "@/components/landing/arcade/DevLookup";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { isNewDesignPath } from "@/lib/new-design";
 
 type NavItem = { href: string; label: string };
 
@@ -143,7 +140,6 @@ export default function AppNavbar() {
 
   const isAuthenticated = status === "authenticated" && Boolean(session);
   const isPublicProfileRoute = pathname.startsWith("/u/");
-  const nd = isNewDesignPath(pathname);
   const isLanding = pathname === "/";
 
   const navItems = useMemo<NavItem[]>(
@@ -176,7 +172,6 @@ export default function AppNavbar() {
         data-scrolled={scrolled || mobileOpen || undefined}
         className={cn(
           "site-navbar sticky top-0 z-50 border-b transition-colors duration-200",
-          nd && "nd",
           scrolled || mobileOpen
             ? "border-[var(--border)] bg-[color-mix(in_srgb,var(--background)_85%,transparent)] backdrop-blur"
             : "border-transparent bg-transparent"
@@ -185,26 +180,15 @@ export default function AppNavbar() {
         <div
           className={cn(
             "mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8",
-            nd && "nd-nav-row"
+            "nd-nav-row"
           )}
         >
           <Link
             href={isAuthenticated ? "/dashboard" : "/"}
-            className={cn(
-              "inline-flex select-none items-center text-[var(--foreground)]",
-              nd
-                ? "nd-title gap-2.5"
-                : "gap-2 font-pixel text-sm uppercase tracking-[0.14em]"
-            )}
+            className="nd-title inline-flex select-none items-center gap-2.5 text-[var(--foreground)]"
           >
-            {nd ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a 4 KB SVG
-              <img src="/favicon.svg" alt="" width={32} height={32} />
-            ) : (
-              <span className="flex h-7 w-7 items-center justify-center bg-accent/10 text-sm text-[var(--accent)]">
-                ▲
-              </span>
-            )}
+            {/* eslint-disable-next-line @next/next/no-img-element -- a 4 KB SVG */}
+            <img src="/favicon.svg" alt="" width={32} height={32} />
             DEVTRACK
           </Link>
 
@@ -231,9 +215,7 @@ export default function AppNavbar() {
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "px-3 py-1.5 transition-colors",
-                    nd
-                      ? "text-base"
-                      : "font-pixel text-xs uppercase tracking-[0.1em]",
+                    "text-base",
                     active
                       ? "text-[var(--accent)]"
                       : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -246,8 +228,6 @@ export default function AppNavbar() {
           </nav>
 
           <div className="hidden shrink-0 items-center gap-2 md:flex">
-            {/* The new design has one look, so there's nothing to toggle. */}
-            {!nd && <ThemeToggle variant="compact" />}
             {primaryAction}
           </div>
 
@@ -255,12 +235,7 @@ export default function AppNavbar() {
             ref={toggleRef}
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
-            className={cn(
-              "inline-flex items-center gap-2 uppercase transition-transform active:translate-y-0.5 focus-visible:outline-none md:hidden",
-              nd
-                ? "nd-line nd-menu-btn"
-                : "px-frame h-9 bg-[var(--card)] px-3 font-pixel text-[11px] tracking-[0.12em] text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            )}
+            className="nd-line nd-menu-btn inline-flex items-center gap-2 uppercase transition-transform active:translate-y-0.5 focus-visible:outline-none md:hidden"
             aria-expanded={mobileOpen}
             aria-controls="app-mobile-nav"
             aria-label={mobileOpen ? t("closeMenu") : t("openMenu")}
@@ -287,10 +262,7 @@ export default function AppNavbar() {
           role="dialog"
           aria-modal="true"
           aria-label={t("main")}
-          className={cn(
-            "fixed inset-x-0 bottom-0 top-14 z-50 md:hidden",
-            nd && "nd nd-nav-menu"
-          )}
+          className="nd-nav-menu fixed inset-x-0 bottom-0 top-14 z-50 md:hidden"
         >
           {/* Tapping outside the panel closes it. */}
           <button
@@ -304,118 +276,27 @@ export default function AppNavbar() {
             ref={panelRef}
             className="mobile-menu-panel px-grid-bg relative max-h-full overflow-y-auto overscroll-contain border-b-4 border-[var(--accent)] bg-[var(--background)] px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4"
           >
-            {nd ? (
-              <StripMenu
-                label={t("main")}
-                onNavigate={handleAnchorClick}
-                strips={STAGES.map((stage) => ({
-                  ...stage,
-                  label: t(`mobileMenu.stages.${stage.id}.label`),
-                  blurb: t(`mobileMenu.stages.${stage.id}.blurb`),
-                  active: isActivePath(pathname, stage.href),
-                }))}
+            <StripMenu
+              label={t("main")}
+              onNavigate={handleAnchorClick}
+              strips={STAGES.map((stage) => ({
+                ...stage,
+                label: t(`mobileMenu.stages.${stage.id}.label`),
+                blurb: t(`mobileMenu.stages.${stage.id}.blurb`),
+                active: isActivePath(pathname, stage.href),
+              }))}
+            >
+              <Link
+                href={isAuthenticated ? "/dashboard" : SIGN_IN_HREF}
+                prefetch={false}
+                className="nd-btn"
               >
-                <Link
-                  href={isAuthenticated ? "/dashboard" : SIGN_IN_HREF}
-                  prefetch={false}
-                  className="nd-btn"
-                >
-                  {isAuthenticated ? t("openDashboard") : t("signInCta")}
-                </Link>
-                <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-                  {t("mobileMenu.starOnGitHub")}
-                </a>
-              </StripMenu>
-            ) : (
-              <>
-                <p className="font-pixel text-[10px] uppercase tracking-[0.18em] text-[var(--accent)]">
-                  <span aria-hidden="true" className="px-blink mr-1.5">
-                    ▶
-                  </span>
-                  {t("mobileMenu.selectStage")}
-                </p>
-
-                <nav aria-label={t("main")} className="mt-3">
-                  <ul className="grid grid-cols-2 gap-3">
-                    {STAGES.map(({ href, id, icon: Icon, tone }, i) => {
-                      const active = isActivePath(pathname, href);
-                      return (
-                        <li
-                          key={href}
-                          className="mobile-menu-tile"
-                          style={{ animationDelay: `${60 + i * 40}ms` }}
-                        >
-                          <Link
-                            href={href}
-                            onClick={(e) => handleAnchorClick(e, href)}
-                            aria-current={active ? "page" : undefined}
-                            className={cn(
-                              "stage-tile px-frame flex min-h-[5.5rem] flex-col justify-between bg-[var(--card)] p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
-                              tone,
-                              active && "px-frame-accent"
-                            )}
-                          >
-                            <span className="flex items-center justify-between">
-                              <span className="stage-tile__icon flex h-8 w-8 items-center justify-center">
-                                <Icon className="h-4 w-4" aria-hidden="true" />
-                              </span>
-                              <span
-                                aria-hidden="true"
-                                className="font-pixel text-[10px] text-[var(--muted-foreground)]"
-                              >
-                                {String(i + 1).padStart(2, "0")}
-                              </span>
-                            </span>
-                            <span>
-                              <span className="block font-pixel text-xs uppercase tracking-[0.08em] text-[var(--card-foreground)]">
-                                {t(`mobileMenu.stages.${id}.label`)}
-                              </span>
-                              <span className="mt-0.5 block text-xs text-[var(--muted-foreground)]">
-                                {t(`mobileMenu.stages.${id}.blurb`)}
-                              </span>
-                            </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </nav>
-
-                <DevLookup className="mt-6" />
-
-                <div className="mt-5 flex flex-col gap-3">
-                  {isAuthenticated ? (
-                    <Link href="/dashboard" className="px-btn w-auto">
-                      {t("openDashboard")}
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                  ) : (
-                    <Link
-                      href={SIGN_IN_HREF}
-                      prefetch={false}
-                      className="px-btn"
-                    >
-                      <Github className="h-4 w-4" aria-hidden="true" />
-                      {t("mobileMenu.signInWithGitHub")}
-                    </Link>
-                  )}
-                  <div className="flex items-center justify-between gap-3 border-t-4 border-dotted border-[var(--border)] pt-4">
-                    <span className="flex items-center gap-2 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-                      {t("mobileMenu.theme")} <ThemeToggle variant="compact" />
-                    </span>
-                    <a
-                      href={REPO_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-10 items-center gap-1.5 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                    >
-                      <Github className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t("mobileMenu.starOnGitHub")}
-                    </a>
-                  </div>
-                </div>
-              </>
-            )}
+                {isAuthenticated ? t("openDashboard") : t("signInCta")}
+              </Link>
+              <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+                {t("mobileMenu.starOnGitHub")}
+              </a>
+            </StripMenu>
           </div>
         </div>
       )}

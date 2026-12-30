@@ -16,6 +16,7 @@ import Providers from "./providers";
 import OfflineBanner from "@/components/OfflineBanner";
 import "./globals.css";
 import "./new-design.css";
+import "@/components/nd/kit.css";
 import { Toaster } from "sonner";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocaleDirection } from "@/i18n/config";
@@ -57,8 +58,7 @@ const pixel = Silkscreen({
 });
 
 // The new design's two faces (new-design.css): Jersey 10 for anything big,
-// Chakra Petch for text. Only redesigned pages use them, so they aren't
-// preloaded everywhere.
+// Chakra Petch for text.
 const game = Jersey_10({
   subsets: ["latin"],
   variable: "--font-game",
@@ -130,10 +130,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f8fc" },
-    { media: "(prefers-color-scheme: dark)", color: "#050816" },
-  ],
+  themeColor: "#020204",
+  colorScheme: "dark",
 };
 
 export default async function RootLayout({
@@ -169,24 +167,11 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
-                try {
-                  const legacy = { 'classic-dark': 'arcade', 'nordic-frost': 'arcade', 'modern-light-blue': 'daylight', 'cyberpunk-matrix': 'terminal' };
-                  const stored = localStorage.getItem('theme');
-                  const validThemes = ['arcade', 'daylight', 'terminal', 'synthwave'];
-                  let theme = validThemes.includes(stored || '') ? stored : legacy[stored] || null;
-
-                  if (!theme) {
-                    const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                    theme = systemPrefersDark ? 'arcade' : 'daylight';
-                  }
-
-                  const isDark = theme !== 'daylight';
-
-                  document.documentElement.dataset.theme = theme;
-                  document.documentElement.classList.toggle('dark', isDark);
-                  document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
-                } catch (e) {}
-                // Whether the landing page gets its 3D stage (LandingStage.tsx).
+                // Dark only. Shared styles still key off the theme name.
+                document.documentElement.dataset.theme = 'arcade';
+                document.documentElement.classList.add('dark');
+                document.documentElement.style.colorScheme = 'dark';
+                // Whether pages get their 3D stage (LandingStage, PropStage).
                 // Decided here, before first paint, because the page is laid
                 // out differently without it.
                 if (
@@ -203,7 +188,7 @@ export default async function RootLayout({
       </head>
 
       <body
-        className={`${inter.className} ${syne.variable} ${jetbrains.variable} ${pixel.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
+        className={`nd ${inter.className} ${syne.variable} ${jetbrains.variable} ${pixel.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
       >
         <a
           href="#main-content"

@@ -387,7 +387,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           // session replays (see ClarityScript).
           data-clarity-mask="True"
           // Bottom padding on phones keeps content clear of the tab bar.
-          className="mx-auto w-full max-w-[1400px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-6"
+          className="nd-frame max-lg:!pb-28"
         >
           {onLeaderboard && pathname.startsWith("/dashboard") && (
             <BoardWelcome

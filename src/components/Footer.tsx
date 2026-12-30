@@ -5,7 +5,6 @@ import { DISCORD_INVITE_URL } from "@/lib/community-links";
 import { usePathname } from "next/navigation";
 import { useSession, signIn } from "next-auth/react";
 import { useId, useState } from "react";
-import { isNewDesignPath } from "@/lib/new-design";
 import {
   ChevronDown,
   Github,
@@ -173,7 +172,6 @@ function FooterGroup({
 
 export default function Footer() {
   const pathname = usePathname();
-  const nd = isNewDesignPath(pathname);
   const { status } = useSession();
   const isAuthenticated = status === "authenticated";
 
@@ -181,9 +179,7 @@ export default function Footer() {
 
   return (
     <footer
-      className={`site-footer relative mt-auto overflow-hidden border-t-4 border-[var(--border)] bg-[var(--background)] ${
-        nd ? "nd" : ""
-      }`}
+      className="site-footer relative mt-auto overflow-hidden border-t-4 border-[var(--border)] bg-[var(--background)]"
       aria-label="Site footer"
     >
       {/* Large faded pixel branding */}
@@ -201,13 +197,7 @@ export default function Footer() {
             <p className="font-pixel text-[10px] uppercase tracking-[0.18em] text-[var(--accent)]">
               Open source · MIT licensed
             </p>
-            <h2
-              className={`mt-4 text-[var(--foreground)] ${
-                nd
-                  ? "nd-title"
-                  : "font-pixel text-2xl uppercase leading-tight sm:text-3xl"
-              }`}
-            >
+            <h2 className="nd-title mt-4 text-[var(--foreground)]">
               Your code has
               <br />a high score.
             </h2>

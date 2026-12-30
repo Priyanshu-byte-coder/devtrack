@@ -11,16 +11,7 @@ vi.mock("next-auth/react", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  // Not the landing page: the new design has no theme switch.
   usePathname: () => "/guides",
-}));
-
-vi.mock("@/components/ThemeToggle", () => ({
-  default: () => null,
-}));
-
-vi.mock("@/components/landing/arcade/DevLookup", () => ({
-  default: () => null,
 }));
 
 function renderNavbar(locale: string, messages: Record<string, unknown>) {
@@ -51,13 +42,11 @@ describe("AppNavbar mobile menu", () => {
     const menu = messages.navigation.mobileMenu;
     const text = openMenu(messages);
 
-    expect(text).toContain(menu.selectStage);
     for (const stage of Object.values(menu.stages)) {
       expect(text).toContain(stage.label);
       expect(text).toContain(stage.blurb);
     }
-    expect(text).toContain(menu.signInWithGitHub);
-    expect(text).toContain(menu.theme);
+    expect(text).toContain(messages.navigation.signInCta);
     expect(text).toContain(menu.starOnGitHub);
     expect(
       screen.getByRole("button", { name: messages.navigation.closeMenu })
@@ -69,8 +58,6 @@ describe("AppNavbar mobile menu", () => {
     renderNavbar("es", es);
     const text = openMenu(es);
 
-    expect(text).toContain("Elige un nivel");
-    expect(text).not.toContain("Select stage");
     expect(text).not.toContain("Sign in with GitHub");
     expect(text).not.toContain("Star on GitHub");
     expect(text).not.toContain("Global ranks");
