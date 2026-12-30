@@ -291,25 +291,34 @@ const keywordRegexCache = new Map<string, RegExp>();
  * as substrings inside unrelated words (e.g. "refactor", "JavaScript", "MongoDB")
  * or inside compound language names ("C++", "C#", "Objective-C").
  */
-function getKeywordRegex(keyword: string): RegExp {
+function getKeywordRegex(keyword: string, allowVersion = false): RegExp {
   const key = keyword.toLowerCase();
-  let cached = keywordRegexCache.get(key);
+  const cacheKey = allowVersion ? `${key}\0version` : key;
+  let cached = keywordRegexCache.get(cacheKey);
   if (!cached) {
     const escaped = escapeRegExp(key);
     const boundaryChars = key.length === 1 ? "a-z0-9_+#-" : "a-z0-9_+#";
+    // A version stuck to the name ("C++17", "Java17", "Python3.11") is still
+    // a mention of the technology, so digits may follow it. The boundary
+    // check after them keeps "Java17Script" from matching "Java".
+    const version = allowVersion ? String.raw`(?:\d+(?:\.\d+)*)?` : "";
     cached = new RegExp(
-      `(?<![${boundaryChars}])${escaped}(?![${boundaryChars}])`,
+      `(?<![${boundaryChars}])${escaped}${version}(?![${boundaryChars}])`,
       "i"
     );
-    keywordRegexCache.set(key, cached);
+    keywordRegexCache.set(cacheKey, cached);
   }
   return cached;
 }
 
 /** Case-insensitive, token-boundary check whether `text` contains `keyword`. */
-function containsKeyword(text: string, keyword: string): boolean {
+function containsKeyword(
+  text: string,
+  keyword: string,
+  allowVersion = false
+): boolean {
   if (!keyword) return false;
-  return getKeywordRegex(keyword).test(text);
+  return getKeywordRegex(keyword, allowVersion).test(text);
 }
 
 /** Names too short or too common to find reliably in free text ("C" is in
@@ -327,11 +336,12 @@ const TEXT_AMBIGUOUS_TECH = new Set([
 /**
  * Whether free text mentions `tech` as a whole word, case-insensitively.
  * "Rust" does not match "trust", "SQL" does not match "MySQL", and "Java"
- * does not match "JavaScript".
+ * does not match "JavaScript". A version number stuck to the name still
+ * counts: "C++17" mentions C++ and "Python3.11" mentions Python.
  */
 export function mentionsTech(text: string, tech: string): boolean {
   if (TEXT_AMBIGUOUS_TECH.has(tech.toLowerCase())) return false;
-  return containsKeyword(text, tech);
+  return containsKeyword(text, tech, true);
 }
 
 /** Below this share of a repo's bytes a language is noise (a build script,
