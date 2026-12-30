@@ -2576,6 +2576,7 @@
     },
     "hidden": "Hidden in your settings",
     "noRank": "Join the leaderboard to put your rank and stats on it",
+    "counting": "Your rank and stats show up here once they're counted.",
     "size": "Size",
     "sizes": {
       "wide": "Link",

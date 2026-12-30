@@ -84,7 +84,6 @@ beforeEach(() => {
   writeText.mockReset().mockResolvedValue(undefined);
   fetchMock.mockReset().mockResolvedValue({
     ok: true,
-    redirected: false,
     blob: async () => new Blob(["png"]),
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -119,7 +118,8 @@ describe("share studio", () => {
       expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled()
     );
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
-      `/api/badge/card/octocat/${STANDARD}`
+      // Not the hosted card: the CDN may hold an older one than the preview.
+      `/api/user/card/${STANDARD}`
     );
     expect(localStorage.getItem("devtrack:card")).toBeNull();
   });
@@ -227,11 +227,11 @@ describe("share studio", () => {
     expect(screen.getByRole("radio", { name: "My tier" })).not.toBeChecked();
   });
 
-  it("says so when the card can't be drawn, instead of saving a stand-in", async () => {
+  it("says so when the card can't be drawn, instead of saving an error", async () => {
     fetchMock.mockResolvedValue({
-      ok: true,
-      redirected: true,
-      blob: async () => new Blob(["someone else"]),
+      ok: false,
+      status: 503,
+      blob: async () => new Blob(["{}"]),
     });
     show();
     press("Download");
@@ -249,6 +249,12 @@ describe("share studio", () => {
     expect(
       screen.getByRole("link", { name: /Join the leaderboard/ })
     ).toHaveAttribute("href", "/claim");
+  });
+
+  it("doesn't ask someone to join who is waiting for their first rank", () => {
+    show({ ...UNRANKED, counting: true });
+    expect(screen.getByText(/once they're counted/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Join/ })).toBeNull();
   });
 
   it("opens the QR code", () => {

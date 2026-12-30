@@ -40,6 +40,8 @@ export interface StudioCard {
   card: Extract<ShareCardData, { state: "ranked" | "unranked" }>;
   /** Numbers the member's settings hide. */
   hidden: readonly CardStat[];
+  /** On the leaderboard already, waiting for their first rank. */
+  counting?: boolean;
 }
 
 const STORAGE_KEY = "devtrack:card";
@@ -76,7 +78,7 @@ function ShapeIcon({ shape }: { shape: CardShape }) {
  * so choosing costs the server nothing; only a download or a paste does.
  */
 export default function CardStudio({
-  studio: { card, hidden },
+  studio: { card, hidden, counting },
   username,
   profileUrl,
   shareText,
@@ -165,9 +167,9 @@ export default function CardStudio({
     setDownloading(true);
     try {
       await downloadImage(
-        image,
-        `${username}-devtrack-card${size === "wide" ? "" : `-${size}`}.png`,
-        { exact: true }
+        // Drawn now: the CDN's copy at `image` can be older than the preview.
+        `/api/user/card/${name}`,
+        `${username}-devtrack-card${size === "wide" ? "" : `-${size}`}.png`
       );
     } catch {
       toast.error(t("downloadFailed"));
@@ -299,6 +301,8 @@ export default function CardStudio({
               </Link>
             )}
           </>
+        ) : counting ? (
+          <p>{t("counting")}</p>
         ) : (
           <Link href="/claim" className="nd-link">
             {t("noRank")}

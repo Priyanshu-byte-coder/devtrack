@@ -261,6 +261,10 @@ describe("profile page", () => {
     await renderPage();
     expect(heading()).not.toBeNull();
     expect(screen.getByText(/Counting it now/)).toBeTruthy();
+    expect(mocks.studio.mock.lastCall![0]).toMatchObject({
+      card: { state: "unranked" },
+      counting: true,
+    });
     mocks.membership = "out";
   });
 

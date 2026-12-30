@@ -3,11 +3,9 @@ import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
 import { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getServerSession } from "@/lib/server-session";
 import GitHubAchievements from "@/components/GitHubAchievements";
 import ShareProfileSection from "@/components/ShareProfileSection";
-import { authOptions } from "@/lib/auth";
-import { getUserByGithubId } from "@/lib/supabase";
+import { getViewerLogin } from "@/lib/viewer-login";
 import {
   getProfileForPage,
   getPublicProfileForPage,
@@ -78,21 +76,6 @@ function getBaseUrl() {
     process.env.NEXTAUTH_URL ||
     "http://localhost:3000"
   );
-}
-
-async function getLoggedInGitHubUsername() {
-  const session = await getServerSession(authOptions);
-
-  if (typeof session?.githubLogin === "string" && session.githubLogin.trim()) {
-    return session.githubLogin;
-  }
-
-  if (typeof session?.githubId === "string" && session.githubId.trim()) {
-    const user = await getUserByGithubId(session.githubId);
-    return user?.github_login ?? null;
-  }
-
-  return null;
 }
 
 function getProfileUrl(username: string) {
@@ -228,7 +211,7 @@ async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
   const canonical = guest.login.toLowerCase();
   const [estimate, viewerLogin] = await Promise.all([
     guestEstimate(guest),
-    getLoggedInGitHubUsername(),
+    getViewerLogin(),
   ]);
   const indexable = isIndexableGuest(guest);
 
@@ -326,7 +309,7 @@ export default async function PublicProfilePage({
     hallOfFame,
   ] = await Promise.all([
     getPublicProfileForPage(username),
-    getLoggedInGitHubUsername(),
+    getViewerLogin(),
     // Decoration: a database hiccup hides these sections, never the profile.
     // The loaders throw instead of returning null, so the hiccup isn't cached,
     // and the busy marker below keeps the CDN from holding it for six hours.
@@ -390,6 +373,7 @@ export default async function PublicProfilePage({
           ? rankedCard(canonicalUsername, globalRank, widgets, hallOfFame)
           : { state: "unranked" as const, login: canonicalUsername },
         hidden: CARD_STATS.filter((stat) => !isCardStatPublic(stat, widgets)),
+        counting: membership !== "out",
       }
     : null;
 

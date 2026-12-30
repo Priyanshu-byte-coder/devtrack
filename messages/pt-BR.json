@@ -2576,6 +2576,7 @@
     },
     "hidden": "Oculto nas suas configurações",
     "noRank": "Entre no ranking para mostrar sua posição e seus números",
+    "counting": "Sua posição e seus números aparecem aqui assim que forem contados.",
     "size": "Tamanho",
     "sizes": {
       "wide": "Link",

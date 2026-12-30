@@ -2576,6 +2576,7 @@
     },
     "hidden": "Oculto en tus ajustes",
     "noRank": "Únete a la clasificación para añadir tu puesto y tus números",
+    "counting": "Tu puesto y tus números aparecerán aquí cuando terminemos de contarlos.",
     "size": "Tamaño",
     "sizes": {
       "wide": "Enlace",
