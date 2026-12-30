@@ -19,6 +19,7 @@ import { decode } from "next-auth/jwt";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import RankCard from "@/components/gamification/RankCard";
+import BadgeStrip from "@/components/gamification/BadgeStrip";
 import NextTierQuest from "@/components/gamification/NextTierQuest";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
@@ -95,6 +96,14 @@ export default async function DashboardPage() {
           <RankCard githubId={githubId} />
         </Suspense>
       </div>
+
+      <Suspense
+        fallback={
+          <div aria-hidden="true" className="badge-strip" data-wait="" />
+        }
+      >
+        <BadgeStrip githubId={githubId} />
+      </Suspense>
 
       <div className="hq-next">
         <div data-tour="focus">
