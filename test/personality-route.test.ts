@@ -295,6 +295,17 @@ describe("GET /api/personality — AI report", () => {
     ]);
   });
 
+  it("uses the complete AI report after a JSON stats summary", async () => {
+    mocks.fetch.mockResolvedValue(
+      groqReply('Stats: {"commits":42}\nReport: ' + JSON.stringify(aiReport))
+    );
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("ai");
+    expect(body.data.archetype).toBe(aiReport.archetype);
+  });
+
   it("keeps the AI report when the model adds text around the JSON", async () => {
     mocks.fetch.mockResolvedValue(
       groqReply(
