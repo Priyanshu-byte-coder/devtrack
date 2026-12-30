@@ -7,7 +7,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
-import { generateBadgeSVG } from "@/app/api/badge/badge-utils";
+import { DOWN, messageBadge } from "@/lib/gamification/pixel-badge";
 import { NextResponse } from "next/server";
 
 // ── GitHub username regex ─────────────────────────────────────────────────────
@@ -126,11 +126,10 @@ export async function isPublicBadgeWidgetEnabled(
  * Returns a 400 SVG response for an invalid or missing username.
  */
 export function invalidUsernameBadgeResponse(): NextResponse {
-  const svg = generateBadgeSVG({
-    label: "DevTrack",
-    value: "invalid user",
-    color: "#ef4444",
-    labelColor: "#555",
+  const svg = messageBadge({
+    message: "INVALID USER",
+    title: "DevTrack: invalid user",
+    line: DOWN,
   });
   return new NextResponse(svg, {
     status: 400,
@@ -145,11 +144,9 @@ export function invalidUsernameBadgeResponse(): NextResponse {
  * Returns a 404 SVG response when the username is not a DevTrack user.
  */
 export function userNotFoundBadgeResponse(): NextResponse {
-  const svg = generateBadgeSVG({
-    label: "DevTrack",
-    value: "user not found",
-    color: "#6b7280",
-    labelColor: "#555",
+  const svg = messageBadge({
+    message: "USER NOT FOUND",
+    title: "DevTrack: user not found",
   });
   return new NextResponse(svg, {
     status: 404,
