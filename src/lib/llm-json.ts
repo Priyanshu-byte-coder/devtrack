@@ -39,16 +39,50 @@ function tryParse(
   text: string,
   expected?: "object" | "array"
 ): object | undefined {
+  const value = parseJson(text) ?? parseJson(stripTrailingCommas(text));
+  if (typeof value !== "object" || value === null) return undefined;
+  if (expected && Array.isArray(value) !== (expected === "array")) {
+    return undefined;
+  }
+  return value;
+}
+
+function parseJson(text: string): unknown {
   try {
-    const value: unknown = JSON.parse(text);
-    if (typeof value !== "object" || value === null) return undefined;
-    if (expected && Array.isArray(value) !== (expected === "array")) {
-      return undefined;
-    }
-    return value;
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Models also leave trailing commas behind ("{"a": 1,}"), which strict JSON
+ * rejects. Removes only commas that sit before a closing bracket outside
+ * string literals, so a tip like "a, } b" is kept exactly as written.
+ * Anything else malformed is left for the parser to reject.
+ */
+function stripTrailingCommas(text: string): string {
+  let out = "";
+  let inString = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      out += ch;
+      if (ch === "\\") {
+        if (i + 1 < text.length) out += text[++i];
+      } else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === ",") {
+      let next = i + 1;
+      while (next < text.length && /\s/.test(text[next])) next++;
+      if (text[next] === "}" || text[next] === "]") continue;
+    }
+    out += ch;
+  }
+  return out;
 }
 
 /**
