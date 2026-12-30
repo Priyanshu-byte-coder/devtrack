@@ -20,7 +20,7 @@ import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 import { nativeSelectClass } from "@/components/ui/select";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
-import { buildPublicGoalShareUrl } from "@/lib/goals/share";
+import { buildPublicGoalShareUrl, getGoalProgressPercent } from "@/lib/goals/share";
 import { daysBetween, toLocalDateStr } from "@/lib/date-utils";
 import GoalHistory from "@/components/GoalHistory";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
@@ -808,7 +808,7 @@ export default function GoalTracker() {
                   ? Math.max(
                       1,
                       Math.min(
-                        Math.round((goal.current / goal.target) * 100),
+                        getGoalProgressPercent(goal.current, goal.target),
                         100
                       )
                     )
