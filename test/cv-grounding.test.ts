@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { classifyContributions } from "@/lib/cv/cv-classifier";
 import {
   buildGroundingFacts,
+  buildProjectGroundingFacts,
   findUngroundedClaims,
 } from "@/lib/cv/cv-grounding";
 import type {
@@ -381,6 +382,45 @@ describe("findUngroundedClaims", () => {
         ratioFacts
       )
     ).toEqual([]);
+  });
+
+  it("treats hyphenated spelled percentages like digit percentages in claims and evidence", () => {
+    const projectFacts = (description: string) =>
+      buildProjectGroundingFacts(
+        {
+          description,
+          totalAdditions: 0,
+          totalDeletions: 0,
+          prsMerged: 0,
+        } as Parameters<typeof buildProjectGroundingFacts>[0],
+        { versioned: new Set() } as Parameters<
+          typeof buildProjectGroundingFacts
+        >[1]
+      );
+
+    // Against 15% evidence, every spelling of a 20% claim is ungrounded.
+    const fifteen = projectFacts("Reduced latency by 15%.");
+    for (const amount of ["twenty-percent", "20-percent", "20%"]) {
+      expect(
+        findUngroundedClaims(
+          "Delivered a " + amount + " reduction in latency.",
+          fifteen
+        )
+      ).not.toEqual([]);
+    }
+
+    // Against matching "twenty-percent" evidence, every spelling passes.
+    const twenty = projectFacts(
+      "Delivered a twenty-percent reduction in latency."
+    );
+    for (const amount of ["twenty-percent", "20-percent", "20%"]) {
+      expect(
+        findUngroundedClaims(
+          "Delivered a " + amount + " reduction in latency.",
+          twenty
+        )
+      ).toEqual([]);
+    }
   });
 
   describe("net line counts", () => {

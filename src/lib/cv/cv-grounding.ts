@@ -228,7 +228,10 @@ function spelledNumbers(text: string): SpelledNumber[] {
   return numbers;
 }
 
-const PERCENT_SUFFIX = /^\s*(?:%|per\s*cent\b(?!-[a-z]))/i;
+// Allow the hyphen in "twenty-percent" (and "per-cent") so spelled
+// percentages are checked and quoted the same as "20-percent" / "20%".
+// The trailing lookahead still rejects compounds like "percent-encoded".
+const PERCENT_SUFFIX = /^[\s-]*(?:%|per[-\s]*cent\b(?![-a-z]))/i;
 const NUMBER =
   /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|per\s*cent\b(?!-[a-z]))|[x×](?![\w]))?/gi;
 // Keep "net" local to one count. In "360 net lines from 420 additions"
