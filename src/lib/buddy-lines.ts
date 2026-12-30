@@ -60,6 +60,8 @@ const SCRIPTS: Array<[prefix: string, script: BuddyScript]> = [
       lines: [
         "Every good game has a strategy guide. This is ours. No cheat codes, sorry.",
         "Short on time? Each guide ends with quick answers.",
+        "Read one guide, apply one idea. That is a whole quest, honestly.",
+        "Stuck? Re-read the first step, not the whole scroll. Start small, {name}.",
       ],
     },
   ],
