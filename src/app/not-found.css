@@ -1,0 +1,13 @@
+/*
+ * The lookup can make the text taller than a small phone's screen, and the
+ * kart's screen clips. Let it grow, with room under the text for the road.
+ */
+main > .kart-view:has([role="search"]) {
+  height: auto;
+  min-height: max(430px, calc(100svh - 78px));
+  padding-bottom: 200px;
+}
+
+.kart-copy > [role="search"] {
+  width: min(100%, 500px);
+}
