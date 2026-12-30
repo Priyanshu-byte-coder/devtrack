@@ -18,6 +18,33 @@
   height: 62%;
 }
 
+/* The chapters start right below on a phone. */
+@media (max-width: 899px) {
+  .gd-hero .nd-stage {
+    height: clamp(210px, 34svh, 420px);
+  }
+}
+
+@media (max-width: 639px) {
+  .gd-hero .nd-hero__copy {
+    padding-bottom: 20px;
+  }
+
+  .nd .gd-hero .nd-btn {
+    display: none;
+  }
+
+  .nd .gd-tape {
+    padding-block: 15px 18px;
+    font-size: 17px;
+    line-height: 1.4;
+  }
+
+  .gd-tape + .gd-list {
+    padding-top: 26px;
+  }
+}
+
 /* ── Tape under the hero ── */
 .gd-tape {
   display: flex;
@@ -580,8 +607,31 @@
     padding: 24px 16px 18px;
   }
 
-  .gd-text pre code {
-    font-size: 15px;
+  .gd-head {
+    gap: 16px;
+    padding-block: 0 20px;
+  }
+
+  .gd-head h1 {
+    margin-block: 2px 12px;
+    font-size: clamp(40px, 11.6vw, 52px);
+  }
+
+  .gd-plate {
+    padding: 12px 14px 18px;
+    font-size: 62px;
+  }
+
+  .gd-plate .gd-icon {
+    width: 50px;
+  }
+
+  .gd-read {
+    gap: 22px;
+  }
+
+  .gd-text > p:first-child {
+    font-size: 20px;
   }
 }
 

@@ -46,6 +46,7 @@ export default function GuidesIndex() {
       />
       <PageHero
         title="Guides"
+        className="gd-hero"
         stage={<BookStage slugs={GUIDES.map((guide) => guide.slug)} />}
       >
         <a href="#chapters" className="nd-btn">
