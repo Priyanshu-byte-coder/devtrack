@@ -62,16 +62,7 @@ export async function commitTimelineShim(
     }
     return json({
       user: {
-        year: {
-          contributionCalendar: {
-            weeks: [
-              {
-                contributionDays: [...perDay].map(
-                  ([date, contributionCount]) => ({ date, contributionCount })
-                ),
-              },
-            ],
-          },
+        readme0: {
           commitContributionsByRepository: [...perRepo].map(
             ([nameWithOwner, days]) => ({
               repository: { nameWithOwner },
@@ -84,6 +75,17 @@ export async function commitTimelineShim(
               },
             })
           ),
+        },
+        year: {
+          contributionCalendar: {
+            weeks: [
+              {
+                contributionDays: [...perDay].map(
+                  ([date, contributionCount]) => ({ date, contributionCount })
+                ),
+              },
+            ],
+          },
         },
       },
     });

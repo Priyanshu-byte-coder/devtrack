@@ -6,6 +6,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { commitCollections } from "./contribution-collections-shim";
 
 const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
@@ -50,6 +51,8 @@ type Player = {
   calendar: Record<string, number>;
   /** date → commits to login/login that day */
   readme: Record<string, number>;
+  /** repositories with more commits than the README, one a day */
+  busierRepos?: number;
   /** period totals as GitHub reports them, README included */
   commits: number;
   prs: number;
@@ -86,9 +89,37 @@ const players: Record<string, Player> = {
     prs: 4,
     repos: 3,
   },
+  // Codes in 12 repositories, so the README is only their 13th busiest. The
+  // last five days were README commits and nothing else.
+  manyrepos: {
+    calendar: {
+      ...Object.fromEntries(range(5).map((i) => [daysAgo(i), 1])),
+      ...Object.fromEntries(range(10).map((i) => [daysAgo(i + 5), 12])),
+    },
+    readme: Object.fromEntries(range(5).map((i) => [daysAgo(i), 1])),
+    busierRepos: 12,
+    commits: 125,
+    prs: 0,
+    repos: 13,
+  },
+  // A year of daily README commits. The only coding was 200 to 209 days ago.
+  yearbot: {
+    calendar: {
+      ...Object.fromEntries(range(365).map((i) => [daysAgo(i), 1])),
+      ...Object.fromEntries(range(10).map((i) => [daysAgo(i + 200), 4])),
+    },
+    readme: Object.fromEntries(range(365).map((i) => [daysAgo(i), 1])),
+    commits: 395,
+    prs: 0,
+    repos: 2,
+  },
 };
 
-function respond(login: string, query: string) {
+function respond(
+  login: string,
+  query: string,
+  variables: Record<string, unknown>
+) {
   const p = players[login];
   if (query.includes("LeaderboardAllTime")) {
     return {
@@ -106,15 +137,24 @@ function respond(login: string, query: string) {
       }),
     };
   }
-  const readmeDays = Object.entries(p.readme).sort(([a], [b]) =>
-    b.localeCompare(a)
-  );
+  const { year, ...collections } = commitCollections(query, variables, {
+    ...Object.fromEntries(
+      range(p.busierRepos ?? 0).map((repo) => [
+        `${login}/app-${repo}`,
+        Object.fromEntries(range(10).map((i) => [daysAgo(i + 5), 1])),
+      ])
+    ),
+    // GitHub keeps the owner's casing; matching ignores it.
+    [`${login.toUpperCase()}/${login}`]: p.readme,
+  });
   return {
     ok: true,
     json: async () => ({
       data: {
         user: {
+          ...collections,
           year: {
+            ...year,
             contributionYears: [2026],
             contributionCalendar: {
               weeks: [
@@ -128,29 +168,6 @@ function respond(login: string, query: string) {
                 },
               ],
             },
-            commitContributionsByRepository: [
-              {
-                repository: { nameWithOwner: `${login}/app` },
-                contributions: { totalCount: 1, nodes: [] },
-              },
-              ...(readmeDays.length
-                ? [
-                    {
-                      // GitHub keeps the owner's casing; matching ignores it.
-                      repository: {
-                        nameWithOwner: `${login.toUpperCase()}/${login}`,
-                      },
-                      contributions: {
-                        totalCount: readmeDays.length,
-                        nodes: readmeDays.map(([day, commitCount]) => ({
-                          occurredAt: `${day}T08:00:00Z`,
-                          commitCount,
-                        })),
-                      },
-                    },
-                  ]
-                : []),
-            ],
           },
           period: {
             totalCommitContributions: p.commits,
@@ -176,7 +193,7 @@ beforeEach(() => {
   mocks.githubRequest.mockImplementation(
     async (_url: string, init: { body: string }) => {
       const { query, variables } = JSON.parse(init.body);
-      return respond(variables.login, query);
+      return respond(variables.login, query, variables);
     }
   );
 });
@@ -267,10 +284,25 @@ describe("buildLeaderboard and profile README commits", () => {
     });
   });
 
+  it("finds the README outside a player's ten busiest repositories (#5512)", async () => {
+    const { by } = await board("month");
+    expect(by("manyrepos")).toMatchObject({
+      streak: 0,
+      activeDays: 10,
+      commits: 120,
+      repos: 12,
+    });
+  });
+
+  it("drops README-only days older than the newest 100 (#5512)", async () => {
+    const { by } = await board("all");
+    expect(by("yearbot")).toMatchObject({ streak: 0, activeDays: 10 });
+  });
+
   it("the README bot no longer tops the streak board or outscores real coders", async () => {
     const { payload, by } = await board("month");
     expect(payload.leaders.streak[0].username).toBe("editor");
-    expect(payload.leaders.streak.at(-1)!.username).toBe("readmebot");
+    expect(by("readmebot").streak).toBe(0);
     expect(by("coder").scoreV2!).toBeGreaterThan(by("readmebot").scoreV2!);
   });
 
@@ -284,7 +316,9 @@ describe("buildLeaderboard and profile README commits", () => {
   it("asks for the README days in the same request: no extra API calls", async () => {
     await board("month");
     // One GraphQL request per player, exactly as before.
-    expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(
+      Object.keys(players).length
+    );
     const { query } = JSON.parse(mocks.githubRequest.mock.calls[0][1].body);
     expect(query).toContain("commitContributionsByRepository");
   });
