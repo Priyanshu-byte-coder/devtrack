@@ -1646,7 +1646,311 @@
       "description": "Você tem uma sequência de {streak} dias. Não a quebre!",
       "viewStreak": "Ver sequência",
       "dismiss": "Dispensar aviso"
+    },
+    "personalRecords": {
+      "title": "Recordes pessoais",
+      "longestStreak": "Maior sequência",
+      "bestDay": "Melhor dia",
+      "bestWeek": "Melhor semana",
+      "bestMonth": "Mês mais ativo",
+      "busiestRepo": "Repositório mais ativo",
+      "allTime": "em todo o período",
+      "weekOf": "Semana de {date}",
+      "days": "{count, plural, one {dia} other {dias}}",
+      "commits": "{count, plural, one {commit} other {commits}}",
+      "openRepo": "Abrir {repo} no GitHub",
+      "loadFailed": "Não foi possível carregar seus recordes pessoais. Tente novamente em instantes.",
+      "tryAgain": "Tentar novamente"
     }
+  },
+  "hq": {
+    "loading": "Carregando seu QG",
+    "loadingItem": "Carregando {title}…",
+    "titles": {
+      "career": "Inteligência de carreira",
+      "personality": "Personalidade de código",
+      "repoHealth": "Saúde dos repositórios",
+      "repoHealthDescription": "Detalhamento interativo de saúde, gráfico de radar, análise de pontuação e recomendações para seus repositórios mais ativos no GitHub."
+    },
+    "widgets": {
+      "contributionGraph": "Gráfico de contribuições",
+      "personalRecords": "Recordes pessoais",
+      "prMetrics": "Métricas de PR",
+      "issueMetrics": "Métricas de issues",
+      "ciAnalytics": "Análises de CI",
+      "repoAnalytics": "Análises de repositórios",
+      "topRepos": "Principais repositórios",
+      "pinnedRepos": "Repositórios fixados",
+      "inactiveRepos": "Repositórios inativos",
+      "repoDistribution": "Distribuição de contribuições por repositório",
+      "linesChanged": "Linhas alteradas"
+    },
+    "tiers": {
+      "bronze": "Bronze",
+      "silver": "Prata",
+      "gold": "Ouro",
+      "platinum": "Platina",
+      "diamond": "Diamante",
+      "legend": "Lenda"
+    },
+    "xp": {
+      "level": "NV",
+      "toLevel": "{xp} para NV {level}",
+      "progress": "Progresso do nível {level}",
+      "progressValue": "{current} de {needed} XP para o nível {level}"
+    },
+    "movement": {
+      "up": "Subiu {places, plural, one {# posição} other {# posições}}",
+      "down": "Caiu {places, plural, one {# posição} other {# posições}}",
+      "newOnBoard": "Novo na classificação",
+      "new": "Novo",
+      "same": "Sem mudança"
+    },
+    "accounts": {
+      "combined": "Combinadas",
+      "select": "Escolha uma conta ou organização do GitHub"
+    },
+    "filterByRepo": "Filtrar por repositório",
+    "otherLanguages": "Outras",
+    "repos": {
+      "rateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",
+      "loadFailed": "Não foi possível carregar seus repositórios agora.",
+      "partialReason": "Histórico de commits incompleto"
+    },
+    "resume": {
+      "newSkill": "Habilidade {number}"
+    },
+    "streak": {
+      "summary": "Sequência atual: {current} dias. Maior sequência: {longest} dias.",
+      "loadFailed": "Não foi possível carregar os dados da sua sequência. Tente novamente em instantes.",
+      "freezeOn": "Congelamento de sequência ativado para hoje!",
+      "freezeFailed": "Não foi possível ativar o congelamento de sequência.",
+      "freezeCancelFailed": "Não foi possível cancelar o congelamento de sequência.",
+      "copyTitle": "🔥 Estatísticas do DevTrack",
+      "copyCurrent": "Sequência atual: {days} dias",
+      "copyLongest": "Maior sequência: {days} dias",
+      "copyActive": "Dias ativos: {days}",
+      "copied": "Estatísticas da sequência copiadas!",
+      "copyFailed": "Não foi possível copiar as estatísticas da sequência."
+    },
+    "wrapped": {
+      "ready": "Seu Ano em código {year} está pronto",
+      "play": "Ver"
+    },
+    "welcome": {
+      "label": "Você está na classificação",
+      "title": "Novo desafiante!",
+      "seeBoard": "Ver a classificação",
+      "hide": "Ocultar meu perfil",
+      "hiding": "Ocultando…",
+      "dismiss": "Dispensar",
+      "text": "Todos podem ver sua pontuação, nível, sequência e totais de contribuições na classificação. Os nomes e o código dos seus repositórios privados continuam privados.",
+      "hidden": "Seu perfil está oculto. Volte quando quiser em Configurações.",
+      "hideFailed": "Não foi possível ocultar seu perfil. Tente em Configurações."
+    },
+    "place": {
+      "label": "Classificações por lugar",
+      "checkTitle": "É daqui que você joga?",
+      "confirm": "Está certo",
+      "change": "Alterar",
+      "fromGitHub": "<b>{place}</b>, do seu perfil do GitHub. Agora você também aparece nessas classificações.",
+      "addCollege": "Você também pode adicionar sua faculdade.",
+      "joinTitle": "Entre na classificação da sua cidade",
+      "set": "Definir meu lugar",
+      "notNow": "Agora não",
+      "joinText": "Veja sua posição no seu país, estado, cidade e faculdade.",
+      "hint": "Segundo o GitHub, você está em <b>{place}</b>."
+    },
+    "settings": {
+      "nav": {
+        "aria": "Seções de configurações",
+        "profile": "Perfil",
+        "language": "Idioma",
+        "leaderboard": "Classificação",
+        "spotlight": "Destaques",
+        "digest": "Resumo por e-mail",
+        "notifications": "Notificações",
+        "accounts": "Contas",
+        "organizations": "Organizações",
+        "discord": "Discord",
+        "privacy": "Privacidade e dados",
+        "webhooks": "Webhooks"
+      },
+      "profile": {
+        "title": "Perfil público",
+        "toggle": "Ativar ou desativar o perfil público",
+        "public": "Público",
+        "private": "Privado",
+        "url": "URL do perfil público",
+        "copyUrl": "Copiar a URL do perfil público",
+        "copy": "Copiar",
+        "privateNote": "Ninguém pode abrir este link até você tornar seu perfil público.",
+        "publicSince": "Público desde {date}.",
+        "goalsTitle": "Progresso das metas semanais",
+        "goalsNote": "Mostra quanto das suas metas semanais você concluiu.",
+        "goalsToggle": "Mostrar ou ocultar o progresso semanal no perfil",
+        "widgetsTitle": "Widgets visíveis",
+        "widgetsBoard": "Estas opções não mudam a <link>classificação pública</link>. Enquanto você estiver nela, todos podem ver sua posição, pontuação, categoria, nível, sequência, commits e pull requests.",
+        "widgetsBadges": "Seus emblemas de pull requests e revisões sempre aparecem em um perfil público.",
+        "widgetsSave": "Salvar widgets",
+        "widgets": {
+          "streak": {
+            "label": "Estatísticas de sequência",
+            "note": "Sequência atual, maior sequência, dias ativos"
+          },
+          "contributions": {
+            "label": "Gráfico de contribuições",
+            "note": "Mapa de calor de commits de 30 dias"
+          },
+          "languages": {
+            "label": "Principais linguagens",
+            "note": "Divisão de linguagens dos repositórios recentes"
+          },
+          "prs": {
+            "label": "Pull requests",
+            "note": "Total de PRs criados"
+          },
+          "opensource": {
+            "label": "Contribuições de código aberto",
+            "note": "Projetos do Hall of Fame para os quais você contribuiu"
+          }
+        },
+        "bioTitle": "Bio do perfil",
+        "bioHide": "Ocultar prévia",
+        "bioShow": "Mostrar prévia",
+        "bioPlaceholder": "Escreva uma bio curta com **negrito**, _itálico_, `código` ou links.",
+        "bioEmpty": "Nada para mostrar ainda.",
+        "bioCount": "{count}/{limit} caracteres",
+        "bioSave": "Salvar bio",
+        "heatmapTitle": "Cores do mapa de calor",
+        "heatmap": {
+          "default": "Padrão",
+          "colour-blind-friendly": "Para daltônicos",
+          "theme": "Roxo"
+        },
+        "heatmapOption": "Cores do mapa de calor: {name}",
+        "saved": "Configurações salvas!",
+        "saveChanges": "Salvar alterações"
+      },
+      "leaderboard": {
+        "title": "Classificação pública",
+        "toggle": "Ativar ou desativar a classificação pública",
+        "note": "Ao ativar, seu perfil também fica público, para que sua linha na classificação possa apontar para ele."
+      },
+      "digestToggle": "Ativar ou desativar o resumo semanal por e-mail",
+      "place": {
+        "loadFailed": "Não foi possível carregar seu lugar. Atualize a página para tentar de novo.",
+        "title": "Seu lugar",
+        "suggested": "Preenchido com seu perfil do GitHub. Confira e salve.",
+        "country": "País",
+        "state": "Estado",
+        "region": "Estado ou região",
+        "city": "Cidade",
+        "college": "Faculdade",
+        "notSet": "Não definido",
+        "example": "ex.: {name}",
+        "pickCountry": "Escolha um país",
+        "note": "Tudo opcional. Aparece na classificação pública enquanto você estiver nela.",
+        "save": "Salvar lugar",
+        "undo": "Desfazer",
+        "saved": "Lugar salvo",
+        "saveFailed": "Não foi possível salvar seu lugar"
+      },
+      "spotlight": {
+        "title": "Repositórios em destaque",
+        "pinned": "Repositórios fixados ({count}/{max})",
+        "empty": "Fixe seus melhores projetos no painel e no perfil público.",
+        "moveUp": "Mover para cima",
+        "moveUpRepo": "Mover {repo} para cima",
+        "moveDown": "Mover para baixo",
+        "moveDownRepo": "Mover {repo} para baixo",
+        "unpin": "Desafixar",
+        "unpinRepo": "Desafixar {repo}",
+        "searchTitle": "Buscar e fixar repositórios",
+        "searchPlaceholder": "Digite o nome de um repositório",
+        "searchAria": "Buscar repositórios para fixar",
+        "loading": "Carregando seus repositórios…",
+        "none": "Nenhum repositório disponível para fixar.",
+        "pin": "Fixar",
+        "pinRepo": "Fixar {repo}",
+        "updated": "Repositórios em destaque atualizados!",
+        "updateFailed": "Não foi possível atualizar os repositórios em destaque.",
+        "max": "Você pode fixar no máximo 3 repositórios!"
+      },
+      "orgs": {
+        "title": "Organizações do GitHub",
+        "actionRequired": "Ação necessária:",
+        "scope": "O acesso às organizações não está totalmente autorizado. Para contar o trabalho privado, saia, entre de novo e permita \"read:org\" quando o GitHub pedir.",
+        "none": "Nenhuma organização encontrada.",
+        "note": "Desative uma para deixá-la fora dos números do seu painel.",
+        "noneForAccount": "Esta conta não está em nenhuma organização.",
+        "toggle": "Ativar ou desativar {org}",
+        "enabled": "Sincronização de {org} ativada.",
+        "disabled": "Sincronização de {org} desativada.",
+        "updateFailed": "Não foi possível atualizar a sincronização das organizações."
+      },
+      "accounts": {
+        "added": "Adicionada em {date}",
+        "remove": "Remover {login}",
+        "loadFailed": "Não foi possível carregar as contas vinculadas. Atualize a página.",
+        "removeFailed": "Não foi possível remover a conta"
+      },
+      "link": {
+        "linked": "Conta vinculada com sucesso",
+        "already_linked": "Esta conta já está vinculada",
+        "cannot_link_primary_account": "Você não pode vincular sua conta principal",
+        "invalid_state": "Falha ao vincular: estado inválido. Tente novamente.",
+        "oauth_cancelled": "A vinculação da conta foi cancelada",
+        "rate_limited": "O limite de solicitações do GitHub foi atingido. Tente novamente em alguns minutos.",
+        "token_exchange_failed": "A autorização do GitHub falhou. Tente novamente.",
+        "github_profile_failed": "Não foi possível obter o perfil do GitHub. Tente novamente.",
+        "user_not_found": "Usuário não encontrado. Entre novamente.",
+        "insert_failed": "Não foi possível salvar a conta. Tente novamente.",
+        "failed": "Não foi possível vincular a conta. Tente novamente."
+      },
+      "discord": {
+        "unlinkHint": "Apague isto e salve para desvincular o Discord.",
+        "zones": {
+          "newYork": "Horário do Leste dos EUA (ET)",
+          "chicago": "Horário Central dos EUA (CT)",
+          "denver": "Horário da Montanha (MT)",
+          "losAngeles": "Horário do Pacífico (PT)",
+          "london": "Londres (GMT/BST)",
+          "paris": "Horário da Europa Central (CET)",
+          "kolkata": "Horário Padrão da Índia (IST)",
+          "tokyo": "Horário Padrão do Japão (JST)",
+          "sydney": "Horário do Leste da Austrália (AET)",
+          "saoPaulo": "Horário de Brasília (BRT)",
+          "dubai": "Horário Padrão do Golfo (GST)",
+          "singapore": "Horário Padrão de Singapura (SGT)"
+        },
+        "mutedUntil": "Silenciado até <b>{date}</b>",
+        "muteDuration": "Duração do silêncio do Discord",
+        "days": "{count, plural, one {# dia} other {# dias}}",
+        "removed": "Webhook do Discord removido",
+        "saved": "Configurações do Discord salvas!",
+        "saveFailed": "Não foi possível atualizar as configurações do Discord",
+        "needUrl": "Informe primeiro a URL do webhook",
+        "testSent": "Notificação de teste enviada! Confira seu servidor do Discord.",
+        "testFailed": "Não foi possível enviar a notificação de teste",
+        "muted": "Notificações do Discord silenciadas por {count, plural, one {# dia} other {# dias}}",
+        "muteFailed": "Não foi possível silenciar as notificações",
+        "unmuted": "Notificações do Discord reativadas",
+        "unmuteFailed": "Não foi possível reativar as notificações"
+      },
+      "toasts": {
+        "publicFailed": "Não foi possível atualizar o perfil público",
+        "leaderboardFailed": "Não foi possível atualizar a classificação",
+        "widgetsSaved": "Widgets visíveis salvos!",
+        "widgetsFailed": "Não foi possível salvar os widgets.",
+        "bioSaved": "Bio salva!",
+        "bioFailed": "Não foi possível atualizar a bio",
+        "linkCopied": "Link copiado!",
+        "linkCopyFailed": "Não foi possível copiar a URL do perfil"
+      }
+    },
+    "copied": "Copiado!",
+    "webhookFailedStatus": "Falhou (HTTP {status})"
   },
   "buddy": {
     "bringBack": "Trazer o Bit de volta",
