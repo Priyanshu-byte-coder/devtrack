@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { BIT_HEIGHT, createBit } from "@/components/landing/arcade/stage/bit";
+import { releaseRenderer } from "@/components/nd/stage/releaseRenderer";
 import { FLIGHT_MS } from "./flight";
 
 export interface BuddyPose {
@@ -20,6 +21,12 @@ const LANDED = 0.9;
 
 const clamp = THREE.MathUtils.clamp;
 
+export interface BitStage {
+  /** While he's away he keeps moving but isn't drawn: nobody would see it. */
+  setAway(away: boolean): void;
+  dispose(): void;
+}
+
 /**
  * Draws the corner Bit in 3D. `read` gives his pose every frame. Throws
  * without WebGL; `onLost` is called if the browser takes the context away.
@@ -28,7 +35,7 @@ export function mountBit(
   canvas: HTMLCanvasElement,
   read: () => BuddyPose,
   onLost: () => void
-): () => void {
+): BitStage {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -75,6 +82,13 @@ export function mountBit(
     { signal: abort.signal, passive: true }
   );
   canvas.addEventListener("webglcontextlost", onLost, { signal: abort.signal });
+
+  let away = false;
+  let drawn = false;
+  const render = () => {
+    renderer.render(scene, camera);
+    drawn = true;
+  };
 
   const draw = (t: number, dt: number) => {
     const { mode, facingLeft, talking, flownAt } = read();
@@ -123,7 +137,8 @@ export function mountBit(
         : 1;
     const shut = t % 3.6 < 0.13 && t > 1;
     bit.eyes.forEach((eye) => (eye.scale.y = shut ? 0.1 : 1));
-    renderer.render(scene, camera);
+    // Once is needed even when he's away, so his shaders are ready to fly.
+    if (!away || !drawn) render();
   };
 
   let frameId = 0;
@@ -148,15 +163,22 @@ export function mountBit(
   });
   sizes.observe(canvas);
 
-  return () => {
-    abort.abort();
-    cancelAnimationFrame(frameId);
-    sizes.disconnect();
-    scene.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
-      object.geometry.dispose();
-      (object.material as THREE.Material).dispose();
-    });
-    renderer.dispose();
+  return {
+    setAway(value) {
+      // Back in view: the picture has to be there before the next frame is.
+      if (away && !value && drawn) render();
+      away = value;
+    },
+    dispose() {
+      abort.abort();
+      cancelAnimationFrame(frameId);
+      sizes.disconnect();
+      scene.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        (object.material as THREE.Material).dispose();
+      });
+      releaseRenderer(renderer);
+    },
   };
 }
