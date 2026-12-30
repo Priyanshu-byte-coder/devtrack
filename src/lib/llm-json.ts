@@ -101,7 +101,10 @@ function stripTrailingCommas(text: string): string {
     else if (ch === ",") {
       let next = i + 1;
       while (next < text.length && /\s/.test(text[next])) next++;
-      if (text[next] === "}" || text[next] === "]") continue;
+      let prev = i - 1;
+      while (prev >= 0 && /\s/.test(text[prev])) prev--;
+      const followsValue = !["[", "{", ",", ":"].includes(text[prev]);
+      if (followsValue && (text[next] === "}" || text[next] === "]")) continue;
     }
     out += ch;
   }

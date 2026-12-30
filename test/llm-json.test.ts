@@ -149,3 +149,17 @@ describe("extractJson", () => {
     expect(extractJson('{"a": 1,}', { expect: "array" })).toBeNull();
   });
 });
+describe("extractJson lone commas (#5607)", () => {
+  it("skips a lone comma and finds the next answer", () => {
+    expect(extractJson("[,] [1]")).toEqual([1]);
+    expect(extractJson('{,} {"name":"Dev"}')).toEqual({ name: "Dev" });
+  });
+
+  it("rejects a lone comma inside an object", () => {
+    expect(extractJson('{"skills":[,]}')).toBeNull();
+  });
+
+  it("still recovers a real trailing comma", () => {
+    expect(extractJson("[1,]")).toEqual([1]);
+  });
+});
