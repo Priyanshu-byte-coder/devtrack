@@ -4,11 +4,6 @@
   font-size: clamp(28px, 2.5vw, 36px);
 }
 
-.wl-hero .nd-hero__copy > p {
-  max-width: 34em;
-  color: var(--muted-foreground);
-}
-
 /* The year's spare blocks lie around its feet: none behind the words. */
 @media (min-width: 900px) {
   .wl-hero .nd-stage canvas {

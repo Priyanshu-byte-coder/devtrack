@@ -74,11 +74,6 @@ export default function WrappedLanding({ year }: { year: number }) {
             Browse the leaderboard
           </Link>
         </div>
-        <p>
-          Year in Code is a free GitHub Wrapped: sign in with GitHub and
-          DevTrack turns your {year} into a short recap you can share, built
-          from your real commits, pull requests and contribution calendar.
-        </p>
       </PageHero>
 
       <section aria-labelledby="wrapped-slides" className="nd-section">
