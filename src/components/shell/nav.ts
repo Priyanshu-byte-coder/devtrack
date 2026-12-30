@@ -45,7 +45,7 @@ export const APP_NAV: NavSection[] = [
   {
     label: "Play",
     key: "play",
-    accent: "[--nav-c:#f2c14e]",
+    accent: "[--nav-c:#ffbe2e]",
     items: [
       { href: "/dashboard", label: "HQ", key: "hq", icon: LayoutDashboard },
       {
@@ -79,7 +79,7 @@ export const APP_NAV: NavSection[] = [
   {
     label: "Stats",
     key: "stats",
-    accent: "[--nav-c:#6ba8ff]",
+    accent: "[--nav-c:#22d8ff]",
     items: [
       {
         href: "/dashboard/activity",
@@ -106,7 +106,7 @@ export const APP_NAV: NavSection[] = [
   {
     label: "Power-ups",
     key: "powerUps",
-    accent: "[--nav-c:#c77dff]",
+    accent: "[--nav-c:#d9a6ff]",
     items: [
       {
         href: "/dashboard/career-intelligence",
@@ -131,7 +131,7 @@ export const APP_NAV: NavSection[] = [
   {
     label: "Options",
     key: "options",
-    accent: "[--nav-c:#94a3b8]",
+    accent: "[--nav-c:#f1f4ff]",
     items: [
       {
         href: "/dashboard/settings",
@@ -164,8 +164,9 @@ export function isNavItemActive(item: NavItem, pathname: string): boolean {
   );
 }
 
-export function activeNavItem(pathname: string): NavItem | undefined {
-  return APP_NAV.flatMap((section) => section.items).find((item) =>
-    isNavItemActive(item, pathname)
+/** The section of the page you're on: its colour lights up the whole frame. */
+export function activeSection(pathname: string): NavSection | undefined {
+  return APP_NAV.find((section) =>
+    section.items.some((item) => isNavItemActive(item, pathname))
   );
 }

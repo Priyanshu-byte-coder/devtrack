@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export interface MenuStrip {
   href: string;
   label: string;
-  blurb: string;
+  blurb?: string;
   icon: LucideIcon;
   /** Sets --stage-c, the strip's colour. */
   tone: string;
@@ -44,7 +44,7 @@ export default function StripMenu({
               >
                 <Icon aria-hidden="true" />
                 <b>{label}</b>
-                <span>{blurb}</span>
+                {blurb && <span>{blurb}</span>}
               </Link>
             </li>
           ))}

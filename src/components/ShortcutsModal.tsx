@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
+import { X } from "lucide-react";
 
 interface ShortcutsModalProps {
   isOpen: boolean;
@@ -180,56 +181,41 @@ export default function ShortcutsModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="shortcuts-title"
-      style={{ ...style, zIndex: 9999, width: 320 }}
-      className="px-frame bg-[var(--card)]"
+      style={{ ...style, zIndex: 9999, width: 360 }}
+      className="nd-panel max-w-[calc(100vw-1rem)] text-base ![--line:#b061ff]"
     >
-      <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-        <h2
-          id="shortcuts-title"
-          className="text-sm font-semibold text-[var(--card-foreground)]"
-        >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 id="shortcuts-title" className="nd-h3">
           {t("modalTitle")}
         </h2>
         <button
           ref={closeBtnRef}
           type="button"
           onClick={onClose}
-          className="rounded-lg p-1 text-[var(--muted-foreground)] transition-[background-color,color,opacity,transform] hover:bg-[var(--control)] hover:text-[var(--card-foreground)] hover:opacity-90 active:scale-95"
+          className="dash-close"
           aria-label={t("closeAria")}
         >
-          ✕
+          <X aria-hidden="true" />
         </button>
       </div>
 
-      <div className="px-4 py-3">
-        {SHORTCUTS.map((item) => (
-          <div
-            key={item.key}
-            className="flex items-center justify-between border-b border-border/50 py-2 last:border-0"
-          >
-            <span className="text-sm text-[var(--muted-foreground)]">
-              {t(`actions.${item.actionKey}`)}
-            </span>
-            <kbd className="min-w-[28px] rounded-md border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-center text-xs font-semibold text-[var(--card-foreground)] shadow-sm">
-              {item.actionKey === "toggleTheme"
-                ? isMac
-                  ? "Option + T"
-                  : "Alt + T"
-                : item.key}
-            </kbd>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex justify-end border-t border-[var(--border)] px-4 py-3">
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg bg-[var(--control)] px-4 py-2 text-sm font-medium text-[var(--card-foreground)] transition-[background-color,color,opacity,transform] hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)] hover:opacity-90 active:scale-95"
+      {SHORTCUTS.map((item) => (
+        <div
+          key={item.key}
+          className="flex min-h-12 items-center justify-between gap-4"
         >
-          {t("gotIt")}
-        </button>
-      </div>
+          <span>{t(`actions.${item.actionKey}`)}</span>
+          <kbd className="dash-kbd">
+            {item.actionKey === "toggleTheme" && isMac
+              ? "Option + T"
+              : item.key}
+          </kbd>
+        </div>
+      ))}
+
+      <button type="button" onClick={onClose} className="nd-btn mt-4 w-full">
+        {t("gotIt")}
+      </button>
     </div>
   );
 
