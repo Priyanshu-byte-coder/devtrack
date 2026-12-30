@@ -110,6 +110,29 @@ describe("/api/user/orgs route", () => {
     });
   });
 
+  it("fails closed when the saved configuration cannot be read", async () => {
+    mocks.supabaseFrom.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          single: async () => ({
+            data: null,
+            error: { message: "unavailable" },
+          }),
+        }),
+      }),
+    });
+    const response = await GET();
+    expect(response.status).toBe(503);
+    expect(mocks.getAllAccounts).not.toHaveBeenCalled();
+  });
+
+  it("does not report a successful save when the user cannot be resolved", async () => {
+    mocks.resolveAppUser.mockResolvedValue(null);
+    expect(
+      (await POST(createPostRequest({ config: { org: false } }))).status
+    ).toBe(503);
+  });
+
   describe("GET /api/user/orgs", () => {
     it("returns 401 when session is null", async () => {
       mocks.getServerSession.mockResolvedValue(null);
@@ -257,31 +280,6 @@ describe("/api/user/orgs route", () => {
       expect(body.accounts[0].hasOrgScope).toBe(true);
     });
 
-    it("ignores error loading organizations_config and falls back to empty config", async () => {
-      mocks.supabaseFrom.mockImplementation((table: string) => {
-        if (table === "users") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
-                  data: null,
-                  error: { message: "organizations_config column missing" },
-                }),
-              }),
-            }),
-          };
-        }
-        return {};
-      });
-
-      const res = await GET();
-      expect(res.status).toBe(200);
-
-      const body = await res.json();
-      expect(body.config).toEqual({});
-      expect(body.accounts).toHaveLength(1);
-    });
-
     it("returns 500 when getAllAccounts throws a database error", async () => {
       mocks.getAllAccounts.mockRejectedValue(
         new Error("Database connection reset during account lookup")
@@ -331,29 +329,9 @@ describe("/api/user/orgs route", () => {
       ]);
     });
 
-    it("falls back to mocked account when resolveAppUser returns null", async () => {
+    it("returns 503 when the user settings cannot be resolved", async () => {
       mocks.resolveAppUser.mockResolvedValue(null);
-
-      const res = await GET();
-      expect(res.status).toBe(200);
-
-      const body = await res.json();
-      expect(body.config).toEqual({});
-      expect(body.accounts).toHaveLength(1);
-      expect(body.accounts[0]).toEqual({
-        githubId: "gh-12345",
-        githubLogin: "alice",
-        orgs: [
-          {
-            id: 9999,
-            login: "devtrack-org",
-            avatarUrl: "https://avatars.githubusercontent.com/u/9919?v=4",
-          },
-        ],
-        hasOrgScope: false,
-      });
-      // Should not call githubRequest when using mocked fallback
-      expect(mocks.githubRequest).not.toHaveBeenCalled();
+      expect((await GET()).status).toBe(503);
     });
 
     it("returns 429 when GitHubRateLimitError is thrown", async () => {
@@ -531,22 +509,6 @@ describe("/api/user/orgs route", () => {
       expect(res.status).toBe(500);
       const body = await res.json();
       expect(body).toEqual({ error: "Failed to save configuration" });
-    });
-
-    it("gracefully succeeds without Supabase write when resolveAppUser returns null", async () => {
-      mocks.resolveAppUser.mockResolvedValue(null);
-
-      const req = createPostRequest({
-        config: { "org-1": { hidden: true } },
-      });
-      const res = await POST(req);
-
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body).toEqual({ success: true });
-
-      // Supabase update should not be attempted
-      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
     });
 
     it("returns 429 when GitHubRateLimitError is thrown during POST", async () => {

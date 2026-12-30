@@ -6,6 +6,7 @@ interface OrganizationsSectionProps {
   orgAccounts: any[];
   orgsConfig: Record<string, boolean>;
   loadingOrgs: boolean;
+  orgsLoadFailed: boolean;
   savingOrgs: boolean;
   onToggleOrg: (orgLogin: string, enabled: boolean) => void;
 }
@@ -15,6 +16,7 @@ export default function OrganizationsSection({
   orgAccounts,
   orgsConfig,
   loadingOrgs,
+  orgsLoadFailed,
   savingOrgs,
   onToggleOrg,
 }: OrganizationsSectionProps) {
@@ -42,6 +44,10 @@ export default function OrganizationsSection({
           <div className="h-10 bg-[var(--card-muted)] animate-pulse" />
           <div className="h-10 bg-[var(--card-muted)] animate-pulse" />
         </div>
+      ) : orgsLoadFailed ? (
+        <p role="alert">
+          Couldn&apos;t load organization settings. Refresh the page to try again.
+        </p>
       ) : (
         <div className="space-y-6">
           {orgAccounts.some((acc) => !acc.hasOrgScope) && (
