@@ -64,7 +64,7 @@ export default function RematchForm({
         className="nd-note"
         data-error={error ? "" : undefined}
       >
-        {error ?? "GitHub username or profile link. No sign-up needed."}
+        {error ?? "GitHub username or profile link"}
       </p>
     </form>
   );

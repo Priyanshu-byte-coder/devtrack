@@ -1,6 +1,57 @@
 import { expect, test } from "@playwright/test";
 
-test("a duel scores two developers round by round", async ({ page }) => {
+async function signIn(page, baseURL) {
+  const { encode } = await import("next-auth/jwt");
+  const value = await encode({
+    secret:
+      process.env.NEXTAUTH_SECRET ??
+      "test-nextauth-secret-for-playwright-tests",
+    token: {
+      name: "playwright-user",
+      sub: "12345",
+      githubLogin: "playwright-user",
+      githubId: "12345",
+      accessToken: "mock-access-token",
+    },
+    maxAge: 3600,
+  });
+  await page.context().addCookies([
+    {
+      name: "next-auth.session-token",
+      value,
+      domain: new URL(baseURL ?? "http://127.0.0.1:3000").hostname,
+      path: "/",
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: false,
+    },
+  ]);
+}
+
+test("guests see who won and sign in for the other rounds", async ({
+  page,
+}) => {
+  const response = await page.goto(
+    "/compare/playwright-user-vs-playwright-guest"
+  );
+  await expect(page.getByRole("region", { name: "Result" })).toContainText(
+    "@playwright-user wins"
+  );
+  await expect(
+    page.getByRole("link", { name: "Sign in to see all 8 rounds" })
+  ).toHaveAttribute(
+    "href",
+    "/auth/signin?callbackUrl=%2Fcompare%2Fplaywright-user-vs-playwright-guest"
+  );
+  // The locked numbers aren't on the page at all, not just covered up.
+  expect(await response.text()).not.toContain("Pull requests: @");
+});
+
+test("a duel scores two developers round by round", async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, baseURL);
   await page.goto("/compare/Playwright-User-vs-playwright-guest");
 
   await expect(page).toHaveURL(

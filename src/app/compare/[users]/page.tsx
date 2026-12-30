@@ -8,6 +8,8 @@ import FitText from "@/components/compare/FitText";
 import RematchForm from "@/components/compare/RematchForm";
 import TowersStage from "@/components/compare/TowersStage";
 import CopyLinkButton from "@/components/CopyLinkButton";
+import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/server-session";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
 import { duelPath, duelShareText, parseDuelSlug, scoreDuel } from "@/lib/duel";
 import { getDuelFighter } from "@/lib/duel-data";
@@ -85,6 +87,9 @@ export default async function DuelPage({
     );
   }
 
+  // Guests see who won and the first rounds; signing in opens the rest. The
+  // CDN copy is only ever the guest's (see lib/public-page-cache.ts).
+  const session = await getServerSession(authOptions);
   const result = scoreDuel(left, right);
   const url = `${BASE_URL}${canonical}`;
   const shareText = duelShareText(left, right, result);
@@ -171,6 +176,11 @@ export default async function DuelPage({
           rounds={result.rounds}
           leftLogin={left.login}
           rightLogin={right.login}
+          signInHref={
+            session
+              ? undefined
+              : `/auth/signin?callbackUrl=${encodeURIComponent(canonical)}`
+          }
         />
         <p className="cmp-round cmp-languages nd-bleed">
           <span className="cmp-round__side" data-side="left">
