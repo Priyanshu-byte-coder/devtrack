@@ -158,6 +158,7 @@ html:not(.stage-on) .wr .nd-stage {
 }
 
 .wr-langs {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -171,14 +172,9 @@ html:not(.stage-on) .wr .nd-stage {
   font: 400 34px / 1 var(--font-game);
 }
 
+/* Not positioned: the (i)'s panel lines up with the whole row. */
 .wr-info {
-  position: relative;
   z-index: 3;
-}
-
-.wr-info button {
-  min-width: 44px;
-  min-height: 44px;
 }
 
 /* Flat pictures of the data, only when there's no stage to build them. */

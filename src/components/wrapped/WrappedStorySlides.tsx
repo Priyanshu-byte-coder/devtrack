@@ -431,11 +431,7 @@ export function buildStories(stats: WrappedStats, h: StoryHelpers): Story[] {
                   } as CSSProperties
                 }
               >
-                <LanguageShareInfo
-                  tone="cabinet"
-                  side="top"
-                  year={stats.year}
-                />
+                <LanguageShareInfo year={stats.year} />
               </li>
             </ul>
           )}
