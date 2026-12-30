@@ -430,7 +430,8 @@ html:lang(hi) .nd .devtrack-tour .driver-popover-title {
 
 /* ── Level up: the whole screen, down to the phone tab bar ── */
 .level-up {
-  --bit: clamp(84px, 22svh, 230px);
+  --tall: 100svh;
+  --bit: clamp(84px, calc(var(--tall) * 0.22), 230px);
   position: fixed;
   inset: 0 0 var(--floor);
   z-index: 60;
@@ -470,7 +471,7 @@ html:lang(hi) .nd .devtrack-tour .driver-popover-title {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 34svh;
+  max-height: calc(var(--tall) * 0.34);
   overflow: visible;
 }
 
@@ -540,6 +541,58 @@ html:lang(hi) .level-up__band {
     width: 100%;
     max-width: 440px;
     gap: 12px;
+  }
+}
+
+/* On its side a phone has no height to spare for the tab bar. */
+@media (orientation: landscape) {
+  .level-up {
+    --tall: calc(100svh - var(--floor));
+  }
+}
+
+/* Too short for a stack: Bit stands beside the word, so the buttons fit. */
+@media (max-height: 480px) and (min-width: 480px) {
+  .level-up {
+    /* What the band and the buttons leave, with room for his hops. */
+    --bit: clamp(64px, calc(var(--tall) - 164px), calc(var(--tall) * 0.45));
+  }
+
+  .level-up__word {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 10px;
+    /* Clear of the close button. */
+    margin-inline: 72px;
+  }
+
+  .level-up__word .bit-figure {
+    flex: none;
+    margin-bottom: 0;
+  }
+
+  .block-word {
+    flex: 0 1 auto;
+    width: calc(var(--bit) * var(--ratio));
+    min-width: 0;
+    max-height: none;
+  }
+
+  .level-up__band {
+    padding-block: 22px 18px;
+  }
+
+  .level-up__actions {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    padding: 12px;
+  }
+
+  .level-up__actions .nd-btn {
+    min-height: 48px;
+    padding-inline: 18px;
   }
 }
 

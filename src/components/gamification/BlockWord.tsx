@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type CSSProperties } from "react";
 import { m, useReducedMotion } from "motion/react";
 import { blockAdvance, blockTextPath } from "@/lib/gamification/block-font";
 import { spring } from "@/lib/motion";
@@ -36,6 +36,7 @@ export default function BlockWord({ text }: { text: string }) {
     <svg
       viewBox={`0 0 ${width} ${HEIGHT}`}
       className="block-word"
+      style={{ "--ratio": width / HEIGHT } as CSSProperties}
       aria-hidden="true"
       focusable="false"
     >
