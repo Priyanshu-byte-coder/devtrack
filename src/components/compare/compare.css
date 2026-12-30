@@ -1,0 +1,593 @@
+/*
+ * Versus mode. Player one is cyan and player two orange, everywhere:
+ * data-side gives --side.
+ */
+.nd [data-side] {
+  --side: var(--c-cyan);
+  --deep: #06303d;
+}
+
+.nd [data-side="right"] {
+  --side: #ff7a2b;
+  --deep: #43200a;
+}
+
+/* ── Hero: everything stands in the gap between the two towers ── */
+.cmp-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-inline: var(--bleed);
+  text-align: center;
+}
+
+/* One line, as large as --len letters allow; under 22px it wraps instead. */
+.cmp-fit {
+  display: block;
+  container-type: inline-size;
+}
+
+.cmp-fit > * {
+  display: block;
+  font-size: min(1em, max(22px, calc(100cqw / var(--len) / 0.47)));
+  line-height: 0.95;
+  overflow-wrap: anywhere;
+}
+
+.cmp-hero .nd-stage {
+  margin-inline: calc(-1 * var(--bleed));
+}
+
+.cmp-hero h1 {
+  font-size: clamp(62px, min(9.4vw, 15.5vh), 156px);
+  line-height: 0.76;
+}
+
+@media (min-width: 900px) {
+  .cmp-hero {
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 26px 40px;
+  }
+
+  .cmp-hero .nd-stage {
+    z-index: -1;
+    margin: 0;
+  }
+
+  .cmp-hero h1 {
+    max-width: 62%;
+  }
+
+  /* With a line of text under it: both have to end above Bit. */
+  .cmp-hero h1:has(+ .cmp-hero__text) {
+    font-size: clamp(56px, min(6.4vw, 10vh), 104px);
+  }
+
+  .cmp-hero__text {
+    margin-top: -6px;
+    margin-bottom: auto;
+  }
+}
+
+.cmp-hero__text {
+  max-width: 46ch;
+  margin-inline: auto;
+  font-size: 18px;
+  text-wrap: balance;
+  line-height: 1.5;
+}
+
+/* ── The form ── */
+.cmp-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 18px clamp(14px, 2.4vw, 36px);
+  width: 100%;
+  max-width: 1280px;
+}
+
+.nd .cmp-field {
+  --line: var(--side);
+  flex-direction: column;
+  width: 100%;
+  padding: 12px clamp(16px, 2vw, 28px) 10px;
+  text-align: left;
+}
+
+.nd .cmp-field::before {
+  inset: 4px;
+}
+
+.nd .cmp-field:focus-within {
+  --line: var(--foreground);
+}
+
+.cmp-field__label {
+  color: var(--side);
+  font: 400 28px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd .cmp-field input {
+  flex: none;
+  width: 100%;
+  height: 64px;
+  padding: 0;
+  font: 400 clamp(38px, 4.4vw, 62px) / 1 var(--font-game);
+}
+
+.cmp-field input::placeholder {
+  color: #7d8499;
+}
+
+.cmp-vs {
+  color: var(--foreground);
+  font: 400 clamp(64px, 8vw, 128px) / 0.7 var(--font-game);
+}
+
+.nd .cmp-form .nd-btn {
+  grid-column: 1 / -1;
+  justify-self: center;
+  min-width: min(100%, 340px);
+  min-height: 78px;
+  font-size: 50px;
+}
+
+.nd .cmp-form .nd-note {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+.nd .cmp-form .nd-note[data-error] {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+@media (max-width: 699px) {
+  .cmp-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .cmp-vs {
+    justify-self: center;
+    font-size: 58px;
+  }
+
+  .nd .cmp-form .nd-btn {
+    width: 100%;
+  }
+}
+
+/* ── Fighters: two bars across the top, the score where they meet ── */
+.cmp-fighters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.cmp-fighter__bar {
+  display: flex;
+  align-items: center;
+  min-height: 76px;
+  background: var(--side);
+  color: #04060d;
+}
+
+.cmp-fighter[data-side="right"] :is(.cmp-fighter__bar, .cmp-fighter__meta) {
+  flex-direction: row-reverse;
+}
+
+.cmp-fighter__bar img {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  border: 5px solid var(--side);
+  background: var(--control);
+}
+
+.cmp-fighter__name {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px 4px;
+  font: 400 clamp(36px, 3.6vw, 54px) / 1.1 var(--font-game);
+  text-align: left;
+}
+
+[data-side="right"] .cmp-fighter__name {
+  text-align: right;
+}
+
+.cmp-fighter__name:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 4px;
+  text-underline-offset: 5px;
+}
+
+.nd .cmp-fighter__name:focus-visible {
+  outline-color: #04060d;
+  outline-offset: -4px;
+}
+
+.cmp-fighter__wins {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  background: #04060d;
+  color: var(--side);
+  font: 400 88px / 0.8 var(--font-game);
+}
+
+.cmp-fighter__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  padding: 8px 14px 10px;
+  background: #04060d;
+  color: var(--foreground);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.nd .cmp-fighter__meta b {
+  color: var(--tier);
+}
+
+@media (max-width: 899px) {
+  .cmp-fighters {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding-top: 14px;
+  }
+
+  .cmp-fighter__bar {
+    min-height: 60px;
+  }
+
+  .cmp-fighter__bar img {
+    width: 60px;
+    height: 60px;
+  }
+
+  .cmp-fighter__wins {
+    width: 60px;
+    font-size: 64px;
+  }
+
+  .cmp-fighter__meta {
+    padding-inline: 0;
+    background: none;
+    font-size: 16px;
+  }
+
+  .cmp-result + .nd-stage canvas {
+    mask-image: linear-gradient(transparent, #000 22% 84%, transparent);
+  }
+}
+
+/* ── Verdict ── */
+.cmp-result {
+  width: 100%;
+  container-type: inline-size;
+}
+
+.cmp-verdict {
+  color: var(--side, var(--foreground));
+  font: 400 clamp(84px, 11vw, 176px) / 0.76 var(--font-game);
+  text-transform: uppercase;
+  animation: cmp-stamp 0.28s steps(4);
+}
+
+.cmp-verdict span {
+  display: block;
+}
+
+/* As large as the name allows; long ones break into lines. */
+.cmp-verdict__name {
+  overflow-wrap: anywhere;
+  font-size: min(1em, calc(100cqw / var(--len) / 0.46));
+}
+
+.cmp-verdict__extra {
+  margin-top: 0.3em;
+  color: var(--c-gold);
+  font-size: 0.42em;
+}
+
+@keyframes cmp-stamp {
+  from {
+    transform: scale(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmp-verdict {
+    animation: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .cmp-result {
+    width: 52%;
+    margin-bottom: auto;
+  }
+
+  /* Fits between the fighters' bars and the top of Bit's cap. */
+  .cmp-verdict {
+    font-size: clamp(60px, min(11vw, (67svh - 230px) / 2.05), 176px);
+  }
+}
+
+.cmp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.nd .cmp-rematch {
+  --line: #ff7a2b;
+}
+
+.nd .cmp-other {
+  --line: var(--c-purple);
+}
+
+@media (min-width: 900px) and (max-width: 1239px) {
+  .cmp-actions {
+    gap: 8px;
+  }
+
+  .nd .cmp-actions > * {
+    padding-inline: 14px;
+    font-size: 25px;
+  }
+}
+
+@media (max-width: 699px) {
+  .nd .cmp-actions > * {
+    flex: 1 1 40%;
+    padding-inline: 12px;
+  }
+
+  .nd .cmp-other {
+    flex-basis: 100%;
+  }
+}
+
+/* ── Rounds ── */
+.cmp-rounds {
+  display: grid;
+  gap: 6px;
+  margin-top: 26px;
+}
+
+.cmp-round {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(210px, 21vw, 300px) minmax(0, 1fr);
+}
+
+.cmp-round__side {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  height: clamp(84px, 8.4vw, 124px);
+  padding: 0 clamp(18px, 2vw, 32px) 6px;
+  background: #0a0c14;
+  color: var(--foreground);
+  font: 400 clamp(56px, 7vw, 104px) / 0.8 var(--font-game);
+  font-variant-numeric: tabular-nums;
+}
+
+.cmp-round__side[data-side="left"] {
+  justify-content: flex-end;
+}
+
+/* Grows out from the middle. */
+.cmp-round__side::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--deep);
+  transform: scaleX(var(--fill, 0));
+  transform-origin: 0 0;
+}
+
+.cmp-round__side[data-side="left"]::before {
+  transform-origin: 100% 0;
+}
+
+.cmp-round__side[data-won] {
+  background: var(--side);
+  color: #04060d;
+}
+
+.cmp-round__side[data-won]::before {
+  content: none;
+}
+
+.cmp-round__side[data-hidden] {
+  color: var(--muted-foreground);
+  font-size: clamp(34px, 3.4vw, 50px);
+}
+
+.cmp-round__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--foreground);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.nd .cmp-round__label b {
+  font: 400 36px / 0.8 var(--font-game);
+}
+
+.cmp-round__label i {
+  color: var(--c-gold);
+  font-style: normal;
+}
+
+@media (max-width: 699px) {
+  .cmp-rounds {
+    gap: 18px;
+  }
+
+  .cmp-round {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .cmp-round__label {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    flex-direction: row;
+    gap: 10px;
+    font-size: 18px;
+  }
+
+  .nd .cmp-round__label b {
+    font-size: 30px;
+  }
+
+  .cmp-round__side {
+    height: 76px;
+    font-size: clamp(46px, 14vw, 60px);
+  }
+}
+
+.cmp-languages {
+  margin-top: 26px;
+}
+
+.cmp-languages .cmp-round__side {
+  font-size: clamp(34px, 4.6vw, 68px);
+}
+
+.cmp-languages .cmp-fit {
+  flex: 1;
+}
+
+.cmp-languages [data-side="left"] .cmp-fit {
+  text-align: right;
+}
+
+/* ── Next fight ── */
+.cmp-next {
+  display: grid;
+  justify-items: center;
+  gap: 30px;
+}
+
+/* ── Featured duels ── */
+.cmp-cards {
+  display: grid;
+  gap: 8px;
+  margin-top: 26px;
+}
+
+.cmp-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(76px, 10vw, 150px) minmax(0, 1fr);
+  align-items: center;
+  font: 400 clamp(32px, 5vw, 74px) / 1 var(--font-game);
+}
+
+.cmp-card > span {
+  align-self: stretch;
+  align-content: center;
+  min-height: 1.55em;
+  padding: 0 clamp(18px, 2vw, 32px) 0.1em;
+  background: var(--side);
+  color: #04060d;
+}
+
+.cmp-card > span[data-side="left"] {
+  text-align: right;
+}
+
+.nd .cmp-card b {
+  font: inherit;
+  text-align: center;
+}
+
+.cmp-card:is(:hover, :focus-visible) > span {
+  background: var(--foreground);
+}
+
+@media (max-width: 699px) {
+  .cmp-cards {
+    gap: 22px;
+  }
+
+  .cmp-card {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    gap: 4px;
+    font-size: 40px;
+  }
+
+  .nd .cmp-card > span[data-side="left"] {
+    text-align: left;
+  }
+
+  .cmp-card > span[data-side="right"] {
+    text-align: right;
+  }
+
+  .nd .cmp-card b {
+    font-size: 30px;
+  }
+}
+
+/* ── Rules ── */
+.cmp-rules {
+  display: grid;
+  gap: 26px clamp(24px, 5vw, 80px);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.cmp-rules ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 4px 24px;
+}
+
+.cmp-rules li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.nd .cmp-rules li b {
+  min-width: 0.6em;
+  color: var(--c-cyan);
+  font: 400 68px / 0.95 var(--font-game);
+}
+
+.nd .cmp-rules li:nth-child(even) b {
+  color: #ff7a2b;
+}
+
+@media (min-width: 1000px) {
+  .cmp-rules {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    align-items: center;
+  }
+}
