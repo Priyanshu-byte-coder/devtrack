@@ -7,9 +7,11 @@ import Fighter from "@/components/compare/Fighter";
 import FitText from "@/components/compare/FitText";
 import RematchForm from "@/components/compare/RematchForm";
 import TowersStage from "@/components/compare/TowersStage";
+import { nextDuel } from "@/components/compare/nextDuel";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "@/lib/server-session";
+import { signInHref } from "@/lib/sign-in-href";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
 import { duelPath, duelShareText, parseDuelSlug, scoreDuel } from "@/lib/duel";
 import { getDuelFighter } from "@/lib/duel-data";
@@ -99,6 +101,12 @@ export default async function DuelPage({
       ? left
       : right
     : null;
+  const next = nextDuel({
+    left: left.login,
+    right: right.login,
+    winner: result.winner,
+    viewer: session?.githubLogin ?? null,
+  });
 
   return (
     <>
@@ -160,7 +168,7 @@ export default async function DuelPage({
           </a>
           <CopyLinkButton url={url} className="nd-btn nd-btn-alt" />
           <a href="#rematch" className="nd-btn nd-btn-alt cmp-rematch">
-            Rematch
+            {next.link}
           </a>
           <Link href="/compare" className="nd-btn nd-btn-alt cmp-other">
             Duel someone else
@@ -177,9 +185,7 @@ export default async function DuelPage({
           leftLogin={left.login}
           rightLogin={right.login}
           signInHref={
-            session
-              ? undefined
-              : `/auth/signin?callbackUrl=${encodeURIComponent(canonical)}`
+            session ? undefined : signInHref(`${canonical}#rounds-heading`)
           }
         />
         <p className="cmp-round cmp-languages nd-bleed">
@@ -199,9 +205,13 @@ export default async function DuelPage({
         className="nd-section cmp-next"
       >
         <h2 id="rematch-heading" className="nd-h1">
-          Rematch
+          {next.title}
         </h2>
-        <RematchForm defaultLeft={left.login} submitLabel="New duel" />
+        <RematchForm
+          defaultLeft={next.defaultLeft}
+          defaultRight={next.defaultRight}
+          submitLabel={next.submitLabel}
+        />
       </section>
     </>
   );
