@@ -31,5 +31,5 @@ describe("goal sharing helpers", () => {
     expect(getGoalProgressPercent(-10, 100)).toBe(0);
     expect(getGoalProgressPercent(10, 0)).toBe(0);
   });
-  
+
 });
