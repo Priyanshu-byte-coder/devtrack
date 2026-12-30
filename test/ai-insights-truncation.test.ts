@@ -170,6 +170,20 @@ describe("GET /api/ai-insights — Groq summary cut off at max_tokens", () => {
     );
   });
 
+  it("does not display or cache an unfinished sentence after a formatted initialism", async () => {
+    const summary = await summaryFor(
+      "Activity rose. The **9 a.m.** spike was driven by",
+      "length"
+    );
+    expect(summary).toBe("Activity rose.");
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({ aiSummary: "Activity rose." }),
+      }),
+      expect.any(Object)
+    );
+  });
+
   it("returns no AI summary when nothing complete is left and caches the null fallback for 10 minutes", async () => {
     expect(await summaryFor("", "length")).toBeNull();
     expect(
