@@ -130,6 +130,31 @@ describe("DailyNoteWidget", () => {
     });
   });
 
+  it("flushes a pending edit on unmount without a blur", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () =>
+      Response.json({ todayNote: "Old plan" })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = renderWithIntl(<DailyNoteWidget />);
+    });
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "New plan" },
+    });
+    await act(async () => view.unmount());
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/daily-note",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ note: "New plan", date: localDateString() }),
+      })
+    );
+  });
+
   it.each(["untouched", "blur", "debounce"])(
     "only autosaves an actual edit, once (%s)",
     async (mode) => {
