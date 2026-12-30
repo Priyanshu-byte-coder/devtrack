@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import {
+import React, {
   createContext,
   useCallback,
   useContext,
@@ -10,9 +10,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type Dispatch,
-  type SetStateAction,
-  type RefObject,
 } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "@/components/ThemeContext";
@@ -29,9 +26,9 @@ type ShortcutAction =
 
 interface ShortcutsContextValue {
   isOpen: boolean;
-  setIsOpen: Dispatch<SetStateAction<boolean>>;
+  setIsOpen: React.Dispatch<React.SetStateAction<boolean>>;
   toggle: () => void;
-  anchorRef: RefObject<HTMLElement | null>;
+  anchorRef: React.RefObject<HTMLElement | null>;
   registerAnchor: (el: HTMLElement | null) => () => void;
 }
 

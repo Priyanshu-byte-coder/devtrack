@@ -77,6 +77,8 @@ export default function ShortcutsModal({
 
       const rect = el.getBoundingClientRect();
 
+      // Hidden elements (e.g., desktop-only button on mobile viewports) have a
+      // zero-sized rect; fall back to the default viewport corner position.
       if (rect.width === 0 && rect.height === 0) {
         setPosition(null);
         return;
@@ -183,16 +185,8 @@ export default function ShortcutsModal({
   if (!isOpen || !mounted) return null;
 
   const style: React.CSSProperties = position
-    ? {
-        position: "fixed",
-        top: position.top,
-        right: position.right,
-      }
-    : {
-        position: "fixed",
-        top: 64,
-        right: 16,
-      };
+    ? { position: "fixed", top: position.top, right: position.right }
+    : { position: "fixed", top: 64, right: 16 };
 
   const modal = (
     <div
