@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const cacheStore = new Map<string, any>();
@@ -116,6 +116,7 @@ const SAMPLE_GUEST: GuestProfile = {
 } as unknown as GuestProfile;
 
 describe("public-profile-cache", () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.cacheStore.clear();
@@ -171,12 +172,18 @@ describe("public-profile-cache", () => {
     });
 
     it("configures unstable_cache with correct keyParts, TTL, and cache tags", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-30T10:00:00Z"));
       await getPublicProfileForPage("Alice");
 
       expect(mocks.unstableCacheCalls.length).toBeGreaterThan(0);
       const call = mocks.unstableCacheCalls[0];
 
-      expect(call.keyParts).toEqual(["public-profile-page-v2", "alice"]);
+      expect(call.keyParts).toEqual([
+        "public-profile-page-v3",
+        "alice",
+        "2026-12-30",
+      ]);
       expect(call.options).toEqual({
         revalidate: 7200, // PROFILE_TTL_SECONDS = 2 * 60 * 60 = 7200
         tags: ["public-profile:alice"],
@@ -194,6 +201,24 @@ describe("public-profile-cache", () => {
       expect(second).toEqual(first);
       // fetchPublicProfile should NOT be called again
       expect(mocks.fetchPublicProfile).toHaveBeenCalledTimes(1);
+    });
+
+    it("refreshes the rolling contribution window after UTC midnight", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-30T23:59:00Z"));
+      await getPublicProfileForPage("alice");
+      await getPublicProfileForPage("alice");
+      expect(mocks.fetchPublicProfile).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(new Date("2026-12-31T00:01:00Z"));
+      await getPublicProfileForPage("alice");
+      expect(mocks.fetchPublicProfile).toHaveBeenCalledTimes(2);
+      expect(mocks.unstableCacheCalls[0].options?.tags).toEqual([
+        "public-profile:alice",
+      ]);
+      expect(mocks.unstableCacheCalls[2].options?.tags).toEqual([
+        "public-profile:alice",
+      ]);
     });
 
     it("normalizes case variations to the same cache key without re-fetching", async () => {
@@ -229,7 +254,7 @@ describe("public-profile-cache", () => {
       );
 
       // Verify nothing cached for this user
-      expect(mocks.cacheStore.has("public-profile-page:alice")).toBe(false);
+      expect(mocks.cacheStore.size).toBe(0);
 
       // Subsequent call should re-invoke loader and succeed
       mocks.fetchPublicProfile.mockResolvedValueOnce(SAMPLE_PROFILE);

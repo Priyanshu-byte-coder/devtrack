@@ -20,6 +20,14 @@ import {
 
 const GITHUB_API = "https://api.github.com";
 
+/** The same inclusive UTC calendar dates shown in the public profile chart. */
+function publicProfileWindowStart(days: number): Date {
+  const since = new Date();
+  since.setUTCHours(0, 0, 0, 0);
+  since.setUTCDate(since.getUTCDate() - (days - 1));
+  return since;
+}
+
 export interface TopRepo {
   name: string;
   commits: number;
@@ -141,9 +149,7 @@ export async function fetchPublicTopRepos(
   token?: string,
   days = 30
 ): Promise<TopRepo[]> {
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-  const sinceStr = since.toISOString().slice(0, 10);
+  const sinceStr = publicProfileWindowStart(days).toISOString().slice(0, 10);
 
   const data = await collectGitHubSearch<{
     repository: { full_name: string; html_url: string };
@@ -181,9 +187,7 @@ export async function fetchPublicContributions(
   token?: string,
   days = 30
 ): Promise<ContributionData> {
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-  const sinceStr = since.toISOString().slice(0, 10);
+  const sinceStr = publicProfileWindowStart(days).toISOString().slice(0, 10);
 
   const data = await collectGitHubSearch<{
     commit: { author: { date: string } };
@@ -350,8 +354,7 @@ async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
  * fetchPublicStreak, shared with the badge.
  */
 export async function fetchProfileStatsGraphql(login: string, token: string) {
-  const since = new Date(Date.now() - PROFILE_WINDOW_DAYS * 86_400_000);
-  since.setUTCHours(0, 0, 0, 0);
+  const since = publicProfileWindowStart(PROFILE_WINDOW_DAYS);
   const res = await githubRequest("https://api.github.com/graphql", {
     method: "POST",
     headers: {

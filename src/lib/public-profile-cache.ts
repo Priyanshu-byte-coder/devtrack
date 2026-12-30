@@ -32,6 +32,7 @@ export const getPublicProfileForPage = cache(
   async (username: string): Promise<PublicProfileData | null> => {
     if (!isValidGitHubUsername(username)) return null;
     const key = username.toLowerCase();
+    const utcDay = new Date().toISOString().slice(0, 10);
 
     return unstable_cache(
       async () => {
@@ -44,9 +45,10 @@ export const getPublicProfileForPage = cache(
           ? (filterPublicProfileData(profile) as PublicProfileData)
           : null;
       },
-      // v2: spotlights cached before they were limited to public
-      // repositories must not outlive the deploy (the data cache does).
-      ["public-profile-page-v2", key],
+      // The chart advances at UTC midnight. Use the same date in the cache
+      // key so the previous day's contribution window cannot be reused.
+      // v3 also invalidates cached profiles with the old 31-day window.
+      ["public-profile-page-v3", key, utcDay],
       { revalidate: PROFILE_TTL_SECONDS, tags: [publicProfileTag(key)] }
     )();
   }
