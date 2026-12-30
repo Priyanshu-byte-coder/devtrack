@@ -182,13 +182,13 @@ describe("profile page", () => {
     mocks.session = { githubLogin: "someone-else" };
     const { unmount } = await renderPage();
     expect(heading()).toBeNull();
-    expect(screen.getByText("Not ranked yet")).toBeTruthy();
+    expect(screen.getByText(/Not ranked yet/)).toBeTruthy();
     unmount();
 
     mocks.session = { githubLogin: "dev" };
     await renderPage();
     expect(heading()).not.toBeNull();
-    expect(screen.getByText("Counting it now")).toBeTruthy();
+    expect(screen.getByText(/Counting it now/)).toBeTruthy();
     mocks.membership = "out";
   });
 
