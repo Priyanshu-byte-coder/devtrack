@@ -3,7 +3,7 @@ export function getGoalProgressPercent(current: number, target: number) {
     return 0;
   }
 
-  return Math.min(100, Math.max(0, Math.round((current / target) * 100)));
+  return Math.min(100, Math.max(0, Math.round((current * 100) / target)));
 }
 
 export function buildPublicGoalSharePath(username: string, goalId: string) {
