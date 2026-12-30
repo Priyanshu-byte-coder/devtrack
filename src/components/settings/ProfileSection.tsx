@@ -198,20 +198,20 @@ export default function ProfileSection({
               />
             ))}
           </div>
-          <p className="nd-note">
-            {settings.leaderboard_opt_in && (
-              <>
-                {t.rich("widgetsBoard", {
-                  link: (text) => (
-                    <a href="#settings-leaderboard" className="nd-link">
-                      {text}
-                    </a>
-                  ),
-                })}{" "}
-              </>
-            )}
-            {t("widgetsBadges")}
-          </p>
+          {/* Both are true only for people on the leaderboard: without it, the
+              badges have no pull request or review counts to show. */}
+          {settings.leaderboard_opt_in && (
+            <p className="nd-note">
+              {t.rich("widgetsBoard", {
+                link: (text) => (
+                  <a href="#settings-leaderboard" className="nd-link">
+                    {text}
+                  </a>
+                ),
+              })}{" "}
+              {t("widgetsBadges")}
+            </p>
+          )}
           <button
             type="button"
             onClick={onSaveWidgets}

@@ -112,7 +112,7 @@ describe("ProfileSection", () => {
     expect(screen.getByText("Heatmap colours")).toBeTruthy();
   });
 
-  it("says what the leaderboard shows whatever the widget choices are", () => {
+  it("says what stays public whatever the widget choices are, only on the leaderboard", () => {
     const { unmount } = renderWithIntl(
       <ProfileSection {...profileProps({ leaderboard_opt_in: true })} />
     );
@@ -130,6 +130,8 @@ describe("ProfileSection", () => {
     expect(
       screen.queryByRole("link", { name: "public leaderboard" })
     ).toBeNull();
+    // Off the leaderboard those badges are locked, with no numbers.
+    expect(screen.queryByText(/pull request and review badges/)).toBeNull();
   });
 
   it("hides widget and weekly-goal controls and shows the private hint when private", () => {
