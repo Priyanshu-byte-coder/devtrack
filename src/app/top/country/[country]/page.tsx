@@ -23,7 +23,7 @@ export async function generateMetadata({
   if (!country) return { title: "Top developers" };
   const path = `/top/country/${country.slug}`;
   const title = `Top GitHub developers in ${country.name}`;
-  const description = `The most-followed developers on GitHub in ${country.name}, with their streaks, contributions and DevTrack rank. Updated daily.`;
+  const description = `The most-followed developers on GitHub in ${country.name}, with their streaks, contributions and tier. Updated daily.`;
   return {
     title,
     description,
@@ -54,8 +54,7 @@ export default async function TopCountryPage({
         <>
           The most-followed GitHub users who list {country.name} as their
           location, refreshed daily. Open anyone to see their streak,
-          contributions and where they&apos;d rank on DevTrack, or challenge
-          them to a duel.
+          contributions and tier, or challenge them to a duel.
         </>
       }
       developers={developers}

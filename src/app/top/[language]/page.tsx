@@ -24,7 +24,7 @@ export async function generateMetadata({
   const language = findTopLanguage(slug);
   if (!language) return { title: "Top developers" };
   const title = `Top ${language.name} developers on GitHub`;
-  const description = `The most-followed ${language.name} developers on GitHub, with their streaks, contributions and DevTrack rank. Updated daily.`;
+  const description = `The most-followed ${language.name} developers on GitHub, with their streaks, contributions and tier. Updated daily.`;
   return {
     title,
     description,
@@ -57,8 +57,8 @@ export default async function TopLanguagePage({
       intro={
         <>
           The most-followed GitHub users who write {language.name}, refreshed
-          daily. Open anyone to see their streak, contributions and where
-          they&apos;d rank on DevTrack, or challenge them to a duel.
+          daily. Open anyone to see their streak, contributions and tier, or
+          challenge them to a duel.
         </>
       }
       developers={developers}
