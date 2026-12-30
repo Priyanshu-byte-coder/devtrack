@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
+import { useTranslations } from "next-intl";
 import { Building2, Users } from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
 
@@ -31,6 +32,7 @@ function GitHubAvatar({ login, size = 22 }: { login: string; size?: number }) {
 }
 
 export default function AccountToggle() {
+  const t = useTranslations("hq.accounts");
   const { selectedAccount, setSelectedAccount } = useAccount();
   const { data: session } = useSession();
   const [linkedAccounts, setLinkedAccounts] = useState<LinkedAccount[]>([]);
@@ -106,7 +108,7 @@ export default function AccountToggle() {
     { label: session.githubLogin, value: null },
     ...linkedAccounts.map((a) => ({ label: a.githubLogin, value: a.githubId })),
     ...(linkedAccounts.length > 0
-      ? [{ label: "Combined", value: "combined" }]
+      ? [{ label: t("combined"), value: "combined" }]
       : []),
     ...organizations.map((org) => ({
       label: org.login,
@@ -115,11 +117,7 @@ export default function AccountToggle() {
   ];
 
   return (
-    <div
-      className="flex flex-wrap gap-2"
-      role="group"
-      aria-label="Select GitHub account or organization"
-    >
+    <div className="flex flex-wrap gap-2" role="group" aria-label={t("select")}>
       {accountOptions.map((option) => {
         const isActive = selectedAccount === option.value;
         const isOrgOption = option.value?.startsWith("org:") ?? false;

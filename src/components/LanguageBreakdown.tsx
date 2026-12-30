@@ -19,6 +19,7 @@ export default function LanguageBreakdown() {
   const { selectedAccount } = useAccount();
   const t = useTranslations("dashboard.languageBreakdown");
   const how = useTranslations("languageShares");
+  const hq = useTranslations("hq");
   const [languages, setLanguages] = useState<Language[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -106,7 +107,7 @@ export default function LanguageBreakdown() {
   const chartData: Language[] = [...named];
   if (finalOthersPct > 0 || othersBytes > 0) {
     chartData.push({
-      name: "Others",
+      name: hq("otherLanguages"),
       bytes: othersBytes,
       percentage: finalOthersPct,
     });

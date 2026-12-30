@@ -7,7 +7,6 @@ import {
   getBaselineRanks,
   getProgressForUser,
 } from "@/lib/gamification/queries";
-import { TIER_STYLE } from "./tier-style";
 import RankWatcher from "./RankWatcher";
 import XpBar from "./XpBar";
 import RankMovementBadge from "./RankMovementBadge";
@@ -23,6 +22,7 @@ import { getLocale, getTranslations } from "next-intl/server";
  */
 export default async function RankCard({ githubId }: { githubId?: string }) {
   const t = await getTranslations("dashboard");
+  const hq = await getTranslations("hq");
   const locale = await getLocale();
   const isPlaywright = process.env.PLAYWRIGHT_TEST === "true";
   const user = isPlaywright
@@ -135,7 +135,7 @@ export default async function RankCard({ githubId }: { githubId?: string }) {
         <h2 id="rank-card-title" className="nd-h3">
           {t("season.monthSeason", { month: season })}
         </h2>
-        <p className="nd-h2">{TIER_STYLE[me.tier].label}</p>
+        <p className="nd-h2">{hq(`tiers.${me.tier}`)}</p>
         <p>
           {t("season.scoreOutOfThousand", {
             score: new Intl.NumberFormat(locale).format(me.scoreV2),
@@ -144,7 +144,7 @@ export default async function RankCard({ githubId }: { githubId?: string }) {
             <>
               <br />
               {t("season.bestThisFar", {
-                tier: TIER_STYLE[progress.bestTier].label,
+                tier: hq(`tiers.${progress.bestTier}`),
               })}
               {progress.bestRank
                 ? ` · ${t("season.bestRank", {

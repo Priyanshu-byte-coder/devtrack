@@ -10,7 +10,8 @@ import {
   Field,
   SettingRow,
 } from "@/components/settings/SettingsParts";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
@@ -33,16 +34,16 @@ interface WebhookDelivery {
   delivered_at: string;
 }
 
+const DEFAULT_CONTENT_TYPE = "application/json";
 const CONTENT_TYPES = [
-  { value: "application/json", label: "application/json (default)" },
-  {
-    value: "application/x-www-form-urlencoded",
-    label: "application/x-www-form-urlencoded",
-  },
+  DEFAULT_CONTENT_TYPE,
+  "application/x-www-form-urlencoded",
 ];
 
 export default function WebhookManager() {
   const t = useTranslations("settings.webhooks");
+  const hq = useTranslations("hq");
+  const locale = useLocale();
   const [webhooks, setWebhooks] = useState<WebhookConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -169,7 +170,7 @@ export default function WebhookManager() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || t("createFailed"));
+        throw new Error(serverMessage(locale, data.error, t("createFailed")));
       }
 
       setNewSecret(data.secretKey);
@@ -273,7 +274,11 @@ export default function WebhookManager() {
         success: data.success,
         message: data.success
           ? t("testSuccess")
-          : data.error || `Failed (HTTP ${data.statusCode})`,
+          : serverMessage(
+              locale,
+              data.error,
+              hq("webhookFailedStatus", { status: data.statusCode })
+            ),
       });
 
       void loadDetails(id);
@@ -320,7 +325,7 @@ export default function WebhookManager() {
   }
 
   function formatDate(dateStr: string): string {
-    return new Date(dateStr).toLocaleDateString("en-US", {
+    return new Date(dateStr).toLocaleDateString(locale, {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -405,6 +410,7 @@ export default function WebhookManager() {
               <CopyFeedback
                 copied={isCopied()}
                 label={t("copy")}
+                copiedLabel={hq("copied")}
                 copiedClassName=""
               />
             </button>
@@ -453,9 +459,11 @@ export default function WebhookManager() {
                 onChange={(e) => setFormContentType(e.target.value)}
                 disabled={creating}
               >
-                {CONTENT_TYPES.map((ct) => (
-                  <option key={ct.value} value={ct.value}>
-                    {ct.label}
+                {CONTENT_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type === DEFAULT_CONTENT_TYPE
+                      ? t("contentTypeDefault", { type })
+                      : type}
                   </option>
                 ))}
               </select>

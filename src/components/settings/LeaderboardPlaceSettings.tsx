@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { serverMessage } from "@/i18n/server-message";
 import { WidgetMessage } from "@/components/dashboard/Widget";
 import { Field } from "@/components/settings/SettingsParts";
 import {
@@ -47,6 +49,9 @@ const EMPTY: Place = { country: "", region: "", city: "", college: "" };
  */
 export default function LeaderboardPlaceSettings() {
   const id = useId();
+  const t = useTranslations("hq.settings.place");
+  const common = useTranslations("common");
+  const locale = useLocale();
   const countries = useMemo(() => listCountries(), []);
   const [status, setStatus] = useState<
     "loading" | "ready" | "unavailable" | "error"
@@ -136,7 +141,7 @@ export default function LeaderboardPlaceSettings() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(data.error ?? "Couldn't save your place");
+        toast.error(serverMessage(locale, data.error, t("saveFailed")));
         return;
       }
       const next: Place = {
@@ -148,22 +153,18 @@ export default function LeaderboardPlaceSettings() {
       setSaved(next);
       setPlace(next);
       setSuggested(false);
-      toast.success("Place saved");
+      toast.success(t("saved"));
     } catch {
-      toast.error("Couldn't save your place");
+      toast.error(t("saveFailed"));
     } finally {
       setSaving(false);
     }
   }
 
-  if (status === "loading") return <p role="status">Loading…</p>;
+  if (status === "loading") return <p role="status">{common("loading")}</p>;
   if (status === "unavailable") return null;
   if (status === "error") {
-    return (
-      <WidgetMessage error>
-        Couldn&apos;t load your place. Refresh to try again.
-      </WidgetMessage>
-    );
+    return <WidgetMessage error>{t("loadFailed")}</WidgetMessage>;
   }
 
   const set = (part: Partial<Place>) =>
@@ -172,15 +173,15 @@ export default function LeaderboardPlaceSettings() {
 
   return (
     <div className="set-group">
-      <h3 className="nd-h3">Your place</h3>
+      <h3 className="nd-h3">{t("title")}</h3>
       {suggested && (
         <p role="status" className="text-[17px] text-[var(--c-gold)]">
-          Filled in from your GitHub profile. Check it, then save.
+          {t("suggested")}
         </p>
       )}
 
       <div className="set-fields">
-        <Field label="Country" htmlFor={`${id}-country`}>
+        <Field label={t("country")} htmlFor={`${id}-country`}>
           <select
             id={`${id}-country`}
             value={place.country}
@@ -188,7 +189,7 @@ export default function LeaderboardPlaceSettings() {
               set({ country: event.target.value, region: "", city: "" })
             }
           >
-            <option value="">Not set</option>
+            <option value="">{t("notSet")}</option>
             {countries.map((country) => (
               <option key={country.code} value={country.code}>
                 {country.name}
@@ -198,7 +199,7 @@ export default function LeaderboardPlaceSettings() {
         </Field>
 
         <Field
-          label={india ? "State" : "State or region"}
+          label={india ? t("state") : t("region")}
           htmlFor={`${id}-region`}
         >
           {india ? (
@@ -207,7 +208,7 @@ export default function LeaderboardPlaceSettings() {
               value={place.region}
               onChange={(event) => set({ region: event.target.value })}
             >
-              <option value="">Not set</option>
+              <option value="">{t("notSet")}</option>
               {INDIA_STATES.map((state) => (
                 <option key={state} value={state}>
                   {state}
@@ -221,13 +222,17 @@ export default function LeaderboardPlaceSettings() {
               value={place.region}
               disabled={!place.country}
               maxLength={MAX_REGION_LENGTH}
-              placeholder={place.country ? "e.g. California" : "Pick a country"}
+              placeholder={
+                place.country
+                  ? t("example", { name: "California" })
+                  : t("pickCountry")
+              }
               onChange={(event) => set({ region: event.target.value })}
             />
           )}
         </Field>
 
-        <Field label="City" htmlFor={`${id}-city`}>
+        <Field label={t("city")} htmlFor={`${id}-city`}>
           <input
             id={`${id}-city`}
             type="text"
@@ -235,7 +240,11 @@ export default function LeaderboardPlaceSettings() {
             value={place.city}
             disabled={!place.country}
             maxLength={MAX_REGION_LENGTH}
-            placeholder={place.country ? "e.g. Ahmedabad" : "Pick a country"}
+            placeholder={
+              place.country
+                ? t("example", { name: "Ahmedabad" })
+                : t("pickCountry")
+            }
             onChange={(event) => set({ city: event.target.value })}
           />
           <datalist id={`${id}-cities`}>
@@ -245,14 +254,14 @@ export default function LeaderboardPlaceSettings() {
           </datalist>
         </Field>
 
-        <Field label="College" htmlFor={`${id}-college`}>
+        <Field label={t("college")} htmlFor={`${id}-college`}>
           <input
             id={`${id}-college`}
             type="text"
             list={`${id}-colleges`}
             value={place.college}
             maxLength={MAX_COLLEGE_LENGTH}
-            placeholder="e.g. Nirma University"
+            placeholder={t("example", { name: "Nirma University" })}
             onChange={(event) => set({ college: event.target.value })}
           />
           <datalist id={`${id}-colleges`}>
@@ -263,9 +272,7 @@ export default function LeaderboardPlaceSettings() {
         </Field>
       </div>
 
-      <p className="nd-note">
-        All optional. Shown on the public leaderboard while you&apos;re on it.
-      </p>
+      <p className="nd-note">{t("note")}</p>
       <div className="nd-row">
         <button
           type="button"
@@ -273,7 +280,7 @@ export default function LeaderboardPlaceSettings() {
           disabled={saving || !changed}
           className="nd-btn"
         >
-          {saving ? "Saving…" : "Save place"}
+          {saving ? common("saving") : t("save")}
         </button>
         {changed && !saving && (
           <button
@@ -284,7 +291,7 @@ export default function LeaderboardPlaceSettings() {
             }}
             className="nd-btn nd-btn-alt"
           >
-            Undo
+            {t("undo")}
           </button>
         )}
       </div>

@@ -1,10 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+
+type Section =
+  | "profile"
+  | "language"
+  | "leaderboard"
+  | "spotlight"
+  | "digest"
+  | "notifications"
+  | "accounts"
+  | "organizations"
+  | "discord"
+  | "privacy"
+  | "webhooks";
 
 export interface SettingsNavItem {
-  id: string;
-  label: string;
+  id: `settings-${Section}`;
+  name: Section;
 }
 
 /**
@@ -12,6 +26,7 @@ export interface SettingsNavItem {
  * screens; a row that scrolls sideways on the rest.
  */
 export default function SettingsNav({ items }: { items: SettingsNavItem[] }) {
+  const t = useTranslations("hq.settings.nav");
   const [active, setActive] = useState(items[0]?.id);
   const list = useRef<HTMLUListElement>(null);
 
@@ -45,7 +60,7 @@ export default function SettingsNav({ items }: { items: SettingsNavItem[] }) {
   }, [active]);
 
   return (
-    <nav aria-label="Settings sections" className="set-nav nd-bleed">
+    <nav aria-label={t("aria")} className="set-nav nd-bleed">
       <ul ref={list}>
         {items.map((item) => (
           <li key={item.id}>
@@ -54,7 +69,7 @@ export default function SettingsNav({ items }: { items: SettingsNavItem[] }) {
               aria-current={item.id === active ? "location" : undefined}
               onClick={() => setActive(item.id)}
             >
-              {item.label}
+              {t(item.name)}
             </a>
           </li>
         ))}

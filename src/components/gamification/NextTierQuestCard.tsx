@@ -15,6 +15,7 @@ export default function NextTierQuestCard({
   plan: TierPlan | null;
 }) {
   const t = useTranslations("dashboard.nextTier");
+  const tiers = useTranslations("hq.tiers");
   const locale = useLocale();
   const titleId = useId();
   const number = new Intl.NumberFormat(locale);
@@ -22,7 +23,7 @@ export default function NextTierQuestCard({
   if (!plan) {
     return (
       <Widget
-        title={t("topTierTitle", { tier: TIER_STYLE[tier].label })}
+        title={t("topTierTitle", { tier: tiers(tier) })}
         headingId={titleId}
         tone={TIER_STYLE[tier].accent}
       >
@@ -42,14 +43,14 @@ export default function NextTierQuestCard({
     <Widget
       title={t("pointsTo", {
         points: number.format(plan.pointsToGo),
-        tier: next.label,
+        tier: tiers(plan.nextTier),
       })}
       headingId={titleId}
       tone={next.accent}
     >
       <div
         role="progressbar"
-        aria-label={t("progressLabel", { tier: next.label })}
+        aria-label={t("progressLabel", { tier: tiers(plan.nextTier) })}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
@@ -71,7 +72,9 @@ export default function NextTierQuestCard({
           </ul>
         </>
       ) : (
-        <p className="mt-5 text-lg">{t("outOfReach", { tier: next.label })}</p>
+        <p className="mt-5 text-lg">
+          {t("outOfReach", { tier: tiers(plan.nextTier) })}
+        </p>
       )}
     </Widget>
   );

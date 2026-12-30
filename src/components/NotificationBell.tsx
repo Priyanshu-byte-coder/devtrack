@@ -298,8 +298,6 @@ export default function NotificationBell() {
                     {t("failedToLoad")}
                   </p>
 
-                  <p className="mt-1">{error.message}</p>
-
                   <button
                     type="button"
                     onClick={() => void refetch()}

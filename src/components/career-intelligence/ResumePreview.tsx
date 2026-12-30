@@ -40,6 +40,7 @@ export default function ResumePreview({
   onContentChange,
 }: ResumePreviewProps) {
   const t = useTranslations("careerIntelligence");
+  const hq = useTranslations("hq");
   const format = new Intl.NumberFormat(useLocale());
   const [editing, setEditing] = useState(false);
   const { copy, isCopied } = useCopyToClipboard();
@@ -343,7 +344,9 @@ export default function ResumePreview({
                 onClick={() =>
                   skills.add({
                     category: t("preview.skills.newCategoryTitle"),
-                    skills: ["Skill 1", "Skill 2"],
+                    skills: [1, 2].map((number) =>
+                      hq("resume.newSkill", { number })
+                    ),
                   })
                 }
               >

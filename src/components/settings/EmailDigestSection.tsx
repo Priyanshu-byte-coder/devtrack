@@ -18,6 +18,7 @@ export default function EmailDigestSection({
   onToggleWeeklyDigest,
 }: EmailDigestSectionProps) {
   const t = useTranslations("settings");
+  const hq = useTranslations("hq.settings");
 
   return (
     <Widget
@@ -26,7 +27,7 @@ export default function EmailDigestSection({
       controls={
         <Toggle
           name="weekly_digest_opt_in"
-          aria-label="Toggle Weekly Email Digest"
+          aria-label={hq("digestToggle")}
           checked={settings.weekly_digest_opt_in}
           onChange={(e) => onToggleWeeklyDigest(e.target.checked)}
           disabled={saving}

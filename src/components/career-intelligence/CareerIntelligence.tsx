@@ -8,6 +8,7 @@ import PageHeader from "@/components/shell/PageHeader";
 import { WidgetMessage } from "@/components/dashboard/Widget";
 import { parseResumeExport } from "@/lib/cv/cv-import";
 import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 
 import RoleSelector from "./RoleSelector";
 import ContributionAnalysisPanel from "./ContributionAnalysisPanel";
@@ -42,7 +43,8 @@ const ANALYSIS_STEP_KEYS = [
 async function readError(
   res: Response,
   fallback: string,
-  t: (key: string) => string
+  t: (key: string) => string,
+  locale: string
 ): Promise<string> {
   const text = await res.text().catch(() => "");
   let parsed: { error?: unknown; message?: unknown } | null = null;
@@ -58,13 +60,7 @@ async function readError(
   if (parsed?.error === "token_expired" || res.status === 401) {
     return t("errors.sessionExpired");
   }
-  if (typeof parsed?.error === "string") {
-    return parsed.error;
-  }
-  if (typeof parsed?.message === "string") {
-    return parsed.message;
-  }
-  return fallback;
+  return serverMessage(locale, parsed?.error ?? parsed?.message, fallback);
 }
 
 function filenameFrom(res: Response, fallback: string): string {
@@ -205,7 +201,9 @@ export default function CareerIntelligence() {
         ...(forceRefresh ? { cache: "no-store" as const } : {}),
       });
       if (!res.ok) {
-        throw new Error(await readError(res, t("errors.analyzeFailed"), t));
+        throw new Error(
+          await readError(res, t("errors.analyzeFailed"), t, locale)
+        );
       }
       const data = (await res.json()) as {
         analysis: ContributionClassification;
@@ -259,7 +257,9 @@ export default function CareerIntelligence() {
         body: JSON.stringify({ role: targetRole, regenerate, analysis }),
       });
       if (!res.ok) {
-        throw new Error(await readError(res, t("errors.generateFailed"), t));
+        throw new Error(
+          await readError(res, t("errors.generateFailed"), t, locale)
+        );
       }
       const data = (await res.json()) as { content: ResumeContent };
       setDraftsByRole((prev) =>
@@ -319,7 +319,9 @@ export default function CareerIntelligence() {
         body: JSON.stringify({ format, content: resumeContent }),
       });
       if (!res.ok) {
-        throw new Error(await readError(res, t("errors.exportFailed"), t));
+        throw new Error(
+          await readError(res, t("errors.exportFailed"), t, locale)
+        );
       }
 
       const blob = await res.blob();

@@ -28,6 +28,7 @@ import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
 import { daysBetween, toLocalDateStr } from "@/lib/date-utils";
 import GoalHistory from "@/components/GoalHistory";
+import { serverMessage } from "@/i18n/server-message";
 import WidgetSkeleton from "./WidgetSkeleton";
 import Widget from "@/components/dashboard/Widget";
 import { goalScene, goalTone } from "@/components/dashboard/goals/goalScene";
@@ -84,6 +85,7 @@ function getDeadlineDaysLeft(deadline: string): number {
 
 export function useGoalTracker() {
   const t = useTranslations("goals");
+  const locale = useLocale();
   const [goals, setGoals] = useState<Goal[]>([]);
   const pendingIncrements = useRef(new Set<string>());
   const [incrementingIds, setIncrementingIds] = useState<ReadonlySet<string>>(
@@ -172,13 +174,15 @@ export function useGoalTracker() {
         if (res.status === 429) {
           // GitHub's limit comes with a code, not a message to show.
           const message = parseGitHubRateLimit(errData) ? null : errData.error;
-          setSyncError(message ?? t("errors.rateLimit"));
+          setSyncError(serverMessage(locale, message, t("errors.rateLimit")));
         } else if (res.status === 401) {
           setSyncError(t("errors.unauthorized"));
         } else if (res.status === 502) {
           setSyncError(t("errors.badGateway"));
         } else {
-          setSyncError(errData.error ?? t("errors.syncFailed"));
+          setSyncError(
+            serverMessage(locale, errData.error, t("errors.syncFailed"))
+          );
         }
         return;
       }
@@ -188,7 +192,7 @@ export function useGoalTracker() {
     } finally {
       setSyncing(false);
     }
-  }, [loadGoals, t]);
+  }, [loadGoals, locale, t]);
 
   useEffect(() => {
     const initial = loadGoals();
@@ -246,6 +250,7 @@ export function useGoalTracker() {
         },
         handleSync,
         loadGoals,
+        locale,
         messages: {
           createFailed: t("errors.createFailed"),
           refreshFailed: t("errors.refreshFailed"),

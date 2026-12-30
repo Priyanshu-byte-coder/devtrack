@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { Plus, Trash2 } from "lucide-react";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 
@@ -25,6 +26,7 @@ export function PartHeading({
   copied: boolean;
   onCopy: () => void;
 }) {
+  const hq = useTranslations("hq");
   return (
     <div className="cv-part">
       <h3>{title}</h3>
@@ -37,6 +39,7 @@ export function PartHeading({
         <CopyFeedback
           copied={copied}
           iconOnly
+          copiedLabel={hq("copied")}
           copiedClassName=""
           iconClassName="h-5 w-5"
         />

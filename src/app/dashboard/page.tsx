@@ -25,7 +25,10 @@ import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import "@/components/dashboard/hq.css";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("dashboard");
+  return { title: t("title") };
+}
 
 export default async function DashboardPage() {
   const t = await getTranslations("dashboard");

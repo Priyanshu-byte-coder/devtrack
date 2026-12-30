@@ -2,7 +2,8 @@
 
 import { ChevronDown, Download, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import { toast } from "sonner";
 import { useAccount } from "@/components/AccountContext";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
@@ -64,6 +65,8 @@ export default function WeeklySummaryCard() {
 
 function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
   const t = useTranslations("activity.weeklySummary");
+  const hq = useTranslations("hq");
+  const locale = useLocale();
   const { selectedAccount } = useAccount();
   const [report, setReport] = useState<{
     accountScope: string | null;
@@ -74,7 +77,11 @@ function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
   const partialDataWarning =
     summary?.complete === false
       ? t("partialData", {
-          reason: summary.partialReason ?? t("partialDataDefaultReason"),
+          reason: serverMessage(
+            locale,
+            summary.partialReason,
+            t("partialDataDefaultReason")
+          ),
         })
       : null;
   const [loading, setLoading] = useState(true);
@@ -278,7 +285,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
           setAi((prev) => ({
             ...prev,
             loading: false,
-            error: body.error ?? t("generateFailed"),
+            error: serverMessage(locale, body.error, t("generateFailed")),
             errorIdentity: identity,
           }));
           return;
@@ -313,6 +320,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
     ai.loading,
     ai.rateLimitReset,
     githubLogin,
+    locale,
     t,
   ]);
 
@@ -498,6 +506,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                     <CopyFeedback
                       copied={isCopied()}
                       label={t("copyLabel")}
+                      copiedLabel={hq("copied")}
                       copiedClassName=""
                     />
                   </button>

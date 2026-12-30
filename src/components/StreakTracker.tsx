@@ -3,6 +3,7 @@ import { formatFreezeDate, useStreakTracker } from "@/hooks/useStreakTracker";
 import { useEffect } from "react";
 import { Download } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import ConfirmModal from "@/components/ConfirmModal";
 import { showOnScreen } from "@/components/dashboard/cabinet/screen";
 import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
@@ -25,6 +26,7 @@ export { useStreakTracker } from "@/hooks/useStreakTracker";
 
 export default function StreakTracker() {
   const t = useTranslations("dashboard");
+  const hq = useTranslations("hq");
   const locale = useLocale();
 
   const {
@@ -69,6 +71,7 @@ export default function StreakTracker() {
     handleCopy,
   } = useStreakTracker({
     t: (key, values) => t(key as never, values as never),
+    say: (key, values) => hq(`streak.${key}`, values),
     locale,
   });
 
@@ -94,9 +97,12 @@ export default function StreakTracker() {
     showOnScreen({ streak: data.current });
     const longestFormatted = new Intl.NumberFormat(locale).format(data.longest);
     setSummary(
-      `Current streak: ${currentFormatted} days. Longest streak: ${longestFormatted} days.`
+      hq("streak.summary", {
+        current: currentFormatted,
+        longest: longestFormatted,
+      })
     );
-  }, [data, locale, setSummary]);
+  }, [data, hq, locale, setSummary]);
 
   if (loading) {
     return (
@@ -104,9 +110,11 @@ export default function StreakTracker() {
         {data?.complete === false && (
           <p role="status" className="mb-4">
             {t("streakTracker.partialHistoryNotice", {
-              reason:
-                data.partialReason ??
-                t("streakTracker.partialHistoryDefaultReason"),
+              reason: serverMessage(
+                locale,
+                data.partialReason,
+                t("streakTracker.partialHistoryDefaultReason")
+              ),
             })}
           </p>
         )}
@@ -266,6 +274,7 @@ export default function StreakTracker() {
                   <CopyFeedback
                     copied={copied}
                     iconClassName="h-5 w-5"
+                    copiedLabel={hq("copied")}
                     copiedClassName=""
                   />
                 </button>

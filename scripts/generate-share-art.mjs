@@ -13,7 +13,8 @@
  *
  * Writes public/og/art/<name>.png. Everything fades to the cards' ground
  * colour at the edges, so a card can place a picture anywhere at any size.
- * Needs only sharp. Takes about a minute per picture.
+ * Needs only sharp. Takes about a minute per picture. The email pictures are
+ * drawn with the same blocks by scripts/generate-email-art.mjs.
  *
  * --guest-card draws public/og/whats-this-devs-score.png, the finished card
  * for people who aren't on DevTrack, from the pictures already there. --thumbs
@@ -496,7 +497,7 @@ function blur(src, w, h, radius) {
 async function draw(name, scene, { draft, out }) {
   const started = Date.now();
   const scale = draft ? 2 : 1;
-  const [w, h] = [WIDTH / scale, HEIGHT / scale];
+  const [w, h] = (scene.size ?? [WIDTH, HEIGHT]).map((v) => v / scale);
   const look = renderer(scene, draft ? 36 : 400);
   const { from, at, fov } = scene.camera;
   const front = norm(at.map((v, k) => v - from[k]));
@@ -1383,29 +1384,58 @@ async function thumbs() {
       .toFile(join(root, "public/og/thumb", `${name}.webp`));
 }
 
-const args = process.argv.slice(2);
-if (args.includes("--thumbs")) {
-  await thumbs();
-  process.exit(0);
-}
-if (args.includes("--guest-card")) {
-  await guestCard();
-  process.exit(0);
-}
-const outAt = args.indexOf("--out");
-const out =
-  outAt >= 0
-    ? resolve(args.splice(outAt, 2)[1])
-    : join(
-        dirname(fileURLToPath(import.meta.url)),
-        "..",
-        "public",
-        "og",
-        "art"
-      );
-const draft = args.includes("--draft");
-const names = args.filter((a) => !a.startsWith("--"));
-for (const name of names.length ? names : Object.keys(SCENES)) {
-  if (!SCENES[name]) throw new Error(`No picture called ${name}`);
-  await draw(name, SCENES[name](), { draft, out });
+export {
+  BIT,
+  CHEER,
+  CYAN,
+  GLASS,
+  GREEN,
+  KEY,
+  LOW,
+  SKY,
+  TIERS,
+  bit,
+  blocks,
+  chain,
+  draw,
+  field,
+  lit,
+  move,
+  rim,
+  size,
+  solid,
+  turnX,
+  turnY,
+};
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  const args = process.argv.slice(2);
+  if (args.includes("--thumbs")) {
+    await thumbs();
+    process.exit(0);
+  }
+  if (args.includes("--guest-card")) {
+    await guestCard();
+    process.exit(0);
+  }
+  const outAt = args.indexOf("--out");
+  const out =
+    outAt >= 0
+      ? resolve(args.splice(outAt, 2)[1])
+      : join(
+          dirname(fileURLToPath(import.meta.url)),
+          "..",
+          "public",
+          "og",
+          "art"
+        );
+  const draft = args.includes("--draft");
+  const names = args.filter((a) => !a.startsWith("--"));
+  for (const name of names.length ? names : Object.keys(SCENES)) {
+    if (!SCENES[name]) throw new Error(`No picture called ${name}`);
+    await draw(name, SCENES[name](), { draft, out });
+  }
 }

@@ -52,10 +52,10 @@ const HEADER_HEIGHT = 26;
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const PRESET_RANGES = [
-  { label: "30d", days: 30 },
-  { label: "90d", days: 90 },
-  { label: "6mo", days: 180 },
-  { label: "1yr", days: 365 },
+  { key: "30d", days: 30 },
+  { key: "90d", days: 90 },
+  { key: "6mo", days: 180 },
+  { key: "1yr", days: 365 },
 ] as const;
 
 function formatDateKey(date: Date) {
@@ -126,6 +126,7 @@ export default function ContributionHeatmap({
   days = DEFAULT_DAYS,
 }: ContributionHeatmapProps) {
   const t = useTranslations("activity.contributionHeatmap");
+  const hq = useTranslations("hq");
   const locale = useLocale();
 
   const { selectedAccount } = useAccount();
@@ -593,7 +594,7 @@ export default function ContributionHeatmap({
                 aria-pressed={selectedDays === r.days && !customLabel}
                 className="nd-line nd-chip"
               >
-                {r.label}
+                {hq(`range.${r.key}`)}
               </button>
             ))}
             <CustomRange

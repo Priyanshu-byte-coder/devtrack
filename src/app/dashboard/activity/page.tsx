@@ -11,7 +11,10 @@ import {
   WeeklySummary,
 } from "@/components/dashboard/widgets";
 
-export const metadata: Metadata = { title: "Activity" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("activity");
+  return { title: t("title") };
+}
 
 export default async function ActivityPage() {
   const t = await getTranslations("activity");

@@ -498,6 +498,30 @@ describe("WeeklySummaryCard", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("does not show the API's English error in another language", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) =>
+      input.toString().includes("/api/ai/weekly-summary")
+        ? reply(500, { error: "Internal server error" })
+        : reply(200, mockSummaryData)
+    );
+
+    render(
+      <NextIntlClientProvider locale="es" messages={es}>
+        <WeeklySummaryCard />
+      </NextIntlClientProvider>
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: es.activity.weeklySummary.generateAria,
+      })
+    );
+
+    expect(
+      await screen.findByText(es.activity.weeklySummary.generateFailed)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Internal server error")).not.toBeInTheDocument();
+  });
+
   it("copies AI summary to clipboard when copy button is clicked", async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, {

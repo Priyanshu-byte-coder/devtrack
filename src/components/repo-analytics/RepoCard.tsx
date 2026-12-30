@@ -47,7 +47,9 @@ export default function RepoCard({ repo, onViewAnalytics }: RepoCardProps) {
           {repo.primaryLanguage ?? t("card.noLanguage")}
         </span>
         <span>
-          {t("card.updated", { when: formatRelativeDate(repo.updatedAt) })}
+          {t("card.updated", {
+            when: formatRelativeDate(repo.updatedAt, locale),
+          })}
         </span>
       </div>
 

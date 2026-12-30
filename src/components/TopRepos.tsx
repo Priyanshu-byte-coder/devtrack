@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, memo, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import {
   useUserSettings,
   updateCachedUserSettings,
@@ -328,6 +329,7 @@ function getVisibleLanguages(
 export default function TopRepos() {
   const t = useTranslations("repositories");
   const locale = useLocale();
+  const hq = useTranslations("hq.repos");
   const numberFormat = new Intl.NumberFormat(locale);
   const { selectedAccount } = useAccount();
   const [partialReason, setPartialReason] = useState<string | null>(null);
@@ -462,7 +464,7 @@ export default function TopRepos() {
           setRepos(d.repos ?? []);
           setPartialReason(
             d.complete === false
-              ? (d.partialReason ?? "Incomplete commit history")
+              ? serverMessage(locale, d.partialReason, hq("partialReason"))
               : null
           );
         }
@@ -472,7 +474,7 @@ export default function TopRepos() {
         setLoading(false);
         setLastUpdated(new Date());
       });
-  }, [days, selectedAccount, t, setSearchQuery]);
+  }, [days, selectedAccount, t, hq, locale, setSearchQuery]);
 
   const fetchHealthScores = useCallback(() => {
     setHealthLoading(true);

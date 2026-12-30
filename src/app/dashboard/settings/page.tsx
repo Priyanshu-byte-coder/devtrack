@@ -25,21 +25,24 @@ import {
 import { useSettingsPageController } from "@/hooks/useSettingsPageController";
 import "@/components/settings/settings.css";
 
-const SETTINGS_SECTIONS: SettingsNavItem[] = [
-  { id: "settings-profile", label: "Profile" },
-  { id: "settings-language", label: "Language" },
-  { id: "settings-leaderboard", label: "Leaderboard" },
-  { id: "settings-spotlight", label: "Spotlight" },
-  { id: "settings-digest", label: "Email digest" },
-  { id: "settings-notifications", label: "Notifications" },
-  { id: "settings-accounts", label: "Accounts" },
-  { id: "settings-organizations", label: "Organizations" },
-  { id: "settings-discord", label: "Discord" },
-  { id: "settings-privacy", label: "Privacy & data" },
-  { id: "settings-webhooks", label: "Webhooks" },
-];
+const SETTINGS_SECTIONS: SettingsNavItem[] = (
+  [
+    "profile",
+    "language",
+    "leaderboard",
+    "spotlight",
+    "digest",
+    "notifications",
+    "accounts",
+    "organizations",
+    "discord",
+    "privacy",
+    "webhooks",
+  ] as const
+).map((name) => ({ id: `settings-${name}`, name }));
 
 function SettingsPageContent() {
+  const hq = useTranslations("hq.settings");
   const {
     t,
     status,
@@ -138,7 +141,7 @@ function SettingsPageContent() {
           data-error={statusMessage.kind === "error" || undefined}
           className="set-result mb-8"
         >
-          {statusMessage.message}
+          {hq(`link.${statusMessage.key}`)}
         </p>
       )}
       <div className="set-page">
