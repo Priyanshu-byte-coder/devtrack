@@ -7,7 +7,7 @@ import { lightTier, pickTier, useTierFocus } from "./tiers";
 const TOP_DOWN = [...TIERS].reverse();
 
 /**
- * The pyramid's steps as buttons: each lights its step and shows only that
+ * The pyramid's tiers as buttons: each lights its step and shows only that
  * tier on the board.
  */
 export default function TierSteps() {

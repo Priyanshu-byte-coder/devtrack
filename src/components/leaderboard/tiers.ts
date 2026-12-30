@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 import type { Tier } from "@/lib/gamification/scoring";
 
 /**
- * The tier in focus, shared by the pyramid (outside React), the tier steps in
- * the hero and the board: `lit` is under the pointer, `picked` is the only
+ * The tier in focus, shared by the pyramid (outside React), the tier
+ * buttons and the board: `lit` is under the pointer, `picked` is the only
  * tier the board shows.
  */
 interface TierFocus {

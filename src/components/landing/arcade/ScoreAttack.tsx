@@ -5,7 +5,11 @@ import Link from "@/components/Link";
 import { parseGitHubLookup } from "@/lib/parse-github-lookup";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
 import type { Tier } from "@/lib/gamification/scoring";
-import type { ScorePreview } from "@/lib/score-preview";
+import {
+  INVALID_LOGIN,
+  fetchScorePreview,
+  type ScorePreview,
+} from "@/lib/score-preview";
 import { SCORE_EVENT } from "./types";
 
 type State =
@@ -13,14 +17,6 @@ type State =
   | { kind: "loading"; login: string }
   | { kind: "result"; preview: ScorePreview }
   | { kind: "error"; message: string };
-
-const ERRORS: Record<string, string> = {
-  "not-found":
-    "No public GitHub user by that name (or their profile is private).",
-  busy: "GitHub is busy for a moment. Try again in a minute.",
-  "slow-down": "Easy, speedrunner. Try again in a minute.",
-  invalid: "That isn't a valid GitHub username.",
-};
 
 const fmt = new Intl.NumberFormat("en-US");
 
@@ -47,34 +43,19 @@ export default function HeroStage({
     event.preventDefault();
     const login = parseGitHubLookup(value);
     if (!login) {
-      setState({ kind: "error", message: ERRORS.invalid });
+      setState({ kind: "error", message: INVALID_LOGIN });
       return;
     }
     const id = ++request.current;
     setState({ kind: "loading", login });
     try {
-      const res = await fetch(
-        `/api/score-preview?user=${encodeURIComponent(login)}`
-      );
-      const body = (await res.json()) as ScorePreview & { error?: string };
+      const preview = await fetchScorePreview(login);
       if (id !== request.current) return;
-      if (!res.ok || body.error) {
-        setState({
-          kind: "error",
-          message:
-            ERRORS[body.error ?? ""] ?? "Something went wrong. Try again.",
-        });
-        return;
-      }
-      setState({ kind: "result", preview: body });
+      setState({ kind: "result", preview });
       window.dispatchEvent(new Event(SCORE_EVENT));
-    } catch {
-      if (id === request.current) {
-        setState({
-          kind: "error",
-          message: "Couldn't reach DevTrack. Try again.",
-        });
-      }
+    } catch (error) {
+      if (id !== request.current) return;
+      setState({ kind: "error", message: (error as Error).message });
     }
   }
 

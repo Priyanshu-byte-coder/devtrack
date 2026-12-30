@@ -89,8 +89,11 @@ import LeaderboardRows, {
   type LeaderboardTableRow,
 } from "@/components/leaderboard/LeaderboardRows";
 import type { Stat } from "@/components/leaderboard/Stats";
-import StagePlayers from "@/components/leaderboard/stagePlayers";
+import StagePlayers, {
+  type StagePlayer,
+} from "@/components/leaderboard/stagePlayers";
 import TierBoard from "@/components/leaderboard/TierBoard";
+import TierSteps from "@/components/leaderboard/TierSteps";
 import YouCard, { type YouChase } from "@/components/leaderboard/YouCard";
 import { COLLAPSED_ROWS } from "@/components/leaderboard/bar";
 import type { Tier } from "@/lib/gamification/scoring";
@@ -166,6 +169,8 @@ const chaseUnit: Record<LeaderboardTab, string> = {
  * player still sees their own row, after a gap.
  */
 const SHOWN_ROWS = 100;
+/** Players of each tier on the pyramid, besides the top three. */
+const CROWD_PER_TIER = 5;
 
 function isLeaderboardPeriod(
   value: string | undefined
@@ -468,15 +473,29 @@ async function LeaderboardTable({
     if (tier) tierCounts[tier] = (tierCounts[tier] ?? 0) + 1;
   }
 
-  const stagePlayers = rows.slice(0, 10).map((entry) => ({
-    username: entry.username,
-    avatarUrl: entry.avatarUrl,
-    value: fmt.format(getMetricValue(entry, activeTab)),
-  }));
+  // For the pyramid: the top three, the best of every tier, and the viewer.
+  const perTier: Partial<Record<Tier, number>> = {};
+  const stagePlayers: StagePlayer[] = rows.flatMap((entry, index) => {
+    const you = isYou(entry);
+    const seen = entry.tier ? (perTier[entry.tier] ?? 0) : CROWD_PER_TIER;
+    if (index > 2 && !you && seen >= CROWD_PER_TIER) return [];
+    if (index > 2 && !you && entry.tier) perTier[entry.tier] = seen + 1;
+    return {
+      username: entry.username,
+      avatarUrl: podiumAvatar(entry.avatarUrl),
+      tier: entry.tier ?? null,
+      rank: index + 1,
+      value: fmt.format(getMetricValue(entry, activeTab)),
+      isYou: you,
+    };
+  });
 
   return (
     <>
-      <StagePlayers top={stagePlayers} />
+      <StagePlayers
+        top={stagePlayers.slice(0, 3)}
+        crowd={stagePlayers.slice(3)}
+      />
       {!hasFilters && rows.length > 0 && (
         <JsonLd data={leaderboardJsonLd(rows.slice(0, 50))} />
       )}
@@ -547,6 +566,7 @@ async function LeaderboardTable({
             counts={tierCounts}
             top={listRows.length > shown.length ? shown.length : undefined}
           >
+            <TierSteps />
             {followingView ? (
               <FollowingHeader count={followedOnBoard} />
             ) : (
@@ -874,7 +894,7 @@ export default async function LeaderboardPage({
         seasonName={seasonName}
         daysLeft={daysLeft}
         seasonHref={leaderboardHref(activeTab, { ...filters, period: "month" })}
-        tiers={board === "players" && !pick}
+        players={board === "players" && !pick}
         countries={board === "places" ? places.countries : undefined}
       />
 

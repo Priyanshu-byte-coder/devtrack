@@ -7,8 +7,11 @@ import {
   type Tape,
 } from "@/components/landing/arcade/stage/tape";
 import { FLOOR } from "@/components/landing/arcade/stage/world";
-import { getStagePlayers } from "../stagePlayers";
+import { bringBuddyHome, getTrip } from "@/components/buddy/flight";
+import { getStageCast, type StagePlayer } from "../stagePlayers";
+import { createFan } from "./fan";
 import { createPlayer } from "./player";
+import { createTags, type Tag } from "./tags";
 import { getTierFocus, lightTier, pickTier } from "../tiers";
 import type { Tier } from "@/lib/gamification/scoring";
 
@@ -36,13 +39,37 @@ const SPOTS: Array<[x: number, z: number]> = [
   [-5, 0],
   [-10, 3],
 ];
-/** Bit climbs the front edge, from this step to that one, hop by hop. */
-const BIT_FROM = 14;
-const BIT_TO = 6;
-const HOP = 0.7;
-const CHEER = 2.4;
-const FALL = 1.1;
+/** Bit climbs the front edge once, from this step to that one, hop by hop. */
+const BIT_FROM = 13;
+const BIT_TO = 5;
+const HOP = 0.5;
+/** Seconds: when he sets off, and how long he cheers before he jumps off. */
+const SET_OFF = 1.6;
+const CHEER = 1.3;
+/** Cells between two faces in the crowd. */
+const ELBOW_ROOM = 3.2;
 const SPARKS = 70;
+
+type Fan = ReturnType<typeof createFan> & {
+  tag: Tag;
+  x: number;
+  z: number;
+  /** The pillar they stand on. */
+  cell: [x: number, z: number];
+  /** The visitor, or whoever they looked up. */
+  big: boolean;
+  since: number;
+  phase: number;
+};
+
+/** Kept free in every tier for the visitor. */
+function guestSpot(tier: Tier): [x: number, z: number] {
+  // Near the top, #1 and #2 have the left side; lower down Bit has the right.
+  if (tier === "legend") return [2, 2];
+  if (tier === "diamond") return [0, 4];
+  const step = STEPS.lastIndexOf(tier) - (tier === "bronze" ? 0 : 1);
+  return [-step, Math.round(step * 0.55)];
+}
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 4);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -107,11 +134,13 @@ export function createPillars(count: number) {
  * The leaderboard's monument: a wide stepped pyramid of dark glass pillars
  * with lit tops, after the one Kuldeep drew for the duel page. Each band is a
  * tier. The board's top three stand on it with their own faces, #1 crowned in
- * a square halo, while Bit keeps climbing towards them and a ticker with the
- * best scores runs around it. Point at a band and the whole tier lights up,
- * here and in the hero's tier buttons; click it to see only that tier.
+ * a square halo, with the best of every tier on the steps below and a ticker
+ * around it. Whoever the visitor looks up drops onto their tier. Bit climbs
+ * it once, then somersaults down to the corner of the page and stays there.
+ * Point at a band and the whole tier lights up; click it to see only that
+ * tier on the board.
  */
-export const createPyramid: CreateProp = ({ random, onClick }) => {
+export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
   const root = new THREE.Group();
   const object = new THREE.Group();
   root.add(object);
@@ -199,10 +228,61 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
     getComputedStyle(document.body).getPropertyValue("--font-game").trim() ||
     "monospace";
   const tapes = createTapeMaker(font, 8);
-  let players: ReturnType<typeof createPlayer>[] = [];
+  const tags = createTags(canvas);
+  let players: Array<ReturnType<typeof createPlayer> & { tag: Tag }> = [];
+  let fans: Fan[] = [];
+  let guest: Fan | null = null;
   let ticker: Tape | null = null;
-  let shown = getStagePlayers();
+  let cast = getStageCast();
   let arrived = 0;
+
+  /**
+   * The crowd's places, from the top of each tier down: the two faces the
+   * camera sees, clear of Bit's path up the edge and of the top three.
+   */
+  const seats = new Map<Tier, Array<[x: number, z: number]>>();
+  const taken: Array<[x: number, z: number, room: number]> = [
+    ...SPOTS.map(([x, z]) => [x, z, 4.4] as [number, number, number]),
+    ...TIER_STEPS.map(
+      ([tier]) => [...guestSpot(tier), ELBOW_ROOM] as const
+    ).map(([x, z, room]) => [x, z, room] as [number, number, number]),
+  ];
+  units
+    .filter(
+      ({ x, z, step }) =>
+        step > 1 && (x === -step) !== (z === step) && x < step && z > -step
+    )
+    .sort((a, b) => a.step - b.step || a.phase - b.phase)
+    .forEach(({ x, z, step, tier }) => {
+      if (step - Math.min(-x, z) < 2) return;
+      if (taken.some(([a, b, room]) => Math.hypot(a - x, b - z) < room)) return;
+      taken.push([x, z, ELBOW_ROOM]);
+      seats.set(tier, [...(seats.get(tier) ?? []), [x, z]]);
+    });
+
+  const placeFan = (
+    player: StagePlayer,
+    [x, z]: [number, number],
+    kind: "fan" | "guest"
+  ): Fan => {
+    const fan = createFan(player);
+    object.add(fan.root);
+    return {
+      ...fan,
+      tag: tags.add(player, kind),
+      // Their feet hang over the step's edge a little.
+      x: x - (z === -x || -x > z ? 0.45 : 0),
+      z: z + (-x > z ? 0 : 0.45),
+      cell: [x, z],
+      big: kind === "guest",
+      since: age,
+      phase: random() * 60,
+    };
+  };
+  const removeFan = (fan: Fan) => {
+    fan.tag.remove();
+    fan.dispose();
+  };
 
   /** The ticker follows world coordinates, so it's remade with the layout. */
   const makeTicker = () => {
@@ -210,11 +290,11 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
     ticker?.material.dispose();
     ticker?.removeFromParent();
     ticker = null;
-    if (!shown.length) return;
+    if (!cast.top.length) return;
     const { x, z } = object.position;
     const scale = object.scale.x;
-    const radius = 13.4 * scale;
-    const middle = FLOOR + HEIGHT * 0.42 * scale;
+    const radius = 16.2 * scale;
+    const middle = FLOOR + HEIGHT * 0.41 * scale;
     const points = Array.from({ length: 41 }, (_, i) => {
       // It starts and ends behind the pyramid.
       const angle = Math.PI / 2 + (i / 40) * Math.PI * 2;
@@ -226,9 +306,9 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
     });
     ticker = tapes.make({
       points,
-      width: (wide ? 2.5 : 2.9) * scale,
-      text: shown
-        .map((p, i) => `#${i + 1} ${p.username.toUpperCase()} ${p.value}   `)
+      width: (wide ? 3 : 3.4) * scale,
+      text: cast.top
+        .map((p) => `#${p.rank} ${p.username.toUpperCase()} ${p.value}   `)
         .join(""),
       background: "#ff3d6e",
       ink: "#05060c",
@@ -238,12 +318,29 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
     ticker.material.uniforms.base.value = 0.95;
     root.add(ticker);
   };
+  const clear = () => {
+    players.forEach((player) => {
+      player.tag.remove();
+      player.dispose();
+    });
+    fans.forEach(removeFan);
+  };
   const seat = () => {
-    players.forEach((player) => player.dispose());
-    players = shown.slice(0, 3).map((player, i) => {
-      const figure = createPlayer(player, i + 1, font);
+    clear();
+    players = cast.top.map((player, i) => {
+      const figure = createPlayer(player, i + 1);
       object.add(figure.root);
-      return figure;
+      return { ...figure, tag: tags.add(player, String(i + 1)) };
+    });
+    const free = new Map([...seats].map(([tier, spots]) => [tier, [...spots]]));
+    fans = cast.crowd.flatMap((player) => {
+      if (!player.tier) return [];
+      const spot = player.isYou
+        ? guestSpot(player.tier)
+        : free.get(player.tier)?.shift();
+      return spot
+        ? [placeFan(player, spot, player.isYou ? "guest" : "fan")]
+        : [];
     });
     makeTicker();
   };
@@ -253,6 +350,9 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
   let hopAt = -9;
   let clock = 0;
   let climbs = 0;
+  let age = 0;
+  /** Bit's step on the way up, counted down. */
+  let landedAt = BIT_FROM;
 
   const raycaster = new THREE.Raycaster();
   const spot = new THREE.Vector2();
@@ -291,10 +391,29 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
     aim(camera, { pointer }) {
       view = camera;
       camera.position.set(pointer.x * 0.5, 11 + pointer.y * 0.4, 24);
-      camera.lookAt(target.set(0, 1.6, 0));
+      camera.lookAt(target.set(0, wide ? 1.85 : 1.7, 0));
+      camera.updateMatrixWorld();
+      object.updateWorldMatrix(true, true);
+      players.forEach((player) =>
+        player.tag.follow(
+          player.root,
+          player.height,
+          camera,
+          player.root.visible && age > arrived + 1
+        )
+      );
+      [...fans, ...(guest ? [guest] : [])].forEach((fan) =>
+        fan.tag.follow(
+          fan.root,
+          fan.big ? 2.7 : 1.4,
+          camera,
+          age > fan.since + (fan.big ? 0.7 : 2)
+        )
+      );
     },
-    update({ t, dt, age, pointer }) {
+    update({ t, dt, age: now, pointer }) {
       clock += dt;
+      age = now;
       object.rotation.y = 0.66 + Math.sin(t * 0.16) * 0.16 + pointer.x * 0.1;
       // Only when the pointer moves: a finger leaves no pointer behind.
       if (lastPointer.distanceTo(pointer as THREE.Vector2) > 0.002) {
@@ -340,10 +459,24 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
       const cheer = Math.sin(clamp01((clock - hopAt) / 0.7) * Math.PI);
       const facing = -object.rotation.y - (wide ? 0.24 : 0);
 
-      if (getStagePlayers() !== shown || (shown.length && !players.length)) {
-        shown = getStagePlayers();
-        arrived = Math.max(age, 1.5);
-        seat();
+      const next = getStageCast();
+      if (next !== cast || (cast.top.length && !players.length)) {
+        const sameBoard = next.top === cast.top && players.length > 0;
+        const dropped = next.guest !== cast.guest || !sameBoard;
+        cast = next;
+        if (!sameBoard) {
+          arrived = Math.max(age, 1.5);
+          seat();
+        }
+        if (dropped) {
+          if (guest) removeFan(guest);
+          const tier = cast.guest?.tier;
+          guest =
+            cast.guest && tier
+              ? placeFan(cast.guest, guestSpot(tier), "guest")
+              : null;
+          if (guest) hopAt = clock;
+        }
       }
       const scale = wide ? 1 : 1.25;
       players.forEach((player, i) => {
@@ -352,7 +485,28 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
         player.root.visible = landed > 0;
         player.root.scale.setScalar(scale * (i ? 0.92 : 1.12));
         player.root.position.set(x, topOf(x, z) + (1 - landed) * 14, z);
-        player.update(t, facing, wide ? 1.45 : 1.9, cheer);
+        player.update(t, facing, cheer);
+      });
+      [...fans, ...(guest ? [guest] : [])].forEach((fan, i) => {
+        const wait = fan === guest ? 0 : 0.9 + i * 0.07;
+        const fall = clamp01((age - Math.max(fan.since, 1.5) - wait) / 0.55);
+        const bounce =
+          fall < 1
+            ? 0
+            : Math.exp(-(age - fan.since - wait - 0.55) * 3) *
+              Math.abs(Math.sin((age - fan.since) * 9));
+        fan.root.visible = fall > 0;
+        fan.root.scale.setScalar((fan.big ? 1.45 : 1) * (wide ? 1 : 1.15));
+        fan.root.position.set(
+          fan.x,
+          topOf(...fan.cell) + (1 - fall * fall) * 16 + bounce * 1.2,
+          fan.z
+        );
+        // One hop each, now and then, plus all together when Bit cheers.
+        const turn = (t * 0.5 + fan.phase) % (fan.big ? 1.4 : 5);
+        const hop = turn < 0.36 ? Math.sin((turn / 0.36) * Math.PI) : 0;
+        fan.body.position.y = hop * 0.7 + cheer * 0.9;
+        fan.body.rotation.y = facing + Math.sin(t * 0.6 + fan.phase) * 0.35;
       });
 
       if (ticker) {
@@ -363,43 +517,51 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
         u.to.value = easeOut(clamp01((age - arrived - 0.5) / 1.4));
       }
 
-      // Bit: up the front edge, a cheer near the top, then all the way down.
+      // Bit: up the front edge, a cheer near the top, then off to the corner.
+      bit.root.visible = getTrip().away && age > SET_OFF;
       const hops = BIT_FROM - BIT_TO;
-      const lap = t > 0 ? t % (hops * HOP + CHEER + FALL) : hops * HOP;
+      const lap = Math.max(0, age - SET_OFF);
       const step = Math.min(hops, Math.floor(lap / HOP));
-      const f = step < hops ? clamp01(((lap / HOP) % 1) / 0.55) : 0;
-      const falling = clamp01((lap - hops * HOP - CHEER) / FALL);
-      const resting = step === hops && falling === 0;
+      const f = step < hops ? clamp01(((lap / HOP) % 1) / 0.6) : 0;
+      const resting = step === hops;
       const here = BIT_FROM - step;
       const from = topOf(-here, here);
-      if (falling > 0) {
-        const r = BIT_TO + (BIT_FROM - BIT_TO) * falling;
-        const end = topOf(-BIT_FROM, BIT_FROM);
-        const y = from + (end - from) * falling * falling;
-        bit.root.position.set(-r, y + Math.sin(falling * Math.PI) * 4, r);
-      } else {
-        const next = step < hops ? topOf(1 - here, here - 1) : from;
-        bit.root.position.set(
-          -here + f,
-          from + (next - from) * f + Math.sin(f * Math.PI) * 1.4,
-          here - f
-        );
+      const over = step < hops ? topOf(1 - here, here - 1) : from;
+      if (here !== landedAt) {
+        landedAt = here;
+        if (resting) hopAt = clock;
       }
+      bit.root.position.set(
+        -here + f,
+        from + (over - from) * f + Math.sin(f * Math.PI) * 1.4,
+        here - f
+      );
       const wave = resting ? Math.sin(t * 9) * 0.35 : 0;
       const up = Math.sin(f * Math.PI);
-      const born = clamp01((age - 1.4) / 0.4);
-      bit.root.scale.setScalar(bitScale * scale * born || 0.001);
+      bit.root.scale.setScalar(bitScale * scale * clamp01(lap / 0.3) || 0.001);
       // He looks back at the visitor on every third step.
-      const away = !resting && falling === 0 && step % 3 !== 2;
+      const away = !resting && step % 3 !== 2;
       bit.root.rotation.y +=
         (facing + (away ? 2.7 : 0) - bit.root.rotation.y) *
-        (t > 0 ? 1 - Math.exp(-10 * dt) : 1);
-      bit.body.rotation.x = falling * Math.PI * 2;
-      const raised = resting ? 2.7 : falling ? 2.4 : 0.1 + up * 1.7;
+        (1 - Math.exp(-10 * dt));
+      const raised = resting ? 2.7 : 0.1 + up * 1.7;
       bit.armL.rotation.z = -raised + wave;
       bit.armR.rotation.z = raised + wave;
       bit.legL.rotation.x = -up * 0.9;
       bit.legR.rotation.x = up * 0.6;
+      // Without a Bit in the corner to fly to, he just stays up here.
+      if (view && bit.root.visible && lap > hops * HOP + CHEER) {
+        const box = canvas.getBoundingClientRect();
+        const pixel = (up: number) => {
+          bit.root.localToWorld(target.set(0, up, 0)).project(view!);
+          return {
+            x: box.x + ((target.x + 1) / 2) * box.width,
+            y: box.y + ((1 - target.y) / 2) * box.height,
+          };
+        };
+        const feet = pixel(0);
+        bringBuddyHome({ ...feet, height: feet.y - pixel(BIT_HEIGHT).y });
+      }
       const shut = t > 0 && t % 3.7 < 0.12;
       bit.eyes.forEach((eye) => (eye.scale.y = shut ? 0.1 : 1));
 
@@ -425,7 +587,9 @@ export const createPyramid: CreateProp = ({ random, onClick }) => {
       }
     },
     dispose() {
-      players.forEach((player) => player.dispose());
+      clear();
+      if (guest) removeFan(guest);
+      tags.dispose();
       tapes.dispose();
     },
   };
