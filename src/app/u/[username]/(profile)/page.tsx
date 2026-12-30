@@ -24,7 +24,8 @@ import {
   estimateGuestRank,
   isIndexableGuest,
   type GuestProfile,
-  type GuestRankEstimate,
+  type GuestScoreEstimate,
+  withoutRank,
 } from "@/lib/guest-profile-model";
 import GuestProfileView from "@/components/profile/GuestProfileView";
 import GitHubBusy from "@/components/GitHubBusy";
@@ -199,11 +200,14 @@ function guestMetadata(guest: GuestProfile): Metadata {
 
 async function guestEstimate(
   guest: GuestProfile
-): Promise<GuestRankEstimate | null> {
+): Promise<GuestScoreEstimate | null> {
   try {
     const board = await getLeaderboardData(false, { period: "all" });
     if (!board) return null;
-    return estimateGuestRank(guest, Object.values(board.leaders).flat());
+    // The rank stays out of the page: it unlocks on sign-up.
+    return withoutRank(
+      estimateGuestRank(guest, Object.values(board.leaders).flat())
+    );
   } catch {
     return null;
   }

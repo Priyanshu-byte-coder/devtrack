@@ -55,7 +55,7 @@ const PAGES: Array<{ name: string; path: string; about: string }> = [
   },
 ];
 
-const PROFILE_LINE = `- [Public profiles](${SITE_URL}/u/{github-username}): a developer's streak, contributions, top languages, pull requests and rank. Every GitHub user has one, built from public activity, with an estimate of where they would rank; members can make theirs private.`;
+const PROFILE_LINE = `- [Public profiles](${SITE_URL}/u/{github-username}): a developer's streak, contributions, top languages, pull requests and rank. Every GitHub user has one, built from public activity; the rank shows once they sign in and join. Members can make theirs private.`;
 
 const CONTRIBUTE = [
   `- [Source code](${REPO_URL}): MIT licensed, built with Next.js`,
