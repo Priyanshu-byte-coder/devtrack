@@ -1,16 +1,31 @@
+import type { CSSProperties, ReactNode } from "react";
 import Link from "@/components/Link";
-import type { ReactNode } from "react";
-import { Reveal } from "@/components/motion/Reveal";
-import { stagger } from "@/lib/motion";
-import type { TopDeveloper } from "@/lib/top-developers";
-import { JsonLd, SITE_URL } from "@/lib/seo/json-ld";
+import PageHero from "@/components/nd/PageHero";
 import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import MonumentStage from "@/components/top/MonumentStage";
+import { flagColors } from "@/components/top/flags";
+import { LANGUAGE_LOOKS } from "@/components/top/glyphs";
+import { JsonLd, SITE_URL } from "@/lib/seo/json-ld";
+import type {
+  TopCountry,
+  TopDeveloper,
+  TopLanguage,
+} from "@/lib/top-developers";
+import "./top.css";
 
 const fmt = new Intl.NumberFormat("en-US");
+const short = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** Which GitHub search the list comes from. */
+export type BoardId =
+  | { kind: "language"; slug: TopLanguage["slug"] }
+  | { kind: "country"; slug: TopCountry["slug"] };
 
 interface TopBoardViewProps {
-  /** Which GitHub search the board comes from, for "How this list is made". */
-  kind: "language" | "country";
+  board: BoardId;
   /** Short name for the breadcrumb, e.g. "Rust" or "India". */
   crumb: string;
   /** Page path, e.g. "/top/rust". */
@@ -18,30 +33,36 @@ interface TopBoardViewProps {
   /** Visible h1 and the ItemList name. */
   title: string;
   intro: ReactNode;
-  /** Pixel icon or flag shown beside the title. */
-  icon?: ReactNode;
   developers: TopDeveloper[];
-  others: {
-    heading: string;
-    links: Array<{ href: string; label: string; icon?: ReactNode }>;
-  };
-  footer?: ReactNode;
+  others: { heading: string; wall: ReactNode };
+  footer: ReactNode;
 }
+
+const avatar = (login: string, size: number) =>
+  `https://avatars.githubusercontent.com/${encodeURIComponent(login)}?s=${size}`;
+const duelHref = (login: string) =>
+  `/compare?vs=${encodeURIComponent(login.toLowerCase())}`;
 
 /** A "top developers" list: language and country pages share it. */
 export default function TopBoardView({
-  kind,
+  board,
   crumb,
   path,
   title,
   intro,
-  icon,
   developers,
   others,
   footer,
 }: TopBoardViewProps) {
+  // A country's rows run through its flag's colours.
+  const colors =
+    board.kind === "language"
+      ? [LANGUAGE_LOOKS[board.slug].color]
+      : flagColors(board.slug);
+  const [first] = developers;
+
   return (
-    <div className="pb-10">
+    <div style={{ "--c": colors[0] } as CSSProperties}>
       {developers.length > 0 && (
         <JsonLd
           data={[
@@ -60,133 +81,125 @@ export default function TopBoardView({
         />
       )}
 
-      <Breadcrumbs
-        items={[
-          { name: "Top developers", path: "/top" },
-          { name: crumb, path },
-        ]}
-      />
-      <div className="mt-2 flex items-center gap-4">
-        {icon && <span className="shrink-0">{icon}</span>}
-        <h1 className="font-pixel text-[clamp(1.8rem,4.5vw,3rem)] uppercase leading-none text-[var(--foreground)]">
-          {title}
-        </h1>
-      </div>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
-        {intro}
-      </p>
+      <PageHero
+        title={title}
+        className="tp-hero"
+        stage={
+          <MonumentStage
+            data={{
+              ...board,
+              players: developers.slice(0, 9).map((dev) => ({
+                username: dev.login,
+                avatarUrl: avatar(dev.login, 72),
+                value: short.format(dev.followers),
+              })),
+            }}
+          />
+        }
+      >
+        <Breadcrumbs
+          items={[
+            { name: "Top developers", path: "/top" },
+            { name: crumb, path },
+          ]}
+        />
+        {first && (
+          <div className="nd-row">
+            <a href="#list" className="nd-btn">
+              See all {developers.length}
+            </a>
+            <Link
+              href={duelHref(first.login)}
+              rel="nofollow"
+              className="nd-btn nd-btn-alt"
+            >
+              Duel the #1
+            </Link>
+          </div>
+        )}
+      </PageHero>
 
-      <ol className="px-frame mt-8 divide-y-2 divide-dashed divide-[var(--border)] bg-[var(--card)]">
+      <ol id="list" className="tp-list">
         {developers.map((dev, i) => (
-          <Reveal
-            as="li"
+          <li
             key={dev.login}
-            y={8}
-            amount={0}
-            delay={i < 12 ? i * stagger.tight : 0}
-            className="relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--control)]"
+            className="tp-dev"
+            data-top={i < 3 ? i + 1 : undefined}
+            style={
+              {
+                "--c": colors[i % colors.length],
+                "--share": dev.followers / first.followers,
+              } as CSSProperties
+            }
           >
-            <span className="w-8 shrink-0 font-pixel text-sm tabular-nums text-[var(--muted-foreground)]">
-              {String(i + 1).padStart(2, "0")}
-            </span>
+            <span className="tp-dev__rank">{i + 1}</span>
             {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
             <img
-              src={`https://avatars.githubusercontent.com/${encodeURIComponent(dev.login)}?s=72`}
+              src={avatar(dev.login, i < 3 ? 240 : 120)}
               alt=""
-              width={36}
-              height={36}
+              width={60}
+              height={60}
               loading="lazy"
-              className="h-9 w-9 shrink-0 bg-[var(--control)]"
             />
-            <div className="min-w-0 flex-1">
-              {/* The whole row opens the profile, via the overlay. */}
-              <Link
-                href={`/u/${dev.login.toLowerCase()}`}
-                className="truncate font-mono text-sm font-semibold text-[var(--card-foreground)] after:absolute after:inset-0 hover:text-[var(--accent)] focus-visible:text-[var(--accent)] focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:rounded"
-              >
-                @{dev.login}
-              </Link>
-              <p className="truncate text-xs text-[var(--muted-foreground)]">
+            <div className="tp-dev__who">
+              <Link href={`/u/${dev.login.toLowerCase()}`}>@{dev.login}</Link>
+              <p>
                 {[dev.name, dev.location].filter(Boolean).join(" · ") ||
-                  dev.bio ||
-                  " "}
+                  dev.bio}
               </p>
             </div>
-            <div className="hidden shrink-0 text-right sm:block">
-              <div className="font-pixel text-sm tabular-nums text-[var(--card-foreground)]">
-                {fmt.format(dev.followers)}
-              </div>
-              <div className="text-xs text-[var(--muted-foreground)]">
-                followers
-              </div>
-            </div>
+            <p className="tp-dev__fans">
+              <b>{fmt.format(dev.followers)}</b> followers
+            </p>
             <Link
-              href={`/compare?vs=${encodeURIComponent(dev.login.toLowerCase())}`}
+              href={duelHref(dev.login)}
               // Keep crawlers on profiles: every duel is two GitHub fetches.
               rel="nofollow"
-              className="relative z-10 shrink-0 border-2 border-[var(--border)] px-2 py-1 font-pixel text-[10px] uppercase text-[var(--muted-foreground)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              className="nd-line nd-chip tp-duel"
               aria-label={`Duel @${dev.login}`}
             >
               Duel
             </Link>
-          </Reveal>
+          </li>
         ))}
       </ol>
 
       {/* What lib/top-developers.ts does, in words: people (and answer
           engines) ask how these lists are ranked and why someone is missing. */}
-      <section aria-labelledby="method-heading" className="mt-12 max-w-2xl">
-        <h2
-          id="method-heading"
-          className="font-pixel text-sm uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-        >
-          How this list is made
-        </h2>
-        <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
-          {kind === "language" ? (
-            <>
-              It comes from GitHub&apos;s own user search for {crumb}: people
-              whose repositories GitHub matches to {crumb}.
-            </>
-          ) : (
-            <>
-              It comes from GitHub&apos;s own user search: people who put{" "}
-              {crumb} in the location on their GitHub profile, so anyone who
-              leaves it blank or writes only a city isn&apos;t matched.
-            </>
-          )}{" "}
-          Only accounts with more than 100 followers count, organisations are
-          left out, and up to 30 of the most followed are shown. The list
-          refreshes daily. Followers measure reach, not skill: open a profile to
-          see the streak, contributions and where they&apos;d rank on DevTrack.
-        </p>
+      <section aria-labelledby="method-heading" className="nd-section tp-about">
+        <p className="tp-about__lead">{intro}</p>
+        <div>
+          <h2 id="method-heading" className="nd-h2">
+            How this list is made
+          </h2>
+          <p>
+            {board.kind === "language" ? (
+              <>
+                It comes from GitHub&apos;s own user search for {crumb}: people
+                whose repositories GitHub matches to {crumb}.
+              </>
+            ) : (
+              <>
+                It comes from GitHub&apos;s own user search: people who put{" "}
+                {crumb} in the location on their GitHub profile, so anyone who
+                leaves it blank or writes only a city isn&apos;t matched.
+              </>
+            )}{" "}
+            Only accounts with more than 100 followers count, organisations are
+            left out, and up to 30 of the most followed are shown. The list
+            refreshes daily. Followers measure reach, not skill: open a profile
+            to see the streak, contributions and where they&apos;d rank on
+            DevTrack.
+          </p>
+        </div>
       </section>
 
-      <section aria-labelledby="more-heading" className="mt-12">
-        <h2
-          id="more-heading"
-          className="font-pixel text-sm uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-        >
+      <section aria-labelledby="more-heading">
+        <h2 id="more-heading" className="nd-h2 mb-6">
           {others.heading}
         </h2>
-        <ul className="mt-4 flex flex-wrap gap-2">
-          {others.links.map((link) => (
-            <li key={link.href}>
-              <Link
-                href={link.href}
-                className="group flex items-center gap-2 border-2 border-[var(--border)] px-3 py-1.5 text-sm text-[var(--card-foreground)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-              >
-                {link.icon}
-                {link.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {footer && (
-          <p className="mt-8 text-sm text-[var(--muted-foreground)]">
-            {footer}
-          </p>
-        )}
+        {others.wall}
+        <p className="tp-end">{footer}</p>
       </section>
     </div>
   );

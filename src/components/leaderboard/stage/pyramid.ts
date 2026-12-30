@@ -52,7 +52,7 @@ const hash = (n: number) => {
 };
 
 /** Dark glass pillars: `glow` lights the top, `spill` runs down the sides. */
-function createPillars(count: number) {
+export function createPillars(count: number) {
   const geometry = new THREE.BoxGeometry(0.93, 3, 0.93);
   geometry.translate(0, -1.5, 0);
   const attribute = () =>
