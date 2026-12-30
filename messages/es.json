@@ -2241,6 +2241,7 @@
     "empty": "Todavía no hay métricas disponibles.",
     "trend": "Tendencia de actividad: <change></change> respecto al periodo anterior",
     "trendFromZero": "Tendencia de actividad: <change>nueva</change> (sin commits en el período anterior)",
+    "trendFlat": "Tendencia de actividad: <change>sin cambios</change> respecto al periodo anterior",
     "expand": "Expandir el mentor de IA",
     "collapse": "Contraer el mentor de IA",
     "weeklySummary": "Resumen semanal · IA",
