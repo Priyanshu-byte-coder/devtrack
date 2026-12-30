@@ -224,6 +224,27 @@ describe("keepCompleteSentences", () => {
       }
     );
 
+    it.each([
+      ["Thanks J. Smith for reviewing and", ""],
+      ["You shipped to users in the U.S. and merged", ""],
+      [
+        "Great week. You shipped to users in the U.S. and merged",
+        "Great week.",
+      ],
+      ["Prof. Smith reviewed your PR and", ""],
+      ["You merged 23 PRs in Jan. and kept", ""],
+      ["See fig. 2 for the trend and", ""],
+    ])(
+      "does not end a sentence at the abbreviation in %s",
+      (input, expected) => {
+        expect(keepCompleteSentences(input)).toBe(expected);
+      }
+    );
+
+    it("does not treat a dotted acronym at the very end as a complete sentence", () => {
+      expect(keepCompleteSentences("Based in the U.S.")).toBe("");
+    });
+
     it("still ends a sentence after a unit like ms, not the title Ms.", () => {
       expect(keepCompleteSentences("Latency was 120ms. Next")).toBe(
         "Latency was 120ms."

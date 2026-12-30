@@ -77,7 +77,8 @@ export function readGroqText(data: unknown, feature: string): string {
  * Devanagari danda (`।`, `॥`), or an ellipsis (`…`) (optionally followed by
  * closing quotes or brackets) before whitespace or the end of the text. A
  * decimal such as "1.6" and the full stop in common abbreviations (e.g.
- * `e.g.`, `i.e.`, `Dr.`) do not end a sentence.
+ * `e.g.`, `i.e.`, `Dr.`, `Prof.`, `Jan.`), initials (`J. Smith`) and dotted
+ * acronyms (`U.S.`) do not end a sentence.
  *
  * Markdown replies also end blocks without a full stop: a heading, list item
  * or table row is complete once its line ends, and so is any line followed
@@ -150,10 +151,16 @@ function isAbbreviationEnd(line: string, index: number): boolean {
   const before = line.slice(0, index);
   // e.g. / i.e. — the matched dot is the second one (after g/e).
   if (/[Ee]\.[Gg]$/.test(before) || /[Ii]\.[Ee]$/.test(before)) return true;
+  // An initial ("J. Smith") or the last letter of a dotted acronym
+  // ("U.S. and …") is a lone capital after a space or another full stop.
+  if (/(?:^|[\s."'*(\[])[A-Z]$/.test(before)) return true;
   const word = before.match(/([A-Za-z]+)$/)?.[1];
   if (!word) return false;
-  if (/^(?:Mr|Mrs|Ms|Dr)$/.test(word)) return true;
-  return /^(?:vs|cf|approx|incl)$/i.test(word);
+  if (/^(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St)$/.test(word)) return true;
+  if (/^(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)$/.test(word)) {
+    return true;
+  }
+  return /^(?:vs|cf|approx|incl|fig)$/i.test(word);
 }
 
 /** Remove trailing headings, bare list markers and blank lines. */
