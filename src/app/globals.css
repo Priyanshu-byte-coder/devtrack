@@ -1905,6 +1905,18 @@ body:has(.app-shell) .site-footer {
   }
 }
 
+/* On phones Bit has the corner, so the button goes above him. */
+@media (max-width: 767px) {
+  .buddy-dock {
+    right: 0.5rem;
+  }
+
+  .back-to-top {
+    right: 1rem;
+    bottom: 6.25rem;
+  }
+}
+
 /* Above the signed-in app's bottom tab bar on phones and tablets. */
 @media (max-width: 1023px) {
   body:has(.mobile-tabbar) .back-to-top {
@@ -1918,6 +1930,12 @@ body:has(.app-shell) .site-footer {
 
   body:has(.mobile-tabbar) .buddy-peek {
     bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 767px) {
+  body:has(.mobile-tabbar) .back-to-top {
+    bottom: calc(10.25rem + env(safe-area-inset-bottom));
   }
 }
 
