@@ -4,9 +4,11 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import {
+  CARD_COLORS,
   CARD_THEMES,
   CLASSIC_THEMES,
   type CardStyle,
+  type CardTheme,
 } from "@/lib/gamification/hall-of-fame-types";
 
 const STYLES: { value: CardStyle; label: string }[] = [
@@ -26,6 +28,8 @@ const MODE_THEMES: Record<CardStyle, { light: string; dark: string }> = {
 };
 
 const label = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+const color = (theme: string) =>
+  CARD_COLORS[theme as CardTheme] ?? label(theme);
 
 /** Card query string; defaults (arcade style, its first theme) are left out. */
 function cardQuery(user: string, style: CardStyle, theme: string) {
@@ -86,8 +90,8 @@ export default function HallOfFameShare({ login }: { login: string }) {
           line="var(--c-purple)"
         />
         <Choice
-          name="Card theme"
-          options={THEMES[style].map((t) => ({ value: t, label: label(t) }))}
+          name="Card color"
+          options={THEMES[style].map((t) => ({ value: t, label: color(t) }))}
           value={theme}
           onChange={setTheme}
           line="var(--c-cyan)"
@@ -98,7 +102,7 @@ export default function HallOfFameShare({ login }: { login: string }) {
       <img
         key={`${style}-${theme}`}
         src={`/api/badge/hall-of-fame?${cardQuery(user, style, theme)}`}
-        alt={`Hall of Fame README card, ${label(style)} style, ${label(theme)} theme`}
+        alt={`Hall of Fame README card, ${label(style)} style, ${color(theme)}`}
         width={800}
         loading="lazy"
       />
@@ -108,7 +112,7 @@ export default function HallOfFameShare({ login }: { login: string }) {
           {
             key: "markdown",
             label: "Markdown",
-            hint: `${label(style)}, ${label(theme)}`,
+            hint: `${label(style)}, ${color(theme)}`,
             text: markdown,
           },
           {

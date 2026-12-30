@@ -32,9 +32,9 @@ describe("HallOfFameShare", () => {
     );
   });
 
-  it("adds the theme to the URL when another arcade theme is picked", () => {
+  it("adds the theme to the URL when another card color is picked", () => {
     render(<HallOfFameShare login="octo" />);
-    fireEvent.click(screen.getByRole("radio", { name: "Synthwave" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Purple" }));
     expect(snippet("Markdown")).toContain("?user=octo&theme=synthwave)");
   });
 
@@ -42,7 +42,7 @@ describe("HallOfFameShare", () => {
     render(<HallOfFameShare login="octo" />);
     fireEvent.click(screen.getByRole("radio", { name: "Classic" }));
 
-    const themes = screen.getByRole("radiogroup", { name: "Card theme" });
+    const themes = screen.getByRole("radiogroup", { name: "Card color" });
     expect(
       [...themes.querySelectorAll("button")].map((b) => b.textContent)
     ).toEqual(["Dark", "Light"]);
