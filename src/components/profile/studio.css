@@ -24,6 +24,11 @@
   font-family: var(--font-game) !important;
 }
 
+/* Links to it stop below the site header. */
+#readme-badges {
+  scroll-margin-top: 100px;
+}
+
 .cs-tabs {
   display: flex;
   gap: 8px;
@@ -192,14 +197,28 @@
   opacity: 0;
 }
 
-.nd .nd-chip:has(input:focus-visible) {
-  --line: var(--focus-ring);
-  background: var(--line);
-  color: #05070f;
+/* Only the chosen ones are filled: focus is a ring, a dark and a light line so
+   that it shows on every colour, and hover lifts the dark plate a little. */
+.nd .nd-chip:has(input:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 2px solid #020204;
+  box-shadow: inset 0 0 0 3px #f1f4ff;
+  pointer-events: none;
 }
 
-.nd .nd-chip:has(input:focus-visible)::before {
-  opacity: 0;
+.nd
+  :is(.pf-choice, .cs-scenes, .cs-stats, .cs-sizes)
+  .nd-chip:has(input:not(:checked, :disabled)):hover {
+  color: var(--foreground);
+}
+
+.nd
+  :is(.pf-choice, .cs-scenes, .cs-stats, .cs-sizes)
+  .nd-chip:has(input:not(:checked, :disabled)):hover::before {
+  background: #1c2338;
+  opacity: 1;
 }
 
 .nd .cs-scenes .nd-chip {
