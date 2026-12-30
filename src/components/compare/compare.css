@@ -159,6 +159,40 @@
   .nd .cmp-form .nd-btn {
     width: 100%;
   }
+
+  /* The whole form, FIGHT included, fits on the first screen. */
+  .cmp-hero:has(.cmp-form) {
+    gap: 14px;
+  }
+
+  .cmp-hero:has(.cmp-form) .nd-stage {
+    height: clamp(150px, 27svh, 300px);
+  }
+
+  .cmp-hero:has(.cmp-form) h1 {
+    font-size: clamp(48px, 14vw, 62px);
+  }
+
+  .nd .cmp-field {
+    padding-block: 9px 6px;
+  }
+
+  .cmp-field__label {
+    font-size: 24px;
+  }
+
+  .nd .cmp-field input {
+    height: 46px;
+  }
+
+  .cmp-vs {
+    font-size: 44px;
+  }
+
+  .nd .cmp-form .nd-btn {
+    min-height: 62px;
+    font-size: 40px;
+  }
 }
 
 /* ── Fighters: two bars across the top, the score where they meet ── */
