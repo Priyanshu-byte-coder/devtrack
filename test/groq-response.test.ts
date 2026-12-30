@@ -121,6 +121,24 @@ describe("readGroqText", () => {
 });
 
 describe("keepCompleteSentences", () => {
+  it("keeps a sentence that ends inside bold Markdown", () => {
+    expect(
+      keepCompleteSentences("**Your streak is strong.** Keep going and")
+    ).toBe("**Your streak is strong.**");
+  });
+
+  it("keeps a sentence that ends inside italic Markdown", () => {
+    expect(
+      keepCompleteSentences("_Your streak is strong._ Keep going and")
+    ).toBe("_Your streak is strong._");
+  });
+
+  it("keeps a sentence that ends inside inline code", () => {
+    expect(
+      keepCompleteSentences("`Your streak is strong.` Keep going and")
+    ).toBe("`Your streak is strong.`");
+  });
+
   it("doesn't treat a decimal point as the end of a sentence", () => {
     expect(keepCompleteSentences("Average merge time is 1.6 days")).toBe("");
   });
