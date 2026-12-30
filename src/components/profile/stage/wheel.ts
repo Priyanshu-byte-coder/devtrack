@@ -23,6 +23,8 @@ export interface WheelData {
 
 /** Blocks stacked on the rim for each level. */
 const STACK = [0, 1, 1, 2, 3];
+/** How brightly each level is lit from inside. */
+const GLOW = [0, 0, 0.12, 0.35, 0.8];
 /** How far the tallest stack stands out from the rim. */
 const REACH = 3.5;
 const BIT_SIZE = 7.4;
@@ -56,7 +58,7 @@ export const createWheel: CreateProp<WheelData> = (
   object.add(stand);
 
   const lit = new THREE.Color(color);
-  const dark = new THREE.Color("#161b2e");
+  const dark = new THREE.Color("#0e1220");
   const tint = new THREE.Color();
   const peak = lit.clone().lerp(new THREE.Color("#ffffff"), 0.2);
   const shade = (level: number) =>
@@ -87,7 +89,7 @@ export const createWheel: CreateProp<WheelData> = (
         angle
       ),
       delay: (cell.index / levels.length) * 1.3 + cell.layer * 0.09,
-      base: cell.level === 4 && cell.layer === 3 ? 0.35 : 0,
+      base: GLOW[cell.level] * (cell.layer === STACK[cell.level] ? 1 : 0.35),
       phase: random() * 40,
       glow: 0,
     };
@@ -118,9 +120,9 @@ export const createWheel: CreateProp<WheelData> = (
     hub.mesh.setMatrixAt(i, matrix.makeTranslation(x, y, z + 2.4));
     hub.mesh.setColorAt(
       i,
-      tint.set(c).multiplyScalar(z ? 1 : 0.86 + random() * 0.24)
+      tint.set(c).multiplyScalar(z ? 1 : 0.4 + random() * 0.25)
     );
-    hub.glow.setX(i, z ? 0.12 : 0);
+    hub.glow.setX(i, z ? 0.38 : 0);
   });
   hub.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 14);
   stand.add(hub.mesh);
@@ -192,12 +194,17 @@ export const createWheel: CreateProp<WheelData> = (
         area.width / (across * 1.02),
         area.height / (across + BIT_SIZE)
       );
-      object.scale.setScalar(scale);
-      object.position.set(
-        area.x,
-        FLOOR + scale * (radius + REACH - 0.6) + 0.35,
-        0
-      );
+      if (area.wide) {
+        // Too big for the page: it stands sunk into the floor.
+        const big = scale * 1.38;
+        object.scale.setScalar(big);
+        const y = HALF_H * 0.84 - big * (radius + STACK[4] + BIT_SIZE);
+        object.position.set(area.x + 0.5, y, 0);
+      } else {
+        object.scale.setScalar(scale);
+        const y = FLOOR + scale * (radius + REACH - 0.6) + 0.35;
+        object.position.set(area.x, y, 0);
+      }
       object.rotation.x = 0.2;
     },
     update({ t, dt, age, pointer }) {
