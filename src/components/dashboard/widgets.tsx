@@ -123,7 +123,10 @@ const slot = (
 export const ContributionGraph = slot(
   "contribution-graph",
   "Contribution Graph",
-  () => <ContributionGraphChart />
+  () => <ContributionGraphChart />,
+  false,
+  "widgets.contributionGraph",
+  "hq"
 );
 export const ContributionHeatmap = slot(
   "contribution-heatmap",
@@ -143,7 +146,9 @@ export const PersonalRecords = slot(
   "personal-records",
   "Personal Records",
   () => <PersonalRecordsWidget />,
-  true
+  true,
+  "widgets.personalRecords",
+  "hq"
 );
 export const AIMentor = slot(
   "ai-mentor",
@@ -183,45 +188,63 @@ export const ProductiveHours = slot(
 );
 
 // Pull requests
-export const PRMetrics = slot("pr-metrics", "PR Metrics", () => (
-  <PRMetricsChart />
-));
+export const PRMetrics = slot(
+  "pr-metrics",
+  "PR Metrics",
+  () => <PRMetricsChart />,
+  false,
+  "widgets.prMetrics",
+  "hq"
+);
 export const IssueMetrics = slot(
   "issue-metrics",
   "Issue Metrics",
   () => <IssueMetricsWidget />,
-  true
+  true,
+  "widgets.issueMetrics",
+  "hq"
 );
 export const CIAnalytics = slot(
   "ci-analytics",
   "CI Analytics",
   () => <CIAnalyticsWidget />,
-  true
+  true,
+  "widgets.ciAnalytics",
+  "hq"
 );
 
 // Repositories
 export const RepoAnalytics = slot(
   "repo-analytics",
   "Repository Analytics",
-  () => <RepoAnalyticsExplorer />
+  () => <RepoAnalyticsExplorer />,
+  false,
+  "widgets.repoAnalytics",
+  "hq"
 );
 export const TopRepos = slot(
   "top-repos",
   "Top Repositories",
   () => <TopReposWidget />,
-  true
+  true,
+  "widgets.topRepos",
+  "hq"
 );
 export const PinnedRepos = slot(
   "pinned-repos",
   "Pinned Repositories",
   () => <PinnedReposWidget />,
-  true
+  true,
+  "widgets.pinnedRepos",
+  "hq"
 );
 export const InactiveRepos = slot(
   "inactive-repos",
   "Inactive Repositories",
   () => <InactiveRepositoriesCard />,
-  true
+  true,
+  "widgets.inactiveRepos",
+  "hq"
 );
 export const LanguageBreakdown = slot(
   "language-breakdown",
@@ -235,13 +258,17 @@ export const RepoContributionDistribution = slot(
   "repo-contribution-distribution",
   "Repository Contribution Distribution",
   () => <RepoContributionDistributionChart />,
-  true
+  true,
+  "widgets.repoDistribution",
+  "hq"
 );
 export const DiffTrend = slot(
   "diff-trend",
   "Lines Changed",
   () => <DiffTrendChart />,
-  true
+  true,
+  "widgets.linesChanged",
+  "hq"
 );
 
 // Goals

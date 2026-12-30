@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MessageSquare, ListChecks, FileText } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import AiMarkdown from "@/components/AiMarkdown";
 import PageHeader from "@/components/shell/PageHeader";
 import Teacher from "@/components/project-tutor/Teacher";
@@ -59,6 +60,7 @@ async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
 
 export default function ProjectTutorClient() {
   const t = useTranslations("projectTutor");
+  const locale = useLocale();
 
   const [repoUrl, setRepoUrl] = useState("");
   const [analyzedRepo, setAnalyzedRepo] = useState("");
@@ -84,10 +86,10 @@ export default function ProjectTutorClient() {
   );
 
   const getTranslatedError = (
-    serverMessage: string,
+    message: string,
     fallbackKey: "analyzeFailed" | "questionsFailed" | "chatFailed"
   ) => {
-    switch (serverMessage) {
+    switch (message) {
       case "Unauthorized":
         return t("errors.unauthorized");
       case GITHUB_RATE_LIMITED:
@@ -107,7 +109,7 @@ export default function ProjectTutorClient() {
       case "The tutor is unavailable right now.":
         return t("errors.tutorUnavailable");
       default:
-        return serverMessage || t(`errors.${fallbackKey}`);
+        return serverMessage(locale, message, t(`errors.${fallbackKey}`));
     }
   };
 

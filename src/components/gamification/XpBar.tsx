@@ -1,6 +1,7 @@
 "use client";
 
 import { m } from "motion/react";
+import { useLocale, useTranslations } from "next-intl";
 import { levelFromXp } from "@/lib/gamification/scoring";
 import { duration, ease } from "@/lib/motion";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
@@ -23,6 +24,8 @@ export default function XpBar({
   xp: number;
   className?: string;
 }) {
+  const t = useTranslations("hq.xp");
+  const locale = useLocale();
   const { level, current, needed, fraction } = levelFromXp(xp);
   const pct = Math.max(2, Math.round(fraction * 100));
 
@@ -30,13 +33,16 @@ export default function XpBar({
     <div className={className}>
       <div className="mb-1.5 flex items-baseline justify-between gap-3 font-mono text-xs">
         <span className="font-bold text-[var(--card-foreground)]">
-          LV <AnimatedNumber value={level} />
+          {t("level")} <AnimatedNumber value={level} />
         </span>
         <span className="tabular-nums text-[var(--muted-foreground)]">
           <AnimatedNumber value={xp} /> XP
           <span className="hidden sm:inline">
             {" · "}
-            {(needed - current).toLocaleString("en-US")} to LV {level + 1}
+            {t("toLevel", {
+              xp: (needed - current).toLocaleString(locale),
+              level: level + 1,
+            })}
           </span>
         </span>
       </div>
@@ -45,11 +51,15 @@ export default function XpBar({
         whileInView="visible"
         viewport={{ once: true }}
         role="progressbar"
-        aria-label={`Level ${level} progress`}
+        aria-label={t("progress", { level })}
         aria-valuemin={0}
         aria-valuemax={needed}
         aria-valuenow={current}
-        aria-valuetext={`${current} of ${needed} XP to level ${level + 1}`}
+        aria-valuetext={t("progressValue", {
+          current,
+          needed,
+          level: level + 1,
+        })}
         className="h-2.5 overflow-hidden rounded-[3px] border border-[var(--border)] bg-[var(--control)]"
       >
         <m.div

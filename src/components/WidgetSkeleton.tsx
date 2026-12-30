@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslations } from "next-intl";
 
 interface WidgetSkeletonProps {
   children?: React.ReactNode;
@@ -11,6 +12,8 @@ export default function WidgetSkeleton({
   className = "",
   title,
 }: WidgetSkeletonProps) {
+  const hq = useTranslations("hq");
+  const common = useTranslations("common");
   return (
     <div
       className={`border-t-8 border-[var(--control-hover)] pt-5 ${className}`}
@@ -18,7 +21,9 @@ export default function WidgetSkeleton({
       aria-live="polite"
       aria-busy="true"
     >
-      <span className="sr-only">Loading {title || "widget"}…</span>
+      <span className="sr-only">
+        {title ? hq("loadingItem", { title }) : common("loading")}
+      </span>
       {children}
     </div>
   );

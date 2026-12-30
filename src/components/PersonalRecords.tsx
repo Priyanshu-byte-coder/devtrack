@@ -5,6 +5,7 @@ import {
   waitForRefreshes,
 } from "@/lib/dashboard-sync";
 import React, { useCallback, useEffect, useState, useRef } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 
@@ -24,7 +25,10 @@ interface Repo {
   commits: number;
   url: string;
 }
-function getBestDay(data: Record<string, number>): {
+function getBestDay(
+  data: Record<string, number>,
+  locale = "en"
+): {
   count: number;
   dateLabel: string | null;
 } {
@@ -41,7 +45,7 @@ function getBestDay(data: Record<string, number>): {
     const parts = bestDateStr.split("-").map(Number);
     if (parts.length === 3) {
       const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-      dateLabel = d.toLocaleDateString("en-US", {
+      dateLabel = d.toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -53,7 +57,10 @@ function getBestDay(data: Record<string, number>): {
   }
   return { count: maxCount, dateLabel };
 }
-function getBestWeek(data: Record<string, number>): {
+function getBestWeek(
+  data: Record<string, number>,
+  locale = "en"
+): {
   count: number;
   weekLabel: string | null;
 } {
@@ -84,19 +91,22 @@ function getBestWeek(data: Record<string, number>): {
     const parts = bestWeekStr.split("-").map(Number);
     if (parts.length === 3) {
       const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-      weekLabel = `Week of ${d.toLocaleDateString("en-US", {
+      weekLabel = d.toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
         year: "numeric",
         timeZone: "UTC",
-      })}`;
+      });
     } else {
       weekLabel = bestWeekStr;
     }
   }
   return { count: maxCount, weekLabel };
 }
-function getBestMonth(data: Record<string, number>): {
+function getBestMonth(
+  data: Record<string, number>,
+  locale = "en"
+): {
   count: number;
   monthLabel: string | null;
 } {
@@ -118,7 +128,7 @@ function getBestMonth(data: Record<string, number>): {
     const parts = bestMonthKey.split("-").map(Number);
     if (parts.length === 2) {
       const d = new Date(Date.UTC(parts[0], parts[1] - 1, 1));
-      monthLabel = d.toLocaleDateString("en-US", {
+      monthLabel = d.toLocaleDateString(locale, {
         month: "short",
         year: "numeric",
         timeZone: "UTC",
@@ -149,6 +159,8 @@ function getBusiestRepo(repos: Repo[]): {
   };
 }
 export default function PersonalRecords() {
+  const t = useTranslations("activity.personalRecords");
+  const locale = useLocale();
   const { selectedAccount } = useAccount();
   const [streak, setStreak] = useState<StreakData | null>(null);
   const [contributions, setContributions] = useState<ContributionData | null>(
@@ -156,13 +168,13 @@ export default function PersonalRecords() {
   );
   const [repos, setRepos] = useState<Repo[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const fetchRecordsRequest = useRef(0);
   const fetchRecords = useCallback(
     async (sync = false) => {
       const request = ++fetchRecordsRequest.current;
       setLoading(true);
-      setError(null);
+      setError(false);
       try {
         const paramStreak =
           selectedAccount !== null
@@ -189,9 +201,7 @@ export default function PersonalRecords() {
         setRepos(reposData.repos ?? []);
       } catch (e) {
         if (request === fetchRecordsRequest.current) {
-          setError(
-            "We couldn't load your personal records right now. Please try again in a moment."
-          );
+          setError(true);
         }
         if (sync) throw e;
       } finally {
@@ -254,48 +264,50 @@ export default function PersonalRecords() {
       }
     }
   }, [loading, error, streak, contributions, repos, selectedAccount]);
-  const bestDay = getBestDay(contributions?.data ?? {});
-  const bestWeek = getBestWeek(contributions?.data ?? {});
-  const bestMonth = getBestMonth(contributions?.data ?? {});
+  const bestDay = getBestDay(contributions?.data ?? {}, locale);
+  const bestWeek = getBestWeek(contributions?.data ?? {}, locale);
+  const bestMonth = getBestMonth(contributions?.data ?? {}, locale);
   const busiestRepo = getBusiestRepo(repos);
   const records: Array<{
     label: string;
     color: string;
     value: number;
-    unit: string;
+    unit: "days" | "commits";
     subtext: string;
     href?: string | null;
   }> = [
     {
-      label: "Longest Streak",
+      label: t("longestStreak"),
       color: "var(--c-orange)",
       value: streak?.longest ?? 0,
       unit: "days",
-      subtext: "all time",
+      subtext: t("allTime"),
     },
     {
-      label: "Best Day",
+      label: t("bestDay"),
       color: "var(--c-cyan)",
       value: bestDay.count,
       unit: "commits",
       subtext: bestDay.dateLabel ?? "—",
     },
     {
-      label: "Best Week",
+      label: t("bestWeek"),
       color: "var(--c-green)",
       value: bestWeek.count,
       unit: "commits",
-      subtext: bestWeek.weekLabel ?? "—",
+      subtext: bestWeek.weekLabel
+        ? t("weekOf", { date: bestWeek.weekLabel })
+        : "—",
     },
     {
-      label: "Most Active Month",
+      label: t("bestMonth"),
       color: "var(--c-gold)",
       value: bestMonth.count,
       unit: "commits",
       subtext: bestMonth.monthLabel ?? "—",
     },
     {
-      label: "Busiest Repo",
+      label: t("busiestRepo"),
       color: "var(--c-purple)",
       value: busiestRepo.count,
       unit: "commits",
@@ -304,7 +316,7 @@ export default function PersonalRecords() {
     },
   ];
   return (
-    <Widget title="Personal records" tone="var(--c-orange)" busy={loading}>
+    <Widget title={t("title")} tone="var(--c-orange)" busy={loading}>
       {error ? (
         <WidgetMessage
           error
@@ -314,11 +326,11 @@ export default function PersonalRecords() {
               onClick={() => fetchRecords()}
               className="nd-btn nd-btn-alt"
             >
-              Try again
+              {t("tryAgain")}
             </button>
           }
         >
-          {error}
+          {t("loadFailed")}
         </WidgetMessage>
       ) : (
         <ul className="nd-stats hq-records">
@@ -331,14 +343,14 @@ export default function PersonalRecords() {
               {!loading && (
                 <>
                   <br />
-                  {unit},{" "}
+                  {t(unit, { count: value })},{" "}
                   {href ? (
                     <a
                       href={href}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="nd-link"
-                      aria-label={`Open ${subtext} on GitHub`}
+                      aria-label={t("openRepo", { repo: subtext })}
                     >
                       {subtext}
                     </a>

@@ -7,6 +7,7 @@ import {
 } from "@/lib/contribution-range";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import { useAccount } from "@/components/AccountContext";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import CustomRange from "@/components/dashboard/CustomRange";
@@ -156,6 +157,7 @@ function getLocalDateString(): string {
 export default function ContributionGraph() {
   const today = getLocalDateString();
   const t = useTranslations("dashboard");
+  const hq = useTranslations("hq");
   const locale = useLocale();
   const { selectedAccount } = useAccount();
   const [partialReason, setPartialReason] = useState<string | null>(null);
@@ -292,7 +294,11 @@ export default function ContributionGraph() {
         setData(sorted);
         setPartialReason(
           res.complete === false
-            ? (res.partialReason ?? t("commitsChart.partialReasonDefault"))
+            ? serverMessage(
+                locale,
+                res.partialReason,
+                t("commitsChart.partialReasonDefault")
+              )
             : null
         );
         setCommits(res.commits ?? []);
@@ -315,7 +321,16 @@ export default function ContributionGraph() {
       unregister();
       active = false;
     };
-  }, [days, selectedAccount, appliedFrom, appliedTo, customLabel, repo, t]);
+  }, [
+    days,
+    selectedAccount,
+    appliedFrom,
+    appliedTo,
+    customLabel,
+    repo,
+    t,
+    locale,
+  ]);
 
   // Repo filter options: the repos of the account the graph is showing.
   useEffect(() => {
@@ -553,7 +568,7 @@ export default function ContributionGraph() {
             <select
               value={repo}
               onChange={(e) => setRepo(e.target.value)}
-              aria-label="Filter by repository"
+              aria-label={hq("filterByRepo")}
             >
               <option value="all">{t("commitsChart.allRepos")}</option>
               {repoOptions.map((r) => (
@@ -664,7 +679,9 @@ export default function ContributionGraph() {
 
       {loading ? (
         <div role="status" className="dash-wait h-[300px]">
-          <span className="sr-only">Loading {t("commitsChart.title")}…</span>
+          <span className="sr-only">
+            {hq("loadingItem", { title: t("commitsChart.title") })}
+          </span>
         </div>
       ) : error ? (
         <WidgetMessage error>

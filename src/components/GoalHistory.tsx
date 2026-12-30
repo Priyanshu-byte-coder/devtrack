@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import { ChevronDown } from "lucide-react";
 import { WidgetMessage } from "@/components/dashboard/Widget";
 import { formatGoalUnit } from "@/lib/goal-tracker";
@@ -21,6 +22,7 @@ interface GoalHistoryEntry {
 export default function GoalHistory() {
   const t = useTranslations("goals");
   const th = useTranslations("goals.history");
+  const locale = useLocale();
   const format = useFormatter();
   const [history, setHistory] = useState<GoalHistoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -35,7 +37,7 @@ export default function GoalHistory() {
       const res = await fetch("/api/goals/history");
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? th("loadFailed"));
+        setError(serverMessage(locale, data.error, th("loadFailed")));
         return;
       }
       const data: { history: GoalHistoryEntry[] } = await res.json();
@@ -46,7 +48,7 @@ export default function GoalHistory() {
     } finally {
       setLoading(false);
     }
-  }, [th]);
+  }, [th, locale]);
 
   // Fetch only when the section is first opened
   useEffect(() => {

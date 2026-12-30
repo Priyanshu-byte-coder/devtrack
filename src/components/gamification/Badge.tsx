@@ -57,9 +57,10 @@ export function ClosestTag({ r }: { r: TrackResult }) {
 
 /** How far along the next tier is, and exactly what it still takes. */
 export function BadgeProgress({ r }: { r: TrackResult }) {
+  const tiers = useTranslations("hq.tiers");
   const t = useTranslations("badges");
   const pct = Math.floor(r.progress * 100);
-  const tier = r.next && TIER_STYLE[r.next.tier].label;
+  const tier = r.next && tiers(r.next.tier);
   const badge = t(`name.${r.track.id}`);
   return (
     <>

@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import { RefreshCw } from "lucide-react";
 import PageHero from "@/components/nd/PageHero";
 import { WidgetMessage } from "@/components/dashboard/Widget";
@@ -25,6 +26,7 @@ type Minimum = { commits: number; activeDays: number };
 
 export default function PersonalityReport() {
   const t = useTranslations("personality");
+  const locale = useLocale();
   const { data: session } = useSession();
   const [step, setStep] = useState<Step>("idle");
   const [regenerating, setRegenerating] = useState(false);
@@ -68,7 +70,9 @@ export default function PersonalityReport() {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || t("errors.generateFailed"));
+        throw new Error(
+          serverMessage(locale, body.error, t("errors.generateFailed"))
+        );
       }
 
       const json = await res.json();

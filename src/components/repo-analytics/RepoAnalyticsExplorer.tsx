@@ -9,6 +9,7 @@ import { useAccount } from "@/components/AccountContext";
 
 export default function RepoAnalyticsExplorer() {
   const t = useTranslations("repositories");
+  const hq = useTranslations("hq.repos");
   const { selectedAccount } = useAccount();
   const [repos, setRepos] = useState<ExplorerRepoCardData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,12 +25,8 @@ export default function RepoAnalyticsExplorer() {
     const query = params.toString();
     fetch(`/api/metrics/repo-explorer${query ? `?${query}` : ""}`)
       .then((res) => {
-        if (res.status === 429)
-          throw new Error(
-            "GitHub is rate limiting your account right now. Try again in a few minutes."
-          );
-        if (!res.ok)
-          throw new Error("Could not load your repositories right now.");
+        if (res.status === 429) throw new Error(hq("rateLimited"));
+        if (!res.ok) throw new Error(hq("loadFailed"));
         return res.json();
       })
       .then((json: { repos?: ExplorerRepoCardData[] }) =>
@@ -37,7 +34,7 @@ export default function RepoAnalyticsExplorer() {
       )
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [selectedAccount]);
+  }, [selectedAccount, hq]);
 
   useEffect(() => {
     fetchRepos();

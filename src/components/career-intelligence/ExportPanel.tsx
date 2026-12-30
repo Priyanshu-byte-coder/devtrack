@@ -55,6 +55,7 @@ export default function ExportPanel({
   disabled = false,
 }: ExportPanelProps) {
   const t = useTranslations("careerIntelligence");
+  const hq = useTranslations("hq");
   const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(
     null
   );
@@ -115,6 +116,7 @@ export default function ExportPanel({
       >
         <CopyFeedback
           copied={isCopied()}
+          copiedLabel={hq("copied")}
           copiedClassName=""
           iconClassName="h-5 w-5"
           label={t("export.copyAsText")}

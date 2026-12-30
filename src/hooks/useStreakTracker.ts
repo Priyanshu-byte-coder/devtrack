@@ -117,9 +117,30 @@ interface FreezeData {
 
 type Translate = (key: string, values?: Record<string, string>) => string;
 
+/** English for the messages in `hq.streak`, for callers without a translator. */
+const PLAIN = {
+  loadFailed:
+    "We couldn't load your streak data right now. Please try again in a moment.",
+  freezeOn: "Streak freeze activated for today!",
+  freezeFailed: "Failed to activate streak freeze.",
+  freezeCancelFailed: "Failed to cancel streak freeze.",
+  copyTitle: "🔥 DevTrack Stats",
+  copyCurrent: "Current streak: {days} days",
+  copyLongest: "Longest streak: {days} days",
+  copyActive: "Active days: {days}",
+  copied: "Streak stats copied to clipboard!",
+  copyFailed: "Failed to copy streak stats.",
+};
+type Say = (key: keyof typeof PLAIN, values?: Record<string, number>) => string;
+
+const sayPlainly: Say = (key, values) =>
+  PLAIN[key].replace("{days}", String(values?.days));
+
 export interface UseStreakTrackerOptions {
   /** `useTranslations("dashboard")` from the caller; English fallbacks are used without it. */
   t?: Translate;
+  /** `useTranslations("hq")` under `streak`, the same way. */
+  say?: Say;
   locale?: string;
 }
 
@@ -132,7 +153,11 @@ export function formatFreezeDate(day: string, locale?: string): string {
   }).format(new Date(Date.UTC(year, month - 1, date)));
 }
 
-export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
+export function useStreakTracker({
+  t,
+  say = sayPlainly,
+  locale,
+}: UseStreakTrackerOptions = {}) {
   const { selectedAccount } = useAccount();
   const selectedAccountRef = useRef(selectedAccount);
   useEffect(() => {
@@ -150,7 +175,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
   const [minutesAgo, setMinutesAgo] = useState(0);
   const { copy, isCopied } = useCopyToClipboard();
   const copied = isCopied();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [freeze, setFreeze] = useState<FreezeData | null>(null);
   const [freezeLoading, setFreezeLoading] = useState(true);
@@ -203,7 +228,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     async (sync = false) => {
       const request = ++fetchStreakRequest.current;
       setLoading(true);
-      setError(null);
+      setError(false);
 
       try {
         const timezone = getBrowserTimeZone();
@@ -231,9 +256,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
       } catch (err) {
         if (request === fetchStreakRequest.current) {
           console.error("Failed to fetch streak data:", err);
-          setError(
-            "We couldn't load your streak data right now. Please try again in a moment."
-          );
+          setError(true);
         }
         if (sync) throw err;
       } finally {
@@ -396,10 +419,10 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
         freezeDate: body?.freeze?.freeze_date ?? null,
         nextAvailable: null,
       });
-      toast.success("Streak freeze activated for today!");
+      toast.success(say("freezeOn"));
     } catch (err) {
       console.error("Failed to apply streak freeze:", err);
-      toast.error("Failed to activate streak freeze.");
+      toast.error(say("freezeFailed"));
       fetchFreeze();
     } finally {
       setFreezeLoading(false);
@@ -426,7 +449,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
       });
     } catch (err) {
       console.error("Failed to cancel streak freeze:", err);
-      toast.error("Failed to cancel streak freeze.");
+      toast.error(say("freezeCancelFailed"));
       fetchFreeze();
     } finally {
       setCancelling(false);
@@ -469,16 +492,16 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     if (!data) return;
 
     const textToCopy = [
-      "🔥 DevTrack Stats",
-      `Current streak: ${data.current} days`,
-      `Longest streak: ${data.longest} days`,
-      `Active days: ${data.totalActiveDays}`,
+      say("copyTitle"),
+      say("copyCurrent", { days: data.current }),
+      say("copyLongest", { days: data.longest }),
+      say("copyActive", { days: data.totalActiveDays }),
     ].join("\n");
 
     if (await copy(textToCopy)) {
-      toast.success("Streak stats copied to clipboard!");
+      toast.success(say("copied"));
     } else {
-      toast.error("Failed to copy streak stats.");
+      toast.error(say("copyFailed"));
     }
   };
 
@@ -499,7 +522,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     lastUpdated,
     minutesAgo,
     copied,
-    error,
+    error: error ? say("loadFailed") : null,
     setError,
     calendarMonth,
     setCalendarMonth,
