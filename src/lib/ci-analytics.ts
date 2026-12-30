@@ -71,7 +71,7 @@ function toIsoDate(daysAgo: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function getRunDurationMinutes(run: WorkflowRun): number | null {
+function getRunDurationMs(run: WorkflowRun): number | null {
   if (!run.run_started_at) return null;
 
   const startedAt = Date.parse(run.run_started_at);
@@ -80,8 +80,13 @@ export function getRunDurationMinutes(run: WorkflowRun): number | null {
   return Number.isFinite(startedAt) &&
     Number.isFinite(completedAt) &&
     completedAt >= startedAt
-    ? (completedAt - startedAt) / 60000
+    ? completedAt - startedAt
     : null;
+}
+
+export function getRunDurationMinutes(run: WorkflowRun): number | null {
+  const durationMs = getRunDurationMs(run);
+  return durationMs === null ? null : durationMs / 60000;
 }
 
 function getNextPageUrl(linkHeader: string | null): string | null {
@@ -260,11 +265,15 @@ export async function fetchCIAnalyticsForAccount(
   const workflowStatsRecord = Object.fromEntries(workflowStats);
   const flakiestWorkflow = selectFlakiestWorkflow(workflowStatsRecord);
 
-  const durations = runs
-    .map(getRunDurationMinutes)
-    .filter((duration): duration is number => duration !== null);
+  const durationMsValues = runs
+    .map(getRunDurationMs)
+    .filter((durationMs): durationMs is number => durationMs !== null);
 
-  const totalDuration = durations.reduce((sum, duration) => sum + duration, 0);
+  const totalDurationMs = durationMsValues.reduce(
+    (sum, durationMs) => sum + durationMs,
+    0
+  );
+  const totalDuration = totalDurationMs / 60000;
 
   return {
     successRate:
@@ -274,10 +283,12 @@ export async function fetchCIAnalyticsForAccount(
     averageDurationMinutes:
       runs.length === 0
         ? 0
-        : durations.length === 0
+        : durationMsValues.length === 0
           ? 0
-          : Math.round((totalDuration / durations.length) * 10) / 10,
-    durationSampleCount: durations.length,
+          : Math.round(
+              (totalDurationMs * 10) / (durationMsValues.length * 60000)
+            ) / 10,
+    durationSampleCount: durationMsValues.length,
     durationTotalMinutes: totalDuration,
     flakiestWorkflow,
     totalRuns: runs.length,

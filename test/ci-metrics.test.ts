@@ -486,6 +486,111 @@ describe("CI Metrics Route Helpers", () => {
         fetchCIAnalyticsForAccount("fake-token-auth-1", "user")
       ).rejects.toThrow(GitHubAuthError);
     });
+
+    it("produces identical durationTotalMinutes and averageDurationMinutes across [2s, 21s, 22s] permutations", async () => {
+      const makeRun = (seconds: number) => {
+        const startedAt = Date.parse("2026-05-20T10:00:00Z");
+        return {
+          conclusion: "success",
+          name: "CI",
+          run_started_at: new Date(startedAt).toISOString(),
+          updated_at: new Date(startedAt + seconds * 1000).toISOString(),
+        };
+      };
+
+      const permutations = [
+        [2, 21, 22],
+        [2, 22, 21],
+        [21, 2, 22],
+        [21, 22, 2],
+        [22, 2, 21],
+        [22, 21, 2],
+      ];
+
+      for (const order of permutations) {
+        vi.stubGlobal(
+          "fetch",
+          vi.fn().mockImplementation(async (url: string) => ({
+            ok: true,
+            json: async () =>
+              url.includes("/search/commits")
+                ? {
+                    items: [
+                      {
+                        repository: { full_name: "user/repo-a" },
+                        commit: { author: { date: new Date().toISOString() } },
+                      },
+                    ],
+                    total_count: 1,
+                  }
+                : {
+                    workflow_runs: order.map(makeRun),
+                  },
+          }))
+        );
+
+        const result = await fetchCIAnalyticsForAccount("fake-token", "user");
+        expect(result.durationSampleCount).toBe(3);
+        expect(result.durationTotalMinutes).toBe(0.75);
+        expect(result.averageDurationMinutes).toBe(0.3);
+      }
+    });
+
+    it("produces identical averages across permutations of mixed-magnitude durations", async () => {
+      const makeRun = (ms: number) => {
+        const startedAt = Date.parse("2026-05-20T10:00:00Z");
+        return {
+          conclusion: "success",
+          name: "CI",
+          run_started_at: new Date(startedAt).toISOString(),
+          updated_at: new Date(startedAt + ms).toISOString(),
+        };
+      };
+
+      const permutations = [
+        [1000, 600000, 12000, 3000, 150000],
+        [600000, 150000, 12000, 3000, 1000],
+        [12000, 1000, 150000, 600000, 3000],
+      ];
+
+      const results: CIAnalyticsResponse[] = [];
+      for (const order of permutations) {
+        vi.stubGlobal(
+          "fetch",
+          vi.fn().mockImplementation(async (url: string) => ({
+            ok: true,
+            json: async () =>
+              url.includes("/search/commits")
+                ? {
+                    items: [
+                      {
+                        repository: { full_name: "user/repo-a" },
+                        commit: { author: { date: new Date().toISOString() } },
+                      },
+                    ],
+                    total_count: 1,
+                  }
+                : {
+                    workflow_runs: order.map(makeRun),
+                  },
+          }))
+        );
+
+        results.push(await fetchCIAnalyticsForAccount("fake-token", "user"));
+      }
+
+      for (const result of results) {
+        expect(result.durationSampleCount).toBe(5);
+        expect(result.durationTotalMinutes).toBe(766000 / 60000);
+        expect(result.averageDurationMinutes).toBe(2.6);
+        expect(result.durationTotalMinutes).toBe(
+          results[0].durationTotalMinutes
+        );
+        expect(result.averageDurationMinutes).toBe(
+          results[0].averageDurationMinutes
+        );
+      }
+    });
   });
 
   describe("mergeCIAnalytics", () => {
