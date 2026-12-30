@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "@/components/Link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import Notice from "@/components/dashboard/Notice";
 import { boardWelcomePending } from "@/components/dashboard/BoardWelcome";
 import { countryName, placeLabel } from "@/lib/places";
@@ -99,6 +100,8 @@ function writeStorage(store: () => Storage, key: string, value: string | null) {
 const local = () => localStorage;
 const session = () => sessionStorage;
 
+const bold = (text: ReactNode) => <b>{text}</b>;
+
 /**
  * Tells players on the leaderboard about the country, state, city and
  * college boards, once: either "we filled your place from GitHub, check
@@ -110,6 +113,7 @@ export default function PlacePrompt({
 }: {
   publicSince: string | null;
 }) {
+  const t = useTranslations("hq.place");
   const [state, setState] = useState<PromptState>({ kind: "none" });
 
   useEffect(() => {
@@ -163,56 +167,53 @@ export default function PlacePrompt({
   if (state.kind === "filled")
     return (
       <Notice
-        label="Place leaderboards"
+        label={t("label")}
         tone="var(--c-cyan)"
-        title="Is this where you play?"
+        title={t("checkTitle")}
         actions={
           <>
             <button type="button" onClick={dismiss} className="nd-btn">
-              Looks right
+              {t("confirm")}
             </button>
             <Link
               href={SETTINGS_HREF}
               onClick={openSettings}
               className="nd-btn nd-btn-alt"
             >
-              Change
+              {t("change")}
             </Link>
           </>
         }
       >
         <p>
-          <b>{[state.place, state.college].filter(Boolean).join(" · ")}</b>,
-          from your GitHub profile. You now rank on those boards too.
-          {!state.college && " You can also add your college."}
+          {t.rich("fromGitHub", {
+            place: [state.place, state.college].filter(Boolean).join(" · "),
+            b: bold,
+          })}
+          {!state.college && ` ${t("addCollege")}`}
         </p>
       </Notice>
     );
 
   return (
     <Notice
-      label="Place leaderboards"
+      label={t("label")}
       tone="var(--c-cyan)"
-      title="Join your city's board"
+      title={t("joinTitle")}
       actions={
         <>
           <Link href={SETTINGS_HREF} onClick={openSettings} className="nd-btn">
-            Set my place
+            {t("set")}
           </Link>
           <button type="button" onClick={dismiss} className="nd-btn nd-btn-alt">
-            Not now
+            {t("notNow")}
           </button>
         </>
       }
     >
       <p>
-        See how you rank in your country, state, city and college.
-        {state.hint && (
-          <>
-            {" "}
-            GitHub says you&apos;re in <b>{state.hint}</b>.
-          </>
-        )}
+        {t("joinText")}
+        {state.hint && <> {t.rich("hint", { place: state.hint, b: bold })}</>}
       </p>
     </Notice>
   );

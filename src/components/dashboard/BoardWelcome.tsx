@@ -2,6 +2,7 @@
 
 import Link from "@/components/Link";
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 import Notice from "@/components/dashboard/Notice";
@@ -37,6 +38,7 @@ export default function BoardWelcome({
   publicSince: string | null;
   onHidden: () => void;
 }) {
+  const t = useTranslations("hq.welcome");
   const [visible, setVisible] = useState(false);
   const [hiding, setHiding] = useState(false);
 
@@ -68,11 +70,11 @@ export default function BoardWelcome({
         body: JSON.stringify({ is_public: false, leaderboard_opt_in: false }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      toast.success("You're hidden. Rejoin any time in Settings.");
+      toast.success(t("hidden"));
       dismiss();
       onHidden();
     } catch {
-      toast.error("Couldn't hide your profile. Try again from Settings.");
+      toast.error(t("hideFailed"));
     } finally {
       setHiding(false);
     }
@@ -82,12 +84,12 @@ export default function BoardWelcome({
 
   return (
     <Notice
-      label="You're on the leaderboard"
-      title="New challenger!"
+      label={t("label")}
+      title={t("title")}
       actions={
         <>
           <Link href="/leaderboard" className="nd-btn">
-            See the board
+            {t("seeBoard")}
           </Link>
           <button
             type="button"
@@ -95,12 +97,12 @@ export default function BoardWelcome({
             disabled={hiding}
             className="nd-btn nd-btn-alt"
           >
-            {hiding ? "Hiding…" : "Hide me"}
+            {hiding ? t("hiding") : t("hide")}
           </button>
           <button
             type="button"
             onClick={dismiss}
-            aria-label="Dismiss"
+            aria-label={t("dismiss")}
             className="dash-close"
           >
             <X aria-hidden="true" />
@@ -108,10 +110,7 @@ export default function BoardWelcome({
         </>
       }
     >
-      <p>
-        Everyone can see your score, tier, streak and contribution totals on the
-        leaderboard. Private repository names and code stay private.
-      </p>
+      <p>{t("text")}</p>
     </Notice>
   );
 }
