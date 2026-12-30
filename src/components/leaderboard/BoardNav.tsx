@@ -1,40 +1,26 @@
 import { ChevronRight } from "lucide-react";
 import Link from "@/components/Link";
-import css from "@/components/leaderboard/board.module.css";
 
 /**
  * The leaderboard's navigation: the trail back up to World, and the board
- * tabs (World, Country, State, City, College, Top places).
+ * tabs (World · Country · State · City · College · Top places).
  */
 
-export type Crumb = { label: string; href?: string };
+export type Crumb = { label: string; href: string };
 
-/**
- * Where the open board sits: World › India › Gujarat. A step with a link
- * leads back up; one without is the open page itself (World on the world
- * board). Names wrap rather than truncate.
- */
+/** The boards above the open one: World › India › Gujarat. */
 export function BoardTrail({ crumbs }: { crumbs: Crumb[] }) {
   return (
-    <nav aria-label="Breadcrumb" className={css.trail}>
-      <ol>
-        {crumbs.map((crumb, index) => {
-          const last = index === crumbs.length - 1;
-          return (
-            <li key={`${index}-${crumb.label}`}>
-              {index > 0 && (
-                <ChevronRight aria-hidden="true" width={14} height={14} />
-              )}
-              {crumb.href ? (
-                <Link href={crumb.href}>{crumb.label}</Link>
-              ) : (
-                <span aria-current={last ? "page" : undefined}>
-                  {crumb.label}
-                </span>
-              )}
-            </li>
-          );
-        })}
+    <nav aria-label="Breadcrumb">
+      <ol className="lb-trail">
+        {crumbs.map((crumb, index) => (
+          <li key={crumb.href}>
+            {index > 0 && <ChevronRight aria-hidden="true" size={20} />}
+            <Link href={crumb.href} className="nd-line nd-chip">
+              {crumb.label}
+            </Link>
+          </li>
+        ))}
       </ol>
     </nav>
   );
@@ -48,19 +34,19 @@ export type BoardTab = {
 };
 
 /**
- * One row of tabs for every board: the player boards from widest to
- * narrowest, then the Places ranking at the far end. Three to a row on a
- * phone.
+ * Every board, widest to narrowest, then the Places ranking. Two rows of
+ * three on a phone, one row on wider screens. Colours come from `data-board`.
  */
 export function BoardTabs({ tabs }: { tabs: BoardTab[] }) {
   return (
-    <nav aria-label="Board" className={css.tabs}>
+    <nav aria-label="Board" className="lb-tabs">
       {tabs.map((tab) => (
         <Link
           key={tab.id}
           href={tab.href}
-          className="nd-line"
           aria-current={tab.active ? "page" : undefined}
+          data-board={tab.id}
+          className="nd-line nd-chip"
         >
           {tab.label}
         </Link>
@@ -69,10 +55,7 @@ export function BoardTabs({ tabs }: { tabs: BoardTab[] }) {
   );
 }
 
-/**
- * On the Places ranking: which kind of place is ranked, every kind in view
- * with how many are ranked.
- */
+/** On Top places: which kind of place is ranked, and how many of each. */
 export function KindTabs({
   items,
 }: {
@@ -85,14 +68,15 @@ export function KindTabs({
   }>;
 }) {
   return (
-    <nav aria-label="Rank places by" className={css.kinds}>
+    <nav aria-label="Rank places by" className="lb-chips">
       {items.map((item) => (
         <Link
           key={item.key}
           href={item.href}
           scroll={false}
           aria-current={item.active ? "page" : undefined}
-          className={`nd-line ${css.chip}`}
+          data-board={item.key}
+          className="nd-line nd-chip"
         >
           {item.label}
           {item.count !== undefined && <span>{item.count}</span>}

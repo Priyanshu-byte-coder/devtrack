@@ -1,1 +1,1 @@
-export { default } from "@/components/shell/FullBleedAppShell";
+export { default } from "@/components/shell/OptionalAppShell";

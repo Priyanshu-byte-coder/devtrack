@@ -6,90 +6,24 @@ test("the podium shows the top three in rank order", async ({ page }) => {
   const links = podium.getByRole("link");
   await expect(links.first()).toHaveAttribute("href", "/u/playwright-user");
   await expect(podium).toContainText("1st place");
-  // Automated browsers get the flat podium, not the 3D one: never neither.
-  await expect(podium).toHaveAttribute("data-state", /^(live|flat)$/);
-  await expect(links.first()).toBeVisible();
 });
 
-test("anybody on the board is found by name, with who they pass next", async ({
-  page,
-}) => {
+test("a tier step shows only that tier's players", async ({ page }) => {
   await page.goto("/leaderboard");
-  const finder = page.getByRole("search", { name: "Where do you stand?" });
-  const field = finder.getByLabel("GitHub username");
-  await expect(page.getByRole("region", { name: "Top three" })).toHaveAttribute(
-    "data-gold",
-    ""
-  );
+  const steps = page.getByRole("group", { name: "Show one tier" });
+  const players = page.locator(".lb-player:visible");
+  const everyone = await players.count();
 
-  await field.fill("@Dev-Four");
-  await field.press("Enter");
-  await expect(finder.getByRole("status")).toContainText(
-    /dev-four is 5th of 5\. \d+ more points to pass dev-three/
-  );
+  await steps.getByRole("button", { name: /^Legend/ }).click();
   await expect(
-    finder.getByRole("link", { name: "Duel", exact: true })
-  ).toHaveAttribute("href", "/compare?vs=dev-four");
-  await field.press("Escape");
+    page.locator(".lb-player[data-tier=legend]").first()
+  ).toBeVisible();
   await expect(
-    finder.getByRole("link", { name: "Duel", exact: true })
+    page.locator(".lb-player:not([data-tier=legend]):visible")
   ).toHaveCount(0);
 
-  await field.fill("nobody-here-123");
-  await field.press("Enter");
-  await expect(finder.getByRole("status")).toContainText("isn't on this board");
-  await expect(
-    finder.getByRole("link", { name: "See their stats" })
-  ).toHaveAttribute("href", "/u/nobody-here-123");
-});
-
-test("another board turns the cards over and is not left busy", async ({
-  page,
-}) => {
-  await page.goto("/leaderboard");
-  const podium = page.getByRole("region", { name: "Top three" });
-  await expect(podium).toHaveAttribute("data-gold", "");
-  await expect(podium).toContainText("points");
-
-  await page.getByRole("button", { name: /^Rank by/ }).click();
-  await page.getByRole("link", { name: "Commits", exact: true }).click();
-  await expect(page).toHaveURL(/tab=commits/);
-  await expect(podium.getByRole("listitem").first()).toContainText("commits");
-  // The open board again: nothing to wait for.
-  await page.getByRole("button", { name: /^Period/ }).click();
-  await page
-    .getByRole("group", { name: "Time range" })
-    .getByRole("button", { name: "All time" })
-    .click();
-  // The three are open again, whoever they are.
-  await expect(podium.getByRole("link").nth(2)).toBeVisible();
-  await expect(page.locator("[data-busy]")).toHaveCount(0);
-});
-
-test("a tap on a row offers the profile and a duel", async ({ browser }) => {
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  });
-  const page = await context.newPage();
-  await page.goto("/leaderboard");
-  const row = page.getByRole("listitem").filter({ hasText: "dev-four" });
-  await row.getByRole("link", { name: "dev-four", exact: true }).tap();
-  await expect(row).toContainText("to pass dev-three");
-  await expect(row.getByRole("link", { name: "Profile" })).toHaveAttribute(
-    "href",
-    "/u/dev-four"
-  );
-  await expect(page).toHaveURL(/\/leaderboard$/);
-  await context.close();
-});
-
-test("a row leads to a duel with its player", async ({ page }) => {
-  await page.goto("/leaderboard");
-  await expect(
-    page.getByRole("link", { name: "Duel dev-four" })
-  ).toHaveAttribute("href", "/compare?vs=dev-four");
+  await page.getByRole("button", { name: "Show all tiers" }).click();
+  await expect(players).toHaveCount(everyone);
 });
 
 test("filtered empty state does not send guests to protected settings", async ({
@@ -123,20 +57,15 @@ test("biggest climbers are listed from the daily snapshot", async ({
 test("switching back to All time sticks", async ({ page }) => {
   await page.goto("/leaderboard");
   const range = page.getByRole("group", { name: "Time range" });
-  const openRange = () => page.getByRole("button", { name: /^Period/ }).click();
 
-  await openRange();
   await range.getByRole("button", { name: "This week" }).click();
   await expect(page).toHaveURL(/period=week/);
-  await expect(range).toBeHidden();
 
-  await openRange();
   await range.getByRole("button", { name: "All time" }).click();
   await expect(page).not.toHaveURL(/period=/);
   // Give the old restore a chance to kick in, then check nothing moved.
   await page.waitForTimeout(1500);
   await expect(page).not.toHaveURL(/period=/);
-  await openRange();
   await expect(range.getByRole("button", { name: "All time" })).toHaveAttribute(
     "aria-pressed",
     "true"
@@ -186,10 +115,10 @@ test("the Following view shows your circle with global ranks", async ({
   const list = page.getByRole("region", {
     name: "You and the players you follow",
   });
-  await expect(list).toContainText("octocat");
+  await expect(list).toContainText("@octocat");
   await expect(list).toContainText("Following");
-  await expect(list).toContainText("dev-four");
-  await expect(list).not.toContainText("playwright-user");
+  await expect(list).toContainText("@dev-four");
+  await expect(list).not.toContainText("@playwright-user");
   await expect(page.getByRole("region", { name: "Top three" })).toHaveCount(0);
 });
 
@@ -237,9 +166,6 @@ test("a state board lists only that state's players, re-ranked", async ({
 }) => {
   await page.goto("/leaderboard?country=IN&region=Gujarat");
   await expect(heading(page)).toHaveText("Gujarat");
-  await expect(
-    page.getByText("Players in Gujarat, India, ranked by")
-  ).toBeVisible();
   await expect(boardTab(page, "State")).toHaveAttribute("aria-current", "page");
   await expect(
     trail(page).getByRole("link", { name: "India" })
@@ -324,7 +250,7 @@ test("a signed-in player sees all their ranks and their own boards", async ({
 
   // One card holds the rank: the open board's in big, the others as links.
   const you = page.getByRole("region", { name: "Your rank" });
-  await expect(you).toContainText("You in the world");
+  await expect(you).toContainText("You · World");
   const ranks = you.getByRole("navigation", { name: "My ranks" });
   await expect(ranks.getByRole("link", { name: /World/ })).toHaveCount(0);
   await expect(ranks.getByRole("link", { name: /India/ })).toBeVisible();
@@ -334,20 +260,20 @@ test("a signed-in player sees all their ranks and their own boards", async ({
   await expect(ranks.getByRole("link", { name: "#1 Pune" })).toBeVisible();
   // The podium has no second copy of the rank.
   await expect(
-    page.getByRole("region", { name: "Top three" }).getByText(/^You in/)
+    page.getByRole("region", { name: "Top three" }).getByText(/^You ·/)
   ).toHaveCount(0);
 
   // From World, each kind of board opens the player's own one.
   await boardTab(page, "City").click();
   await expect(page).toHaveURL(/city=Pune/);
-  await expect(you).toContainText("You in Pune, Maharashtra");
+  await expect(you).toContainText("You · Pune, Maharashtra");
   await expect(you).toContainText(/#1\s*of \d+/);
   await expect(ranks.getByRole("link", { name: /Pune/ })).toHaveCount(0);
   await expect(ranks.getByRole("link", { name: /World/ })).toBeVisible();
 
   await boardTab(page, "State").click();
   await expect(page).toHaveURL(/region=Maharashtra$/);
-  await expect(you).toContainText("You in Maharashtra, India");
+  await expect(you).toContainText("You · Maharashtra, India");
 
   // Gujarat's two players both score higher.
   await page.goto("/leaderboard?country=IN&region=Gujarat");
@@ -451,9 +377,9 @@ test("on a phone the filters sit in a drawer", async ({ page }) => {
   await expect(boardTab(page, "State")).toBeVisible();
   await expect(page.getByLabel("Switch state")).toBeVisible();
   await expect(
-    page.getByText("Overall, All time, All languages", { exact: true })
+    page.getByText("Overall · All time · All languages", { exact: true })
   ).toBeVisible();
-  const rankBy = page.getByRole("button", { name: /^Rank by/ });
+  const rankBy = page.getByRole("group", { name: "Ranking" });
   await expect(rankBy).toBeHidden();
   await page.getByRole("button", { name: "Filters" }).click();
   await expect(rankBy).toBeVisible();

@@ -4,5 +4,5 @@
  * keeps the old one until its turn.
  */
 export function isNewDesignPath(pathname: string): boolean {
-  return pathname === "/" || pathname.startsWith("/leaderboard");
+  return pathname === "/";
 }

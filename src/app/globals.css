@@ -988,6 +988,58 @@ body:has(.app-shell) .site-footer {
   animation: buddy-jump 0.42s steps(6, end) both;
 }
 
+/* Drawn in 3D he's bigger. The canvas around him leaves room to flip. */
+.buddy-dock[data-solid] {
+  --bit: 104px;
+}
+
+.buddy-dock[data-solid] .buddy-button {
+  width: calc(var(--bit) * 0.62);
+  height: var(--bit);
+  transform-origin: 50% 100%;
+}
+
+.buddy-dock[data-solid] .buddy-button > span:has(canvas) {
+  position: absolute;
+  inset: 0;
+}
+
+.buddy-dock[data-solid] .buddy-bob {
+  animation: none; /* he breathes by himself */
+}
+
+.buddy-dock[data-solid] .buddy-jump {
+  animation-timing-function: ease-out;
+}
+
+.buddy-dock[data-solid] .buddy-shadow {
+  width: calc(var(--bit) * 0.5);
+  height: 6px;
+  background: rgb(0 0 0 / 0.5);
+  filter: blur(3px);
+}
+
+.buddy-dock[data-away] {
+  visibility: hidden;
+}
+
+.buddy-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--bit) * 1.5);
+  height: calc(var(--bit) * 1.5);
+  max-width: none;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .buddy-dock[data-solid] {
+    --bit: 66px;
+  }
+}
+
 .buddy-shadow {
   position: absolute;
   left: 50%;
@@ -1037,8 +1089,43 @@ body:has(.app-shell) .site-footer {
 }
 
 .buddy-bubble {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 16px);
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 2rem));
   transform-origin: bottom right;
   animation: buddy-pop 0.18s steps(3, end) both;
+}
+
+/* The tail, two pixel steps down to his head. */
+.buddy-bubble::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 24px;
+  width: 8px;
+  height: 6px;
+  background: #f2f4ff;
+  box-shadow: 4px 6px 0 -1px #f2f4ff;
+}
+
+.buddy-bubble__plate {
+  padding: 12px 18px 10px;
+  background: #f2f4ff;
+  clip-path: var(--step);
+  color: #05070f;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.buddy-bubble button {
+  min-height: 24px;
+  color: #4a5068;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .buddy-peek {
@@ -1853,6 +1940,18 @@ body:has(.app-shell) .site-footer {
   }
 }
 
+/* On phones Bit has the corner, so the button goes above him. */
+@media (max-width: 767px) {
+  .buddy-dock {
+    right: 0.5rem;
+  }
+
+  .back-to-top {
+    right: 1rem;
+    bottom: 6.25rem;
+  }
+}
+
 /* Above the signed-in app's bottom tab bar on phones and tablets. */
 @media (max-width: 1023px) {
   body:has(.mobile-tabbar) .back-to-top {
@@ -1866,6 +1965,12 @@ body:has(.app-shell) .site-footer {
 
   body:has(.mobile-tabbar) .buddy-peek {
     bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 767px) {
+  body:has(.mobile-tabbar) .back-to-top {
+    bottom: calc(10.25rem + env(safe-area-inset-bottom));
   }
 }
 

@@ -26,7 +26,7 @@ export default function ArcadeLanding({
   board: Promise<LandingBoard>;
 }) {
   return (
-    <main className="nd lp">
+    <main className="lp">
       <JsonLd data={faqJsonLd()} />
       <LandingStage />
       <Hero />

@@ -1,68 +1,46 @@
-import type { CSSProperties, ReactNode } from "react";
 import Link from "@/components/Link";
+import PageHero from "@/components/nd/PageHero";
+import GlobeStage from "@/components/leaderboard/GlobeStage";
+import PyramidStage from "@/components/leaderboard/PyramidStage";
+import DropIn from "@/components/leaderboard/DropIn";
 import { BoardTrail, type Crumb } from "@/components/leaderboard/BoardNav";
-import css from "@/components/leaderboard/board.module.css";
+import type { GlobeCountry } from "@/components/leaderboard/stage/globe";
+import "./leaderboard.css";
 
-/**
- * The first screen: the open board's name and what it ranks, the season, and
- * the top three on the podium. Boards without a top three (Following, picking a
- * place) leave it out and get a plain heading.
- */
+/** The open board's name, the way back up, a way onto its pyramid and this month's season. */
 export default function LeaderboardHeader({
   crumbs,
   title,
-  description,
-  season,
-  as: Title = "h1",
-  children,
+  seasonName,
+  daysLeft,
+  seasonHref,
+  players = false,
+  countries,
 }: {
+  /** The boards above this one. Empty on the world board. */
   crumbs: Crumb[];
   title: string;
-  description: string;
-  /** The month being played, and how long is left of it. */
-  season?: { name: string; daysLeft: number; href: string };
-  /** "p" on the loading screen, which the real heading replaces. */
-  as?: "h1" | "p";
-  /** The podium. */
-  children?: ReactNode;
+  seasonName: string;
+  daysLeft: number;
+  seasonHref: string;
+  /** The page lists players, so the visitor can join them on the pyramid. */
+  players?: boolean;
+  /** On Top places: where the players are, for the globe. */
+  countries?: GlobeCountry[];
 }) {
   return (
-    <div className={css.hero} data-plain={children ? undefined : ""}>
-      <header className={css.copy}>
-        {/* The heading names the open board, so the trail stops at its
-            parent: World › India › Gujarat with "Ahmedabad". */}
-        <BoardTrail
-          crumbs={
-            crumbs.length > 1 && crumbs[crumbs.length - 1].label === title
-              ? crumbs.slice(0, -1)
-              : crumbs
-          }
-        />
-        <Title
-          className={css.title}
-          data-short={title.length <= 11 ? "" : undefined}
-          style={
-            {
-              // One long word has to fit the line too.
-              "--longest": Math.max(
-                ...title.split(/\s+/).map((word) => word.length)
-              ),
-            } as CSSProperties
-          }
-        >
-          {title}
-        </Title>
-        <p className={css.lead}>{description}</p>
-        {season && (
-          <Link href={season.href} className={`nd-line ${css.season}`}>
-            <span>{season.name} season</span>
-            <b>
-              {season.daysLeft} {season.daysLeft === 1 ? "day" : "days"} left
-            </b>
-          </Link>
-        )}
-      </header>
-      {children}
-    </div>
+    <PageHero
+      title={title}
+      stage={
+        countries ? <GlobeStage countries={countries} /> : <PyramidStage />
+      }
+      className="lb-hero"
+    >
+      {crumbs.length > 0 && <BoardTrail crumbs={crumbs} />}
+      {players && <DropIn />}
+      <Link href={seasonHref} className="nd-btn nd-btn-alt lb-season">
+        {seasonName} season: {daysLeft} {daysLeft === 1 ? "day" : "days"} left
+      </Link>
+    </PageHero>
   );
 }

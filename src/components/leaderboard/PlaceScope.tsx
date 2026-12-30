@@ -1,6 +1,4 @@
 import Link from "@/components/Link";
-import css from "@/components/leaderboard/board.module.css";
-import { BoardMessage } from "@/components/leaderboard/LeaderboardPanels";
 import PlaceSwitcher from "@/components/leaderboard/PlaceSwitcher";
 import { countryName, placeLabel } from "@/lib/places";
 import {
@@ -77,12 +75,10 @@ export function PlaceSwitchRow({
     options.unshift({ filter, label: placeLabel(filter), count: 0 });
   }
   if (options.length < 2) return null;
-  const noun = SCOPE_LABELS[scope].toLowerCase();
   return (
-    <div className={css.kinds}>
+    <div data-board={scope}>
       <PlaceSwitcher
-        caption={SCOPE_LABELS[scope]}
-        label={`Switch ${noun}`}
+        label={`Switch ${SCOPE_LABELS[scope].toLowerCase()}`}
         value={hrefFor(filter)}
         options={options.map((option) => ({
           href: hrefFor(option.filter),
@@ -113,20 +109,31 @@ export function PlacePicker({
 }) {
   const options = scopeOptions(scope, places);
   const noun = SCOPE_LABELS[scope].toLowerCase();
+  const most = options[0]?.count ?? 1;
   return (
-    <section aria-label={`Pick a ${noun}`}>
+    <section aria-label={`Pick a ${noun}`} data-board={scope}>
       {options.length === 0 ? (
-        <BoardMessage title={`No ${noun} boards yet`}>
-          Players add their {noun} in Settings, and its board shows up here.
-        </BoardMessage>
+        <div className="lb-notice">
+          <h2 className="nd-h2">No {noun} boards yet</h2>
+          <p>
+            Players add their {noun} in Settings, and its board shows up here.
+          </p>
+        </div>
       ) : (
-        <ul className={css.options}>
+        <ul className="lb-picker">
           {options.map((option) => (
             <li key={placeFilterKey(option.filter)}>
-              <Link href={hrefFor(option.filter)}>
-                <span>{option.label}</span>{" "}
+              <Link
+                href={hrefFor(option.filter)}
+                style={
+                  {
+                    "--share": `${Math.round((option.count / most) * 100)}%`,
+                  } as React.CSSProperties
+                }
+              >
+                <span>{option.label}</span>
                 <span>
-                  {fmt.format(option.count)}{" "}
+                  <b>{fmt.format(option.count)}</b>{" "}
                   {option.count === 1 ? "player" : "players"}
                 </span>
               </Link>
@@ -135,16 +142,15 @@ export function PlacePicker({
         </ul>
       )}
       {signedIn && (
-        <p className={css.foot}>
+        <p className="lb-foot">
           <span>
             Not listed?{" "}
             <Link
               href="/dashboard/settings#settings-leaderboard"
-              className="underline underline-offset-4"
+              className="nd-link"
             >
               Add your {noun} in Settings
-            </Link>{" "}
-            to get your own board.
+            </Link>
           </span>
         </p>
       )}

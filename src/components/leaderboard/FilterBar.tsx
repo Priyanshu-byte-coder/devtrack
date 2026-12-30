@@ -2,12 +2,11 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import css from "@/components/leaderboard/board.module.css";
 
 /**
- * The board's filters in one bar. On a phone they fold into a drawer behind
- * a one-line summary ("Overall, All time, All languages"), so the board
- * starts higher up; on wider pages they sit in a row.
+ * The board's filters. On a phone they fold into a drawer behind a one-line
+ * summary ("Overall · All time · All languages"), so the board starts near
+ * the top of the screen; on wider screens every choice is in view.
  */
 export default function FilterBar({
   summary,
@@ -20,25 +19,21 @@ export default function FilterBar({
   const [open, setOpen] = useState(false);
   const panelId = useId();
   return (
-    <div className={css.filters}>
-      <div className={css.filterSummary}>
-        <p>{summary.join(", ")}</p>
+    <div>
+      <div className="lb-summary">
+        <p>{summary.join(" · ")}</p>
         <button
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
-          className={css.control}
+          className="nd-line nd-chip"
         >
-          <SlidersHorizontal aria-hidden="true" width={15} height={15} />
-          <span>Filters</span>
+          <SlidersHorizontal aria-hidden="true" size={18} />
+          Filters
         </button>
       </div>
-      <div
-        id={panelId}
-        className={css.filterRow}
-        data-open={open ? "" : undefined}
-      >
+      <div id={panelId} className="lb-filters" data-open={open}>
         {children}
       </div>
     </div>

@@ -1,9 +1,7 @@
 "use client";
 
-import { Component, createRef, type MouseEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import Link from "@/components/Link";
-import css from "@/components/leaderboard/board.module.css";
+import { Component, createRef, type ReactNode } from "react";
+import "./motion.css";
 
 /** Where everybody was before the board changed. */
 type Before = Map<string, { top: number | null; rank: number }>;
@@ -15,23 +13,17 @@ const rowsOf = (list: HTMLElement) =>
   Array.from(list.querySelectorAll<HTMLElement>(":scope > li[data-who]"));
 
 /**
- * The rows of a board. When another board comes in, everybody who is on both
- * slides from their old rank to the new one and says how far they moved; the
- * others fade in. A lamp follows the pointer. With a finger, a tap opens the row
- * for its profile and a duel instead of leaving at once.
+ * The list of a board's rows. When another board comes in, everybody who is on
+ * both slides from their old rank to the new one and says how far they moved;
+ * the others fade in. Each row needs `data-who` and `data-rank`, and its rank
+ * as its first child.
  */
-export default class RowsMotion extends Component<
-  {
-    children: ReactNode;
-    /** The rows are developers: a tap offers their profile and a duel. */
-    quick?: boolean;
-  },
-  { open: HTMLElement | null }
-> {
-  state = { open: null as HTMLElement | null };
+export default class RowsMotion extends Component<{
+  className?: string;
+  children: ReactNode;
+}> {
   private list = createRef<HTMLUListElement>();
   private timer = 0;
-  private finger = false;
 
   // The only moment that still has the old places: right before the change.
   getSnapshotBeforeUpdate(was: { children: ReactNode }): Before | null {
@@ -49,20 +41,9 @@ export default class RowsMotion extends Component<
     );
   }
 
-  componentDidUpdate(
-    _: unknown,
-    last: { open: HTMLElement | null },
-    before: Before | null
-  ) {
+  componentDidUpdate(_: unknown, __: unknown, before: Before | null) {
     const list = this.list.current;
-    // A screen reader follows the focus to what the tap opened.
-    const { open } = this.state;
-    if (open && open !== last.open)
-      open
-        .querySelector<HTMLElement>(`.${css.quick} a`)
-        ?.focus({ preventScroll: true });
     if (!before || !list) return;
-    if (this.state.open) this.setState({ open: null });
     window.clearTimeout(this.timer);
     const rows = rowsOf(list);
     const ranks = rows.map((row) => row.firstElementChild as HTMLElement);
@@ -119,60 +100,10 @@ export default class RowsMotion extends Component<
     window.clearTimeout(this.timer);
   }
 
-  private tap = (event: MouseEvent) => {
-    // Enter, or a reader's click, comes without a finger of its own.
-    const { finger } = this;
-    this.finger = false;
-    if (!this.props.quick || !finger) return;
-    const target = event.target as Element;
-    const row = target.closest<HTMLElement>("li[data-who]");
-    // Only the link that covers the row, not the buttons on it.
-    if (!row || !target.closest(`.${css.dev} > a`)) return;
-    event.preventDefault();
-    this.setState(({ open }) => ({ open: open === row ? null : row }));
-  };
-
   render() {
-    const { open } = this.state;
-    const who = open?.dataset.who ?? "";
     return (
-      <ul
-        ref={this.list}
-        className={css.motion}
-        onPointerDown={(event) => {
-          this.finger = event.pointerType === "touch";
-        }}
-        onKeyDown={() => {
-          this.finger = false;
-        }}
-        onPointerMove={(event) => {
-          if (event.pointerType !== "mouse") return;
-          const row = (event.target as Element).closest<HTMLElement>(
-            "li[data-who]"
-          );
-          if (!row) return;
-          const x = event.clientX - row.getBoundingClientRect().left;
-          row.style.setProperty("--px", `${Math.round(x)}px`);
-        }}
-        onClickCapture={this.tap}
-      >
+      <ul ref={this.list} className={this.props.className}>
         {this.props.children}
-        {open?.isConnected &&
-          createPortal(
-            <div className={css.quick}>
-              {open.dataset.gap && <p>{open.dataset.gap}</p>}
-              <Link href={`/u/${who.toLowerCase()}`}>Profile</Link>
-              {open.id !== "you" && (
-                <Link
-                  href={`/compare?vs=${encodeURIComponent(who)}`}
-                  rel="nofollow"
-                >
-                  Duel
-                </Link>
-              )}
-            </div>,
-            open
-          )}
       </ul>
     );
   }

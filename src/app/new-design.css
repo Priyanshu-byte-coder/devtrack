@@ -1,8 +1,6 @@
 /*
- * The new arcade design. Everything is scoped to `.nd`, which redesigned
- * pages put on their <main> and the shared header and footer add on those
- * pages (src/lib/new-design.ts). It is dark only: the tokens below replace
- * whichever theme is active.
+ * The arcade design: dark only. `.nd` sits on <body>, and its tokens replace
+ * the theme ones in globals.css, which shared components still read.
  *
  * Type: --font-game (Jersey 10) for headings, numbers and buttons, always
  * large; --font-body (Chakra Petch) for everything you read.
@@ -45,13 +43,10 @@
   );
 
   color-scheme: dark;
+  background: var(--background);
   color: var(--foreground);
   font-family: var(--font-body), system-ui, sans-serif;
   font-weight: 500;
-}
-
-body:has(main.nd) {
-  background: #020204;
 }
 
 .nd :is(b, strong) {
@@ -214,13 +209,13 @@ body:has(main.nd) {
 }
 
 /* ── Header ── */
-.nd.site-navbar {
+.nd .site-navbar {
   border: 0;
   background: none;
   backdrop-filter: none;
 }
 
-.nd.site-navbar::before {
+.nd .site-navbar::before {
   content: "";
   position: absolute;
   inset: 0 0 -30px;
@@ -230,12 +225,12 @@ body:has(main.nd) {
 }
 
 /* Page text passes under the header: keep that from showing through. */
-.nd.site-navbar[data-scrolled]::before {
+.nd .site-navbar[data-scrolled]::before {
   background: linear-gradient(rgb(2, 2, 4) 70%, rgba(2, 2, 4, 0));
 }
 
 /* Laid over the page's own opening screen instead of above it. */
-.nd.site-navbar[data-over] {
+.nd .site-navbar[data-over] {
   position: fixed;
   inset-inline: 0;
 }
@@ -363,7 +358,7 @@ html.stage-on .nd-score {
 }
 
 /* ── Phone menu: each page is a strip of tape (StripMenu.tsx) ── */
-.nd.nd-nav-menu .mobile-menu-panel {
+.nd .nd-nav-menu .mobile-menu-panel {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -475,7 +470,7 @@ html.stage-on .nd-score {
 }
 
 /* ── Footer: covers the landing's fixed stage as it scrolls in ── */
-.nd.site-footer {
+.nd .site-footer {
   z-index: 3;
   border-color: var(--border);
   background: var(--background);
