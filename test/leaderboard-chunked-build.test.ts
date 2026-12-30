@@ -125,6 +125,7 @@ function contributionsFor(login: string) {
       : [];
   return {
     user: {
+      readme3: { commitContributionsByRepository: readme },
       year: {
         contributionYears: [2025, 2026],
         contributionCalendar: {
@@ -137,7 +138,6 @@ function contributionsFor(login: string) {
             },
           ],
         },
-        commitContributionsByRepository: readme,
       },
       period: {
         totalCommitContributions: (k * 37) % 101,
