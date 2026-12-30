@@ -1,5 +1,4 @@
 "use client";
-import SectionHeader from "./SectionHeader";
 
 import { useCallback, useEffect, useState, memo, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -12,14 +11,23 @@ import { useAccount } from "@/components/AccountContext";
 import type { RepoHealthScore } from "@/types/repo-health";
 import RepoHealthPanel from "@/components/RepoHealthPanel";
 import RepoActivityDrawer from "@/components/RepoActivityDrawer";
-import { Search, Bookmark } from "lucide-react";
-import { SkeletonBlock } from "./WidgetSkeleton";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Bookmark,
+  ExternalLink,
+  Pin,
+  Search,
+  X,
+} from "lucide-react";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import {
   getCodebaseSizeFromLanguages,
   type CodebaseSize,
 } from "@/lib/codebase-size";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
-import { nativeSelectClass } from "@/components/ui/select";
+import { languageColor } from "@/lib/language-colors";
+import "@/components/dashboard/repos/repos.css";
 
 interface RepoItemProps {
   repo: Repo;
@@ -81,12 +89,11 @@ const RepoItem = memo(
         )
       : undefined;
 
-    const badgeClass =
-      health?.grade === "green"
-        ? "bg-success/15 text-[var(--success)] border border-success/25"
-        : health?.grade === "yellow"
-          ? "bg-warning/15 text-[var(--warning)] border border-warning/25"
-          : "bg-destructive/15 text-[var(--destructive)] border border-destructive/25";
+    const healthTone = health
+      ? ({ green: "var(--c-green)", yellow: "var(--c-gold)" }[
+          health.grade as string
+        ] ?? "var(--c-red)")
+      : undefined;
 
     const visibleLanguages = repo.languages
       ? getVisibleLanguages(repo.languages, t("topRepos.otherLanguage"))
@@ -95,182 +102,60 @@ const RepoItem = memo(
 
     const sizeConfig: Record<
       CodebaseSize,
-      { classes: string; ariaLabel: string; label: string }
+      { ariaLabel: string; label: string }
     > = {
       Small: {
-        classes: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
         ariaLabel: t("topRepos.codebaseSizeSmallAria"),
         label: t("topRepos.codebaseSizeSmall"),
       },
       Medium: {
-        classes: "bg-amber-500/10 text-amber-400 border-amber-500/20",
         ariaLabel: t("topRepos.codebaseSizeMediumAria"),
         label: t("topRepos.codebaseSizeMedium"),
       },
       Large: {
-        classes: "bg-blue-500/10 text-blue-400 border-blue-500/20",
         ariaLabel: t("topRepos.codebaseSizeLargeAria"),
         label: t("topRepos.codebaseSizeLarge"),
       },
     };
 
     return (
-      <li>
-        <div className="flex items-center justify-between text-sm mb-1">
-          <div className="flex items-center gap-2 max-w-[60%] sm:max-w-[70%]">
-            <button
-              type="button"
-              onClick={() => onSelectActivity(repo.name)}
-              className="truncate text-[var(--card-foreground)] transition-colors hover:text-[var(--accent)] text-left font-medium"
-              title={[
-                repo.name,
-                repo.description ?? t("topRepos.noDescription"),
-                repo.languages?.[0]
-                  ? t("topRepos.languageTooltip", {
-                      language: repo.languages[0].name,
-                    })
-                  : null,
-              ]
-                .filter(Boolean)
-                .join("\n")}
-            >
-              <span className="mr-1 text-[var(--muted-foreground)] font-normal">
-                #{idx + 1}
-              </span>
-              {shortName}
-              {isPinned && (
-                <span className="ml-2 inline-flex items-center rounded-md bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--accent)_20%,transparent)] align-middle">
-                  {t("topRepos.pinnedBadge")}
-                </span>
-              )}
-            </button>
-            <a
-              href={repo.url || `https://github.com/${repo.name}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors shrink-0"
-              title={t("actions.openInGithub")}
-              aria-label={t("topRepos.openRepoInGithub", { name: repo.name })}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M15 3h6v6" />
-                <path d="M10 14 21 3" />
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-              </svg>
-            </a>
-          </div>
-          <span className="shrink-0 flex items-center gap-2">
-            {healthLoading ? (
-              <SkeletonBlock className="h-5 w-9" />
-            ) : health ? (
-              <button
-                type="button"
-                onClick={() => onSelectHealth(repo.name)}
-                className={`inline-flex cursor-pointer items-center px-2 py-0.5 text-xs font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${badgeClass}`}
-                title={badgeTitle}
-                aria-label={t("topRepos.viewHealthAria", { name: shortName })}
-              >
-                {health.score}
-              </button>
-            ) : (
-              <span
-                className="inline-flex items-center border border-[var(--border)] bg-[var(--control)] px-2 py-0.5 text-xs font-semibold text-[var(--muted-foreground)]"
-                title={t("topRepos.noHealthDataTitle")}
-              >
-                --
-              </span>
-            )}
-            <span className="text-[var(--muted-foreground)]">
-              {t("topRepos.commitsCount", {
-                count: numberFormat.format(repo.commits),
-              })}
+      <li className="repo-row">
+        <div className="min-w-0">
+          <button
+            type="button"
+            onClick={() => onSelectActivity(repo.name)}
+            className="repo-name dash-name"
+            title={[
+              repo.name,
+              repo.description ?? t("topRepos.noDescription"),
+              repo.languages?.[0]
+                ? t("topRepos.languageTooltip", {
+                    language: repo.languages[0].name,
+                  })
+                : null,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          >
+            <span className="mr-2 text-[var(--muted-foreground)]">
+              #{idx + 1}
             </span>
-            <button
-              type="button"
-              onClick={() => onToggleBookmark(repo.name)}
-              className="ml-1 p-1 hover:bg-[var(--card-muted)] rounded-md transition-colors"
-              title={
-                isBookmarked
-                  ? t("topRepos.bookmarkRemoveAria", { name: shortName })
-                  : t("topRepos.bookmarkAddAria", { name: shortName })
-              }
-              aria-label={
-                isBookmarked
-                  ? t("topRepos.bookmarkRemoveAria", { name: repo.name })
-                  : t("topRepos.bookmarkAddAria", { name: repo.name })
-              }
-            >
-              <Bookmark
-                className={`w-3.5 h-3.5 transition-colors ${isBookmarked ? "text-[var(--accent)] fill-[var(--accent)]" : "text-[var(--muted-foreground)]"}`}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => onTogglePin(repo.name)}
-              className="p-1 hover:bg-[var(--card-muted)] rounded-md transition-colors"
-              title={
-                isPinned
-                  ? t("topRepos.pinRemoveTitle", { name: shortName })
-                  : t("topRepos.pinAddTitle", { name: shortName })
-              }
-              aria-label={
-                isPinned
-                  ? t("topRepos.pinRemoveAria", { name: repo.name })
-                  : t("topRepos.pinAddAria", { name: repo.name })
-              }
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill={isPinned ? "currentColor" : "none"}
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={
-                  isPinned
-                    ? "text-[var(--accent)]"
-                    : "text-[var(--muted-foreground)]"
-                }
-              >
-                <path d="M12 17v5" />
-                <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-              </svg>
-            </button>
-          </span>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-[var(--control)]">
-          <div
-            className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500"
-            style={{ width: `${barWidth}%` }}
-          />
-        </div>
-        <div className="mt-2 min-h-6">
-          {(visibleLanguages.length > 0 || codebaseSize) && (
-            <div className="flex flex-wrap gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+            {shortName}
+          </button>
+          {(isPinned || visibleLanguages.length > 0 || codebaseSize) && (
+            <div className="dash-tags">
+              {isPinned && <b data-warn="">{t("topRepos.pinnedBadge")}</b>}
               {visibleLanguages.map((language) => (
                 <span
                   key={language.name}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--control)] px-2 py-0.5"
+                  className="inline-flex items-center gap-2"
                   title={`${language.name}: ${language.percentage}%`}
                 >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: getLanguageColor(language.name) }}
+                  <i
+                    className="h-3.5 w-3.5"
+                    style={{ background: languageColor(language.name) }}
                   />
-                  <span className="text-[var(--card-foreground)]">
+                  <span className="text-[var(--foreground)]">
                     {language.name}
                   </span>
                   <span>{language.percentage}%</span>
@@ -278,7 +163,6 @@ const RepoItem = memo(
               ))}
               {codebaseSize && (
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${sizeConfig[codebaseSize].classes}`}
                   aria-label={sizeConfig[codebaseSize].ariaLabel}
                   title={sizeConfig[codebaseSize].ariaLabel}
                 >
@@ -287,6 +171,86 @@ const RepoItem = memo(
               )}
             </div>
           )}
+        </div>
+        <p className="dash-count">
+          {t("topRepos.commitsCount", {
+            count: numberFormat.format(repo.commits),
+          })}
+        </p>
+        <div className="dash-meter" aria-hidden="true">
+          <span style={{ width: `${barWidth}%` }} />
+        </div>
+        <div className="nd-row">
+          {healthLoading ? (
+            <span className="dash-wait h-11 w-14" aria-hidden="true" />
+          ) : health ? (
+            <button
+              type="button"
+              onClick={() => onSelectHealth(repo.name)}
+              className="repo-health"
+              style={{ background: healthTone }}
+              title={badgeTitle}
+              aria-label={t("topRepos.viewHealthAria", { name: shortName })}
+            >
+              {health.score}
+            </button>
+          ) : (
+            <span
+              className="repo-health"
+              title={t("topRepos.noHealthDataTitle")}
+            >
+              --
+            </span>
+          )}
+          <a
+            href={repo.url || `https://github.com/${repo.name}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="nd-line dash-tool"
+            title={t("actions.openInGithub")}
+            aria-label={t("topRepos.openRepoInGithub", { name: repo.name })}
+          >
+            <ExternalLink aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            onClick={() => onToggleBookmark(repo.name)}
+            className="nd-line dash-tool"
+            style={{ ["--line" as string]: "var(--c-purple)" }}
+            title={
+              isBookmarked
+                ? t("topRepos.bookmarkRemoveAria", { name: shortName })
+                : t("topRepos.bookmarkAddAria", { name: shortName })
+            }
+            aria-label={
+              isBookmarked
+                ? t("topRepos.bookmarkRemoveAria", { name: repo.name })
+                : t("topRepos.bookmarkAddAria", { name: repo.name })
+            }
+          >
+            <Bookmark
+              aria-hidden="true"
+              fill={isBookmarked ? "currentColor" : "none"}
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => onTogglePin(repo.name)}
+            className="nd-line dash-tool"
+            style={{ ["--line" as string]: "var(--c-gold)" }}
+            title={
+              isPinned
+                ? t("topRepos.pinRemoveTitle", { name: shortName })
+                : t("topRepos.pinAddTitle", { name: shortName })
+            }
+            aria-label={
+              isPinned
+                ? t("topRepos.pinRemoveAria", { name: repo.name })
+                : t("topRepos.pinAddAria", { name: repo.name })
+            }
+          >
+            <Pin aria-hidden="true" fill={isPinned ? "currentColor" : "none"} />
+          </button>
         </div>
       </li>
     );
@@ -320,25 +284,6 @@ interface Repo {
   url: string;
   description: string | null;
   languages?: RepoLanguage[];
-}
-
-const LANGUAGE_COLORS: Record<string, string> = {
-  TypeScript: "#3178c6",
-  JavaScript: "#f7df1e",
-  Python: "#3572A5",
-  Go: "#00ADD8",
-  Rust: "#dea584",
-  Java: "#b07219",
-  CSS: "#563d7c",
-  HTML: "#e34c26",
-  Ruby: "#701516",
-  Shell: "#89e051",
-};
-
-const FALLBACK_LANGUAGE_COLOR = "#6b7280";
-
-function getLanguageColor(name: string): string {
-  return LANGUAGE_COLORS[name] ?? FALLBACK_LANGUAGE_COLOR;
 }
 
 function getVisibleLanguages(
@@ -612,46 +557,49 @@ export default function TopRepos() {
     bookmarkedRepos,
   ]);
 
+  const sortIcon = (column: "commits" | "name") => {
+    const Icon =
+      sortColumn !== column
+        ? ArrowUpDown
+        : sortDirection === "asc"
+          ? ArrowUp
+          : ArrowDown;
+    return <Icon className="h-5 w-5" aria-hidden="true" />;
+  };
+
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
+    <Widget
+      title={
+        !loading && repos.length > 0
+          ? t("topRepos.titleWithCount", {
+              count: numberFormat.format(repos.length),
+            })
+          : t("topRepos.title")
+      }
+      tone="var(--c-cyan)"
+      controls={
+        <span className="nd-line nd-chip dash-select">
+          <select
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
+            aria-label={t("topRepos.timeRangeAria")}
+          >
+            <option value={7}>{t("actions.timeRanges.last7d")}</option>
+            <option value={30}>{t("actions.timeRanges.last30d")}</option>
+            <option value={90}>{t("actions.timeRanges.last90d")}</option>
+          </select>
+        </span>
+      }
+    >
       {partialReason && (
-        <p
-          role="status"
-          className="mb-3 text-xs text-[var(--muted-foreground)]"
-        >
+        <p role="status" className="nd-note mb-5">
           {t("topRepos.partialHistoryNotice", { reason: partialReason })}
         </p>
       )}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <SectionHeader
-            title={
-              !loading && repos.length > 0
-                ? t("topRepos.titleWithCount", {
-                    count: numberFormat.format(repos.length),
-                  })
-                : t("topRepos.title")
-            }
-          />
-
-          {pinError && (
-            <p className="text-xs text-[var(--destructive)]">{pinError}</p>
-          )}
-        </div>
-        <select
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-          aria-label={t("topRepos.timeRangeAria")}
-          className={`${nativeSelectClass} px-2 py-1 text-sm`}
-        >
-          <option value={7}>{t("actions.timeRanges.last7d")}</option>
-          <option value={30}>{t("actions.timeRanges.last30d")}</option>
-          <option value={90}>{t("actions.timeRanges.last90d")}</option>
-        </select>
-      </div>
+      {pinError && <p className="dash-alert">{pinError}</p>}
 
       <div
-        className={`${arcadeTabGroupClass} mb-4`}
+        className="dash-choice mb-6"
         role="group"
         aria-label={t("topRepos.filterTabsAria")}
       >
@@ -659,7 +607,7 @@ export default function TopRepos() {
           type="button"
           onClick={() => setActiveTab("all")}
           aria-pressed={activeTab === "all"}
-          className={arcadeTabClass(activeTab === "all")}
+          className="nd-line nd-chip"
         >
           {t("actions.allRecommended")}
         </button>
@@ -667,173 +615,122 @@ export default function TopRepos() {
           type="button"
           onClick={() => setActiveTab("saved")}
           aria-pressed={activeTab === "saved"}
-          className={arcadeTabClass(activeTab === "saved")}
+          className="nd-line nd-chip"
         >
           <span>{t("actions.savedProjects")}</span>
-          {bookmarkedRepos.length > 0 && (
-            <span className="bg-[var(--accent)] px-1.5 py-0.5 text-[10px] text-white">
-              {bookmarkedRepos.length}
-            </span>
-          )}
+          {bookmarkedRepos.length > 0 && <b>{bookmarkedRepos.length}</b>}
         </button>
       </div>
 
       {loading ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          className="space-y-5 mt-4"
-        >
+        <div role="status" aria-live="polite" aria-busy="true">
           <span className="sr-only">{t("topRepos.loading")}</span>
-          <div aria-hidden="true" className="space-y-5">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <div key={i}>
-                <div className="flex items-center justify-between mb-2">
-                  <SkeletonBlock className="h-4 w-1/3" />
-                  <SkeletonBlock className="h-4 w-16" />
-                </div>
-                <SkeletonBlock className="h-1.5 w-full" />
-              </div>
-            ))}
-          </div>
+          <div aria-hidden="true" className="dash-wait h-96" />
         </div>
       ) : error ? (
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={fetchRepos}
-            className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
-          >
-            {t("actions.tryAgain")}
-          </button>
-        </div>
+        <WidgetMessage
+          error
+          action={
+            <button
+              type="button"
+              onClick={fetchRepos}
+              className="nd-line nd-chip"
+            >
+              {t("actions.tryAgain")}
+            </button>
+          }
+        >
+          {error}
+        </WidgetMessage>
       ) : repos.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-10 text-center">
-          <div className="mb-3 text-4xl">📦</div>
-
-          <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
-            {t("topRepos.noReposFound")}
-          </h3>
-
-          <p className="mt-2 max-w-sm text-sm text-[var(--muted-foreground)]">
-            {t("topRepos.noReposFoundDesc")}
-          </p>
-
-          <a
-            href="https://github.com/new"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-flex rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--control)]"
-          >
-            {t("actions.createRepository")}
-          </a>
-        </div>
+        <WidgetMessage
+          action={
+            <a
+              href="https://github.com/new"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nd-btn nd-btn-alt"
+              style={{ ["--line" as string]: "var(--c-cyan)" }}
+            >
+              {t("actions.createRepository")}
+            </a>
+          }
+        >
+          <h3 className="nd-h3">{t("topRepos.noReposFound")}</h3>
+          <p className="mt-2">{t("topRepos.noReposFoundDesc")}</p>
+        </WidgetMessage>
       ) : (
         <>
-          <div className="relative mb-4">
-            <Search
-              className="absolute left-3 top-2.5 h-4 w-4 text-[var(--muted-foreground)]"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("topRepos.searchPlaceholder")}
-              aria-label={t("topRepos.searchAria")}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--control)] px-9 py-1.5 pr-10 text-sm text-[var(--card-foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
-            />
-            {searchQuery.length > 0 && (
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="nd-field dash-search">
+              <Search aria-hidden="true" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t("topRepos.searchPlaceholder")}
+                aria-label={t("topRepos.searchAria")}
+              />
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label={t("actions.clearSearch")}
+                  className="dash-close"
+                >
+                  <X aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <div className="dash-choice">
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--card-foreground)]"
+                onClick={() => handleSort("name")}
+                className="nd-line nd-chip"
+                aria-label={t("topRepos.sortByRepoName")}
               >
-                ✕
+                {t("topRepos.tableHeaderRepo")} {sortIcon("name")}
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => handleSort("commits")}
+                className="nd-line nd-chip"
+                aria-label={t("topRepos.sortByCommitCount")}
+              >
+                {t("topRepos.tableHeaderCommits")} {sortIcon("commits")}
+              </button>
+            </div>
           </div>
-
-          <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] mb-2 px-0">
-            <button
-              type="button"
-              onClick={() => handleSort("name")}
-              className="flex items-center gap-1 hover:text-[var(--card-foreground)] transition-colors"
-              aria-label={t("topRepos.sortByRepoName")}
-            >
-              {t("topRepos.tableHeaderRepo")}
-              <span aria-hidden="true">
-                {sortColumn === "name"
-                  ? sortDirection === "asc"
-                    ? "↑"
-                    : "↓"
-                  : "↕"}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSort("commits")}
-              className="flex items-center gap-1 hover:text-[var(--card-foreground)] transition-colors"
-              aria-label={t("topRepos.sortByCommitCount")}
-            >
-              {t("topRepos.tableHeaderCommits")}
-              <span aria-hidden="true">
-                {sortColumn === "commits"
-                  ? sortDirection === "asc"
-                    ? "↑"
-                    : "↓"
-                  : "↕"}
-              </span>
-            </button>
-          </div>
-          <ul className="space-y-3">
-            {filteredRepos.length === 0 ? (
-              <p className="text-sm text-[var(--muted-foreground)] py-4 text-center">
-                {t("topRepos.noReposMatch")}
-              </p>
-            ) : (
-              filteredRepos.map((repo, idx) => {
-                const isPinned = pinnedRepos.includes(repo.name);
-
-                const barWidth = Math.max(
-                  Math.round((repo.commits / maxCommits) * 100),
-                  4
-                );
-
-                const shortName = repo.name.split("/")[1] ?? repo.name;
-                const health = healthScores[repo.name];
-
-                return (
-                  <RepoItem
-                    key={repo.name}
-                    repo={repo}
-                    idx={idx}
-                    isPinned={isPinned}
-                    isBookmarked={bookmarkedRepos.includes(repo.name)}
-                    barWidth={barWidth}
-                    shortName={shortName}
-                    health={health}
-                    healthLoading={healthLoading}
-                    onSelectActivity={setSelectedRepoForActivity}
-                    onSelectHealth={setActiveHealthRepo}
-                    onTogglePin={togglePin}
-                    onToggleBookmark={handleToggleBookmark}
-                  />
-                );
-              })
-            )}
-          </ul>
+          {filteredRepos.length === 0 ? (
+            <p className="py-6 text-xl">{t("topRepos.noReposMatch")}</p>
+          ) : (
+            <ul className="dash-items">
+              {filteredRepos.map((repo, idx) => (
+                <RepoItem
+                  key={repo.name}
+                  repo={repo}
+                  idx={idx}
+                  isPinned={pinnedRepos.includes(repo.name)}
+                  isBookmarked={bookmarkedRepos.includes(repo.name)}
+                  barWidth={Math.max(
+                    Math.round((repo.commits / maxCommits) * 100),
+                    4
+                  )}
+                  shortName={repo.name.split("/")[1] ?? repo.name}
+                  health={healthScores[repo.name]}
+                  healthLoading={healthLoading}
+                  onSelectActivity={setSelectedRepoForActivity}
+                  onSelectHealth={setActiveHealthRepo}
+                  onTogglePin={togglePin}
+                  onToggleBookmark={handleToggleBookmark}
+                />
+              ))}
+            </ul>
+          )}
         </>
       )}
 
-      {updatedLabel && (
-        <p className="text-xs text-[var(--muted-foreground)] mt-2 text-right">
-          {updatedLabel}
-        </p>
-      )}
+      {updatedLabel && <p className="nd-note mt-4">{updatedLabel}</p>}
 
       {activeHealthRepo && healthScores[activeHealthRepo] && (
         <RepoHealthPanel
@@ -849,6 +746,6 @@ export default function TopRepos() {
         isOpen={!!selectedRepoForActivity}
         onClose={() => setSelectedRepoForActivity(null)}
       />
-    </div>
+    </Widget>
   );
 }

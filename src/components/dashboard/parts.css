@@ -169,3 +169,31 @@
   font-size: 17px;
   font-weight: 600;
 }
+
+/* ── A titled part of a widget ── */
+.dash-part {
+  min-width: 0;
+}
+
+.dash-part__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 18px;
+}
+
+.dash-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(44px, 5vw, 68px);
+}
+
+/* ── A bar in several colours ── */
+.dash-shares {
+  display: flex;
+  height: 40px;
+  background: var(--control-hover);
+  mask: repeating-linear-gradient(90deg, #000 0 16px, transparent 16px 20px);
+}

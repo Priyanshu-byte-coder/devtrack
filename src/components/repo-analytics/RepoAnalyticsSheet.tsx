@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import Link from "@/components/Link";
 import { ExternalLink, HeartPulse, X } from "lucide-react";
@@ -8,8 +8,8 @@ import ContributorStats from "./ContributorStats";
 import { RepoAnalyticsResponse } from "@/lib/repo-analytics-types";
 import { formatDisplayDate } from "@/lib/date-utils";
 import { safeExternalHref } from "@/lib/safe-url";
-import { hudLabelClass } from "@/components/ui/arcade";
-import { SkeletonBlock } from "@/components/WidgetSkeleton";
+import Facts from "@/components/dashboard/Facts";
+import { WidgetMessage } from "@/components/dashboard/Widget";
 
 interface RepoAnalyticsSheetProps {
   repoFullName: string | null;
@@ -19,8 +19,8 @@ interface RepoAnalyticsSheetProps {
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="bg-[var(--control)] p-4">
-      <h4 className={`${hudLabelClass} mb-3`}>{title}</h4>
+    <section className="dash-part">
+      <h4 className="nd-title mb-4">{title}</h4>
       {children}
     </section>
   );
@@ -34,17 +34,11 @@ function CommitTimeline({
   const t = useTranslations("repositories");
   const peak = Math.max(1, ...timeline.map((t) => t.events));
   const total = timeline.reduce((sum, t) => sum + t.events, 0);
-  if (total === 0) {
-    return (
-      <p className="text-sm text-[var(--muted-foreground)]">
-        {t("analyticsSheet.noCommits")}
-      </p>
-    );
-  }
+  if (total === 0) return <p>{t("analyticsSheet.noCommits")}</p>;
   return (
     <div>
       <div
-        className="flex h-28 items-end gap-1 border-b-2 border-[var(--border)]"
+        className="repo-weeks"
         role="img"
         aria-label={t("analyticsSheet.timelineAria", {
           entries: timeline
@@ -58,25 +52,28 @@ function CommitTimeline({
         })}
       >
         {timeline.map((entry) => (
-          <div
+          <i
             key={entry.date}
-            className="flex-1 bg-[var(--accent)]"
+            data-on={entry.events > 0 || undefined}
             title={t("analyticsSheet.weekTitle", {
               date: entry.date,
               count: entry.events,
             })}
             style={{
-              height: `${entry.events > 0 ? Math.max(6, (entry.events / peak) * 100) : 2}%`,
-              opacity: entry.events > 0 ? 1 : 0.25,
+              height: entry.events
+                ? `${Math.max(10, (entry.events / peak) * 100)}%`
+                : undefined,
             }}
           />
         ))}
       </div>
-      <div className="mt-1.5 flex justify-between text-[10px] text-[var(--muted-foreground)]">
+      <div className="mt-2 flex justify-between gap-4">
         <span>{timeline[0]?.date}</span>
-        <span>{t("analyticsSheet.commitsIn12Weeks", { count: total })}</span>
         <span>{timeline.at(-1)?.date}</span>
       </div>
+      <p className="mt-2 font-semibold text-[var(--foreground)]">
+        {t("analyticsSheet.commitsIn12Weeks", { count: total })}
+      </p>
     </div>
   );
 }
@@ -90,16 +87,7 @@ export default function RepoAnalyticsSheet({
   const [data, setData] = useState<RepoAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [shouldRender, setShouldRender] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setShouldRender(true);
-    } else {
-      const timer = setTimeout(() => setShouldRender(false), 300);
-      return () => clearTimeout(timer);
-    }
-  }, [open]);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open || !repoFullName) return;
@@ -132,16 +120,24 @@ export default function RepoAnalyticsSheet({
     };
   }, [open, onClose]);
 
-  if (!shouldRender && !open) return null;
+  // Focus goes into the panel, and back to the button that opened it.
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    return () => opener?.focus?.();
+  }, [open]);
+
+  if (!open) return null;
 
   const overview = data?.overview;
+  const number = (value: number | null) =>
+    value === null ? "—" : Number(value).toLocaleString();
 
   return (
     <>
       <div
-        className={`fixed inset-0 z-40 bg-black/50 transition-opacity duration-300 ${
-          open ? "opacity-100" : "pointer-events-none opacity-0"
-        }`}
+        className="fixed inset-0 z-50 bg-black/75"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -151,176 +147,137 @@ export default function RepoAnalyticsSheet({
         aria-label={t("analyticsSheet.sheetAria", {
           name: repoFullName ?? t("analyticsSheet.repository"),
         })}
-        className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl overflow-y-auto border-l-4 border-[var(--border)] bg-[var(--card)] p-4 transition-transform duration-300 ease-out sm:p-6"
-        style={{ transform: open ? "translateX(0)" : "translateX(100%)" }}
+        className="dash-sheet repo-sheet"
       >
-        <div className="mb-5 flex items-start justify-between gap-4">
+        <div className="mb-7 flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className={hudLabelClass}>{t("analyticsSheet.title")}</p>
-            <h3 className="mt-1 truncate text-lg font-semibold text-[var(--card-foreground)]">
+            <h3 className="nd-h3">{t("analyticsSheet.title")}</h3>
+            <p className="mt-2 break-words text-lg font-semibold text-[var(--foreground)]">
               {repoFullName ?? t("analyticsSheet.repository")}
-            </h3>
+            </p>
             {overview?.description && (
-              <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                {overview.description}
-              </p>
+              <p className="mt-1">{overview.description}</p>
             )}
           </div>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label={t("analyticsSheet.close")}
-            className="shrink-0 border-2 border-[var(--border)] p-1.5 text-[var(--muted-foreground)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            className="dash-close"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X aria-hidden="true" />
           </button>
         </div>
 
         {loading && (
-          <div role="status" aria-busy="true" className="space-y-3">
+          <div role="status" aria-busy="true">
             <span className="sr-only">{t("analyticsSheet.loading")}</span>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[1, 2, 3, 4].map((i) => (
-                <SkeletonBlock key={i} className="h-[72px]" />
-              ))}
-            </div>
-            <SkeletonBlock className="h-40" />
-            <SkeletonBlock className="h-48" />
+            <div aria-hidden="true" className="dash-wait h-96" />
           </div>
         )}
 
-        {error && (
-          <div className="border-2 border-red-500/40 p-4 text-sm text-[var(--card-foreground)]">
-            {error}
-          </div>
-        )}
+        {error && <WidgetMessage error>{error}</WidgetMessage>}
 
         {!loading && data && overview && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {(
-                [
+          <div className="dash-parts !gap-11">
+            <div>
+              <Facts
+                facts={[
                   {
-                    id: "stars",
                     label: t("analyticsSheet.stars"),
-                    value: overview.stars,
-                    color: "#f2c14e",
+                    value: number(overview.stars),
+                    color: "var(--c-gold)",
                   },
                   {
-                    id: "forks",
                     label: t("analyticsSheet.forks"),
-                    value: overview.forks,
-                    color: "#6ba8ff",
+                    value: number(overview.forks),
+                    color: "var(--c-cyan)",
                   },
                   {
-                    id: "openIssues",
                     label: t("analyticsSheet.openIssues"),
-                    value: overview.openIssues,
-                    color: "#fb923c",
+                    value: number(overview.openIssues),
+                    color: "var(--c-orange)",
                   },
                   {
-                    id: "prs",
                     label: t("analyticsSheet.prs"),
-                    value: data.prActivity?.total ?? 0,
-                    color: "#34d399",
+                    value: number(data.prActivity?.total ?? 0),
+                    color: "var(--c-green)",
                   },
-                ] as const
-              ).map(({ id, label, value, color }) => (
-                <div
-                  key={id}
-                  className="stat-cell p-3"
-                  style={{ "--stat-c": color } as CSSProperties}
-                >
-                  <div className={hudLabelClass}>{label}</div>
-                  <div className="stat-value mt-1 text-lg">
-                    {value === null ? "—" : Number(value).toLocaleString()}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)]">
-              <span>{overview.license}</span>
-              <span>
-                {t("analyticsSheet.branch", {
-                  branch: overview.defaultBranch,
-                })}
-              </span>
-              <span>
-                {t("analyticsSheet.created", {
-                  date: formatDisplayDate(overview.createdAt),
-                })}
-              </span>
-              <span>
-                {t("analyticsSheet.updated", {
-                  date: formatDisplayDate(overview.updatedAt),
-                })}
-              </span>
+                ]}
+              />
+              <div className="dash-tags !mt-6">
+                <span>{overview.license}</span>
+                <span>
+                  {t("analyticsSheet.branch", {
+                    branch: overview.defaultBranch,
+                  })}
+                </span>
+                <span>
+                  {t("analyticsSheet.created", {
+                    date: formatDisplayDate(overview.createdAt),
+                  })}
+                </span>
+                <span>
+                  {t("analyticsSheet.updated", {
+                    date: formatDisplayDate(overview.updatedAt),
+                  })}
+                </span>
+              </div>
             </div>
 
             <Panel title={t("analyticsSheet.commitsPerWeek")}>
               {data.statsBuilding ? (
-                <p className="text-sm text-[var(--muted-foreground)]">
-                  {t("analyticsSheet.statsBuilding")}
-                </p>
+                <p>{t("analyticsSheet.statsBuilding")}</p>
               ) : (
                 <CommitTimeline timeline={data.timeline} />
               )}
             </Panel>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Panel title={t("analyticsSheet.languages")}>
-                {data.languageBreakdown.length === 0 ? (
-                  <p className="text-sm text-[var(--muted-foreground)]">
-                    {t("analyticsSheet.noLanguageData")}
-                  </p>
-                ) : (
-                  <>
-                    <div className="flex h-3 overflow-hidden bg-[var(--card)]">
-                      {data.languageBreakdown.map((l) => (
-                        <div
-                          key={l.name}
-                          style={{
-                            width: `${l.percentage}%`,
-                            background: l.color,
-                          }}
-                          title={`${l.name} ${l.percentage}%`}
-                        />
-                      ))}
-                    </div>
-                    <ul className="mt-3 space-y-1.5 text-xs">
-                      {data.languageBreakdown.slice(0, 6).map((l) => (
-                        <li
-                          key={l.name}
-                          className="flex items-center justify-between gap-3"
-                        >
-                          <span className="inline-flex min-w-0 items-center gap-1.5 text-[var(--card-foreground)]">
-                            <span
-                              className="h-2.5 w-2.5 shrink-0"
-                              style={{ background: l.color }}
-                            />
-                            <span className="truncate">{l.name}</span>
-                          </span>
-                          <span className="text-[var(--muted-foreground)]">
-                            {l.percentage}%
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </Panel>
+            <Panel title={t("analyticsSheet.languages")}>
+              {data.languageBreakdown.length === 0 ? (
+                <p>{t("analyticsSheet.noLanguageData")}</p>
+              ) : (
+                <>
+                  <div className="dash-shares">
+                    {data.languageBreakdown.map((l) => (
+                      <div
+                        key={l.name}
+                        style={{
+                          width: `${l.percentage}%`,
+                          background: l.color,
+                        }}
+                        title={`${l.name} ${l.percentage}%`}
+                      />
+                    ))}
+                  </div>
+                  <ul className="repo-langs">
+                    {data.languageBreakdown.slice(0, 6).map((l) => (
+                      <li
+                        key={l.name}
+                        style={{ ["--tone" as string]: l.color }}
+                      >
+                        <i aria-hidden="true" />
+                        <b>{l.percentage}%</b>
+                        <span>{l.name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </Panel>
 
-              <Panel title={t("analyticsSheet.topContributors")}>
-                <ContributorStats
-                  contributors={data.contributors.slice(0, 6)}
-                />
-              </Panel>
-            </div>
+            <Panel title={t("analyticsSheet.topContributors")}>
+              <ContributorStats contributors={data.contributors.slice(0, 6)} />
+            </Panel>
 
-            <div className="flex flex-wrap gap-2">
-              <Link href="/dashboard/repo-health" className="px-btn">
-                <HeartPulse className="h-4 w-4" aria-hidden="true" />
+            <div className="nd-row">
+              <Link
+                href="/dashboard/repo-health"
+                className="nd-btn nd-btn-alt"
+                style={{ ["--line" as string]: "var(--c-red)" }}
+              >
+                <HeartPulse className="h-5 w-5" aria-hidden="true" />
                 {t("analyticsSheet.fullHealthCheck")}
               </Link>
               {repoFullName && (
@@ -328,9 +285,9 @@ export default function RepoAnalyticsSheet({
                   href={safeExternalHref(`https://github.com/${repoFullName}`)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 border-2 border-[var(--border)] px-3 py-2 text-sm text-[var(--card-foreground)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  className="nd-btn nd-btn-alt"
                 >
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  <ExternalLink className="h-5 w-5" aria-hidden="true" />
                   {t("analyticsSheet.openOnGitHub")}
                 </a>
               )}
