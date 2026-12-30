@@ -29,6 +29,11 @@
   scroll-margin-top: 100px;
 }
 
+/* CardStudio.tsx sets this while the studio fills the screen. */
+body[data-studio] .back-to-top {
+  visibility: hidden;
+}
+
 .cs-tabs {
   display: flex;
   gap: 8px;

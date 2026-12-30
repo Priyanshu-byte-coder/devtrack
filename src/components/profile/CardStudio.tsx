@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslations } from "next-intl";
 import { Dices, Download, Lock, QrCode } from "lucide-react";
 import { toast } from "sonner";
+import { borrowBuddy } from "@/components/buddy/flight";
 import Link from "@/components/Link";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
@@ -116,6 +117,31 @@ export default function CardStudio({
     };
   });
   const [downloading, setDownloading] = useState(false);
+
+  // Bit is on the card, and his corner and the back-to-top block are where the
+  // choices are: both step aside while the studio fills the screen.
+  const studio = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let giveBack: (() => void) | null = null;
+    const leave = () => {
+      giveBack?.();
+      giveBack = null;
+      delete document.body.dataset.studio;
+    };
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return leave();
+        giveBack ??= borrowBuddy();
+        document.body.dataset.studio = "";
+      },
+      { rootMargin: "-50% 0px -50% 0px" }
+    );
+    watch.observe(studio.current!);
+    return () => {
+      watch.disconnect();
+      leave();
+    };
+  }, []);
   const { copy, isCopied } = useCopyToClipboard();
 
   const name = formatCardSpec(spec);
@@ -183,7 +209,7 @@ export default function CardStudio({
   };
 
   return (
-    <div className="cs" style={{ "--cs": color } as CSSProperties}>
+    <div ref={studio} className="cs" style={{ "--cs": color } as CSSProperties}>
       <div className="cs-stage" data-shape={size}>
         <div className="cs-screen">
           <CardFrame

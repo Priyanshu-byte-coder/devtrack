@@ -213,7 +213,7 @@ function splitName(name: string, count: number): string[] {
   let nearest = even / 2;
   for (let i = 1; i < name.length - 1; i++) {
     const off = Math.abs(i + 1 - even);
-    if (name[i] === "-" && off < nearest) [at, nearest] = [i + 1, off];
+    if (name[i] === "-" && off <= nearest) [at, nearest] = [i + 1, off];
   }
   return [name.slice(0, at), ...splitName(name.slice(at), count - 1)];
 }

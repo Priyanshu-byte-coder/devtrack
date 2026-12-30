@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import BitCanvas from "@/components/buddy/BitCanvas";
 import type { BuddyPose } from "@/components/buddy/bitStage";
-import { bringBuddyHome, sendBuddyAway } from "@/components/buddy/flight";
+import { borrowBuddy } from "@/components/buddy/flight";
 import PixelSprite from "@/components/buddy/PixelSprite";
 import type { FrameName } from "@/components/buddy/sprites";
 
@@ -29,9 +29,8 @@ export default function Teacher({
   });
 
   useEffect(() => {
-    sendBuddyAway();
     setStage(document.documentElement.classList.contains("stage-on"));
-    return () => void bringBuddyHome();
+    return borrowBuddy();
   }, []);
 
   useEffect(() => {

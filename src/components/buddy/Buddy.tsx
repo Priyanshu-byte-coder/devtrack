@@ -132,14 +132,14 @@ export default function Buddy() {
 
   // Once the scene has scrolled away there's nobody left up there.
   useEffect(() => {
-    if (!away) return;
+    if (!away || trip.borrowed) return;
     const check = () => {
       if (window.scrollY > window.innerHeight * 0.6) bringBuddyHome();
     };
     check();
     window.addEventListener("scroll", check, { passive: true });
     return () => window.removeEventListener("scroll", check);
-  }, [away]);
+  }, [away, trip.borrowed]);
 
   // Coming home: an arc from where the scene let go of him to the corner.
   const wasAway = useRef(false);

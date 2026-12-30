@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getTrip } from "@/components/buddy/flight";
 import CardStudio, { type StudioCard } from "@/components/profile/CardStudio";
 import messages from "../../messages/en.json";
 
@@ -74,6 +75,9 @@ const stat = (name: string) =>
 const press = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
+/** Tells the studio whether it fills the screen. */
+let onScreen: (isIntersecting: boolean) => void;
+
 const writeText = vi.fn();
 const fetchMock = vi.fn();
 
@@ -87,6 +91,16 @@ beforeEach(() => {
     blob: async () => new Blob(["png"]),
   });
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        onScreen = (isIntersecting) => callback([{ isIntersecting }]);
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -163,6 +177,24 @@ describe("share studio", () => {
     );
     expect(preview()).toHaveTextContent("688SCORE312PRS96REVIEWS31BADGES");
     expect(preview()).not.toHaveTextContent("COMMITS");
+  });
+
+  it("clears the corner of the screen while it is in view", () => {
+    const { unmount } = show();
+    expect(getTrip().away).toBe(false);
+
+    onScreen(true);
+    expect(getTrip()).toMatchObject({ away: true, borrowed: true });
+    expect(document.body).toHaveAttribute("data-studio");
+
+    onScreen(false);
+    expect(getTrip().away).toBe(false);
+    expect(document.body).not.toHaveAttribute("data-studio");
+
+    onScreen(true);
+    unmount();
+    expect(getTrip().away).toBe(false);
+    expect(document.body).not.toHaveAttribute("data-studio");
   });
 
   it("remembers the card", () => {

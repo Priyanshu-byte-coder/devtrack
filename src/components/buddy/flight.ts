@@ -14,6 +14,8 @@ interface Trip {
   away: boolean;
   /** Where he took off from. Null when he just turns up in the corner. */
   from: Spot | null;
+  /** Something other than the page's scene has him: scrolling won't bring him. */
+  borrowed?: boolean;
 }
 
 /** Milliseconds from take-off to the corner. */
@@ -53,7 +55,7 @@ export function sendBuddyAway() {
  */
 export function borrowBuddy() {
   if (trip.away) return () => {};
-  sendBuddyAway();
+  update({ away: true, from: null, borrowed: true });
   return () => void bringBuddyHome();
 }
 
