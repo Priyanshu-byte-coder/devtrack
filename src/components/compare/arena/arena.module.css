@@ -1,0 +1,1165 @@
+/* GitHub's own two typefaces. Hubot Sans is drawn for headlines and machines;
+   its zero has a bar through it, so the digits come from Mona Sans. */
+@font-face {
+  font-family: "Hubot Sans";
+  src: url("./fonts/hubot-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Hubot Sans";
+  src: url("./fonts/mona-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+30-39;
+}
+
+@font-face {
+  font-family: "Mona Sans";
+  src: url("./fonts/mona-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+
+/* The page is a night scene in every theme. */
+.arena {
+  --night: rgb(8 15 43);
+  --white: #f4f6ff;
+  --soft: #aab6da;
+  --line: #2b3763;
+  --panel: #111a3a;
+  --ink: #0b1130;
+  --head: "Hubot Sans", "Segoe UI", system-ui, sans-serif;
+  --size: clamp(17px, 0.91vw, 24px);
+  --gutter: clamp(20px, 3.5vw, 72px);
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --bar: 57px;
+  /* The sidebar of a signed-in player makes the page narrower than the window,
+     so the layout follows this box. */
+  container-type: inline-size;
+  background: var(--night);
+  color: var(--white);
+  color-scheme: dark;
+  font:
+    400 var(--size) / 1.5 "Mona Sans",
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+}
+
+.arena b {
+  font-weight: 650;
+}
+
+.arena :focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+
+.hero {
+  --ratio: calc(16 / 9);
+  container-type: size;
+  position: relative;
+  height: calc(100svh - var(--bar));
+  min-height: 640px;
+  overflow: hidden;
+}
+
+/* The picture covers the hero. Everything pinned to it is placed in its own
+   percentages, so it stays on its pillar at any size of window. */
+.scene {
+  --w: max(100cqw, 100cqh * var(--ratio));
+  --h: calc(var(--w) / var(--ratio));
+  --top: calc((100cqh - var(--h)) * 0.3);
+  position: absolute;
+  left: calc((100cqw - var(--w)) * 0.8);
+  top: var(--top);
+  width: var(--w);
+  height: var(--h);
+  transform-origin: 0 0;
+  transition: transform 0.95s cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+.copy,
+.tiers,
+.flag,
+.mark {
+  transition: opacity 0.3s;
+}
+
+/* While a card is open there is only the pillar it came from. */
+.hero[data-open] :is(.copy, .tiers, .flag, .mark) {
+  opacity: 0 !important;
+  transition: opacity 0.2s !important;
+}
+
+.field3d {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+.hero[data-lit] .field3d {
+  opacity: 1;
+}
+
+.field3d canvas,
+.field3d img,
+.still {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
+
+.hero[data-hit] {
+  cursor: pointer;
+}
+
+/* A developer's portrait. */
+.face {
+  display: block;
+  flex: none;
+  width: var(--face, 40px);
+  height: var(--face, 40px);
+  border-radius: 4px;
+  background: var(--panel) center / cover;
+}
+
+/* A flag on a pole, planted on a pillar. */
+.flag {
+  --pole: max(var(--h) * 0.085, 80px);
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  width: 1px;
+  height: 0;
+  opacity: 0;
+}
+
+.flag::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: var(--pole);
+  background: var(--white);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.5s var(--out);
+}
+
+.card {
+  position: absolute;
+  bottom: calc(var(--pole) - 46px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 3px 14px 3px 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 0.94em;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.card b,
+.card small {
+  display: block;
+}
+
+.card small {
+  color: #46527c;
+  font-size: 0.88em;
+}
+
+.arena .flag:focus-visible {
+  outline: none;
+}
+
+.flag:focus-visible .card {
+  outline: 2px solid var(--white);
+  outline-offset: 4px;
+}
+
+.first .card,
+.flag[data-left] .card {
+  right: 0;
+  left: auto;
+  flex-direction: row-reverse;
+  padding: 3px 3px 3px 14px;
+  border-radius: 4px 0 0 4px;
+  text-align: right;
+}
+
+/* Yours reaches out to the side, clear of the names of the tiers. */
+.you {
+  --reach: calc(var(--w) * 0.042);
+}
+
+.you::before {
+  right: 0;
+  left: auto;
+  width: var(--reach);
+  height: 1px;
+  transform: scaleX(0);
+  transform-origin: right;
+}
+
+.you .card {
+  top: -12px;
+  right: var(--reach);
+  bottom: auto;
+  left: auto;
+  border-radius: 4px;
+}
+
+.hero[data-lit] .flag:not(.over),
+.over[data-up] {
+  opacity: 1;
+}
+
+.hero[data-lit] .flag::before {
+  transform: none;
+}
+
+.hero[data-lit] .first,
+.hero[data-lit] .first::before {
+  transition-delay: 1.9s;
+}
+
+.hero[data-lit] .you,
+.hero[data-lit] .you::before {
+  transition-delay: 2.2s;
+}
+
+.over {
+  z-index: 2;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.hero[data-busy] .flag:not(.over, [data-me]) {
+  opacity: 0.25;
+  transition-delay: 0s;
+}
+
+.hero[data-busy] .flag[data-me] {
+  transition-delay: 0s;
+}
+
+.mark {
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  padding-right: 12px;
+  color: #fff3dc;
+  font-weight: 600;
+  opacity: 0;
+  transform: translate(-100%, -50%);
+}
+
+.hero[data-lit] .mark {
+  opacity: 1;
+  transition: opacity 0.8s 1.9s;
+}
+
+/* Each tier is named where its steps begin, and comes on with its light. */
+.tiers li {
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: min(var(--y) * 1%, 100cqh - var(--top) - 34px);
+  opacity: 0;
+  transform: translate(calc(-100% - 1.1vw), -50%);
+  transition: opacity 0.6s calc(0.4s + var(--turn) * 0.26s);
+}
+
+.hero[data-lit] .tiers li {
+  opacity: 1;
+}
+
+.tiers button {
+  padding: 5px 8px;
+  font-size: 0.94em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tiers button > span {
+  margin-left: 4px;
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.tiers button:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* The first show is over: from now on everything answers at once. */
+.hero[data-ready] :is(.flag, .flag::before, .mark, .tiers li) {
+  transition-delay: 0s;
+}
+
+.copy {
+  position: absolute;
+  z-index: 2;
+  top: clamp(44px, 11cqh, 130px);
+  left: var(--gutter);
+}
+
+.copy h1 {
+  max-width: 5em;
+  font: 800 clamp(3.2rem, min(7.6cqw, 16cqh), 10rem) / 0.92 var(--head);
+  font-stretch: 104%;
+  letter-spacing: -0.045em;
+}
+
+.lead {
+  max-width: 27em;
+  margin-top: clamp(16px, 3cqh, 30px);
+  color: var(--soft);
+  font-size: 1.06em;
+  text-wrap: pretty;
+}
+
+.form {
+  display: grid;
+  gap: 10px;
+  width: min(400px, 100%);
+  margin-top: clamp(18px, 3.4cqh, 34px);
+}
+
+.field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.field:focus-within {
+  z-index: 3;
+  box-shadow: inset 0 0 0 2px var(--white);
+}
+
+.field label {
+  flex: none;
+  padding-left: 16px;
+  color: var(--soft);
+}
+
+.field input,
+.ask input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 52px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--white);
+  font: inherit;
+  font-weight: 600;
+}
+
+.arena .field input:focus-visible {
+  outline: none;
+}
+
+.field input::placeholder,
+.ask input::placeholder {
+  color: #8894bd;
+  font-weight: 400;
+  opacity: 1;
+}
+
+.field ul {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  padding: 5px;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 18px 40px rgb(2 4 16 / 0.6);
+}
+
+.field li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.field li:hover,
+.field li[aria-selected="true"] {
+  background: #1e2a57;
+}
+
+.field li img {
+  width: 32px;
+  height: 32px;
+  border-radius: 3px;
+}
+
+.field li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.field li b {
+  margin-left: auto;
+  color: var(--soft);
+  font-weight: 500;
+}
+
+.fightButton {
+  height: 54px;
+  border-radius: 4px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 1.08em;
+  font-weight: 700;
+}
+
+.fightButton:hover,
+.actions .main:hover {
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(244 246 255 / 0.2);
+}
+
+.fightButton:active {
+  transform: translateY(1px);
+}
+
+.hint {
+  color: var(--soft);
+  font-size: 0.92em;
+}
+
+.error {
+  color: #ff9a8b;
+  font-size: 0.94em;
+}
+
+/* ── The card ─────────────────────────────────────────── */
+.dialog {
+  --slot: 108px;
+  position: fixed;
+  inset: 0 auto 0 calc(var(--edge, 0px) + var(--gutter));
+  width: min(500px, 100vw - 2 * var(--gutter));
+  max-width: none;
+  height: fit-content;
+  max-height: none;
+  margin: auto 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  color: var(--white);
+}
+
+.dialog::backdrop {
+  background: none;
+}
+
+.sheet {
+  position: relative;
+  max-height: calc(100svh - 60px);
+  padding: 26px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #35437c transparent;
+  border-radius: 8px;
+  background: #0c1330;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.arena .sheet:focus-visible {
+  outline: none;
+}
+
+.close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  color: var(--soft);
+}
+
+.close:hover {
+  background: var(--panel);
+  color: var(--white);
+}
+
+.sheet header {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--slot);
+  padding: 0 34px 0 calc(var(--slot) + 24px);
+}
+
+.sheet h2 {
+  font: 800 1.62em/1.08 var(--head);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.sheet header p {
+  margin-top: 5px;
+  color: var(--soft);
+}
+
+.score {
+  margin-top: 24px;
+}
+
+.score p {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  color: var(--soft);
+}
+
+.score b {
+  color: var(--white);
+  font: 800 2.7em/1 var(--head);
+  letter-spacing: -0.04em;
+}
+
+.bar {
+  height: 12px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #1a2450;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tier);
+  transform-origin: 0 50%;
+}
+
+.sheet [hidden] {
+  display: none;
+}
+
+/* A fight needs the room, and "next" would walk out of it. */
+.dialog[data-view="fight"] :is(.score, nav) {
+  display: none;
+}
+
+.sheet dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 32px;
+  margin-top: 18px;
+}
+
+.sheet dl div {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 0;
+  border-bottom: 1px solid #1d2856;
+}
+
+.sheet dt {
+  color: var(--soft);
+}
+
+.sheet dd {
+  font-weight: 650;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.actions > * {
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  min-height: 46px;
+  padding: 6px 16px;
+  border-radius: 4px;
+  background: #1a2450;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.actions > *:hover {
+  background: #26336b;
+}
+
+.actions > *:active {
+  transform: translateY(1px);
+}
+
+.actions .main {
+  flex: 1 0 100%;
+  min-height: 52px;
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ask {
+  display: grid;
+  margin-top: 24px;
+}
+
+.ask label {
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+
+.ask input {
+  width: 100%;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.ask .error:not(:empty) {
+  margin-top: 10px;
+}
+
+.sheet nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 18px -12px -14px;
+}
+
+.sheet nav button {
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.sheet nav button:last-child {
+  text-align: right;
+}
+
+.sheet nav button:hover {
+  background: var(--panel);
+}
+
+.sheet nav button[disabled] {
+  visibility: hidden;
+}
+
+.sheet nav small {
+  display: block;
+  color: var(--soft);
+  font-size: 0.86em;
+}
+
+.sheet nav b {
+  display: block;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* The duel: both start in the middle and push outwards, a round at a time. */
+.sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.sides p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sides p:last-child {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.sides b {
+  min-width: 0;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.sides .tally {
+  font: 800 1.9em/1 var(--head);
+}
+
+.tally span {
+  display: inline-block;
+  min-width: 0.7em;
+  text-align: center;
+}
+
+.rounds {
+  margin-top: 14px;
+}
+
+.rounds li {
+  display: grid;
+  grid-template-columns: 4.2em 1fr 7em 1fr 4.2em;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  color: var(--soft);
+}
+
+.rounds li > :nth-child(3) {
+  font-size: 0.92em;
+  text-align: center;
+}
+
+.rounds li > :last-child {
+  text-align: right;
+}
+
+.rounds li i {
+  display: block;
+  height: 10px;
+  border-radius: 2px;
+  background: #2a366b;
+  transform: scaleX(0);
+  transform-origin: 100% 50%;
+  transition:
+    transform 0.45s var(--out),
+    background 0.2s 0.3s;
+}
+
+.rounds li i:nth-of-type(2) {
+  transform-origin: 0 50%;
+}
+
+.rounds li[data-on] i {
+  transform: scaleX(var(--v));
+}
+
+.rounds li[data-on] i[data-won] {
+  background: var(--c);
+}
+
+.rounds li[data-on] b[data-won] {
+  color: var(--white);
+}
+
+.verdict {
+  min-height: 1.5em;
+  margin-top: 12px;
+  font-weight: 650;
+  text-align: center;
+}
+
+/* The block. It rests where the portrait goes. */
+.slot {
+  position: absolute;
+  top: 26px;
+  left: 26px;
+  width: var(--slot);
+  height: var(--slot);
+  perspective: 900px;
+  pointer-events: none;
+}
+
+.fly,
+.cube {
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.cube {
+  transform: translateZ(calc(var(--slot) / -2)) rotateX(var(--rx, 0deg))
+    rotateY(var(--ry, 0deg));
+  transition: transform 0.25s ease-out;
+}
+
+.cube i {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  backface-visibility: hidden;
+}
+
+.side {
+  background: #1a2450 center / cover;
+  box-shadow: inset 0 0 0 4px var(--tier);
+}
+
+.front {
+  transform: translateZ(calc(var(--slot) / 2));
+}
+
+.right {
+  filter: brightness(0.72);
+  transform: rotateY(90deg) translateZ(calc(var(--slot) / 2));
+}
+
+.back {
+  transform: rotateY(180deg) translateZ(calc(var(--slot) / 2));
+}
+
+.left {
+  filter: brightness(0.72);
+  transform: rotateY(-90deg) translateZ(calc(var(--slot) / 2));
+}
+
+.top {
+  background: var(--tier);
+  box-shadow: 0 0 46px var(--tier);
+  transform: rotateX(90deg) translateZ(calc(var(--slot) / 2));
+}
+
+.base {
+  background: #0a1029;
+  transform: rotateX(-90deg) translateZ(calc(var(--slot) / 2));
+}
+
+/* ── Under the pyramid ────────────────────────────────── */
+.more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 56px clamp(40px, 7vw, 140px);
+  padding: clamp(56px, 8vw, 120px) var(--gutter);
+  border-top: 1px solid var(--line);
+}
+
+.more h2 {
+  font: 800 clamp(1.9rem, 3vw, 3.2rem) / 1 var(--head);
+  letter-spacing: -0.035em;
+}
+
+.more section > p {
+  max-width: 34em;
+  margin-top: 16px;
+  color: var(--soft);
+}
+
+.pairs {
+  margin-top: 26px;
+}
+
+.pairs a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.pairs a > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.pairs a > span:last-child {
+  flex-direction: row-reverse;
+}
+
+.pairs a > span span {
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.pairs a > span:last-child span {
+  text-align: right;
+}
+
+.pairs a > b {
+  color: var(--soft);
+  font: 800 1.1em/1 var(--head);
+}
+
+.pairs a:hover {
+  border-color: var(--white);
+}
+
+.pairs a:hover > b {
+  color: var(--white);
+}
+
+.rules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 36px;
+  margin-top: 26px;
+}
+
+.rules li {
+  display: flex;
+  gap: 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rules b {
+  width: 1.1em;
+  color: var(--soft);
+}
+
+/* In a very wide window the lowest steps are below the edge. */
+@media (min-aspect-ratio: 21/10) {
+  .tiers li:last-child {
+    display: none;
+  }
+}
+
+@media (min-aspect-ratio: 22/10) {
+  .tiers li:nth-last-child(2) {
+    display: none;
+  }
+}
+
+@media (max-width: 1750px) {
+  .form {
+    width: min(350px, 100%);
+  }
+}
+
+/* The squarer the space, the further the pyramid stands from the words. */
+@container (max-aspect-ratio: 42/25) {
+  .scene {
+    left: calc((100cqw - var(--w)) * 0.35);
+  }
+}
+
+@container (max-width: 1190px) {
+  .scene {
+    left: calc((100cqw - var(--w)) * 0.1);
+  }
+
+  .form {
+    width: 300px;
+  }
+}
+
+@container (max-width: 1100px) {
+  .hero {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    padding: 34px 0 104px;
+  }
+
+  .copy {
+    position: relative;
+    top: auto;
+    left: auto;
+    order: 1;
+    padding: 0 var(--gutter);
+  }
+
+  .copy h1 {
+    font-size: clamp(3.2rem, 17cqw, 8rem);
+  }
+
+  .form {
+    width: min(480px, 100%);
+  }
+
+  .scene {
+    --w: min(100cqw, 760px);
+    --h: calc(var(--w) * 1.25);
+    --top: 0px;
+    position: relative;
+    top: auto;
+    left: auto;
+    order: 2;
+    align-self: center;
+    margin-top: calc(var(--w) * -0.14);
+  }
+
+  /* The picture fades in from the page's own night. */
+  .field3d {
+    mask-image: linear-gradient(transparent, #000 16% 88%, transparent);
+  }
+
+  .field3d canvas,
+  .field3d img {
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 clamp(0px, 100cqw - 760px, 60px),
+      #000 calc(100% - clamp(0px, 100cqw - 760px, 60px)),
+      transparent
+    );
+  }
+
+  .flag {
+    --pole: calc(var(--w) * 0.17);
+  }
+
+  .you {
+    --reach: calc(var(--w) * 0.05);
+  }
+
+  .you .card {
+    padding: 3px 12px;
+  }
+
+  .you .face {
+    display: none;
+  }
+
+  .hero[data-busy] .flag:not(.over, [data-me]) {
+    opacity: 0;
+  }
+
+  .tiers {
+    position: absolute;
+    inset: 96% var(--gutter) auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    margin-left: -8px;
+  }
+
+  .tiers li {
+    position: static;
+    transform: none;
+  }
+
+  .tiers button {
+    min-height: 32px;
+  }
+
+  .dialog {
+    --slot: 84px;
+    inset: auto 0 0;
+    width: min(560px, 100vw);
+    margin: 0 auto;
+  }
+
+  .sheet {
+    max-height: 72svh;
+    padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius: 12px 12px 0 0;
+  }
+
+  .slot {
+    top: 20px;
+    left: 20px;
+  }
+
+  .sheet header {
+    padding-left: calc(var(--slot) + 18px);
+  }
+
+  .sheet h2 {
+    font-size: 1.36em;
+  }
+
+  .score {
+    margin-top: 16px;
+  }
+
+  .score b {
+    font-size: 2.2em;
+  }
+
+  .sheet dl {
+    gap: 0 20px;
+    margin-top: 10px;
+  }
+
+  .sheet dl div {
+    padding: 6px 0;
+  }
+
+  .actions {
+    margin-top: 16px;
+  }
+
+  .rounds li {
+    grid-template-columns: 3.4em 1fr 5.4em 1fr 3.4em;
+    gap: 6px;
+    font-size: 0.94em;
+  }
+
+  .rounds li > :nth-child(3) {
+    font-size: 0.84em;
+  }
+
+  .sides {
+    --face: 30px;
+    gap: 8px;
+  }
+
+  .sides p {
+    gap: 8px;
+  }
+
+  .more {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .rules {
+    grid-template-columns: 1fr;
+  }
+
+  .pairs a {
+    gap: 10px;
+  }
+
+  .pairs .face {
+    --face: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arena *,
+  .arena *::before,
+  .arena *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+  }
+}
