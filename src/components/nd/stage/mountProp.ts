@@ -58,6 +58,8 @@ export interface Prop {
 }
 
 export interface PropContext {
+  /** Its parent (.nd-stage) can hold HTML labels that follow the object. */
+  canvas: HTMLCanvasElement;
   /** Seeded, so every visit builds the same object. */
   random: () => number;
   reduced: boolean;
@@ -158,6 +160,7 @@ export function mountProp<D>(
   const click: Array<(x: number, y: number) => void> = [];
   const prop = create(
     {
+      canvas,
       random: seededRandom(7),
       reduced,
       light,
