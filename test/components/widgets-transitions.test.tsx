@@ -1,12 +1,19 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import OfflineBanner from "@/components/OfflineBanner";
+import en from "../../messages/en.json";
 
 describe("Widgets and Pages Transitions Audit (Issue #3677 Part 3)", () => {
-  it("renders OfflineBanner with explicit transition-[opacity,transform] when offline", () => {
-    // When navigator.onLine is mocked or banner is rendered
-    const { container } = render(<OfflineBanner />);
+  it("renders OfflineBanner without transition-all when offline", () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <OfflineBanner />
+      </NextIntlClientProvider>
+    );
+    fireEvent(window, new Event("offline"));
+    expect(container.querySelector(".offline-pill")).toBeTruthy();
     expect(container.querySelector(".transition-all")).toBeNull();
   });
 });

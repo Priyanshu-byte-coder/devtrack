@@ -74,8 +74,7 @@ export default async function DashboardPage() {
       {/* Streak warning stays in normal document flow to prevent overlap. */}
       <StreakAtRiskBanner />
 
-      {/* Throttle alerts retain their existing fixed positioning. */}
-      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-40 space-y-2 sm:inset-x-auto sm:right-6 sm:w-[26rem] lg:bottom-6 [&>*]:pointer-events-auto">
+      <div className="throttle-dock">
         <ThrottleBanner />
       </div>
 

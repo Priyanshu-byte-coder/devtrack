@@ -19,8 +19,10 @@ import OfflineBanner from "@/components/OfflineBanner";
 import "./globals.css";
 import "./new-design.css";
 import "@/components/nd/kit.css";
-import { Toaster } from "sonner";
+import "@/components/shell/overlays.css";
+import Toasts from "@/components/shell/Toasts";
 import { NextIntlClientProvider } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { getLocaleDirection } from "@/i18n/config";
 import { getRequestLocale } from "@/i18n/locale";
 import {
@@ -162,6 +164,7 @@ export default async function RootLayout({
 }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const locale = await getRequestLocale();
+  const t = await getTranslations({ locale, namespace: "common" });
   // Only what the shell needs; routes add their own with <IntlScope>.
   const messages = pickMessages(
     await getMessagesForLocale(locale),
@@ -212,17 +215,14 @@ export default async function RootLayout({
         className={`nd ${syne.variable} ${jetbrains.variable} ${pixel.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
         style={locale === "hi" ? HINDI_FONTS : undefined}
       >
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-[var(--accent-foreground)] focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-        >
-          Skip to main content
+        <a href="#main-content" className="skip-link nd-btn">
+          {t("skipToContent")}
         </a>
-        <OfflineBanner />
 
         <div className="flex min-h-screen flex-col">
           <div className="flex-1">
             <NextIntlClientProvider locale={locale} messages={messages}>
+              <OfflineBanner />
               <Providers>
                 <AppNavbar />
                 {/* At least a screen tall, so the footer starts below the
@@ -240,7 +240,7 @@ export default async function RootLayout({
             </NextIntlClientProvider>
           </div>
 
-          <Toaster richColors position="top-right" />
+          <Toasts />
         </div>
         <ClarityScript nonce={nonce} />
         <DeferredVercelMetrics

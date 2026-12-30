@@ -573,38 +573,6 @@
   --line: #fff;
 }
 
-/* ── First-run tour (driver.js) ── */
-.nd .driver-popover.devtrack-tour {
-  max-width: 360px;
-  padding: 22px;
-  box-shadow: 0 0 0 4px var(--c-gold);
-}
-
-.nd .driver-popover.devtrack-tour .driver-popover-title {
-  font: 400 34px / 0.95 var(--font-game);
-  letter-spacing: 0;
-}
-
-.nd
-  .driver-popover.devtrack-tour
-  :is(.driver-popover-description, .driver-popover-progress-text) {
-  font: 500 17px / 1.45 var(--font-body);
-}
-
-.nd .driver-popover.devtrack-tour .driver-popover-footer button {
-  padding: 5px 14px 7px;
-  border: 0;
-  background: var(--control-hover);
-  font: 400 24px / 1 var(--font-game);
-}
-
-.nd
-  .driver-popover.devtrack-tour
-  .driver-popover-footer
-  .driver-popover-next-btn {
-  background: var(--accent);
-}
-
 /* ── Progress: a row of blocks. The bar inside is a <span> with a width. ── */
 .dash-meter {
   height: 30px;
