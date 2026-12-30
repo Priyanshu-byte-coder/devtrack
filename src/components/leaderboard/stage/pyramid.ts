@@ -120,7 +120,7 @@ export function createPillars(count: number) {
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-        float side = .016 + vGlow * .3 * exp(-vDown * 2.6) + vSpill * .22 * exp(-abs(vDown - 1.15) * 2.2);
+        float side = .016 + vGlow * .3 * exp(-max(vDown, 0.) * 2.6) + vSpill * .22 * exp(-abs(vDown - 1.15) * 2.2);
         totalEmissiveRadiance += vColor.rgb * mix(side, .055 + vGlow * 1.7, vTop)
           + vec3(1.) * vTop * vGlow * vGlow * .12;`
       );

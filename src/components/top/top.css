@@ -296,23 +296,8 @@
   color: var(--c);
 }
 
-.nd .tp-hero .nd-btn {
-  background: var(--c);
-  color: #05070f;
-}
-
-.nd .tp-hero .nd-btn:is(:hover, :focus-visible) {
-  background: var(--foreground);
-}
-
 .nd .tp-hero .nd-btn-alt {
-  --line: var(--foreground);
-  background: var(--line);
-  color: var(--foreground);
-}
-
-.nd .tp-hero .nd-btn-alt:is(:hover, :focus-visible) {
-  color: #05070f;
+  --line: var(--c);
 }
 
 .tp-list {
