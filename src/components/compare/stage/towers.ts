@@ -156,6 +156,10 @@ export const createTowers: CreateProp<Fight | undefined> = (
   let wide = true;
   onClick(() => (pulseAt = clock));
 
+  /** Seconds until the last tile has risen into place. */
+  const settledAt = 0.25 + 0.25 + 0.7;
+  let settled = false;
+
   const matrix = new THREE.Matrix4();
   const target = new THREE.Vector3();
   const arm = { left: 0, right: 0 };
@@ -243,16 +247,17 @@ export const createTowers: CreateProp<Fight | undefined> = (
             glow = Math.max(glow, on < 0.45 ? wave * 0.45 : 0, shock);
           }
           tile.glow += (glow - tile.glow) * ease;
+          tower.pillars.glow.setX(i, tile.glow);
+          if (settled) return;
           const start = (1 - tile.floor / FLOORS) * 0.25 + tile.turn * 0.25;
           const rise = easeOut(clamp01((age - start) / 0.7));
           matrix.makeTranslation(tile.x, tile.y - (1 - rise) * TOP, tile.z);
           tower.pillars.mesh.setMatrixAt(i, matrix);
-          tower.pillars.glow.setX(i, tile.glow);
         });
         tower.tiles.forEach((tile, i) =>
           tower.pillars.spill.setX(i, tower.tiles[tile.foot].glow)
         );
-        tower.pillars.mesh.instanceMatrix.needsUpdate = true;
+        tower.pillars.mesh.instanceMatrix.needsUpdate = !settled;
         tower.pillars.glow.needsUpdate = true;
         tower.pillars.spill.needsUpdate = true;
 
@@ -260,6 +265,8 @@ export const createTowers: CreateProp<Fight | undefined> = (
         lamps[s].intensity = 2 + total * 8;
         tower.band.update(t, dt, over && lost ? 0.12 : 0.45 + total * 0.8, age);
       });
+
+      settled = age > settledAt;
 
       /* The referee: points at each round's winner, then lifts their arm. */
       const lifted = { left: 0.1, right: 0.1 };

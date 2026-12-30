@@ -9,6 +9,10 @@ const HEIGHT = 20;
 const EMBERS = 26;
 const LOGS = 6;
 const STONES = 14;
+/** The flame, from its core out. */
+const HOT = new THREE.Color("#ffc93c");
+const WARM = new THREE.Color("#ff8412");
+const COOL = new THREE.Color("#ff4310");
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 4);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -134,10 +138,7 @@ export const createCampfire: CreateProp = ({ random, onClick }) => {
           matrix.compose(position, still, size.setScalar(0.97 * grown))
         );
         const heat = depth - rise * 1.8;
-        flame.mesh.setColorAt(
-          i,
-          color.set(heat > 0.7 ? "#ffc93c" : heat > -0.3 ? "#ff8412" : "#ff4310")
-        );
+        flame.mesh.setColorAt(i, heat > 0.7 ? HOT : heat > -0.3 ? WARM : COOL);
         flame.glow.setX(i, 0.6 + flare * 0.4);
       });
       flame.mesh.instanceMatrix.needsUpdate = true;
