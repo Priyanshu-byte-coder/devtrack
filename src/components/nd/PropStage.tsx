@@ -40,7 +40,6 @@ export default function PropStage<D = undefined>({
         ]);
         if (cancelled || !canvas.current) return;
         dispose = mountProp(canvas.current, create, latest.current.data as D);
-        canvas.current.dataset.ready = "";
       } catch {
         // No WebGL after all, or the chunk didn't load: the page works without.
       }

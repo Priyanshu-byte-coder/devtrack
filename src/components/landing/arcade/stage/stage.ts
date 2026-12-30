@@ -19,6 +19,7 @@ import {
 } from "./formations";
 import { createTapeMaker, type Tape, type TapeOptions } from "./tape";
 import { createTokens } from "./tokens";
+import { compileScene } from "@/components/nd/stage/compileScene";
 import {
   FLOOR,
   createBackdrop,
@@ -1052,16 +1053,31 @@ export function mountStage({
   });
   layout.observe(root);
   if (heroCopy) layout.observe(heroCopy);
-  // Nothing to draw once the footer has replaced the page.
-  const visibility = new IntersectionObserver(([entry]) => {
+  // Nothing to draw once the footer has replaced the page, or until the
+  // graphics driver has built the shaders: drawing earlier freezes the page.
+  let ready = false;
+  let visible = false;
+  let disposed = false;
+  const run = () => {
     cancelAnimationFrame(frameId);
-    if (!entry.isIntersecting) return;
+    if (!ready || !visible) return;
     last = performance.now() / 1000;
     frameId = requestAnimationFrame(frame);
+  };
+  void compileScene(renderer, composer, scene, camera).then(() => {
+    if (disposed) return;
+    ready = true;
+    canvas.dataset.ready = "";
+    run();
+  });
+  const visibility = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    run();
   });
   visibility.observe(root);
 
   return () => {
+    disposed = true;
     abort.abort();
     clearTimeout(resizeTimer);
     cancelAnimationFrame(frameId);

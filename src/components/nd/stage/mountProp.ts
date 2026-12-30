@@ -10,6 +10,7 @@ import {
   createFloor,
   gradeShader,
 } from "@/components/landing/arcade/stage/world";
+import { compileScene } from "./compileScene";
 
 const FOV = 32;
 export const CAMERA_Z = 14;
@@ -277,15 +278,30 @@ export function mountProp<D>(
   place();
   const sizes = new ResizeObserver(place);
   sizes.observe(box);
-  // Off screen there's nothing to draw.
-  const visibility = new IntersectionObserver(([entry]) => {
+  // Off screen there's nothing to draw. The first frame waits until the
+  // graphics driver has built the shaders: drawing earlier freezes the page.
+  let ready = false;
+  let visible = false;
+  let disposed = false;
+  const run = () => {
     cancelAnimationFrame(frameId);
     last = 0;
-    if (entry.isIntersecting) frameId = requestAnimationFrame(frame);
+    if (ready && visible) frameId = requestAnimationFrame(frame);
+  };
+  void compileScene(renderer, composer, scene, camera).then(() => {
+    if (disposed) return;
+    ready = true;
+    canvas.dataset.ready = "";
+    run();
+  });
+  const visibility = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    run();
   });
   visibility.observe(canvas);
 
   return () => {
+    disposed = true;
     abort.abort();
     cancelAnimationFrame(frameId);
     sizes.disconnect();
