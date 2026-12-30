@@ -680,6 +680,23 @@ export function mapToDomains(
 /* ------------------------------------------------------------------ */
 
 /**
+ * The user's commits in a repository. The fetcher samples at most 30 commits
+ * per repository (`commits`) but keeps the real count (`commitCount`), so use
+ * the sample size only when the count is missing.
+ */
+function repoCommitCount(repo: RepositoryData): number {
+  return repo.commitCount ?? repo.commits.length;
+}
+
+/** The same for merged pull requests, which are sampled at 20. */
+function repoMergedPRCount(repo: RepositoryData): number {
+  return (
+    repo.mergedPRCount ??
+    repo.pullRequests.filter((pr) => pr.state === "MERGED").length
+  );
+}
+
+/**
  * Quantify a developer's overall contribution impact from raw data.
  *
  * @param data - Raw GitHub contribution data
@@ -698,9 +715,9 @@ export function scoreContributions(
   const languageCounts = new Map<string, number>();
 
   for (const repo of data.repositories) {
+    totalPRsMerged += repoMergedPRCount(repo);
     for (const pr of repo.pullRequests) {
       if (pr.state === "MERGED") {
-        totalPRsMerged++;
         prCount++;
         prSizeSum += pr.additions + pr.deletions;
         totalAdditions += pr.additions;
@@ -708,8 +725,8 @@ export function scoreContributions(
       }
     }
 
+    totalCommits += repoCommitCount(repo);
     for (const commit of repo.commits) {
-      totalCommits++;
       totalAdditions += commit.additions;
       totalDeletions += commit.deletions;
     }
@@ -837,9 +854,7 @@ function extractContributionHighlights(repo: RepositoryData): string[] {
  * @returns Repository analysis with detected domains and relevance scores
  */
 export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
-  const prsMerged = repo.pullRequests.filter(
-    (p) => p.state === "MERGED"
-  ).length;
+  const prsMerged = repoMergedPRCount(repo);
 
   let totalAdditions = 0;
   let totalDeletions = 0;
@@ -856,7 +871,7 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
 
   // Determine complexity
   let complexity: "low" | "medium" | "high";
-  const commitCount = repo.commitCount ?? repo.commits.length;
+  const commitCount = repoCommitCount(repo);
   if (
     totalLines > 5000 ||
     prsMerged > 10 ||
@@ -911,6 +926,7 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
     prsMerged,
     totalAdditions,
     totalDeletions,
+    partialLines: prsMerged > repo.pullRequests.length,
     relevanceByRole,
     contributionHighlights: extractContributionHighlights(repo),
   };

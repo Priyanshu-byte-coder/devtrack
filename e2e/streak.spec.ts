@@ -171,11 +171,11 @@ test.describe("[Streak E2E]", () => {
       page.getByRole("heading", { level: 1, name: "Activity" })
     ).toBeVisible({ timeout: 30_000 });
 
-    // Wait for the "Commit Streaks" heading to exist in the DOM first.
+    // Wait for the "Streaks" heading to exist in the DOM first.
     // It is absent during the loading skeleton phase, so we must wait for
     // it before attempting to build a scoped locator from it.
     const streakHeading = page
-      .getByRole("heading", { name: "Commit Streaks" })
+      .getByRole("heading", { name: "Streaks", exact: true })
       .first();
     await expect(streakHeading).toBeVisible({ timeout: 15_000 });
 
@@ -184,7 +184,7 @@ test.describe("[Streak E2E]", () => {
     const section = page
       .locator("div.px-frame")
       .filter({
-        has: page.getByRole("heading", { name: "Commit Streaks" }),
+        has: page.getByRole("heading", { name: "Streaks", exact: true }),
       })
       .first();
 

@@ -58,6 +58,18 @@ export function toDateStr(d: Date): string {
 }
 
 /**
+ * Formats a Date as YYYY-MM-DD in the runtime's local timezone, e.g. for the
+ * `min` of an `<input type="date">`, which compares against the user's own
+ * calendar day rather than the UTC one.
+ */
+export function toLocalDateStr(d: Date = new Date()): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * Calculates the number of calendar days between two dates using UTC midnights
  * to avoid DST boundary errors.
  * @throws {Error} If either date is invalid.
@@ -218,51 +230,4 @@ export function areConsecutiveDays(
   const d2 = new Date(date2 + "T12:00:00Z");
   const diffMs = Math.abs(d2.getTime() - d1.getTime());
   return Math.round(diffMs / (1000 * 60 * 60 * 24)) === 1;
-}
-
-/**
- * Calculates streak length from a sorted list of contribution dates (most recent first).
- *
- * @param dates - Array of YYYY-MM-DD strings, most recent first
- * @param userTimezone - IANA timezone string
- */
-export function calculateStreak(
-  dates: string[],
-  userTimezone: string = "UTC"
-): number {
-  if (!dates || dates.length === 0) return 0;
-
-  const today = getLocalDateString(userTimezone);
-  // Compute yesterday properly to preserve the one-day grace period for streaks.
-  // Calling getLocalDateString twice returns the same string; subtract one calendar
-  // day using UTC arithmetic to avoid DST edge cases.
-  const yesterday = (() => {
-    const [year, month, day] = today.split("-").map(Number);
-    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
-      return today;
-    }
-    const prev = new Date(Date.UTC(year, month - 1, day));
-    prev.setUTCDate(prev.getUTCDate() - 1);
-    const yyyy = prev.getUTCFullYear();
-    const mm = String(prev.getUTCMonth() + 1).padStart(2, "0");
-    const dd = String(prev.getUTCDate()).padStart(2, "0");
-    return `${yyyy}-${mm}-${dd}`;
-  })();
-
-  const uniqueDates = [...new Set(dates)].sort().reverse();
-
-  if (uniqueDates[0] !== today && uniqueDates[0] !== yesterday) {
-    return 0;
-  }
-
-  let streak = 1;
-  for (let i = 1; i < uniqueDates.length; i++) {
-    if (areConsecutiveDays(uniqueDates[i], uniqueDates[i - 1], userTimezone)) {
-      streak++;
-    } else {
-      break;
-    }
-  }
-
-  return streak;
 }

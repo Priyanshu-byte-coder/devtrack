@@ -29,10 +29,11 @@ export function buildShareText({
     const level = rank.level ? ` · LV ${rank.level}` : "";
     return `${who} #${rank.rank} of ${rank.total} on the DevTrack global leaderboard 🏆 ${TIER_STYLE[rank.tier].label} tier${level}. Where do you rank?`;
   }
-  const days = `${streak}-day streak`;
+
+  const streakText = streak > 0 ? ` 🔥 ${streak}-day streak` : "";
   return isOwner
-    ? `Tracking my coding on DevTrack 🔥 ${days}. Climb the leaderboard with me:`
-    : `Check out @${username}'s coding stats on DevTrack 🔥 ${days}`;
+    ? `Tracking my coding on DevTrack${streakText}. Climb the leaderboard with me:`
+    : `Check out @${username}'s coding stats on DevTrack${streakText}`;
 }
 
 export type ShareChannel = "x" | "linkedin" | "native" | "copy";

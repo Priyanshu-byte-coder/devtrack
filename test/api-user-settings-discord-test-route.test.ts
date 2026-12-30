@@ -46,7 +46,12 @@ describe("POST /api/user/settings/discord-test", () => {
   });
 
   it.each([
-    ["discordapp.com host", "https://discordapp.com/api/webhooks/123/abc"],
+    ["unsupported subdomain", "https://sub.discord.com/api/webhooks/123/abc"],
+    [
+      "chained canary/ptb subdomain",
+      "https://canary.ptb.discord.com/api/webhooks/123/abc",
+    ],
+    ["http scheme", "http://discord.com/api/webhooks/123/abc"],
     ["extra path after the token", `${VALID_URL}/extra`],
     ["non-numeric webhook id", "https://discord.com/api/webhooks/abc/def"],
     ["not a string", 42],
@@ -69,6 +74,22 @@ describe("POST /api/user/settings/discord-test", () => {
     expect(res.status).toBe(400);
   });
 
+  it("enforces the 4096-byte limit on UTF-8 bytes, not characters", async () => {
+    const json = JSON.stringify({ webhookUrl: VALID_URL, pad: "é" });
+    const spaces = 4096 - new TextEncoder().encode(json).byteLength;
+    const atLimit = json + " ".repeat(spaces);
+    mocks.sendTestNotification.mockResolvedValue(true);
+
+    const accepted = await POST(makeRequest(atLimit));
+    expect(accepted.status).toBe(200);
+    expect(mocks.sendTestNotification).toHaveBeenCalledTimes(1);
+
+    const rejected = await POST(makeRequest(atLimit + " "));
+    expect(rejected.status).toBe(413);
+    expect(await rejected.json()).toEqual({ error: "Request too large" });
+    expect(mocks.sendTestNotification).toHaveBeenCalledTimes(1);
+  });
+
   it("returns 413 when the body is too large", async () => {
     const res = await POST(
       makeRequest({ webhookUrl: VALID_URL, pad: "x".repeat(5000) })
@@ -88,13 +109,21 @@ describe("POST /api/user/settings/discord-test", () => {
     expect(data.error).toBe("Failed to send notification to Discord");
   });
 
-  it("returns success for a valid webhook", async () => {
+  it.each([
+    ["discord.com host", VALID_URL],
+    ["discordapp.com host", "https://discordapp.com/api/webhooks/123/abc"],
+    [
+      "canary.discord.com host",
+      "https://canary.discord.com/api/webhooks/123/abc",
+    ],
+    ["ptb.discord.com host", "https://ptb.discord.com/api/webhooks/123/abc"],
+  ])("returns success for a valid webhook (%s)", async (_label, webhookUrl) => {
     mocks.sendTestNotification.mockResolvedValue(true);
-    const res = await POST(makeRequest({ webhookUrl: VALID_URL }));
+    const res = await POST(makeRequest({ webhookUrl }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true });
     expect(mocks.sendTestNotification).toHaveBeenCalledWith(
-      VALID_URL,
+      webhookUrl,
       "testuser"
     );
   });

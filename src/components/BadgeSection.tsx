@@ -4,6 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import Link from "@/components/Link";
+import { useTranslations } from "next-intl";
 
 interface BadgeSectionProps {
   username: string;
@@ -13,6 +15,7 @@ interface BadgeSectionProps {
  * Badge section component for embedding badges in README
  */
 export default function BadgeSection({ username }: BadgeSectionProps) {
+  const t = useTranslations("common");
   // Relative URLs for preview images — always correct regardless of env vars
   const encodedUsername = encodeURIComponent(username);
   const streakBadgePreviewUrl = `/api/badge/streak-shield?user=${encodedUsername}`;
@@ -66,7 +69,20 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
     openSourceBadgeUrl,
     "opensource-badge"
   );
-  const combinedMarkdown = `${streakMarkdown} ${commitsMarkdown}`;
+  const hallOfFameUrl = baseUrl
+    ? `${baseUrl}/api/badge/hall-of-fame?user=${encodedUsername}`
+    : `/api/badge/hall-of-fame?user=${encodedUsername}`;
+  const hallOfFameMarkdown = linked(
+    "DevTrack Hall of Fame",
+    hallOfFameUrl,
+    "hall-of-fame"
+  );
+  const combinedMarkdown = [
+    rankMarkdown,
+    streakMarkdown,
+    commitsMarkdown,
+    hallOfFameMarkdown,
+  ].join("\n");
   const [toastVisible, setToastVisible] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -104,6 +120,12 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
           Paste a badge into your GitHub profile README. It updates daily and
           links back to this profile.
         </p>
+        <Link
+          href="/guides/github-stats-readme"
+          className="mb-4 inline-block text-sm text-[var(--accent)] underline underline-offset-4"
+        >
+          {t("addBadgesToReadme")}
+        </Link>
 
         <div className="space-y-4">
           {/* Rank badge: the headline one */}
@@ -215,9 +237,16 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
           {/* Combined */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
-              Combined (Both Badges)
+              {t("allBadges")}
             </h3>
             <div className="mb-2 flex flex-wrap gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
+              <img
+                src={rankBadgePreviewUrl}
+                alt="DevTrack rank"
+                height={64}
+                className="h-16 w-auto max-w-none"
+              />
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={streakBadgePreviewUrl}
@@ -232,10 +261,18 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
+              {/* eslint-disable-next-line @next/next/no-img-element -- live SVG card from our own API */}
+              <img
+                src={hallOfFameUrl}
+                alt="DevTrack Hall of Fame"
+                height={64}
+                className="h-16 w-auto max-w-none"
+              />
             </div>
             <CopyableCodeBlock
               code={combinedMarkdown}
               onCopySuccess={showToast}
+              label={t("copyAll")}
             />
           </div>
         </div>
@@ -278,9 +315,11 @@ function Toast({ visible }: { visible: boolean }) {
 function CopyableCodeBlock({
   code,
   onCopySuccess,
+  label = "Copy",
 }: {
   code: string;
   onCopySuccess?: () => void;
+  label?: string;
 }) {
   const { copy, isCopied } = useCopyToClipboard();
 
@@ -304,7 +343,7 @@ function CopyableCodeBlock({
       >
         <CopyFeedback
           copied={isCopied()}
-          label="Copy"
+          label={label}
           iconClassName="h-3 w-3"
           copiedClassName=""
           className="gap-1"

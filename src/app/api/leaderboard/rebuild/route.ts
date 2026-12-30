@@ -3,8 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import {
   buildLeaderboard,
-  CACHE_STALE_SECONDS,
   getLeaderboardCacheKey,
+  LEADERBOARD_KEEP_SECONDS,
   LEADERBOARD_PERIODS,
   setMemoryCachedLeaderboard,
 } from "@/lib/leaderboard";
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       const payload = await buildLeaderboard({ period });
       const cacheKey = getLeaderboardCacheKey(period);
       await invalidateLeaderboardCache(period);
-      await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
+      await cacheSet(cacheKey, payload, LEADERBOARD_KEEP_SECONDS);
       setMemoryCachedLeaderboard(payload, period);
       latestGeneratedAt = payload.generatedAt;
 
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
         try {
           const now = new Date().toISOString();
           const expiresAt = new Date(
-            Date.now() + CACHE_STALE_SECONDS * 1000
+            Date.now() + LEADERBOARD_KEEP_SECONDS * 1000
           ).toISOString();
           await supabaseAdmin.from("leaderboard_cache").upsert(
             {

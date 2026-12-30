@@ -36,8 +36,12 @@ vi.mock("@/lib/github-request", () => ({
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: () => true,
   upstashRateLimitFixedWindow: async () => ({ allowed: true }),
+  upstashRateLimitRefund: async () => {},
 }));
-vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.quota }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.quota,
+  refundAiQuota: vi.fn(),
+}));
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: async (githubId: string) => ({ id: `user-${githubId}` }),
 }));
@@ -67,8 +71,8 @@ declare global {
 }
 
 // The first two of groq.ts's candidate models.
-const PRIMARY = "llama-3.3-70b-versatile";
-const SECOND = "openai/gpt-oss-120b";
+const PRIMARY = "openai/gpt-oss-120b";
+const SECOND = "openai/gpt-oss-20b";
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {

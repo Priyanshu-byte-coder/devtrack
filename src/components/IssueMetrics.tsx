@@ -11,7 +11,9 @@ interface IssueData {
   currentlyOpen: number;
   avgCloseTimeDays: number;
   trend: number;
+  trendAvailable?: boolean;
   mostActiveRepo: string | null;
+  complete?: boolean;
 }
 
 export default function IssueMetrics() {
@@ -82,7 +84,8 @@ export default function IssueMetrics() {
     : [];
 
   const trendLabel =
-    metrics && Number.isFinite(metrics.trend) && metrics.trend !== 0
+    metrics && metrics.trendAvailable !== false &&
+    Number.isFinite(metrics.trend) && metrics.trend !== 0
       ? metrics.trend > 0
         ? t("issueAnalytics.trendMore", {
             count: numberFormat.format(metrics.trend),
@@ -176,6 +179,14 @@ export default function IssueMetrics() {
               </div>
             ))}
           </div>
+          {metrics?.complete === false && (
+            <p
+              role="status"
+              className="text-xs text-[var(--muted-foreground)]"
+            >
+              {t("issueAnalytics.partialResults")}
+            </p>
+          )}
           <div className="flex items-center justify-between gap-3 border border-dashed border-[var(--border)] px-4 py-3 text-sm">
             <span className="shrink-0 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
               {t("issueAnalytics.mostActiveRepo")}

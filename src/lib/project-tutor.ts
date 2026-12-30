@@ -1,4 +1,7 @@
-import type { AppLocale } from "@/i18n/config";
+import type en from "../../messages/en.json";
+import { createTranslator } from "next-intl";
+import { getMessagesForLocale } from "@/i18n/messages";
+import { defaultLocale, type AppLocale } from "@/i18n/config";
 import { aiLanguageInstruction } from "@/lib/ai-language";
 
 /**
@@ -13,7 +16,10 @@ import { aiLanguageInstruction } from "@/lib/ai-language";
  */
 
 import { extractJson } from "@/lib/llm-json";
-import { selectReadmeExcerpt } from "@/lib/readme-retrieval";
+import {
+  selectReadmeExcerpt,
+  selectReadmeOverview,
+} from "@/lib/readme-retrieval";
 import {
   MAX_TURN_CHARS,
   type ChatHistoryMessage,
@@ -34,7 +40,7 @@ const MAX_QUESTION_TEXT_CHARS = 300;
 const MAX_GROUNDED_CONTEXT_CHARS = 8000;
 const MAX_TREE_ENTRIES = 80;
 const MAX_KEY_FILES = 5;
-const MAX_KEY_FILE_EXCERPT_CHARS = 1500;
+export const MAX_KEY_FILE_EXCERPT_CHARS = 1500;
 const MAX_COMMITS = 5;
 const MAX_TREE_ENTRY_CHARS = 200;
 
@@ -138,6 +144,8 @@ export interface GroundedSnapshot {
   fileTree: string[];
   keyFiles: GroundedKeyFile[];
   recentCommits: GroundedCommit[];
+  /** See listSourceFiles. Snapshots stored before this was added lack it. */
+  sourceFiles?: string[];
 }
 
 export interface RepoSnapshot {
@@ -159,12 +167,19 @@ export interface RepoSnapshot {
   recentCommits?: GroundedCommit[];
 }
 
+const README_LABELS = {
+  start: "README (excerpt):",
+  ranked:
+    "README (sections that best match the question; [...] marks skipped text):",
+  overview: "README (opening and main sections, separated by [...]):",
+};
+
 /**
  * `question` is the chat question, when there is one. It picks which README
  * sections fill the README budget (see selectReadmeExcerpt); without it the
- * README's opening is used, so analysis and interview questions, and their
- * stored answers, are unchanged. `earlierQuestions` are the student's
- * previous chat questions, oldest first, so a follow-up keeps its topic.
+ * analysis and the interview questions get the sections they are about (see
+ * selectReadmeOverview). `earlierQuestions` are the student's previous chat
+ * questions, oldest first, so a follow-up keeps its topic.
  */
 export function buildRepoContext(
   repo: RepoSnapshot,
@@ -191,20 +206,20 @@ export function buildRepoContext(
     `Topics: ${topics || "None"}`,
     `Stars: ${Number.isFinite(repo.stars) ? repo.stars : 0}`,
   ];
-  const readme = selectReadmeExcerpt(
-    repo.readme,
-    question,
-    MAX_README_CHARS,
-    earlierQuestions
-  );
+  const readme = question
+    ? selectReadmeExcerpt(
+        repo.readme,
+        question,
+        MAX_README_CHARS,
+        earlierQuestions
+      )
+    : selectReadmeOverview(repo.readme, MAX_README_CHARS);
   sections.push(
-    readme.strategy === "ranked"
-      ? `README (sections that best match the question; [...] marks skipped text):`
-      : `README (excerpt):`,
-    // The opening is sanitised from the full README exactly as before, so
-    // the analysis and questions prompts (and their cache keys) stay the same.
+    README_LABELS[readme.strategy],
+    // The opening is sanitised from the full README exactly as before, so a
+    // README sent by its opening keeps its prompt and its stored answers.
     clean(
-      readme.strategy === "ranked" ? readme.text : repo.readme,
+      readme.strategy === "start" ? repo.readme : readme.text,
       MAX_README_CHARS
     ) || "No README"
   );
@@ -445,14 +460,29 @@ export function parseInterviewQuestions(raw: string): InterviewQuestions {
 const CODE_EXTENSIONS = new Set([
   ".ts",
   ".tsx",
+  ".mts",
+  ".cts",
   ".js",
   ".jsx",
+  ".mjs",
+  ".cjs",
   ".py",
   ".go",
   ".rs",
   ".java",
   ".rb",
   ".php",
+  ".c",
+  ".cc",
+  ".cpp",
+  ".h",
+  ".hpp",
+  ".cs",
+  ".kt",
+  ".swift",
+  ".dart",
+  ".vue",
+  ".svelte",
 ]);
 
 function isCodeFile(path: string): boolean {
@@ -466,6 +496,7 @@ const SKIPPED_DIRECTORIES = new Set([
   "dist",
   ".next",
   "vendor",
+  "build",
 ]);
 
 function isSkippablePath(path: string): boolean {
@@ -473,44 +504,69 @@ function isSkippablePath(path: string): boolean {
   return (
     segments.slice(0, -1).some((dir) => SKIPPED_DIRECTORIES.has(dir)) ||
     path.endsWith(".lock") ||
-    path.endsWith(".min.js") ||
+    /\.min\.[mc]?js$/.test(path) ||
     path.endsWith(".map") ||
-    path.endsWith(".d.ts")
+    /\.d\.[mc]?ts$/.test(path) ||
+    // Written by the WinForms designer, code generators such as Dart's
+    // build_runner, and protobuf compilers, and often larger than the code
+    // people wrote by hand.
+    path.endsWith(".Designer.cs") ||
+    /\.(?:g|gen|generated|freezed|pb)\.\w+$|_pb2?(?:_grpc)?\.\w+$/.test(path)
   );
+}
+
+/** Tests and translations: they say little about how a project works. */
+const SUPPORTING_PATH =
+  /(?:^|\/)(?:__tests__|tests?|specs?|e2e|fixtures|testdata|[\w.-]*Tests?|locales?|i18n|translations)\/|(?:^|[/._-])(?:tests?|spec)\.\w+$|(?:^|\/)test_[^/]*$|Tests?\.\w+$/;
+/** Usually a bundle or a data table, and only an excerpt is ever used. */
+export const LARGE_FILE_BYTES = 100_000;
+/** Keeps the stored snapshot small: about 1 KB for most projects. */
+const MAX_SOURCE_FILES = 500;
+
+/** Source files that aren't generated or vendored, the most telling first. */
+function rankSourceFiles(treePaths: { path: string; size?: number }[]) {
+  return treePaths
+    .filter((e) => isCodeFile(e.path) && !isSkippablePath(e.path))
+    .map(({ path, size = 0 }) => {
+      const isLastResort =
+        SUPPORTING_PATH.test(path) || size > LARGE_FILE_BYTES;
+      const rank = (isLastResort ? 2 : 0) + (path.startsWith("src/") ? 0 : 1);
+      return { path, size, rank, isLastResort };
+    })
+    .sort((a, b) => a.rank - b.rank || b.size - a.size);
 }
 
 /**
  * Picks the key files to ground the tutor in, from a git-tree listing.
  * `package.json` first (it names the real stack and scripts), then the
  * largest source files under `src/`, then other code files — never
- * generated, vendored or lock files. Returns at most MAX_KEY_FILES paths.
+ * generated, vendored or lock files. Tests, translations and very large
+ * files are used only when nothing better is left. Returns at most
+ * MAX_KEY_FILES paths.
  */
 export function selectKeyFiles(
   treePaths: { path: string; size?: number }[]
 ): string[] {
-  const blobs = treePaths.filter((e) => !isSkippablePath(e.path));
-  const picked: string[] = [];
+  return [
+    ...treePaths.filter((e) => e.path === "package.json"),
+    ...rankSourceFiles(treePaths),
+  ]
+    .slice(0, MAX_KEY_FILES)
+    .map((e) => e.path);
+}
 
-  const packageJson = blobs.find((e) => e.path === "package.json");
-  if (packageJson) picked.push(packageJson.path);
-
-  const srcFiles = blobs
-    .filter((e) => e.path.startsWith("src/") && isCodeFile(e.path))
-    .sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
-  for (const file of srcFiles) {
-    if (picked.length >= MAX_KEY_FILES) break;
-    if (!picked.includes(file.path)) picked.push(file.path);
-  }
-
-  const otherCode = blobs
-    .filter((e) => isCodeFile(e.path) && !e.path.startsWith("src/"))
-    .sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
-  for (const file of otherCode) {
-    if (picked.length >= MAX_KEY_FILES) break;
-    if (!picked.includes(file.path)) picked.push(file.path);
-  }
-
-  return picked.slice(0, MAX_KEY_FILES);
+/**
+ * The paths a chat question is compared with, to find the files it is about
+ * (see selectQuestionFiles). Tests, translations and very large files are
+ * left out: they would take the place of the code itself.
+ */
+export function listSourceFiles(
+  treePaths: { path: string; size?: number }[]
+): string[] {
+  return rankSourceFiles(treePaths)
+    .filter((e) => !e.isLastResort)
+    .slice(0, MAX_SOURCE_FILES)
+    .map((e) => e.path);
 }
 
 /**
@@ -549,8 +605,9 @@ export function parseInterviewQuestionsStrict(
     for (const entry of list) {
       if (typeof entry !== "string" || !entry.trim()) return null;
       const question = entry.trim().slice(0, MAX_QUESTION_TEXT_CHARS);
-      if (seen.has(question.toLowerCase())) return null;
-      seen.add(question.toLowerCase());
+      const key = question.toLowerCase().replace(/\s+/g, " ");
+      if (seen.has(key)) return null;
+      seen.add(key);
       questions.push(question);
     }
     result[level] = questions;
@@ -566,45 +623,38 @@ export function parseInterviewQuestionsStrict(
  * the generic FALLBACK_QUESTIONS list. When even the tech stack is
  * unknown, the questions still name the repo and stay honest about that.
  */
-export function buildRepoSpecificFallbackQuestions(
+export async function buildRepoSpecificFallbackQuestions(
   repoName: string,
   techStack: string[],
-  topFile?: string
-): InterviewQuestions {
-  const name = repoName || "this project";
-  const tech = techStack.filter(Boolean);
-  const primaryTech = tech[0] ?? null;
-  const secondaryTech = tech[1] ?? null;
-
-  const techPhrase = primaryTech
-    ? `${primaryTech}${secondaryTech ? ` and ${secondaryTech}` : ""}`
-    : null;
-
+  topFile?: string,
+  locale: AppLocale = defaultLocale
+): Promise<InterviewQuestions> {
+  const t = createTranslator({
+    locale,
+    messages: (await getMessagesForLocale(locale)) as Pick<
+      typeof en,
+      "projectTutor"
+    >,
+    namespace: "projectTutor.fallbackQuestions",
+  });
+  const name = repoName || t("project");
+  const [tech, second] = techStack.filter(Boolean);
+  const stack = second ? t("pair", { tech, second }) : tech;
   return {
     easy: [
-      `What does ${name} do, and what problem does it solve?`,
-      primaryTech
-        ? `What is ${primaryTech} used for in ${name}?`
-        : `What is the main entry point of ${name}, based on its file tree?`,
-      `How would you get ${name} running on a new machine, based on its README?`,
+      t("purpose", { name }),
+      tech ? t("technology", { name, tech }) : t("entry", { name }),
+      t("setup", { name }),
     ],
     medium: [
-      topFile
-        ? `How is ${topFile} structured in ${name}, and what does it own?`
-        : `How is the codebase of ${name} organised, based on its file tree?`,
-      techPhrase
-        ? `How do ${techPhrase} fit together in ${name}?`
-        : `Which parts of ${name} depend on each other, and why?`,
-      `What is the most important design decision in ${name}, and what tradeoff did it involve?`,
+      topFile ? t("file", { name, topFile }) : t("structure", { name }),
+      stack ? t("stack", { name, stack }) : t("dependencies", { name }),
+      t("design", { name }),
     ],
     advanced: [
-      primaryTech
-        ? `How would you scale ${name}'s use of ${primaryTech} if its usage grew 10x?`
-        : `How would you scale ${name} if its usage grew 10x?`,
-      primaryTech
-        ? `How would you secure ${name}'s use of ${primaryTech}?`
-        : `What are the main failure modes in ${name}, and how would you handle them?`,
-      `What would you change in ${name} to make it easier to maintain?`,
+      tech ? t("scaleTech", { name, tech }) : t("scale", { name }),
+      tech ? t("secure", { name, tech }) : t("failures", { name }),
+      t("maintain", { name }),
     ],
   };
 }

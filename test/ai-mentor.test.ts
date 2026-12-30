@@ -75,6 +75,25 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "low-consistency")).toBe(false);
     });
 
+    it("counts consistency days in the user's local calendar", () => {
+      const metrics = createBaseMetrics();
+      metrics.commits = [
+        { date: "2026-11-16", count: 1 },
+        { date: "2026-11-17", count: 1 },
+        { date: "2026-12-16", count: 1 },
+        { date: "2026-12-17", count: 1 },
+      ];
+
+      const insights = analyzePatterns(
+        metrics,
+        new Date("2026-12-15T20:00:00Z"),
+        "Asia/Kolkata"
+      );
+
+      const consistency = insights.find((insight) => insight.id === "low-consistency");
+      expect(consistency?.params).toEqual({ activeDays: 2 });
+    });
+
     it("counts active days in the last 30 calendar days, not the last 30 entries", () => {
       // The contributions API only returns days that had commits. 30 active
       // days spread every third day over 90 days is ~10 in the last 30.
@@ -247,6 +266,30 @@ describe("ai-mentor utility functions", () => {
       expect(trend.direction).toBe("down");
       expect(trend.percentage).toBe(80);
     });
+
+    it.each([
+      [8, 1, 13],
+      [200, 1, 1],
+      [40, 23, 58], // 23 / 40 * 100 falls just short of 57.5.
+    ])("rounds %i ± %i commits symmetrically", (base, delta, percentage) => {
+      const trend = (count: number) =>
+        computeTrends(
+          {
+            commits: [
+              { date: "2026-05-01", count: base },
+              { date: "2026-05-02", count },
+            ],
+            prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+            streak: { current: 0, longest: 0, activeDays: 0 },
+            repos: [],
+          },
+          now
+        );
+
+      expect(trend(base - delta)).toEqual({ direction: "down", percentage });
+      expect(trend(base + delta)).toEqual({ direction: "up", percentage });
+    });
+
     it("flags a trend that starts from zero instead of reporting +0%", () => {
       const metrics: DeveloperMetrics = {
         commits: [
@@ -312,6 +355,26 @@ describe("ai-mentor utility functions", () => {
         direction: "up",
         percentage: 0,
       });
+    });
+
+    it("includes today's local commits when their date is ahead of UTC", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-10-20", count: 1 },
+          { date: "2026-12-16", count: 1 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      const trend = computeTrends(
+        metrics,
+        new Date("2026-12-15T20:00:00Z"),
+        "Asia/Kolkata"
+      );
+
+      expect(trend).toEqual({ direction: "up", percentage: 0 });
     });
 
     it("does not flag fromZero when both periods are empty", () => {

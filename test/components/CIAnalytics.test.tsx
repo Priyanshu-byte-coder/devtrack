@@ -1,11 +1,21 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../messages/en.json";
 import esMessages from "../../messages/es.json";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import CIAnalytics from "../../src/components/CIAnalytics";
+import {
+  GitHubRateLimitError,
+  githubRateLimitResponse,
+} from "../../src/lib/github-rate-limit";
 
 vi.mock("@/components/AccountContext", () => ({
   useAccount: () => ({ selectedAccount: null }),
@@ -65,7 +75,9 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
   it("lays the stat tiles out like Issue analytics (2 cols, 4 on sm+)", async () => {
     const { container } = renderWithIntl(<CIAnalytics />);
     await waitFor(() => expect(screen.getByText("Success Rate")).toBeVisible());
-    const grid = container.querySelector(".grid.grid-cols-2.gap-3.sm\\:grid-cols-4");
+    const grid = container.querySelector(
+      ".grid.grid-cols-2.gap-3.sm\\:grid-cols-4"
+    );
     expect(grid).not.toBeNull();
   });
 
@@ -160,7 +172,7 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
     });
   });
 
-  it("renders error message on non-OK response and handles 403 rate limit", async () => {
+  it("renders error message on non-OK response and handles a GitHub rate limit", async () => {
     global.fetch = vi.fn().mockResolvedValueOnce({
       status: 500,
       ok: false,
@@ -177,12 +189,13 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
       ).toBeInTheDocument();
     });
 
-    const futureReset = Math.floor(Date.now() / 1000) + 600;
-    global.fetch = vi.fn().mockResolvedValueOnce({
-      status: 403,
-      ok: false,
-      headers: { get: (name: string) => (name === "X-RateLimit-Reset" ? String(futureReset) : null) },
-    }) as any;
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        githubRateLimitResponse(
+          new GitHubRateLimitError(new Date(Date.now() + 600_000))
+        )
+      ) as any;
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
 

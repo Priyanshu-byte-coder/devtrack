@@ -45,6 +45,7 @@ interface AccountFixture {
   }>;
   thisMonth: number;
   lastMonth: number;
+  totalCount?: number;
 }
 
 function jsonResponse(
@@ -135,7 +136,11 @@ function installAccountFetchMock(
       }
 
       if (url.includes("per_page=100")) {
-        return jsonResponse({ items: fixture.items });
+        return jsonResponse({
+          items: fixture.items,
+          total_count: fixture.totalCount ?? fixture.items.length,
+          incomplete_results: false,
+        });
       }
       // Last month uses a bounded `..` range; this month uses `created:>=`
       if (url.includes("..")) {
@@ -422,6 +427,8 @@ describe("GET /api/metrics/issues", () => {
       avgCloseTimeDays: 4,
       trend: -1,
       mostActiveRepo: "api",
+      complete: false,
+      partialReason: "Issue metrics loaded for 2 of 3 linked accounts",
     });
   });
 

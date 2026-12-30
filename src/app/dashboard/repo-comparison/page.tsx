@@ -1,5 +1,6 @@
 "use client";
 
+import { openIssueCountUrl, readOpenIssueCount } from "@/lib/open-issue-count";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "next-intl";
@@ -12,6 +13,14 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
+type RepoComparisonRow = {
+  name: string;
+  stars: number;
+  forks: number;
+  watchers: number;
+  issues: number | null;
+};
+
 export default function RepoComparisonPage() {
   const t = useTranslations("repoComparison");
   const locale = useLocale();
@@ -19,7 +28,8 @@ export default function RepoComparisonPage() {
 
   const [input, setInput] = useState("");
   const [repos, setRepos] = useState<string[]>([]);
-  const [repoData, setRepoData] = useState<any[]>([]);
+  const [repoData, setRepoData] = useState<RepoComparisonRow[]>([]);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const chartData = repoData?.length
     ? repoData.map((repo) => ({
         name: repo.name.split("/")[1],
@@ -51,7 +61,8 @@ export default function RepoComparisonPage() {
       return;
     }
 
-    if (repos.includes(trimmed)) return;
+    if (repos.some((name) => name.toLowerCase() === trimmed.toLowerCase()))
+      return;
 
     if (repos.length >= 5) {
       toast.error(t("errors.maxRepos"));
@@ -68,15 +79,21 @@ export default function RepoComparisonPage() {
 
       const data = await res.json();
 
-      setRepos([...repos, data.full_name]);
-      setInput("");
+      const name: string = data.full_name;
+      setRepos((current) =>
+        current.length >= 5 ||
+        current.some((repo) => repo.toLowerCase() === name.toLowerCase())
+          ? current
+          : [...current, name]
+      );
+      setInput((current) => (current.trim() === trimmed ? "" : current));
     } catch {
       toast.error(t("errors.networkCheck"));
     }
   };
 
   const removeRepo = (repo: string) => {
-    setRepos(repos.filter((r) => r !== repo));
+    setRepos((current) => current.filter((r) => r !== repo));
   };
 
   const fetchRepoData = async () => {
@@ -87,34 +104,44 @@ export default function RepoComparisonPage() {
 
     setLoading(true);
     setRepoData([]);
+    setUnavailable([]);
 
     try {
-      const results = await Promise.all(
-        repos.map(async (fullName) => {
+      const results = await Promise.allSettled(
+        repos.map(async (fullName): Promise<RepoComparisonRow> => {
           const res = await fetch(`https://api.github.com/repos/${fullName}`);
-
-          if (!res.ok) return null;
+          if (!res.ok) throw new Error("Repository lookup failed");
 
           const data = await res.json();
+          const issuesRes = await fetch(
+            openIssueCountUrl(data.full_name)
+          ).catch(() => null);
+          const issues = issuesRes?.ok
+            ? readOpenIssueCount(await issuesRes.json().catch(() => null))
+            : null;
 
           return {
             name: data.full_name,
             stars: data.stargazers_count,
             forks: data.forks_count,
             watchers: data.subscribers_count,
-            issues: data.open_issues_count,
+            issues,
           };
         })
       );
 
-      setRepoData(
-        results.filter((r): r is NonNullable<typeof r> => r !== null)
-      );
-    } catch {
-      toast.error(t("errors.loadData"));
+      const loaded: RepoComparisonRow[] = [];
+      const failed: string[] = [];
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") loaded.push(result.value);
+        else failed.push(repos[index]);
+      });
+      setRepoData(loaded);
+      setUnavailable(failed);
+      if (loaded.length === 0) toast.error(t("errors.loadData"));
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   return (
@@ -173,6 +200,17 @@ export default function RepoComparisonPage() {
         <div className="text-muted-foreground">{t("emptyState")}</div>
       )}
 
+      {unavailable.length > 0 && (
+        <div role="status" className="text-sm text-muted-foreground">
+          <p>{t("errors.unavailableRepos")}</p>
+          <ul className="list-disc pl-5">
+            {unavailable.map((repo) => (
+              <li key={repo}>{repo}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* RESULTS */}
       {repoData.length > 0 && (
         <div className="border rounded p-4">
@@ -198,7 +236,10 @@ export default function RepoComparisonPage() {
               </p>
               <p>
                 {t("metrics.issues", {
-                  count: numberFormatter.format(repo.issues),
+                  count:
+                    repo.issues === null
+                      ? "—"
+                      : numberFormatter.format(repo.issues),
                 })}
               </p>
             </div>
@@ -216,7 +257,10 @@ export default function RepoComparisonPage() {
             aria-label={t("chartAria")}
           >
             <BarChart data={chartData} aria-label={t("chartAria")}>
-              <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+              <XAxis
+                dataKey="name"
+                tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+              />
               <YAxis />
               <Tooltip />
               <Bar

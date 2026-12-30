@@ -54,10 +54,20 @@ function request(query = "") {
 }
 
 function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
+  return new Response(
+    JSON.stringify(
+      typeof body === "object" &&
+        body !== null &&
+        "items" in body &&
+        Array.isArray(body.items)
+        ? { total_count: body.items.length, ...body }
+        : body
+    ),
+    {
+      status,
+      headers: { "content-type": "application/json" },
+    }
+  );
 }
 
 function commit(repo: string) {

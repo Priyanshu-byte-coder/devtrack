@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { classifyContributions } from "@/lib/cv/cv-classifier";
 import {
   buildGroundingFacts,
   findUngroundedClaims,
 } from "@/lib/cv/cv-grounding";
-import type { ContributionClassification } from "@/types/cv-types";
+import type {
+  ContributionClassification,
+  GitHubContributionData,
+} from "@/types/cv-types";
 
 const facts = buildGroundingFacts({
   techStack: {
@@ -84,18 +88,88 @@ describe("findUngroundedClaims", () => {
     "Migrated scripts to Python 3.11.",
     "Added OAuth 2.0 sign-in and Web3 wallets.",
     "Resolved level 2 issues during Hacktoberfest 2024.",
+    "Resolved level two issues during Hacktoberfest 2024.",
+    "Completed phase two features.",
+    "Built React two components.",
     "Built a one-click deploy flow, one of the first features.",
     "Selected as a GSSoC 2024 contributor.",
+    // Year-shaped numbers before a count unit that still name a time or event.
+    "Merged 12 Hacktoberfest 2024 pull requests.",
+    "Merged 12 pull requests, including GSSoC 2024 PRs.",
+    "Shipped 230 commits in 2024 releases and 1999 before it.",
+    // A time word before the year, and an acronym at the start of a sentence:
+    // each needs its own rule in isYear.
+    "Merged 12 PRs in 2024 open source pull requests.",
+    "GSSoC 2024 PRs: 12 merged.",
     "Merged 10+ pull requests, a lower bound of the real 12.",
   ])("accepts an honest line: %s", (text) => {
     expect(findUngroundedClaims(text, facts)).toEqual([]);
   });
 
+  // Repository descriptions are evidence for a quantity *and its unit*, not
+  // a bag of numbers the model can reuse for unrelated achievements.
   it.each([
+    ["Improved throughput by 300%.", ["300%"]],
+    ["Made processing 300x faster.", ["300x"]],
+    ["Wrote 300 integration tests.", ["300"]],
+    ["Processed 300 transactions.", ["300"]],
+    ["Maintained the application for 300 days.", ["300"]],
+    ["Wrote three hundred integration tests.", ["three hundred"]],
+    ["Used by 300 developers.", []],
+    ["Used by three hundred developers.", []],
+    ["Used by 300+ developers.", []],
+    ["Used by 300 followers.", ["300"]],
+  ])("keeps quoted counts tied to their unit: %s", (text, expected) => {
+    expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+
+  it("rejects merged PR counts used as review counts", () => {
+    expect(findUngroundedClaims("Reviewed 15 pull requests.", facts)).toEqual([
+      "15",
+    ]);
+  });
+
+  it.each([
+    ["Reviewed 15 PRs.", ["15"]],
+    ["Reviewed fifteen pull requests.", ["fifteen"]],
+    ["Reviewed six pull requests.", []],
+    ["Reviewed a total of 15 PRs.", ["15"]],
+    ["15 pull requests were reviewed.", ["15"]],
+    ["6 PRs reviewed.", []],
+    ["6 pull requests reviewed.", []],
+    ["15 PRs reviewed.", ["15"]],
+    ["fifteen PRs reviewed.", ["fifteen"]],
+    ["6 PRs reviewed across 2 repos.", []],
+    ["15 PRs reviewed by maintainers.", []],
+    ["15 pull requests reviewed and merged.", []],
+    ["15 PRs were reviewed by maintainers.", []],
+    ["15 pull requests were reviewed and merged.", []],
+    ["Merged 6 pull requests.", ["6"]],
+    ["Reviewed 6 PRs and merged 12 PRs.", []],
+    ["Merged 12 PRs and reviewed 6 PRs.", []],
+    ["Merged 12 PRs and reviewed 15 PRs.", ["15"]],
+  ])("validates PR and review counts separately: %s", (text, expected) => {
+    expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+
+  it.each([
+    ["Resolved level two hundred issues.", ["two hundred"]],
+    ["Resolved level two-hundred issues.", ["two-hundred"]],
+    ["Shipped React two hundred components.", ["two hundred"]],
+    ["Led level five engineers.", ["five"]],
+    ["Led a team of five engineers.", ["five"]],
+    ["Shipped five new projects.", ["five"]],
     ["Cut page load time by 40%.", ["40%"]],
     ["Cut load time by 40 percent.", ["40 percent"]],
     ["Made the API 3x faster.", ["3x"]],
     ["Scaled the dashboard to 10,000 active users.", ["10,000"]],
+    // Audience and money units were missing, so these claims were never
+    // checked at all (digit and spelled-out forms alike).
+    ["Grew the project to 50,000 followers.", ["50,000"]],
+    ["Reached 2 million views.", ["2"]],
+    ["Project has 900 forks and 400 subscribers.", ["900", "400"]],
+    ["Earned five thousand dollars from the tool.", ["five thousand"]],
+    ["Saved 40,000 rupees in hosting costs.", ["40,000"]],
     ["Merged 45 pull requests.", ["45"]],
     ["Merged 16 pull requests.", ["16"]],
     ["Added 5,000 lines of code.", ["5,000"]],
@@ -120,9 +194,66 @@ describe("findUngroundedClaims", () => {
     ["Maintained port 8080 requests per second.", ["8080"]],
     ["Built React 500 components for internal tools.", ["500"]],
     ["Authored 0 commits and 0 pull requests.", ["0", "0"]],
+    // Counts between 1980 and 2049 used to be skipped as years.
+    ["Added 2040 lines of code.", ["2040"]],
+    ["Merged 2023 pull requests.", ["2023"]],
+    ["Made 1999 commits.", ["1999"]],
+    ["Contributed to 2024 repositories.", ["2024"]],
+    ["Shipped a release with 2040 new lines.", ["2040"]],
     ["Built with 0% downtime for 0 repositories.", ["0%", "0"]],
   ])("flags an invented number: %s", (text, expected) => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+
+  // Spelled-out quantities used to be checked only up to "twenty", so a
+  // larger number written in words was never checked at all, and compounds
+  // were read as their parts ("twenty-five" as twenty and five, not 25).
+  it.each([
+    "Merged fifteen pull requests.",
+    "Authored two hundred thirty commits.",
+    "Grew the dashboard's audience to three hundred developers.",
+    "Added one thousand lines of code.",
+  ])("accepts an honest spelled-out number: %s", (text) => {
+    expect(findUngroundedClaims(text, facts)).toEqual([]);
+  });
+
+  it.each([
+    ["Merged thirty pull requests.", ["thirty"]],
+    ["Merged twenty-five pull requests.", ["twenty-five"]],
+    ["Authored forty five commits.", ["forty five"]],
+    ["Served two hundred fifty users.", ["two hundred fifty"]],
+    ["Served a hundred users.", ["a hundred"]],
+    ["Added two thousand lines of code.", ["two thousand"]],
+    ["Contributed to twenty repositories.", ["twenty"]],
+    ["Merged zero pull requests.", ["zero"]],
+  ])("flags an invented spelled-out number: %s", (text, expected) => {
+    expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+
+  // Three or more describing words before the unit used to hide it, so the
+  // number was never checked.
+  it.each([
+    ["Merged 40 small well tested pull requests.", ["40"]],
+    ["Contributed to 50 major open source projects.", ["50"]],
+    ["Served 10,000 real daily active users.", ["10,000"]],
+    ["Wrote 500 new end-to-end integration tests.", ["500"]],
+    ["Gained 900 loyal long-term paying customers.", ["900"]],
+  ])(
+    "flags an invented number behind several describing words: %s",
+    (text, expected) => {
+      expect(findUngroundedClaims(text, facts)).toEqual(expected);
+    }
+  );
+
+  it.each([
+    "Merged 12 small well tested pull requests.",
+    "Contributed to two major open source projects.",
+    // A function word ends the run: "features" isn't what "one" counts.
+    "Built a one-click deploy flow, one of the first features.",
+    "Shipped 2 apps and served users in production.",
+    "Merged 12 of the first pull requests.",
+  ])("keeps an honest line with a long unit phrase: %s", (text) => {
+    expect(findUngroundedClaims(text, facts)).toEqual([]);
   });
 
   it("allows truthful 0 counts when the underlying metric is 0 while still rejecting 0% or 0 users", () => {
@@ -222,6 +353,21 @@ describe("findUngroundedClaims", () => {
         ratioFacts
       )
     ).toEqual(["70%", "4x", "60", "$60"]);
+
+    // A multiplier must not validate a percentage (or vice versa), and
+    // neither should validate an unrelated count.
+    expect(
+      findUngroundedClaims(
+        "Reduced latency by 3%, sped up queries 60x and wrote 60 tests.",
+        ratioFacts
+      )
+    ).toEqual(["3%", "60x", "60"]);
+    expect(
+      findUngroundedClaims(
+        "Cut build time by 60 percent and made queries 3× faster.",
+        ratioFacts
+      )
+    ).toEqual([]);
   });
 
   describe("net line counts", () => {
@@ -270,6 +416,13 @@ describe("findUngroundedClaims", () => {
       "Grew the codebase by 360 lines net.",
       "Wrote 360 lines of net new code.",
       "Added a net 860 lines across 2 repositories.",
+      "Changed 480 lines, a net gain of three hundred sixty lines.",
+      "Contributed three hundred and sixty net lines.",
+      "Added 420 lines and removed 60 lines.",
+      "Changed 480 lines with net growth of 360 lines.",
+      "Contributed 360 net lines from 420 additions.",
+      "Net 360 lines after 60 deletions.",
+      "Updated the neural net with 420 lines.",
     ])("accepts a count that matches the data: %s", (text) => {
       expect(findUngroundedClaims(text, lineFacts(420, 60))).toEqual([]);
     });
@@ -277,6 +430,11 @@ describe("findUngroundedClaims", () => {
     it.each([
       ["Delivered a net increase of 370 lines of code.", ["370"]],
       ["Delivered a net increase of 290 lines of code.", ["290"]],
+      // Additions, deletions and their sum are all real, but none is the net change.
+      ["A net increase of 420 lines.", ["420"]],
+      ["Contributed 60 net lines.", ["60"]],
+      ["Grew the codebase by 480 lines net.", ["480"]],
+      ["Netting four hundred eighty lines.", ["four hundred eighty"]],
       // Nothing says these are net counts, and 420 lines were added.
       ["Added 360 lines of code.", ["360"]],
       ["Built an ASP.NET API with 360 lines of code.", ["360"]],
@@ -290,6 +448,15 @@ describe("findUngroundedClaims", () => {
     it("accepts a net reduction", () => {
       expect(
         findUngroundedClaims("Cut a net 360 lines of code.", lineFacts(60, 420))
+      ).toEqual([]);
+    });
+
+    it("keeps a zero net change when additions and deletions cancel out", () => {
+      expect(
+        findUngroundedClaims(
+          "Changed 840 lines, 0 net lines.",
+          lineFacts(420, 420)
+        )
       ).toEqual([]);
     });
   });
@@ -338,5 +505,54 @@ describe("findUngroundedClaims", () => {
     expect(
       findUngroundedClaims("Averaged 0 changed lines per pull request.", facts)
     ).toEqual(["0"]);
+  });
+});
+
+describe("commit totals from the classifier", () => {
+  // 400 commits in one repository; the fetcher's sample holds only 30.
+  const data: GitHubContributionData = {
+    user: { login: "octocat", avatarUrl: "", bio: null },
+    repositories: [
+      {
+        name: "app",
+        nameWithOwner: "octocat/app",
+        description: null,
+        url: "https://github.com/octocat/app",
+        stargazerCount: 0,
+        forkCount: 0,
+        isForked: false,
+        languages: ["TypeScript"],
+        topics: [],
+        pullRequests: [],
+        commits: Array.from({ length: 30 }, () => ({
+          message: "feat: update",
+          committedDate: "2026-01-01T00:00:00.000Z",
+          additions: 0,
+          deletions: 0,
+        })),
+        commitCount: 400,
+      },
+    ],
+    contributionStats: {
+      totalCommitContributions: 0,
+      totalPullRequestContributions: 0,
+      totalIssueContributions: 0,
+      totalPullRequestReviewContributions: 0,
+      totalContributions: 0,
+    },
+    fetchedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const commitFacts = buildGroundingFacts(classifyContributions(data));
+
+  it("accepts the user's real commit total", () => {
+    expect(
+      findUngroundedClaims("Made 400 commits to one repository.", commitFacts)
+    ).toEqual([]);
+  });
+
+  it("rejects the size of the fetched sample as the total", () => {
+    expect(
+      findUngroundedClaims("Made 30 commits to one repository.", commitFacts)
+    ).toEqual(["30"]);
   });
 });

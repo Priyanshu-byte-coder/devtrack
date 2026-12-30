@@ -81,6 +81,7 @@ describe("GET /api/metrics/achievements", () => {
     expect(await res.json()).toEqual(achievementsResult);
     expect(mocks.resolveAppUser).toHaveBeenCalledWith("gh-12345", "octocat");
     expect(mocks.syncGitHubAchievementsForUser).toHaveBeenCalledWith({
+      githubId: "gh-12345",
       userId: "user-uuid-1",
       githubLogin: "octocat",
       token: "github-token",

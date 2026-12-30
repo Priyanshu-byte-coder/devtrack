@@ -13,9 +13,14 @@ export const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
  * so the same applies.
  */
 const CANDIDATE_MODELS = [
-  "llama-3.3-70b-versatile",
+  // Groq shut down llama-3.3-70b-versatile and llama-3.1-8b-instant on
+  // 2026-08-16 (https://console.groq.com/docs/deprecations); calls to them
+  // only return model_not_found. These are Groq's listed replacements.
   "openai/gpt-oss-120b",
-  "llama-3.1-8b-instant",
+  "openai/gpt-oss-20b",
+  // A preview model, so last: if Groq retires it, the model_not_found
+  // handling below skips it like any other unavailable model.
+  "qwen/qwen3.8-27b",
 ];
 
 let workingModel: string | null = null;
@@ -69,7 +74,8 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
  * handling and fallbacks.
  *
  * An ok Response that a later model wrote after a temporary failure is
- * marked: isTemporaryFallback() in groq-response.ts says whether to store it.
+ * marked: check isTemporaryFallback() in groq-response.ts, and store such an
+ * answer only briefly.
  * When every candidate fails, the result is the last temporary failure (429,
  * 5xx or network error), not a later "model unavailable". A key that can only
  * use some of the models gets model_not_found from the others on every call,
@@ -127,8 +133,8 @@ export async function groqChatCompletion(
       continue;
     }
     if (!res.ok) return res;
-    // A stand-in for a model that is only briefly unavailable: neither this
-    // module nor any cache should keep relying on it.
+    // A stand-in for a model that is only briefly unavailable: don't make it
+    // the working model, and let callers cache its answer only briefly.
     if (temporaryFailure) return markTemporaryFallback(res);
     workingModel = model;
     return res;

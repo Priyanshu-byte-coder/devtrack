@@ -224,6 +224,7 @@ describe("User Settings API Endpoints", () => {
       expect((await res.json()).public_widgets).toEqual([
         "streak",
         "contributions",
+        "opensource",
       ]);
       expect(mockSingle).toHaveBeenCalledTimes(2);
       expect(mockCacheSet).toHaveBeenCalledOnce();
@@ -235,13 +236,16 @@ describe("User Settings API Endpoints", () => {
         error: { code: "08006", message: "connection dropped" },
       });
 
-      const req = new NextRequest("http://localhost/api/user/settings");
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        headers: { cookie: "devtrack-locale=es" },
+      });
       const res = await GET(req);
 
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({
         error: "Failed to fetch user settings",
       });
+      expect(res.headers.get("set-cookie")).toBeNull();
       expect(mockSingle).toHaveBeenCalledOnce();
       expect(mockCacheSet).not.toHaveBeenCalled();
     });
@@ -256,13 +260,16 @@ describe("User Settings API Endpoints", () => {
         .mockResolvedValueOnce(missingColumn)
         .mockResolvedValueOnce(missingColumn);
 
-      const req = new NextRequest("http://localhost/api/user/settings");
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        headers: { cookie: "devtrack-locale=es" },
+      });
       const res = await GET(req);
 
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({
         error: "Failed to fetch user settings",
       });
+      expect(res.headers.get("set-cookie")).toBeNull();
       expect(mockSingle).toHaveBeenCalledTimes(3);
       expect(mockCacheSet).not.toHaveBeenCalled();
     });
@@ -287,7 +294,7 @@ describe("User Settings API Endpoints", () => {
         bio: "",
         discord_muted_until: null,
         preferred_locale: "en",
-        public_widgets: ["streak", "contributions"],
+        public_widgets: ["streak", "contributions", "opensource"],
         seen_onboarding: false,
       });
     });
@@ -306,6 +313,22 @@ describe("User Settings API Endpoints", () => {
       const res = await GET(req);
       expect(res.status).toBe(200);
       expect((await res.json()).seen_onboarding).toBe(true);
+    });
+
+    it("sets the locale cookie from preferred_locale on successful GET", async () => {
+      const settingsRow = (await mockSingle.getMockImplementation()?.()) as
+        { data: Record<string, unknown> } | undefined;
+      mockSingle.mockResolvedValueOnce({
+        data: { ...(settingsRow?.data ?? {}), preferred_locale: "es" },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings");
+      const res = await GET(req);
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).preferred_locale).toBe("es");
+      expect(res.headers.get("set-cookie")).toContain("devtrack-locale=es");
     });
   });
 
@@ -474,7 +497,7 @@ describe("User Settings API Endpoints", () => {
         bio: "",
         discord_muted_until: null,
         preferred_locale: "en",
-        public_widgets: ["streak", "contributions"],
+        public_widgets: ["streak", "contributions", "opensource"],
       });
 
       // Verify that no database updates were triggered (mockUpdate not called because updates is empty)
@@ -507,7 +530,7 @@ describe("User Settings API Endpoints", () => {
         bio: "",
         discord_muted_until: null,
         preferred_locale: "en",
-        public_widgets: ["streak", "contributions"],
+        public_widgets: ["streak", "contributions", "opensource"],
       });
 
       expect(mockUpdate).toHaveBeenCalledWith({
@@ -516,6 +539,105 @@ describe("User Settings API Endpoints", () => {
         pinned_repos: ["test-user/repo-2", "test-user/repo-3"],
       });
     });
+
+    it("accepts the open-source visibility preference and removes unknown keys", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          public_widgets: ["streak", "opensource", "unknown"],
+        }),
+      });
+
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).public_widgets).toEqual([
+        "streak",
+        "opensource",
+      ]);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        public_widgets: ["streak", "opensource"],
+      });
+    });
+
+    it("returns has_wakatime_key as true after saving a new key", async () => {
+      const settingsRow = (await mockSingle.getMockImplementation()?.()) as
+        { data: Record<string, unknown> } | undefined;
+
+      mockSingle.mockResolvedValue({
+        data: {
+          ...(settingsRow?.data ?? {}),
+          wakatime_api_key_encrypted: null,
+          wakatime_api_key_iv: null,
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          wakatime_api_key: "test-wakatime-key",
+        }),
+      });
+
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        wakatime_api_key_encrypted: "encrypted-val",
+        wakatime_api_key_iv: "iv-val",
+      });
+      expect((await res.json()).has_wakatime_key).toBe(true);
+    });
+
+    it("returns has_wakatime_key as false after clearing the key", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          wakatime_api_key: "",
+        }),
+      });
+
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        wakatime_api_key_encrypted: null,
+        wakatime_api_key_iv: null,
+      });
+      expect((await res.json()).has_wakatime_key).toBe(false);
+    });
+
+    it.each([
+      ["encrypted-key", null],
+      [null, "iv"],
+    ])(
+      "returns has_wakatime_key as false for incomplete stored credentials (%s, %s)",
+      async (encrypted, iv) => {
+        const settingsRow = (await mockSingle.getMockImplementation()?.()) as
+          { data: Record<string, unknown> } | undefined;
+
+        mockSingle.mockResolvedValue({
+          data: {
+            ...(settingsRow?.data ?? {}),
+            wakatime_api_key_encrypted: encrypted,
+            wakatime_api_key_iv: iv,
+          },
+          error: null,
+        });
+
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({}),
+        });
+
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).has_wakatime_key).toBe(false);
+        expect(mockUpdate).not.toHaveBeenCalled();
+      }
+    );
 
     it("echoes cleared fields as null instead of the pre-update value", async () => {
       // Regression: `updates.x ?? stored.x` echoed the stale value for cleared fields.
@@ -565,6 +687,212 @@ describe("User Settings API Endpoints", () => {
       });
     });
 
+    it("sets public_since when leaderboard_opt_in makes a private profile public", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-24T12:00:00.000Z"));
+      try {
+        mockSingle.mockResolvedValue({
+          data: {
+            id: "user-uuid-123",
+            github_login: "test-user",
+            is_public: false,
+            public_since: null,
+            show_weekly_goals: false,
+            leaderboard_opt_in: false,
+            pinned_repos: ["repo-1"],
+            wakatime_api_key_encrypted: "encrypted-key",
+            wakatime_api_key_iv: "iv",
+            weekly_digest_opt_in: false,
+            discord_webhook_url: null,
+            timezone: "UTC",
+            preferred_locale: "en",
+          },
+          error: null,
+        });
+
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ leaderboard_opt_in: true }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({
+          leaderboard_opt_in: true,
+          is_public: true,
+          public_since: "2026-12-24T12:00:00.000Z",
+        });
+        expect(mockUpdate).toHaveBeenCalledWith({
+          leaderboard_opt_in: true,
+          is_public: true,
+          public_since: "2026-12-24T12:00:00.000Z",
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("preserves an existing public_since timestamp when already public and opting into leaderboard", async () => {
+      const existingSince = "2026-01-15T08:30:00.000Z";
+      mockSingle.mockResolvedValue({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: existingSince,
+          show_weekly_goals: false,
+          leaderboard_opt_in: false,
+          pinned_repos: ["repo-1"],
+          wakatime_api_key_encrypted: "encrypted-key",
+          wakatime_api_key_iv: "iv",
+          weekly_digest_opt_in: false,
+          discord_webhook_url: null,
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ leaderboard_opt_in: true }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        leaderboard_opt_in: true,
+        is_public: true,
+        public_since: existingSince,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        leaderboard_opt_in: true,
+        is_public: true,
+      });
+    });
+
+    it("keeps profile public with a valid public_since when is_public is false and leaderboard_opt_in is true for a private profile", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-24T12:30:00.000Z"));
+      try {
+        mockSingle.mockResolvedValue({
+          data: {
+            id: "user-uuid-123",
+            github_login: "test-user",
+            is_public: false,
+            public_since: null,
+            show_weekly_goals: false,
+            leaderboard_opt_in: false,
+            pinned_repos: ["repo-1"],
+            wakatime_api_key_encrypted: "encrypted-key",
+            wakatime_api_key_iv: "iv",
+            weekly_digest_opt_in: false,
+            discord_webhook_url: null,
+            timezone: "UTC",
+            preferred_locale: "en",
+          },
+          error: null,
+        });
+
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ is_public: false, leaderboard_opt_in: true }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({
+          is_public: true,
+          leaderboard_opt_in: true,
+          public_since: "2026-12-24T12:30:00.000Z",
+        });
+        expect(mockUpdate).toHaveBeenCalledWith({
+          is_public: true,
+          public_since: "2026-12-24T12:30:00.000Z",
+          leaderboard_opt_in: true,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("keeps profile public and preserves existing public_since when is_public is false and leaderboard_opt_in is true for an already public profile", async () => {
+      const existingSince = "2026-01-15T08:30:00.000Z";
+      mockSingle.mockResolvedValue({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: existingSince,
+          show_weekly_goals: false,
+          leaderboard_opt_in: false,
+          pinned_repos: ["repo-1"],
+          wakatime_api_key_encrypted: "encrypted-key",
+          wakatime_api_key_iv: "iv",
+          weekly_digest_opt_in: false,
+          discord_webhook_url: null,
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ is_public: false, leaderboard_opt_in: true }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        is_public: true,
+        leaderboard_opt_in: true,
+        public_since: existingSince,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        is_public: true,
+        public_since: existingSince,
+        leaderboard_opt_in: true,
+      });
+    });
+
+    it("clears public_since when is_public is set to false independently", async () => {
+      mockSingle.mockResolvedValue({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: "2026-01-15T08:30:00.000Z",
+          show_weekly_goals: false,
+          leaderboard_opt_in: false,
+          pinned_repos: ["repo-1"],
+          wakatime_api_key_encrypted: "encrypted-key",
+          wakatime_api_key_iv: "iv",
+          weekly_digest_opt_in: false,
+          discord_webhook_url: null,
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ is_public: false }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        is_public: false,
+        public_since: null,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        is_public: false,
+        public_since: null,
+      });
+    });
+
     it("persists preferred locale and sets the locale cookie", async () => {
       const req = new NextRequest("http://localhost/api/user/settings", {
         method: "PATCH",
@@ -600,5 +928,146 @@ describe("User Settings API Endpoints", () => {
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Unsupported locale" });
     });
+
+    it.each([
+      "https://discord.com/api/webhooks/123456789/abc-DEF_123",
+      "https://discordapp.com/api/webhooks/123456789/abc-DEF_123",
+      "https://canary.discord.com/api/webhooks/123456789/abc-DEF_123",
+      "https://ptb.discord.com/api/webhooks/123456789/abc-DEF_123",
+    ])("accepts valid Discord webhook URL %s", async (webhookUrl) => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ discord_webhook_url: webhookUrl }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        discord_webhook_url: webhookUrl,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        discord_webhook_url: webhookUrl,
+      });
+    });
+
+    it.each([null, ""])(
+      "clears discord_webhook_url when given %j",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ discord_webhook_url: value }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ discord_webhook_url: null });
+        expect(mockUpdate).toHaveBeenCalledWith({ discord_webhook_url: null });
+      }
+    );
+
+    it.each([
+      "https://example.com/hook",
+      "https://evil.discord.com/api/webhooks/123456/token",
+      "https://canary.ptb.discord.com/api/webhooks/123456/token",
+      "https://discord.com/api/webhooks/123456/token/",
+      "https://discord.com/api/webhooks/123456/token?wait=true",
+      "https://discord.com/api/webhooks/abc/token",
+      "http://discord.com/api/webhooks/123456/token",
+      "not-a-url",
+      123,
+      true,
+      { url: "https://discord.com/api/webhooks/123456/token" },
+      [],
+    ])(
+      "rejects invalid discord_webhook_url %j before updating the database",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ discord_webhook_url: value }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error: "Invalid Discord Webhook URL",
+        });
+        expect(mockUpdate).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      "not-a-date",
+      "2027-02-29T10:00:00Z",
+      "2027-01-01",
+      "2027-01-01T10:00:00",
+      "2027-01-01T10:00:00+25:00",
+      42,
+      false,
+      {},
+    ])(
+      "rejects invalid discord_muted_until %j before saving any settings",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({
+            discord_muted_until: value,
+            show_weekly_goals: true,
+          }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error: "Invalid Discord mute timestamp",
+        });
+        expect(mockUpdate).not.toHaveBeenCalled();
+        expect(mockCacheDelete).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(["2028-02-29T10:00:00.000Z", "2027-01-01T10:00:00+05:30", null])(
+      "saves discord_muted_until %j",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ discord_muted_until: value }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(mockUpdate).toHaveBeenCalledWith({ discord_muted_until: value });
+        expect(await res.json()).toMatchObject({ discord_muted_until: value });
+      }
+    );
+
+    it.each(["UTC", "Asia/Kolkata"])(
+      "accepts valid IANA timezone %j",
+      async (timezone) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ timezone }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ timezone });
+        expect(mockUpdate).toHaveBeenCalledWith({ timezone });
+      }
+    );
+
+    it.each(["Mars/Olympus", "", "   "])(
+      "rejects invalid timezone %j before updating the database",
+      async (timezone) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ timezone }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid timezone" });
+        expect(mockUpdate).not.toHaveBeenCalled();
+      }
+    );
   });
 });

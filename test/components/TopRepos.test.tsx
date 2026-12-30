@@ -294,6 +294,27 @@ describe("TopRepos", () => {
     expect(createRepoLink).toHaveAttribute("href", "https://github.com/new");
   });
 
+  it("omits the time unit when PR turnaround is unavailable", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/metrics/repo-health")) {
+        return reply(200, {
+          repos: [{
+            ...mockHealth.repos[0],
+            signals: { ...mockHealth.repos[0].signals, avgPrOpenTimeHours: null },
+          }],
+        });
+      }
+      if (url.includes("/api/metrics/repos")) return reply(200, { repos: mockRepos });
+      if (url.includes("/api/user/settings")) return reply(200, { pinned_repos: [] });
+      return reply(404, {});
+    });
+    renderTopRepos();
+    const badge = await screen.findByRole("button", { name: /view health.*alpha-repo/i });
+    expect(badge).toHaveAttribute("title", expect.stringContaining("Avg PR Time: — |"));
+    expect(badge.getAttribute("title")).not.toContain("—h");
+  });
+
   it("renders realistic repository details, languages, and health scores", async () => {
     renderTopRepos();
 

@@ -174,6 +174,14 @@ describe("/api/wrapped route", () => {
     expect(body).toHaveProperty("peakCodingHour");
     expect(body).toHaveProperty("personality");
     expect(body).toHaveProperty("generatedAt");
+    // Series behind the story slides: 2 contributions on Monday 1 January 2024.
+    expect(body.monthlyContributions).toEqual([
+      2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    expect(body.weekdayContributions).toEqual([0, 2, 0, 0, 0, 0, 0]);
+    expect(body.hourCounts).toHaveLength(24);
+    expect(body.dailyLevels).toHaveLength(366);
+    expect(body.dailyLevels).toMatch(/^40+$/);
     expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
     const graphqlCall = mocks.githubRequest.mock.calls.find(([url]) =>
       String(url).includes("/graphql")
@@ -267,6 +275,43 @@ describe("/api/wrapped route", () => {
       { name: "TypeScript", bytes: 4_705_089, percentage: 1.8 },
       { name: "JavaScript", bytes: 197_391, percentage: 0.1 },
     ]);
+    // PLpgSQL and CSS would be 4th and 5th but round to 0%, so they stay off.
+  });
+
+  it("returns up to five languages for the story", async () => {
+    const collection = summaryResponse.data.user.contributionsCollection;
+    const langs = ["Go", "Rust", "Python", "TypeScript", "Ruby", "Lua"];
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse({
+          data: {
+            ...summaryResponse.data,
+            user: {
+              contributionsCollection: {
+                ...collection,
+                commitContributionsByRepository: langs.map((lang, index) => ({
+                  contributions: { totalCount: 60 - index * 10 },
+                  repository: {
+                    nameWithOwner: `alice/${lang.toLowerCase()}`,
+                    isPrivate: false,
+                    languages: {
+                      edges: [{ size: 1_000, node: { name: lang } }],
+                    },
+                  },
+                })),
+              },
+            },
+          },
+        });
+      }
+      return githubResponse({ total_count: 0, items: [] });
+    });
+
+    const body = await (await GET(createRequest())).json();
+
+    expect(body.topLanguages.map((l: { name: string }) => l.name)).toEqual(
+      langs.slice(0, 5)
+    );
   });
 
   it("marks past years partial and identifies sampled repo metrics when >10 repositories exist", async () => {

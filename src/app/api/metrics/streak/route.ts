@@ -1,11 +1,8 @@
-import {
-  fetchCommitStreakDates as fetchActiveDates,
-  loadStreakSettings,
-} from "@/lib/streak-data";
+import { fetchStreakDays, loadStreakSettings } from "@/lib/streak-data";
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { getAllAccounts } from "@/lib/github-accounts";
 import { isMetricsCacheBypassed } from "@/lib/metrics-cache";
@@ -22,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   // Session contains the GitHub OAuth token issued at sign-in.
-  // githubLogin and githubId are both required: login for the Search API query,
+  // githubLogin and githubId are both required: login for the GitHub query,
   // githubId for cache key scoping and multi-account lookups.
   const session = await getServerSession(authOptions);
   if (!session?.accessToken || !session.githubLogin || !session.githubId) {
@@ -57,7 +54,7 @@ export async function GET(req: NextRequest) {
   // No accountId = use the primary signed-in GitHub account.
   if (!parsed.isCombined && !parsed.accountId) {
     try {
-      const activeDates = await fetchActiveDates(
+      const activeDates = await fetchStreakDays(
         session.githubLogin,
         session.accessToken,
         { bypass, userId: session.githubId },
@@ -70,7 +67,10 @@ export async function GET(req: NextRequest) {
       );
 
       if (appUserId && activeDates.complete && streakData.current > 0) {
-        checkAndRecordMilestone(appUserId, streakData.current).catch(() => {});
+        const current = streakData.current;
+        after(() =>
+          checkAndRecordMilestone(appUserId, current).catch(() => {})
+        );
       }
 
       return Response.json({
@@ -81,7 +81,7 @@ export async function GET(req: NextRequest) {
     } catch (error) {
       const limited = githubRateLimitResponse(error);
       if (limited) return limited;
-      // fetchActiveDates throws on GitHub API errors (rate limit, network failure).
+      // fetchStreakDays throws on GitHub API errors (rate limit, network failure).
       // Return 502 so the client shows an error state rather than a false 0-day streak.
       return Response.json({ error: "GitHub API error" }, { status: 502 });
     }
@@ -101,12 +101,11 @@ export async function GET(req: NextRequest) {
       appUserId
     );
 
-    // Each account makes its own Search API call — N accounts = N requests
-    // against the 30 req/min Search API limit. Promise.allSettled is used so
+    // Each account makes its own GitHub request. Promise.allSettled is used so
     // one account's rate limit error doesn't block the other accounts from loading.
     const dateResults = await Promise.allSettled(
       accounts.map((account) =>
-        fetchActiveDates(
+        fetchStreakDays(
           account.githubLogin,
           account.token,
           {
@@ -146,7 +145,8 @@ export async function GET(req: NextRequest) {
     );
 
     if (complete && streakData.current > 0) {
-      checkAndRecordMilestone(appUserId, streakData.current).catch(() => {});
+      const current = streakData.current;
+      after(() => checkAndRecordMilestone(appUserId, current).catch(() => {}));
     }
 
     return Response.json({ ...streakData, complete });
@@ -169,7 +169,9 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const activeDates = await fetchActiveDates(
+    // With an organization selected this counts commit days in its
+    // repositories: the contribution calendar can't be scoped to one.
+    const activeDates = await fetchStreakDays(
       resolved.githubLogin,
       resolved.token,
       {
@@ -177,7 +179,6 @@ export async function GET(req: NextRequest) {
         userId: resolved.githubId,
       },
       timeZone,
-      "all",
       parsed.orgName
     );
     const streakData = calculateStreakFromDates(
@@ -192,7 +193,8 @@ export async function GET(req: NextRequest) {
       resolved.githubId === session.githubId &&
       streakData.current > 0
     ) {
-      checkAndRecordMilestone(appUserId, streakData.current).catch(() => {});
+      const current = streakData.current;
+      after(() => checkAndRecordMilestone(appUserId, current).catch(() => {}));
     }
 
     return Response.json({

@@ -47,6 +47,18 @@ describe("fetchGuestProfile when GitHub struggles", () => {
     );
   });
 
+  it("treats a 200 with a cut-off body as busy, not a crash", async () => {
+    vi.mocked(githubRequest).mockResolvedValue(
+      new Response('{"data":{"user":{"login":"oct', {
+        status: 200,
+        headers: { "x-ratelimit-remaining": "4000" },
+      })
+    );
+    await expect(fetchGuestProfile("octocat")).rejects.toBeInstanceOf(
+      GuestProfileUnavailableError
+    );
+  });
+
   it("treats exceeded resource limits as busy", async () => {
     reply(200, {
       errors: [

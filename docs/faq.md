@@ -5,9 +5,11 @@ Answers to questions new contributors and self-hosters ask most often. For deepe
 ## How do I configure GitHub OAuth?
 
 1. Go to [GitHub → Settings → Developer Settings → OAuth Apps](https://github.com/settings/applications/new) and create a new OAuth App.
-2. Set the **Authorization callback URL** to:
+2. Set the **Authorization callback URLs** to:
    - Local dev: `http://localhost:3000/api/auth/callback/github`
+   - Local dev (secondary GitHub link): `http://localhost:3000/api/auth/link-github/callback`
    - Production: `https://<your-domain>/api/auth/callback/github`
+   - Production (secondary GitHub link): `https://<your-domain>/api/auth/link-github/callback`
 3. Copy the generated **Client ID** and **Client Secret** into `GITHUB_ID` and `GITHUB_SECRET` in `.env.local`.
 4. Make sure `NEXTAUTH_URL` matches the base URL you're running on, and `NEXTAUTH_SECRET` is set (generate one with `openssl rand -base64 32`).
 
@@ -46,7 +48,7 @@ Yes, if your account was created after November 3, 2026: new players start with 
 
 ## I turned the leaderboard on but don't see myself
 
-Your entry appears on the next request after the change. If you still see the old board, hard-refresh the page (Ctrl+Shift+R / Cmd+Shift+R). The rank on your README badge and share card comes from the daily snapshot, so it can lag the live board by up to a day.
+The board is rebuilt by a scheduled job a few times a day, so a new entry shows up within a few hours. Leaving the board takes effect at once. The rank on your README badge and share card comes from the daily snapshot, so it can lag the live board by up to a day.
 
 ## How is the score calculated?
 

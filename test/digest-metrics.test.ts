@@ -21,7 +21,12 @@ vi.mock("@/lib/public-profile-data", () => ({
 }));
 vi.mock("@/lib/github-request", () => ({ githubRequest: mocks.githubRequest }));
 
-import { buildDigestMetrics } from "@/lib/weekly-digest";
+import {
+  buildDigestMetrics,
+  buildDigestMetricsFromBoard,
+  fetchWeeklyOpenedPrs,
+} from "@/lib/weekly-digest";
+import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 
 const week = {
   days: 7,
@@ -43,7 +48,11 @@ beforeEach(() => {
   mocks.repos.mockResolvedValue([{ name: "a/b", commits: 12, url: "u" }]);
   mocks.githubRequest.mockResolvedValue({
     ok: true,
-    json: async () => ({ total_count: 2 }),
+    json: async () => ({
+      data: {
+        user: { contributionsCollection: { totalPullRequestContributions: 2 } },
+      },
+    }),
   });
 });
 
@@ -69,21 +78,36 @@ describe("buildDigestMetrics", () => {
     expect(m.weeklyCommits).toBe(12);
     expect(m.topRepos).toEqual([]);
     expect(m.topLanguages).toEqual([]);
-    expect(m.prsThisWeek).toBe(0);
+    expect(m.prsThisWeek).toBeNull();
   });
 
-  it("uses a partial streak, never reporting longest below current", async () => {
+  it("leaves a failed streak lookup unknown rather than zero", async () => {
+    mocks.streak.mockRejectedValue(new Error("rate limited"));
+
+    const m = await buildDigestMetrics("octocat", "t");
+
+    expect(m.streak).toMatchObject({ current: null, longest: null });
+  });
+
+  it("leaves a streak that couldn't be counted unknown rather than zero", async () => {
+    // No server token: no contribution data to count from.
     mocks.streak.mockResolvedValue({
-      current: 30,
-      longest: 12,
-      lastCommitDate: "2026-11-10",
+      current: 0,
+      longest: 0,
+      lastCommitDate: null,
       complete: false,
-      partialReason: "Request deadline",
+      partialReason: "Streaks need GitHub contribution data",
     });
 
     const m = await buildDigestMetrics("octocat", "t");
 
-    expect(m.streak).toMatchObject({ current: 30, longest: 30 });
+    expect(m.streak).toMatchObject({ current: null, longest: null });
+  });
+
+  it("reads the member's public streak with their id and timezone", async () => {
+    const member = { id: "user-1", timezone: "Asia/Kolkata" };
+    await buildDigestMetrics("octocat", "t", member);
+    expect(mocks.streak).toHaveBeenCalledWith("octocat", member);
   });
 
   it("refuses to report the week's commits when they're incomplete", async () => {
@@ -96,5 +120,45 @@ describe("buildDigestMetrics", () => {
   it("throws when the week's commits can't be fetched", async () => {
     mocks.contributions.mockRejectedValue(new Error("search down"));
     await expect(buildDigestMetrics("octocat", "t")).rejects.toThrow();
+  });
+});
+
+describe("weekly PR contribution counts", () => {
+  it("pins the week start to the supplied build time across UTC midnight", () => {
+    const buildStart = Date.parse("2026-12-16T23:59:59Z");
+    expect(leaderboardWeekStart(buildStart)).toBe("2026-12-10");
+    expect(leaderboardWeekStart(Date.parse("2026-12-17T00:00:01Z"))).toBe("2026-12-11");
+  });
+
+  it("uses the board count without a GitHub search", async () => {
+    const metrics = await buildDigestMetricsFromBoard(
+      { commits: 12, prs: 4, streak: 2 },
+      "octocat"
+    );
+    expect(metrics.prsThisWeek).toBe(4);
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
+  it("uses the board's UTC window and contribution count for non-board users", async () => {
+    expect(await fetchWeeklyOpenedPrs("octocat", "token")).toBe(2);
+    const [url, init] = mocks.githubRequest.mock.calls[0];
+    expect(url).toBe("https://api.github.com/graphql");
+    const body = JSON.parse(init.body);
+    expect(body.query).toContain("totalPullRequestContributions");
+    expect(body.variables).toEqual({
+      login: "octocat",
+      from: `${leaderboardWeekStart()}T00:00:00Z`,
+    });
+  });
+
+  it("keeps missing or partial counts unknown", async () => {
+    mocks.githubRequest.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: { user: null },
+        errors: [{ message: "unavailable" }],
+      }),
+    });
+    expect((await buildDigestMetrics("octocat", "t")).prsThisWeek).toBeNull();
   });
 });

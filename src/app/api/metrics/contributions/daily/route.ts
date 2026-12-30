@@ -1,8 +1,7 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
-import { githubRequest } from "@/lib/github-request";
+import { collectGitHubSearch, requireUnthrottled } from "@/lib/github-search";
 import { getSessionWithToken } from "@/lib/get-session-token";
 import { NextRequest } from "next/server";
-import { GITHUB_API } from "@/lib/github";
 import {
   getAccountToken,
   getAllAccounts,
@@ -25,10 +24,8 @@ interface RepoCommit {
   url: string;
 }
 
-interface SearchCommitsResponse {
-  items: Array<{
-    repository?: { full_name?: string; html_url?: string };
-  }>;
+interface SearchCommit {
+  repository?: { full_name?: string; html_url?: string };
 }
 
 function authorDateRange(date: string, timezone: string): string | null {
@@ -85,6 +82,7 @@ async function fetchDailyRepoCommits(
 ): Promise<RepoCommit[]> {
   if (range === null) return [];
   const key = metricsCacheKey(cacheUserId, "contributions", {
+    version: 2,
     date,
     timezone,
     accountId: account.githubId,
@@ -94,26 +92,20 @@ async function fetchDailyRepoCommits(
   return withMetricsCache(
     { bypass, key, ttlSeconds: METRICS_CACHE_TTL_SECONDS.contributions },
     async () => {
-      const query = new URLSearchParams({
-        q: `author:${account.githubLogin} author-date:${range}`,
-        per_page: "100",
-      });
-      const searchRes = await githubRequest(
-        `${GITHUB_API}/search/commits?${query.toString()}`,
-        {
-          headers: {
-            Authorization: `Bearer ${account.token}`,
-            Accept: "application/vnd.github+json",
-          },
-          cache: "no-store",
-        }
+      const result = requireUnthrottled(
+        await collectGitHubSearch<SearchCommit>(
+          "commits",
+          `author:${account.githubLogin} author-date:${range}`,
+          account.token,
+          { fresh: bypass }
+        )
       );
+      // The response promises counts for the entire day. A failed page or
+      // GitHub's search cap must not become a successful cached breakdown.
+      if (!result.complete) throw new Error("Incomplete daily commit search");
 
-      if (!searchRes.ok) throw new Error("GitHub API error");
-
-      const data = (await searchRes.json()) as SearchCommitsResponse;
       const repoMap = new Map<string, { count: number; url: string }>();
-      for (const item of data.items ?? []) {
+      for (const item of result.items) {
         const fullName = item.repository?.full_name;
         const url = item.repository?.html_url;
         if (!fullName || !url) continue;

@@ -229,7 +229,9 @@ export const LanguageBreakdown = slot(
   "language-breakdown",
   "Language Breakdown",
   () => <LanguageBreakdownWidget />,
-  true
+  true,
+  "languageBreakdown.title",
+  "dashboard"
 );
 export const RepoContributionDistribution = slot(
   "repo-contribution-distribution",

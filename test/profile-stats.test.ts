@@ -7,7 +7,6 @@ import {
 
 function node(): ProfileStatsNode {
   return {
-    pullRequests: { totalCount: 42 },
     repositories: {
       nodes: [
         { primaryLanguage: { name: "TypeScript" } },
@@ -16,19 +15,6 @@ function node(): ProfileStatsNode {
         { primaryLanguage: null },
         null,
       ],
-    },
-    year: {
-      contributionCalendar: {
-        weeks: [
-          {
-            contributionDays: [
-              { date: "2026-10-30", contributionCount: 0 },
-              { date: "2026-10-31", contributionCount: 4 },
-              { date: "2026-11-01", contributionCount: 2 },
-            ],
-          },
-        ],
-      },
     },
     recent: {
       commitContributionsByRepository: [
@@ -87,6 +73,31 @@ describe("buildProfileStats", () => {
     });
   });
 
+  it("requests up to 100 repositories and flags truncated commit contributions", () => {
+    expect(PROFILE_STATS_QUERY).toContain(
+      "totalRepositoriesWithContributedCommits"
+    );
+    expect(PROFILE_STATS_QUERY).toContain(
+      "commitContributionsByRepository(maxRepositories: 100)"
+    );
+
+    const stats = buildProfileStats(
+      {
+        ...node(),
+        recent: {
+          ...node().recent,
+          totalRepositoriesWithContributedCommits: 101,
+        },
+      },
+      30
+    );
+
+    expect(stats.contributions.complete).toBe(false);
+    expect(stats.contributions.partialReason).toBe(
+      "Public contribution history exceeds the 100-repository limit"
+    );
+  });
+
   it("ranks repositories by commits", () => {
     expect(buildProfileStats(node(), 30).repos).toEqual([
       { name: "org/lib", url: "u/lib", commits: 5 },
@@ -100,15 +111,19 @@ describe("buildProfileStats", () => {
     expect(langs.reduce((s, l) => s + l.percentage, 0)).toBeCloseTo(100, 0);
   });
 
-  it("keeps active days for the streak, and the counts", () => {
-    const stats = buildProfileStats(node(), 30);
-    expect([...stats.activeDates].sort()).toEqual(["2026-10-31", "2026-11-01"]);
-    expect(stats.pullRequests).toBe(42);
+  it("leaves the streak to the shared contribution-days lookup", () => {
+    // The profile's streak comes from lib/contribution-days, like the badge
+    // and leaderboard, so this query no longer pays for the calendar.
+    expect(PROFILE_STATS_QUERY).not.toMatch(/contributionCalendar/);
   });
 
   it("doesn't ask GraphQL for gists, which GitHub App tokens can't read", () => {
     // "Resource not accessible by integration" failed every member profile.
     expect(PROFILE_STATS_QUERY).not.toMatch(/gists/);
+  });
+
+  it("does not query a token-scoped pull request count for public profiles", () => {
+    expect(PROFILE_STATS_QUERY).not.toMatch(/pullRequests/);
   });
 
   it("parses hasSponsorsListing from node correctly (#250)", () => {

@@ -35,7 +35,9 @@ export type RankBadgeData =
       levelProgress: number | null;
       movement: RankMovement;
     }
-  | { state: "unranked" };
+  | { state: "unranked" }
+  /** The rank couldn't be read; says so instead of "not ranked yet". */
+  | { state: "error" };
 
 const BOARD_LABEL: Record<BadgeBoard, string> = {
   all: "GLOBAL",
@@ -46,9 +48,10 @@ const BOARD_LABEL: Record<BadgeBoard, string> = {
 export function renderRankBadge(data: RankBadgeData): string {
   const H = 64;
 
-  if (data.state === "unranked") {
+  if (data.state === "unranked" || data.state === "error") {
+    const unranked = data.state === "unranked";
     const line1 = "DEVTRACK";
-    const line2 = "NOT RANKED YET";
+    const line2 = unranked ? "NOT RANKED YET" : "RANK UNAVAILABLE";
     const textX = 64;
     const W =
       textX + Math.max(pixelTextWidth(line1, 2), pixelTextWidth(line2, 2)) + 18;
@@ -57,7 +60,12 @@ export function renderRankBadge(data: RankBadgeData): string {
       gem(18, 18, 4, "#4b5873", "#8a9bc0", false) +
       text(line1, textX, 18, 2, MUTED) +
       text(line2, textX, 18 + GLYPH_HEIGHT * 2 + 8, 2, WHITE);
-    return wrap(W, H, "DevTrack: not ranked yet", body);
+    return wrap(
+      W,
+      H,
+      unranked ? "DevTrack: not ranked yet" : "DevTrack: rank unavailable",
+      body
+    );
   }
 
   const style = TIER_STYLE[data.tier];

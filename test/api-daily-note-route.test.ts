@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { GET, POST } from "@/app/api/daily-note/route";
+import { DELETE, GET, POST } from "@/app/api/daily-note/route";
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -659,6 +659,73 @@ describe("/api/daily-note route", () => {
       });
 
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("DELETE /api/daily-note", () => {
+    function mockDelete(error: { message: string } | null = null) {
+      const byDate = vi.fn().mockResolvedValue({ error });
+      const byUser = vi.fn().mockReturnValue({ eq: byDate });
+      const remove = vi.fn().mockReturnValue({ eq: byUser });
+      mocks.supabaseFrom.mockReturnValue({ delete: remove });
+      return { remove, byUser, byDate };
+    }
+
+    it("clears only the signed-in user's note for the requested local date", async () => {
+      mockAuth();
+      const { remove, byUser, byDate } = mockDelete();
+      const request = makeRequest(
+        "DELETE",
+        undefined,
+        "/api/daily-note?date=2026-12-10"
+      );
+
+      const response = await DELETE(request);
+      expect(response.status).toBe(204);
+      expect(await response.text()).toBe("");
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("daily_notes");
+      expect(remove).toHaveBeenCalledOnce();
+      expect(byUser).toHaveBeenCalledExactlyOnceWith("user_id", "user-123");
+      expect(byDate).toHaveBeenCalledExactlyOnceWith("date", "2026-12-10");
+    });
+
+    it("uses the same UTC fallback as other clients of the daily-note route", async () => {
+      mockAuth();
+      const { byDate } = mockDelete();
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date("2026-12-09T23:55:00Z"));
+        const response = await DELETE(makeRequest("DELETE"));
+        expect(response.status).toBe(204);
+        expect(byDate).toHaveBeenCalledWith("date", "2026-12-09");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("rejects an impossible date without deleting anything", async () => {
+      mockAuth();
+      const request = makeRequest(
+        "DELETE",
+        undefined,
+        "/api/daily-note?date=2026-02-29"
+      );
+      expect((await DELETE(request)).status).toBe(400);
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("rejects an unauthenticated request before accessing the database", async () => {
+      mocks.getServerSession.mockResolvedValue(null);
+
+      expect((await DELETE(makeRequest("DELETE"))).status).toBe(401);
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("reports a failed delete instead of returning success", async () => {
+      mockAuth();
+      mockDelete({ message: "Database unavailable" });
+
+      expect((await DELETE(makeRequest("DELETE"))).status).toBe(500);
     });
   });
 });

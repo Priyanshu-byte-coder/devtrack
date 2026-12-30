@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 /**
@@ -20,61 +20,90 @@ function getLocalDateString(date = new Date()): string {
 export default function DailyNoteWidget() {
   const t = useTranslations("goals.dailyNote");
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [note, setNote] = useState("");
   const [yesterdayNote, setYesterdayNote] = useState("");
   const [showYesterday, setShowYesterday] = useState(false);
+  const editRevision = useRef(0);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const pendingEdit = useRef<{ note: string; date: string } | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  );
 
-  useEffect(() => {
-    const fetchNotes = async () => {
-      try {
-        setLoading(true);
+  const fetchNotes = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadFailed(false);
 
-        const response = await fetch(
-          `/api/daily-note?date=${getLocalDateString()}`
-        );
+      const response = await fetch(
+        `/api/daily-note?date=${getLocalDateString()}`
+      );
+      if (!response.ok) throw new Error("Failed to fetch notes");
 
-        const data = await response.json();
-        setNote(data.todayNote || "");
-        setYesterdayNote(data.yesterdayNote || "");
-      } catch (error) {
-        console.error("Failed to fetch notes");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchNotes();
+      const data = await response.json();
+      setNote(data.todayNote || "");
+      setYesterdayNote(data.yesterdayNote || "");
+    } catch (error) {
+      setLoadFailed(true);
+      console.error("Failed to fetch notes");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  // auto save with debounce
-  // Wrapped in useCallback so the function reference is stable across renders.
-  // Without this, the auto-save useEffect would capture a stale closure of
-  // debounceFunction on any re-render that isn't caused by `note` changing,
-  // silently saving the wrong value or skipping the save entirely.
-  const debounceFunction = useCallback(async () => {
-    if (!note.trim()) return;
-
-    try {
-      await fetch("/api/daily-note", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          note,
-          date: getLocalDateString(),
-        }),
-      });
-    } catch (error) {
-      console.error("Failed to save note");
-    }
-  }, [note]);
-
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      debounceFunction();
-    }, 500);
-    return () => clearTimeout(timeout);
-  }, [note, debounceFunction]);
+    void fetchNotes();
+  }, [fetchNotes]);
+
+  const savePendingEdit = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    saveTimer.current = undefined;
+    const edit = pendingEdit.current;
+    pendingEdit.current = null;
+    if (!edit) return;
+    const revision = editRevision.current;
+
+    // An older POST must finish before a later DELETE (or the note could
+    // reappear). Queue both operations in the order they were flushed.
+    saveQueue.current = saveQueue.current.then(async () => {
+      try {
+        const response = edit.note.trim()
+          ? await fetch("/api/daily-note", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(edit),
+            })
+          : await fetch(`/api/daily-note?date=${edit.date}`, {
+              method: "DELETE",
+            });
+        if (!response.ok) throw new Error("Failed to save note");
+        setSaveFailed(false);
+      } catch {
+        // A later blur or the retry button can send this edit again, but never
+        // resurrect it over new input.
+        if (revision === editRevision.current) {
+          pendingEdit.current = edit;
+          setSaveFailed(true);
+        }
+        console.error("Failed to save note");
+      }
+    });
+  }, []);
+
+  useEffect(() => () => clearTimeout(saveTimer.current), []);
+
+  function editNote(value: string) {
+    if (value.length > 280) return;
+    setNote(value);
+    // Loading an existing note never queues a save. Blur and the debounce
+    // share one pending edit, so either can flush it, but not both.
+    editRevision.current++;
+    pendingEdit.current = { note: value, date: getLocalDateString() };
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => void savePendingEdit(), 500);
+  }
 
   if (loading) {
     return (
@@ -84,6 +113,28 @@ export default function DailyNoteWidget() {
           <div className="h-4 bg-[var(--card-muted)] rounded animate-pulse w-3/4" />
           <div className="h-4 bg-[var(--card-muted)] rounded animate-pulse w-1/2" />
         </div>
+      </div>
+    );
+  }
+
+  // An empty box here would look like an empty note, and typing in it would
+  // overwrite the saved note that failed to load.
+  if (loadFailed) {
+    return (
+      <div className="px-frame bg-[var(--card)] p-6">
+        <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
+          {t("title")}
+        </h2>
+        <p role="alert" className="my-4 text-sm text-[var(--destructive)]">
+          {t("loadFailed")}
+        </p>
+        <button
+          type="button"
+          onClick={() => void fetchNotes()}
+          className="px-btn px-btn-sm px-btn-ghost"
+        >
+          {t("tryAgain")}
+        </button>
       </div>
     );
   }
@@ -102,12 +153,8 @@ export default function DailyNoteWidget() {
       <div className="space-y-2">
         <textarea
           value={note}
-          onChange={(e) => {
-            if (e.target.value.length <= 280) {
-              setNote(e.target.value);
-            }
-          }}
-          onBlur={debounceFunction}
+          onChange={(e) => editNote(e.target.value)}
+          onBlur={() => void savePendingEdit()}
           placeholder={t("placeholder")}
           aria-label={t("ariaLabel")}
           rows={3}
@@ -122,6 +169,21 @@ export default function DailyNoteWidget() {
             {note.length}/280
           </p>
         </div>
+
+        {saveFailed && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p role="alert" className="text-xs text-[var(--destructive)]">
+              {t("saveFailed")}
+            </p>
+            <button
+              type="button"
+              onClick={() => savePendingEdit()}
+              className="px-btn px-btn-sm px-btn-ghost"
+            >
+              {t("tryAgain")}
+            </button>
+          </div>
+        )}
 
         <div className="mt-4 rounded-md bg-[var(--control)] p-3">
           <button

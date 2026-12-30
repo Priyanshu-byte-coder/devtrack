@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getSessionWithToken: vi.fn(),
@@ -16,15 +16,27 @@ vi.mock("@/lib/webhooks", () => ({
   dispatchToAllWebhooks: mocks.dispatchToAllWebhooks,
 }));
 
-import { GET } from "@/app/api/webhooks/dispatch/route";
+import { POST } from "@/app/api/webhooks/dispatch/route";
 
 const ok = (body: unknown) => ({ ok: true, json: async () => body });
 const commit = (date: string) => ({ commit: { author: { date } } });
-const get = () =>
-  GET(new Request("http://localhost/api/webhooks/dispatch?period=weekly"));
+const dispatch = () =>
+  POST(
+    new Request("http://localhost/api/webhooks/dispatch", {
+      method: "POST",
+      headers: { authorization: "Bearer test-secret" },
+      body: JSON.stringify({
+        event: "weekly.summary",
+        userId: "user-1",
+        githubLogin: "alice",
+        accessToken: "token",
+      }),
+    })
+  );
 
 describe("summary webhook accuracy", () => {
   beforeEach(() => {
+    vi.stubEnv("WEBHOOK_DISPATCH_SECRET", "test-secret");
     vi.clearAllMocks();
     mocks.githubRequest.mockReset();
     mocks.getSessionWithToken.mockResolvedValue({
@@ -35,6 +47,8 @@ describe("summary webhook accuracy", () => {
     mocks.dispatchToAllWebhooks.mockResolvedValue(undefined);
   });
 
+  afterEach(() => vi.unstubAllEnvs());
+
   it("does not send zeros to webhooks when a GitHub search fails", async () => {
     mocks.githubRequest.mockResolvedValue({
       ok: false,
@@ -43,7 +57,7 @@ describe("summary webhook accuracy", () => {
       json: async () => ({}),
     });
 
-    const response = await get();
+    const response = await dispatch();
 
     expect(response.status).toBe(500);
     expect(mocks.dispatchToAllWebhooks).not.toHaveBeenCalled();
@@ -56,7 +70,7 @@ describe("summary webhook accuracy", () => {
       )
       .mockResolvedValueOnce(ok({ items: [] }));
 
-    const response = await get();
+    const response = await dispatch();
 
     expect(response.status).toBe(500);
     expect(mocks.dispatchToAllWebhooks).not.toHaveBeenCalled();
@@ -75,7 +89,7 @@ describe("summary webhook accuracy", () => {
       .mockResolvedValueOnce(ok({ total_count: 102, items: page2 }))
       .mockResolvedValueOnce(ok({ items: [] }));
 
-    const response = await get();
+    const response = await dispatch();
 
     expect(response.status).toBe(200);
     const [, , payload] = mocks.dispatchToAllWebhooks.mock.calls[0];

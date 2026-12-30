@@ -7,6 +7,10 @@ import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import DailyBreakdownSheet from "@/components/DailyBreakdownSheet";
 import { getContributionInsights } from "@/lib/contribution-insights";
 import {
+  contributionRangeDays,
+  MAX_CUSTOM_RANGE_DAYS,
+} from "@/lib/contribution-range";
+import {
   Calendar,
   TrendingUp,
   Zap,
@@ -17,7 +21,8 @@ import {
 } from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
 import { SkeletonBlock } from "./WidgetSkeleton";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 
 interface ContributionHeatmapProps {
   days?: number;
@@ -36,24 +41,7 @@ interface ContributionResponse {
   total: number;
   data: Record<string, number>;
   commits: CommitItem[];
-}
-
-interface RepoLanguage {
-  name: string;
-  bytes: number;
-  percentage: number;
-}
-
-interface RepoSummary {
-  name: string;
-  commits: number;
-  description: string | null;
-  url: string;
-  languages?: RepoLanguage[];
-}
-
-interface ReposApiResponse {
-  repos: RepoSummary[];
+  repoLanguages?: Record<string, string[]>;
 }
 
 interface HeatmapCell {
@@ -151,7 +139,9 @@ export default function ContributionHeatmap({
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<Record<string, number>>({});
   const [commits, setCommits] = useState<CommitItem[]>([]);
-  const [reposData, setReposData] = useState<RepoSummary[]>([]);
+  const [repoLanguages, setRepoLanguages] = useState<Record<string, string[]>>(
+    {}
+  );
   const [selectedRepo, setSelectedRepo] = useState<string>("all");
   const [selectedLanguage, setSelectedLanguage] = useState<string>("all");
 
@@ -266,11 +256,7 @@ export default function ContributionHeatmap({
       setCustomError(t("errors.futureDate"));
       return;
     }
-    const msPerDay = 1000 * 60 * 60 * 24;
-    const diff =
-      (new Date(customTo).getTime() - new Date(customFrom).getTime()) /
-      msPerDay;
-    if (diff > 365 * 2) {
+    if (contributionRangeDays(customFrom, customTo) > MAX_CUSTOM_RANGE_DAYS) {
       setCustomError(t("errors.maxRange"));
       return;
     }
@@ -308,6 +294,7 @@ export default function ContributionHeatmap({
     params.set("from", currentFrom);
     params.set("to", currentTo);
     params.set("timezone", timezone);
+    params.set("includeRepoLanguages", "1");
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
@@ -316,25 +303,16 @@ export default function ContributionHeatmap({
     setSelectedRepo("all");
     setSelectedLanguage("all");
 
-    Promise.all([
-      fetch(`/api/metrics/contributions?${params.toString()}`).then(
-        (response) => {
-          if (!response.ok) throw new Error("API error");
-          return response.json() as Promise<ContributionResponse>;
-        }
-      ),
-      fetch(
-        `/api/metrics/repos?days=${selectedDays}${selectedAccount ? `&accountId=${encodeURIComponent(selectedAccount)}` : ""}`
-      ).then((response) => {
+    fetch(`/api/metrics/contributions?${params.toString()}`)
+      .then((response) => {
         if (!response.ok) throw new Error("API error");
-        return response.json() as Promise<ReposApiResponse>;
-      }),
-    ])
-      .then(([contribResult, reposResult]) => {
+        return response.json() as Promise<ContributionResponse>;
+      })
+      .then((contribResult) => {
         if (!active) return;
         setData(contribResult.data ?? {});
         setCommits(contribResult.commits ?? []);
-        setReposData(reposResult.repos ?? []);
+        setRepoLanguages(contribResult.repoLanguages ?? {});
         setLastUpdated(new Date());
       })
       .catch((err) => {
@@ -350,19 +328,13 @@ export default function ContributionHeatmap({
     return () => {
       active = false;
     };
-  }, [currentFrom, currentTo, selectedDays, selectedAccount, t, timezone]);
+  }, [currentFrom, currentTo, selectedAccount, t, timezone]);
 
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
   const displayDays = useMemo(() => {
     if (customLabel && appliedFrom && appliedTo) {
-      const msPerDay = 1000 * 60 * 60 * 24;
-      return (
-        Math.ceil(
-          (new Date(appliedTo).getTime() - new Date(appliedFrom).getTime()) /
-            msPerDay
-        ) + 1
-      );
+      return contributionRangeDays(appliedFrom, appliedTo);
     }
     return selectedDays;
   }, [customLabel, appliedFrom, appliedTo, selectedDays]);
@@ -377,25 +349,10 @@ export default function ContributionHeatmap({
   }, [commits]);
 
   // Extract unique languages
-  const uniqueLanguages = useMemo(() => {
-    const langsSet = new Set<string>();
-    reposData.forEach((repo) => {
-      repo.languages?.forEach((l) => {
-        if (l.name) langsSet.add(l.name);
-      });
-    });
-    return Array.from(langsSet).sort();
-  }, [reposData]);
-
-  // Map each repo to its languages for quick lookup
-  const repoLanguagesMap = useMemo(() => {
-    const map = new Map<string, string[]>();
-    reposData.forEach((repo) => {
-      const langs = repo.languages?.map((l) => l.name) ?? [];
-      map.set(repo.name, langs);
-    });
-    return map;
-  }, [reposData]);
+  const uniqueLanguages = useMemo(
+    () => Array.from(new Set(Object.values(repoLanguages).flat())).sort(),
+    [repoLanguages]
+  );
 
   // Compute filtered dataset
   const filteredData = useMemo(() => {
@@ -411,7 +368,7 @@ export default function ContributionHeatmap({
       }
       // 2. Filter by language
       if (selectedLanguage !== "all") {
-        const repoLangs = repoLanguagesMap.get(commit.repo) ?? [];
+        const repoLangs = repoLanguages[commit.repo.toLowerCase()] ?? [];
         if (!repoLangs.includes(selectedLanguage)) {
           return;
         }
@@ -421,7 +378,7 @@ export default function ContributionHeatmap({
     });
 
     return counts;
-  }, [data, commits, repoLanguagesMap, selectedRepo, selectedLanguage]);
+  }, [data, commits, repoLanguages, selectedRepo, selectedLanguage]);
 
   const cells = useMemo(
     () =>
@@ -514,9 +471,9 @@ export default function ContributionHeatmap({
       }));
     return {
       inRangeDays: days,
-      insights: getContributionInsights(days),
+      insights: getContributionInsights(days, timezone),
     };
-  }, [cells]);
+  }, [cells, timezone]);
 
   const heatmapSummary = t("commitsSummary", {
     commits: totalCommits,
@@ -585,16 +542,17 @@ export default function ContributionHeatmap({
           </p>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-3 sm:gap-4">
           {/* Range buttons */}
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("rangeGroupAria")}
           >
             {PRESET_RANGES.map((r) => (
               <button
                 key={r.days}
+                type="button"
                 onClick={() => handleRangeChange(r.days)}
                 aria-label={t("showRangeAria", { days: r.days })}
                 aria-pressed={selectedDays === r.days && !customLabel}
@@ -609,21 +567,24 @@ export default function ContributionHeatmap({
 
           {/* Keep the picker in the card's flow on narrow screens. */}
           <div className="contents sm:relative sm:block" ref={popoverRef}>
-            <button
-              onClick={() => setShowPopover((v) => !v)}
-              aria-label={
-                customLabel
-                  ? `${t("customPopoverTitle")}: ${customLabel}`
-                  : t("customButton")
-              }
-              aria-expanded={showPopover}
-              className={arcadeTabClass(Boolean(customLabel))}
-            >
-              {customLabel ?? t("customButton")}
-            </button>
+            <div className={arcadeToggleBarClass}>
+              <button
+                type="button"
+                onClick={() => setShowPopover((v) => !v)}
+                aria-label={
+                  customLabel
+                    ? `${t("customPopoverTitle")}: ${customLabel}`
+                    : t("customButton")
+                }
+                aria-expanded={showPopover}
+                className={arcadeTabClass(Boolean(customLabel))}
+              >
+                {customLabel ?? t("customButton")}
+              </button>
+            </div>
 
             {showPopover && (
-              <div className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-10 sm:z-50 sm:w-72">
+              <div className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-full sm:z-50 sm:mt-1.5 sm:w-72">
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("customPopoverTitle")}
                 </p>
@@ -669,45 +630,41 @@ export default function ContributionHeatmap({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setTheme("default")}
-            style={
-              theme === "default"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
+          <div
+            className={arcadeToggleBarClass}
+            role="group"
+            aria-label={t("themeGroupAria")}
           >
-            {t("themeDefault")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("colour-blind-friendly")}
-            style={
-              theme === "colour-blind-friendly"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeColourBlind")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("theme")}
-            style={
-              theme === "theme"
-                ? { backgroundColor: themeConfig.accent, color: "var(--card)" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeCustom")}
-          </button>
+            {(
+              [
+                { key: "default", label: t("themeDefault"), color: "#fff" },
+                {
+                  key: "colour-blind-friendly",
+                  label: t("themeColourBlind"),
+                  color: "#fff",
+                },
+                { key: "theme", label: t("themeCustom"), color: "var(--card)" },
+              ] as const
+            ).map(({ key, label, color }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTheme(key)}
+                aria-pressed={theme === key}
+                style={
+                  theme === key
+                    ? { backgroundColor: themeConfig.accent, color }
+                    : undefined
+                }
+                className={arcadeTabClass(false)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
           {/* Repository and Language Filters */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-2 sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-4 sm:w-auto">
             <div className="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
               <Filter className="h-3 w-3" />
               <span>{t("filterLabel")}</span>
@@ -716,7 +673,7 @@ export default function ContributionHeatmap({
             <select
               value={selectedRepo}
               onChange={(e) => setSelectedRepo(e.target.value)}
-              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-muted-foreground transition-colors max-w-[150px] truncate"
+              className={`${nativeSelectClass} max-w-[150px] truncate px-2 py-0.5 text-xs hover:border-[var(--muted-foreground)]`}
               aria-label={t("filterRepoAria")}
             >
               <option value="all">{t("allRepos")}</option>
@@ -730,7 +687,7 @@ export default function ContributionHeatmap({
             <select
               value={selectedLanguage}
               onChange={(e) => setSelectedLanguage(e.target.value)}
-              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-muted-foreground transition-colors"
+              className={`${nativeSelectClass} px-2 py-0.5 text-xs hover:border-[var(--muted-foreground)]`}
               aria-label={t("filterLangAria")}
             >
               <option value="all">{t("allLangs")}</option>
@@ -1091,7 +1048,7 @@ export default function ContributionHeatmap({
         heatmapData={filteredData}
         selectedRepo={selectedRepo}
         selectedLanguage={selectedLanguage}
-        reposData={reposData}
+        repoLanguages={repoLanguages}
       />
     </div>
   );

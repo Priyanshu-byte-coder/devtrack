@@ -66,7 +66,9 @@ function stubSupabase(opts: {
     const result =
       table === "users"
         ? { data: { organizations_config: opts.excluded ?? {} } }
-        : { data: opts.linkedLogin ? { github_login: opts.linkedLogin } : null };
+        : {
+            data: opts.linkedLogin ? { github_login: opts.linkedLogin } : null,
+          };
     const chain = {
       select: () => chain,
       eq: () => chain,
@@ -92,7 +94,10 @@ beforeEach(() => {
   mocks.githubGraphQL.mockResolvedValue({
     repository: {
       issues: { totalCount: 0 },
-      recentPrs: { nodes: [] },
+      recentPrs: {
+        nodes: [],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      },
       mergedPrs: { nodes: [] },
       defaultBranchRef: {
         target: {
@@ -216,5 +221,111 @@ describe("GET /api/metrics/repo-health account scope", () => {
 
     expect(mocks.cacheKeys).toHaveLength(2);
     expect(mocks.cacheKeys[0]).not.toBe(mocks.cacheKeys[1]);
+  });
+
+  it("ranks repositories across all accounts before applying the top-six limit", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { token: "primary-token", githubId: "1", githubLogin: "primary" },
+      { token: "work-token", githubId: "2", githubLogin: "work-account" },
+    ]);
+
+    const sharedRepo = "acme/shared";
+
+    const primaryRepos = Array.from({ length: 6 }, (_, index) =>
+      Array.from({ length: 15 - index }, () => `primary/repo-${index + 1}`)
+    ).flat();
+
+    const linkedRepos = Array.from({ length: 6 }, (_, index) =>
+      Array.from({ length: 15 - index }, () => `work/repo-${index + 1}`)
+    ).flat();
+
+    const primaryTimeline = timeline(
+      ...primaryRepos,
+      ...Array.from({ length: 9 }, () => sharedRepo)
+    );
+    const linkedTimeline = timeline(
+      ...linkedRepos,
+      ...Array.from({ length: 8 }, () => sharedRepo)
+    );
+
+    mocks.collectAuthorCommits.mockImplementation(async (login: string) =>
+      login === "work-account" ? linkedTimeline : primaryTimeline
+    );
+
+    const res = await GET(req("&accountId=combined"));
+
+    expect(res.status).toBe(200);
+    const repos = await scoredRepos(res);
+    expect(repos).toHaveLength(6);
+    expect(repos[0]).toBe(sharedRepo);
+
+    // Preserve the token of the account with more commits in this repo.
+    expect(mocks.githubGraphQL).toHaveBeenCalledWith(
+      expect.any(String),
+      "primary-token",
+      expect.objectContaining({ owner: "acme", name: "shared" })
+    );
+    // Preserve the cap on repository health-signal requests.
+    expect(mocks.githubGraphQL).toHaveBeenCalledTimes(6);
+  });
+
+  it("includes contributions from an account where a shared repo falls outside its top six", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { token: "primary-token", githubId: "1", githubLogin: "primary" },
+      { token: "work-token", githubId: "2", githubLogin: "work-account" },
+    ]);
+
+    const sharedRepo = "acme/shared";
+    const primaryRepos = Array.from({ length: 6 }, (_, index) =>
+      Array.from({ length: 12 - index }, () => `primary/repo-${index + 1}`)
+    ).flat();
+
+    mocks.collectAuthorCommits.mockImplementation(async (login: string) =>
+      login === "work-account"
+        ? timeline(...Array.from({ length: 8 }, () => sharedRepo))
+        : timeline(
+            ...primaryRepos,
+            ...Array.from({ length: 5 }, () => sharedRepo)
+          )
+    );
+
+    const res = await GET(req("&accountId=combined"));
+
+    expect(res.status).toBe(200);
+    expect(await scoredRepos(res)).toEqual([
+      sharedRepo,
+      "primary/repo-1",
+      "primary/repo-2",
+      "primary/repo-3",
+      "primary/repo-4",
+      "primary/repo-5",
+    ]);
+    expect(mocks.githubGraphQL).toHaveBeenCalledWith(
+      expect.any(String),
+      "work-token",
+      expect.objectContaining({ owner: "acme", name: "shared" })
+    );
+    expect(mocks.githubGraphQL).toHaveBeenCalledTimes(6);
+  });
+
+  it("still limits the primary account to its six most active repositories", async () => {
+    const repos = Array.from({ length: 7 }, (_, index) =>
+      Array.from({ length: index + 1 }, () => `primary/repo-${index + 1}`)
+    ).flat();
+    mocks.collectAuthorCommits.mockResolvedValue(timeline(...repos));
+
+    const res = await GET(req());
+
+    expect(res.status).toBe(200);
+    expect(await scoredRepos(res)).toEqual([
+      "primary/repo-7",
+      "primary/repo-6",
+      "primary/repo-5",
+      "primary/repo-4",
+      "primary/repo-3",
+      "primary/repo-2",
+    ]);
+    expect(mocks.githubGraphQL).toHaveBeenCalledTimes(6);
+    expect(mocks.getAllAccounts).not.toHaveBeenCalled();
   });
 });

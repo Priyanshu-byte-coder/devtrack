@@ -104,7 +104,9 @@ it("reports a stale user instead of successful deletion", async () => {
 });
 it("drops the deleted account from the cached leaderboard and public profile", async () => {
   expect((await DELETE(request())).status).toBe(200);
-  expect(mocks.clearLeaderboardCache).toHaveBeenCalledOnce();
+  expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
+    remove: ["renamed"],
+  });
   expect(mocks.invalidatePublicProfile).toHaveBeenCalledExactlyOnceWith(
     "renamed"
   );

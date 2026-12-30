@@ -33,7 +33,7 @@ export function resolveRecapYear(
 
 /** Sign in, then land on that year's recap (WrappedExperience reads ?year=). */
 export function wrappedSignInHref(year: number): string {
-  return `/api/auth/signin/github?callbackUrl=${encodeURIComponent(`/wrapped?year=${year}`)}`;
+  return `/auth/signin?callbackUrl=${encodeURIComponent(`/wrapped?year=${year}`)}`;
 }
 
 /** One entry per slide, in slide order. */

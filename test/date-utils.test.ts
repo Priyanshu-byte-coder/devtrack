@@ -1,9 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { calculateCurrentStreak } from "@/lib/streak";
+import { describe, it, expect, afterEach } from "vitest";
 import {
   formatDate,
   formatRelativeDate,
   formatDisplayDate,
   toDateStr,
+  toLocalDateStr,
   daysBetween,
   dateDiffDays,
   dateDiff,
@@ -14,7 +16,6 @@ import {
   getLocalDateString,
   utcToLocalDate,
   areConsecutiveDays,
-  calculateStreak,
 } from "../src/lib/date-utils";
 
 describe("formatDate", () => {
@@ -73,6 +74,34 @@ describe("toDateStr", () => {
   it("pads month and day", () => {
     const d = new Date(Date.UTC(2026, 0, 5));
     expect(toDateStr(d)).toBe("2026-01-05");
+  });
+});
+
+describe("toLocalDateStr", () => {
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = originalTz;
+  });
+
+  it("uses the local day west of UTC in the evening", () => {
+    process.env.TZ = "America/Los_Angeles";
+    // 8 PM on 14 Dec in Los Angeles is already 15 Dec in UTC.
+    const d = new Date("2026-12-15T04:00:00Z");
+    expect(toLocalDateStr(d)).toBe("2026-12-14");
+    expect(toDateStr(d)).toBe("2026-12-15");
+  });
+
+  it("uses the local day east of UTC after midnight", () => {
+    process.env.TZ = "Asia/Kolkata";
+    // 1:30 AM on 15 Dec in India is still 14 Dec in UTC.
+    const d = new Date("2026-12-14T20:00:00Z");
+    expect(toLocalDateStr(d)).toBe("2026-12-15");
+    expect(toDateStr(d)).toBe("2026-12-14");
+  });
+
+  it("pads month and day", () => {
+    process.env.TZ = "UTC";
+    expect(toLocalDateStr(new Date("2026-01-05T10:00:00Z"))).toBe("2026-01-05");
   });
 });
 
@@ -212,22 +241,22 @@ describe("areConsecutiveDays", () => {
   });
 });
 
-describe("calculateStreak", () => {
+describe("calculateCurrentStreak", () => {
   it("returns 0 for empty array", () => {
-    expect(calculateStreak([])).toBe(0);
+    expect(calculateCurrentStreak([])).toBe(0);
   });
 
   it("returns 0 for null/undefined", () => {
-    expect(calculateStreak(null as any)).toBe(0);
+    expect(calculateCurrentStreak(null)).toBe(0);
   });
 
   it("returns 1 for a single date matching today or yesterday", () => {
     const today = new Date().toISOString().slice(0, 10);
-    expect(calculateStreak([today])).toBe(1);
+    expect(calculateCurrentStreak([today])).toBe(1);
   });
 
   it("returns 0 for a date not matching today or yesterday", () => {
-    expect(calculateStreak(["2020-01-01"])).toBe(0);
+    expect(calculateCurrentStreak(["2020-01-01"])).toBe(0);
   });
 
   it("counts consecutive days", () => {
@@ -235,7 +264,7 @@ describe("calculateStreak", () => {
     const d1 = today.toISOString().slice(0, 10);
     const d2 = new Date(today.getTime() - 86400000).toISOString().slice(0, 10);
     const d3 = new Date(today.getTime() - 172800000).toISOString().slice(0, 10);
-    expect(calculateStreak([d1, d2, d3])).toBe(3);
+    expect(calculateCurrentStreak([d1, d2, d3])).toBe(3);
   });
 
   it("breaks streak on gap", () => {
@@ -243,6 +272,6 @@ describe("calculateStreak", () => {
     const d1 = today.toISOString().slice(0, 10);
     const d2 = new Date(today.getTime() - 86400000).toISOString().slice(0, 10);
     const d3 = new Date(today.getTime() - 345600000).toISOString().slice(0, 10);
-    expect(calculateStreak([d1, d2, d3])).toBe(2);
+    expect(calculateCurrentStreak([d1, d2, d3])).toBe(2);
   });
 });

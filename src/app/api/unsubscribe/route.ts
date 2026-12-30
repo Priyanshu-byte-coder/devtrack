@@ -23,6 +23,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { cacheDelete } from "@/lib/metrics-cache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { verifyUnsubscribeToken } from "@/lib/weekly-digest";
 
@@ -229,6 +230,12 @@ async function optOut(uid: string): Promise<NextResponse | null> {
       { error: "Failed to process unsubscribe request" },
       { status: 500 }
     );
+  }
+
+  try {
+    await cacheDelete(`settings:${uid}`);
+  } catch (err) {
+    console.error("[unsubscribe] Failed to invalidate settings cache:", err);
   }
 
   return null;

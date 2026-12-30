@@ -86,7 +86,7 @@ Useful links:
 
 ## Before you push
 
-Run the same checks CI runs:
+Run these local pnpm checks before pushing. See the [CI workflow](./.github/workflows/ci.yml) for the full set of checks:
 
 ```bash
 pnpm run lint
@@ -99,7 +99,7 @@ Depending on what you changed, also run:
 | You changed                          | Run                                                                                                                           |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | An API route under `src/app/api`     | `pnpm api:generate` to update `public/openapi.yaml` (CI checks it with `pnpm api:check`)                                      |
-| A migration in `supabase/migrations` | Update `supabase/schema.sql`, then `pnpm test:db` and `pnpm supabase:generate-types` (see [DEVELOPMENT.md](./DEVELOPMENT.md)) |
+| A migration in `supabase/migrations` | Leave `supabase/schema.sql` unchanged and follow the [schema synchronization guide](./DEVELOPMENT.md#schema-synchronization-important) to document the migration, run `pnpm test:db`, and regenerate types. |
 | Build config, dependencies or env    | `pnpm build`                                                                                                                  |
 | A user flow covered by e2e tests     | `pnpm test:e2e`                                                                                                               |
 
@@ -203,7 +203,7 @@ New here? Start with a [`good first issue`](https://github.com/Priyanshu-byte-co
 
 - **Get assigned first.** Comment `/assign`, "assign me" or "I'd like to work on this" on an open, unassigned issue. The bot assigns you and adds `status:assigned`. Don't open a PR for an issue assigned to someone else.
 - **Up to 5 open issues at a time.** The bot won't assign more. Release one you can't finish by commenting `/unassign` on it. One or two at a time keeps reviews focused.
-- **7-day auto-unassign.** If you don't open a PR within 7 days of assignment, the bot unassigns you so others can pick it up. Still working on it? Comment on the issue and ask to be re-assigned.
+- **7-day auto-unassign.** If you don't open a PR within 7 days of assignment, the bot unassigns you so others can pick it up. It reminds you on day 5; reply to that reminder and you get another 7 days. Already unassigned but still working on it? Comment on the issue and ask to be re-assigned.
 - **Link the issue** in your PR description (`Closes #45`).
 - **Low-effort PRs** (whitespace-only changes, bulk PRs made to collect points) are closed without merging and may be labelled `invalid`. They don't count toward programs such as WOCS.
 

@@ -18,7 +18,10 @@ vi.mock("@/lib/server-session", () => ({
 }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
-vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.quota }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.quota,
+  refundAiQuota: vi.fn(),
+}));
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: mocks.groq }));
 vi.mock("@/lib/insight-metrics", () => ({
   loadInsightMetrics: mocks.metrics,

@@ -9,6 +9,55 @@
 
 export const DEFAULT_TIME_ZONE = "UTC";
 
+/** Shifts a YYYY-MM-DD calendar key by a number of UTC days. */
+export function shiftDateKey(dateKey: string, days: number): string {
+  const date = new Date(`${dateKey}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Calendar date (YYYY-MM-DD) of an instant on the clock of `timeZone`. */
+export function getDateInTimezone(
+  dateString: string,
+  timezone: string
+): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(dateString));
+}
+
+/**
+ * Widens a custom range's UTC start date so the first requested local date is
+ * fully covered. A local calendar day can overlap the preceding UTC day.
+ */
+export function customRangeSince(fromDate: string, timezone: string): string {
+  const previousDay = shiftDateKey(fromDate, -1);
+  const start = `${previousDay}T00:00:00Z`;
+  const end = `${previousDay}T23:59:59.999Z`;
+
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    timeZoneName: "longOffset",
+  });
+
+  const offsetAt = (timestamp: string) =>
+    formatter
+      .formatToParts(new Date(timestamp))
+      .find((part) => part.type === "timeZoneName")?.value;
+
+  // Keep conservative padding across timezone offset transitions.
+  if (offsetAt(start) !== offsetAt(end)) {
+    return previousDay;
+  }
+
+  // Only collect the preceding UTC day when it overlaps the
+  // requested local calendar range.
+  return getDateInTimezone(end, timezone) >= fromDate ? previousDay : fromDate;
+}
+
 /** Returns `raw` when it names a valid IANA time zone, otherwise UTC. */
 export function parseTimeZoneParam(raw: string | null | undefined): string {
   const value = raw?.trim();

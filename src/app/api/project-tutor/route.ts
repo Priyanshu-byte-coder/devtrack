@@ -15,7 +15,7 @@ import {
 } from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
@@ -26,10 +26,17 @@ import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 import { cacheGet, cacheSet } from "@/lib/metrics-cache";
 import { README_SOURCE_CHARS } from "@/lib/readme-retrieval";
 import {
+  selectQuestionFiles,
+  selectSourceExcerpt,
+} from "@/lib/source-retrieval";
+import {
   buildRepoContext,
   buildRepoSpecificFallbackQuestions,
   buildTutorMessages,
   isTutorAction,
+  LARGE_FILE_BYTES,
+  listSourceFiles,
+  MAX_KEY_FILE_EXCERPT_CHARS,
   MAX_QUESTION_CHARS,
   parseGitHubRepoUrl,
   parseInterviewQuestionsStrict,
@@ -58,6 +65,14 @@ const GROUNDED_CACHE_TTL_SECONDS = 60 * 60;
  * find five key files.
  */
 const MAX_ROOT_TREE_ENTRIES = 1000;
+/**
+ * Repositories up to this size (GitHub reports it in KB) are listed in full
+ * with one call, so a source file in any folder can be a key file. The full
+ * listing of a larger one can be many MB of JSON, so those keep the
+ * top-level listings.
+ */
+const MAX_FULL_TREE_REPO_KB = 50 * 1024;
+const MAX_FULL_TREE_ENTRIES = 10_000;
 
 const TUTOR_UNAVAILABLE = "The tutor is unavailable right now.";
 const REPO_NOT_PUBLIC = "Repository not found or not public";
@@ -73,6 +88,11 @@ const TUTOR_TEMPERATURE = 0.7;
 type GroqReplyResult = {
   text: string | null;
   truncated: boolean;
+  /**
+   * Groq sent back some content, even if it was too cut off to show. False
+   * for an error, a timeout or an empty reply, which shouldn't cost AI quota.
+   */
+  answered: boolean;
   retryAfter?: string;
   /** A stand-in model wrote it while the preferred one was briefly unavailable. */
   temporaryFallback?: boolean;
@@ -106,12 +126,12 @@ async function callGroqReply(
     );
   } catch (err) {
     console.error("[project-tutor] Groq request failed:", err);
-    return { text: null, truncated: false };
+    return { text: null, truncated: false, answered: false };
   }
 
   if (!res) {
     console.error("[project-tutor] Groq request returned no response");
-    return { text: null, truncated: false };
+    return { text: null, truncated: false, answered: false };
   }
 
   if (!res.ok) {
@@ -120,7 +140,7 @@ async function callGroqReply(
       res.status === 429 && rawRetryAfter ? rawRetryAfter : undefined;
     const errorBody = await res.text?.().catch(() => "");
     console.error("[project-tutor] Groq API error", res.status, errorBody);
-    return { text: null, truncated: false, retryAfter };
+    return { text: null, truncated: false, answered: false, retryAfter };
   }
 
   let data: unknown;
@@ -128,7 +148,7 @@ async function callGroqReply(
     data = await res.json();
   } catch (err) {
     console.error("[project-tutor] Invalid Groq JSON response:", err);
-    return { text: null, truncated: false };
+    return { text: null, truncated: false, answered: false };
   }
 
   // A reply cut off at max_tokens keeps only its complete sentences; a
@@ -139,6 +159,7 @@ async function callGroqReply(
   return {
     text: text || null,
     truncated,
+    answered: content.trim() !== "",
     temporaryFallback: isTemporaryFallback(res),
   };
 }
@@ -153,6 +174,8 @@ async function callGroqReply(
  * `parse` returns null for output that must not be reused. That, a failed
  * call, and a reply cut off at max_tokens are never stored (a cut-off reply
  * is still returned once, as before).
+ *
+ * The AI quota unit is given back when Groq never answered.
  */
 async function sharedRepoAnswer<T>(
   feature: string,
@@ -163,6 +186,8 @@ async function sharedRepoAnswer<T>(
 ): Promise<{ value: T | null; retryAfter?: string } | { quota: Response }> {
   let refusal: Response | null = null;
   let retryAfter: string | undefined;
+  let charged = false;
+  let answered = false;
   const answer = await getOrGenerate<T>({
     key: aiCacheKey(feature, {
       messages,
@@ -171,11 +196,13 @@ async function sharedRepoAnswer<T>(
     }),
     allowCall: async () => {
       refusal = await checkAiQuota(quotaUser);
+      charged = !refusal;
       return !refusal;
     },
     generate: async () => {
       const reply = await callGroqReply(messages, maxTokens);
       retryAfter = reply.retryAfter;
+      answered = reply.answered;
       const parsed = reply.text ? parse(reply.text) : null;
       // Every caller sharing this request gets the cut-off reply; none
       // stores it.
@@ -188,6 +215,7 @@ async function sharedRepoAnswer<T>(
     },
   });
   if (answer.refused && refusal) return { quota: refusal };
+  if (charged && !answered) await refundAiQuota(quotaUser);
   return { value: answer.value, retryAfter };
 }
 
@@ -275,16 +303,17 @@ function treeEntriesOf(data: unknown): GitHubTreeEntry[] | null {
 }
 
 /**
- * A top-level tree is usable for grounding only when GitHub returned it
- * whole: not flagged `truncated`, and not implausibly large. Anything else
- * skips tree-derived grounding (the commits section may still be used).
+ * A tree is usable for grounding only when GitHub returned it whole: not
+ * flagged `truncated`, and not implausibly large. Without a usable one,
+ * tree-derived grounding is skipped (the commits section may still be used).
  */
 function isUsableTree(
   data: unknown,
-  entries: GitHubTreeEntry[] | null
+  entries: GitHubTreeEntry[] | null,
+  maxEntries = MAX_ROOT_TREE_ENTRIES
 ): boolean {
   if (entries === null) return false;
-  if (entries.length > MAX_ROOT_TREE_ENTRIES) return false;
+  if (entries.length > maxEntries) return false;
   return (data as { truncated?: unknown }).truncated !== true;
 }
 
@@ -306,7 +335,13 @@ function isGroundedSnapshot(value: unknown): value is GroundedSnapshot {
  * could then ask the tutor to repeat a private README. Public only, even when
  * the caller can read a private one: the README goes to a third-party model.
  */
-async function fetchRepoData(owner: string, repo: string, token: string) {
+async function fetchRepoData(
+  owner: string,
+  repo: string,
+  token: string,
+  question: string,
+  earlierQuestions: string[]
+) {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github.v3+json",
     Authorization: `Bearer ${token}`,
@@ -329,6 +364,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     topics?: unknown;
     stargazers_count?: number;
     default_branch?: string;
+    size?: number;
   } | null;
   // "internal" (enterprise) repositories report private: false, so
   // visibility has to say public too.
@@ -366,11 +402,12 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
   // cached per owner/repo for an hour (public-repo data, identical for
   // every user), so follow-up chat messages and the questions call reuse
   // it. On a cache hit there are 0 extra GitHub calls; on a cold miss at
-  // most 8 (root tree, src tree, commits, up to 5 file contents). The tree
-  // is fetched top-level only, never recursively, and a truncated or
-  // implausibly large tree skips tree-derived grounding — no multi-MB JSON
-  // is ever parsed. Every call is fail-soft (see fetchJsonSafely) and the
-  // values are sanitised in buildRepoContext before they reach the model.
+  // most 7 for a repository up to 50 MB (full tree, commits, up to 5 file
+  // contents) and 8 for a larger one (root tree and src tree instead). The
+  // top-level trees are read as well only when GitHub can't return the full
+  // one whole. A chat question adds at most 2 file contents. Every call is
+  // fail-soft (see fetchJsonSafely) and the values are sanitised in
+  // buildRepoContext before they reach the model.
   const cacheKey = groundedCacheKey(owner, repo);
   const cachedSnapshot = await cacheGet<GroundedSnapshot>(
     cacheKey,
@@ -380,9 +417,12 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
   let fileTree: string[] = [];
   let keyFiles: GroundedKeyFile[] = [];
   let recentCommits: GroundedCommit[] = [];
+  let sourceFiles: string[] = [];
+  const contentsUrl = (path: string) =>
+    `${base}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
 
   if (isGroundedSnapshot(cachedSnapshot)) {
-    ({ fileTree, keyFiles, recentCommits } = cachedSnapshot);
+    ({ fileTree, keyFiles, recentCommits, sourceFiles = [] } = cachedSnapshot);
   } else {
     const defaultBranch =
       typeof repoData.default_branch === "string" &&
@@ -397,30 +437,49 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
       if (data === null) complete = false;
       return data;
     };
-    const [rootTreeData, commitsData] = await Promise.all([
-      readSection(`${base}/git/trees/${encodeURIComponent(defaultBranch)}`),
-      readSection(`${base}/commits?per_page=5`),
-    ]);
+    const treeUrl = `${base}/git/trees/${encodeURIComponent(defaultBranch)}`;
+    const readTree = async () => {
+      if (
+        typeof repoData.size === "number" &&
+        repoData.size <= MAX_FULL_TREE_REPO_KB
+      ) {
+        const data = await readSection(`${treeUrl}?recursive=1`);
+        const entries = treeEntriesOf(data);
+        if (isUsableTree(data, entries, MAX_FULL_TREE_ENTRIES))
+          return { rootEntries: entries, rootUsable: true, isFull: true };
+      }
+      const data = await readSection(treeUrl);
+      const entries = treeEntriesOf(data);
+      return {
+        rootEntries: entries,
+        rootUsable: isUsableTree(data, entries),
+        isFull: false,
+      };
+    };
+    const [{ rootEntries, rootUsable, isFull }, commitsData] =
+      await Promise.all([
+        readTree(),
+        readSection(`${base}/commits?per_page=5`),
+      ]);
 
-    const rootEntries = treeEntriesOf(rootTreeData);
-    const rootUsable = isUsableTree(rootTreeData, rootEntries);
-
-    // The repo root, plus what is directly inside src/ (one small, separate
-    // tree fetch by sha — never a recursive listing). If the src-tree
-    // fetch fails, the root alone is used. Key files are picked from the
-    // files only, but the structure shown to the model names the folders
-    // too, with a trailing "/": without them, a repo whose code lives in
-    // app/, src/main/ or a package folder looks like a few config files.
+    // Without a full tree: the repo root, plus what is directly inside src/
+    // (one small, separate tree fetch by sha). If the src-tree fetch fails,
+    // the root alone is used. Key files are picked from every listed file,
+    // but the structure shown to the model is always the root and src/. It
+    // names the folders too, with a trailing "/": without them, a repo whose
+    // code lives in app/, src/main/ or a package folder looks like a few
+    // config files.
     const listedFiles: { path: string; size?: number }[] = [];
     const structure: string[] = [];
     const addEntries = (entries: GitHubTreeEntry[], prefix: string) => {
       for (const entry of entries) {
         if (typeof entry.path !== "string") continue;
         const path = `${prefix}${entry.path}`;
+        const isShown = /^(?:src\/)?[^/]+$/.test(path);
         if (entry.type === "tree") {
-          structure.push(`${path}/`);
+          if (isShown) structure.push(`${path}/`);
         } else if (entry.type === "blob") {
-          structure.push(path);
+          if (isShown) structure.push(path);
           listedFiles.push({
             path,
             size: typeof entry.size === "number" ? entry.size : undefined,
@@ -429,11 +488,19 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
       }
     };
     if (rootUsable && rootEntries) {
-      addEntries(rootEntries, "");
-      const srcEntry = rootEntries.find(
-        (e) =>
-          e.type === "tree" && e.path === "src" && typeof e.sha === "string"
+      // Root first, then deeper entries, the order the two listings give.
+      const isNested = (e: GitHubTreeEntry) => String(e.path).includes("/");
+      addEntries(
+        rootEntries.filter((e) => !isNested(e)),
+        ""
       );
+      addEntries(rootEntries.filter(isNested), "");
+      const srcEntry =
+        !isFull &&
+        rootEntries.find(
+          (e) =>
+            e.type === "tree" && e.path === "src" && typeof e.sha === "string"
+        );
       if (srcEntry) {
         const srcTreeData = await readSection(
           `${base}/git/trees/${encodeURIComponent(srcEntry.sha as string)}`
@@ -444,6 +511,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     }
     fileTree = structure.slice(0, 80);
     const keyFilePaths = selectKeyFiles(listedFiles);
+    sourceFiles = listSourceFiles(listedFiles);
 
     recentCommits = Array.isArray(commitsData)
       ? commitsData
@@ -465,17 +533,10 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
 
     if (keyFilePaths.length > 0) {
       const fileDataList = await Promise.all(
-        keyFilePaths.map((path) =>
-          readSection(
-            `${base}/contents/${path
-              .split("/")
-              .map(encodeURIComponent)
-              .join("/")}`
-          )
-        )
+        keyFilePaths.map((path) => readSection(contentsUrl(path)))
       );
       fileDataList.forEach((data, index) => {
-        const excerpt = decodeBase64Content(data, 1500);
+        const excerpt = decodeBase64Content(data, MAX_KEY_FILE_EXCERPT_CHARS);
         if (excerpt) keyFiles.push({ path: keyFilePaths[index], excerpt });
       });
     }
@@ -487,11 +548,38 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     if (rootUsable && complete && hasGrounding) {
       await cacheSet(
         cacheKey,
-        { fileTree, keyFiles, recentCommits },
+        { fileTree, keyFiles, recentCommits, sourceFiles },
         GROUNDED_CACHE_TTL_SECONDS
       );
     }
   }
+
+  // Chat only: the files the question is about, each with the part that
+  // matches it, go before the usual files. They depend on the question, so
+  // they aren't part of the snapshot. One that can't be read is left out.
+  const questionPaths = selectQuestionFiles(
+    sourceFiles,
+    question,
+    earlierQuestions
+  );
+  const questionData = await Promise.all(
+    questionPaths.map((path) => fetchJsonSafely(contentsUrl(path), headers))
+  );
+  const questionFiles = questionPaths
+    .map((path, index) => ({
+      path,
+      excerpt: selectSourceExcerpt(
+        decodeBase64Content(questionData[index], LARGE_FILE_BYTES),
+        question,
+        MAX_KEY_FILE_EXCERPT_CHARS,
+        earlierQuestions
+      ),
+    }))
+    .filter((file) => file.excerpt);
+  keyFiles = [
+    ...questionFiles,
+    ...keyFiles.filter((k) => !questionFiles.some((q) => q.path === k.path)),
+  ];
 
   return {
     name: typeof repoData.name === "string" ? repoData.name : repo,
@@ -587,25 +675,26 @@ export async function POST(req: NextRequest) {
     );
 
   try {
+    const earlierQuestions = chatHistory
+      .filter((m) => m.role === "user")
+      .map((m) => m.content);
     const repo = await fetchRepoData(
       target.owner,
       target.repo,
-      session.accessToken
+      session.accessToken,
+      chatQuestion,
+      earlierQuestions
     );
     if (!repo)
       return NextResponse.json({ error: REPO_NOT_PUBLIC }, { status: 404 });
     const techStack = repo.languages.join(", ") || "Unknown";
     // Chat picks the README sections that match the question, and the
     // student's earlier questions so follow-ups keep their topic; analysis
-    // and interview questions keep the README's opening (and their stored
-    // answers). Only the student's turns count, never the tutor's replies.
+    // and interview questions get its opening and main sections. Only the
+    // student's turns count, never the tutor's replies.
     const context =
       action === "chat"
-        ? buildRepoContext(
-            repo,
-            chatQuestion,
-            chatHistory.filter((m) => m.role === "user").map((m) => m.content)
-          )
+        ? buildRepoContext(repo, chatQuestion, earlierQuestions)
         : buildRepoContext(repo);
 
     // Every model call below shares the durable per-user and global AI
@@ -656,12 +745,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         questions:
           questions ??
-          buildRepoSpecificFallbackQuestions(
+          (await buildRepoSpecificFallbackQuestions(
             repo.name,
             repo.languages,
             // selectKeyFiles lists package.json first; name a source file.
-            repo.keyFiles?.find((file) => file.path !== "package.json")?.path
-          ),
+            repo.keyFiles?.find((file) => file.path !== "package.json")?.path,
+            locale
+          )),
       });
     }
 
@@ -672,6 +762,7 @@ export async function POST(req: NextRequest) {
       buildTutorMessages("chat", context, chatQuestion, locale, chatHistory),
       aiMaxTokensFor(locale, 400)
     );
+    if (!reply.answered) await refundAiQuota(quotaUser);
     if (!reply.text) return tutorUnavailableResponse(reply.retryAfter);
     return NextResponse.json({ answer: reply.text });
   } catch (error) {

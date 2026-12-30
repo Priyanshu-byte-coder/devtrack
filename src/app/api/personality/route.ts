@@ -7,7 +7,7 @@ import { groqChatCompletion } from "@/lib/groq";
 import { isTemporaryFallback, readGroqReply } from "@/lib/groq-response";
 import { aiCacheKey, getOrGenerate, keepBriefly } from "@/lib/ai-cache";
 import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -26,6 +26,7 @@ import {
 import { parsePersonalityAiReport } from "@/lib/personality-ai-report";
 import {
   upstashRateLimitFixedWindow,
+  upstashRateLimitRefund,
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
@@ -81,6 +82,7 @@ interface StreakApiResponse {
   current?: number;
   longest?: number;
   totalActiveDays?: number;
+  activeDays90d?: number;
 }
 
 interface RepoSummary {
@@ -115,39 +117,11 @@ export async function GET(request: Request) {
   const forceRefresh = searchParams.get("refresh") === "true";
   const locale = getAiLocaleFromRequest(request);
 
-  // Check the cache before touching the rate-limit counter so repeated
-  // reads of an already-generated report never consume quota.
-  if (!forceRefresh) {
-    const { data: cached } = await supabaseAdmin
-      .from("ai_insights")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("insight_type", PERSONALITY_INSIGHT_TYPE)
-      .gte("expires_at", new Date().toISOString())
-      .order("generated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    // Reports are written in the user's UI language, so a report cached in
-    // another language (rows from before this field default to "en") is
-    // regenerated rather than served.
-    const cachedLocale =
-      cached?.content &&
-      typeof cached.content === "object" &&
-      !Array.isArray(cached.content) &&
-      typeof (cached.content as { locale?: unknown }).locale === "string"
-        ? (cached.content as { locale: string }).locale
-        : "en";
-
-    if (cached && cachedLocale === locale) {
-      return NextResponse.json({ data: cached.content, cached: true });
-    }
-  }
-
   // "Night Owl" / "Early Bird" are decided by the hour each commit was made,
   // so the hours have to be read on the developer's clock, not the server's.
   // Same precedence as the streak: a saved non-UTC preference wins, then the
-  // browser's time zone.
+  // browser's time zone. Resolve and validate before reading the cache so an
+  // invalid time zone never gets a cached 200 and stale-timezone rows miss.
   const { data: timezoneRow } = await supabaseAdmin
     .from("users")
     .select("timezone")
@@ -164,14 +138,55 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
   }
 
+  // Check the cache before touching the rate-limit counter so repeated
+  // reads of an already-generated report never consume quota.
+  if (!forceRefresh) {
+    const { data: cached } = await supabaseAdmin
+      .from("ai_insights")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("insight_type", PERSONALITY_INSIGHT_TYPE)
+      .gte("expires_at", new Date().toISOString())
+      .order("generated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    // Reports depend on both UI language and the developer's clock, so a row
+    // cached under a different locale ("en" for legacy rows) or a different
+    // time zone (legacy rows without timeZone are accepted until they expire)
+    // is regenerated rather than served.
+    const cachedContent =
+      cached?.content &&
+      typeof cached.content === "object" &&
+      !Array.isArray(cached.content)
+        ? (cached.content as { locale?: unknown; timeZone?: unknown })
+        : null;
+    const cachedLocale =
+      typeof cachedContent?.locale === "string" ? cachedContent.locale : "en";
+    const cachedTimeZone =
+      typeof cachedContent?.timeZone === "string"
+        ? cachedContent.timeZone
+        : null;
+
+    if (
+      cached &&
+      cachedLocale === locale &&
+      (cachedTimeZone === null || cachedTimeZone === timeZone)
+    ) {
+      return NextResponse.json({ data: cached.content, cached: true });
+    }
+  }
+
   // No valid cache (or refresh requested) — enforce the rate limit only
   // when a fresh generation is actually needed.
   let rateLimitDenied = false;
   let retryAfterSeconds = PERSONALITY_WINDOW_SECONDS;
+  const rateLimitKey = `personality:${userId}`;
+  const usesUpstash = Boolean(getUpstashConfig());
 
-  if (getUpstashConfig()) {
+  if (usesUpstash) {
     const result = await upstashRateLimitFixedWindow({
-      key: `personality:${userId}`,
+      key: rateLimitKey,
       limit: PERSONALITY_LIMIT,
       windowSeconds: PERSONALITY_WINDOW_SECONDS,
     });
@@ -180,10 +195,7 @@ export async function GET(request: Request) {
       retryAfterSeconds = result.retryAfter ?? PERSONALITY_WINDOW_SECONDS;
     }
   } else {
-    const result = memoryLimiter.check(
-      `personality:${userId}`,
-      PERSONALITY_LIMIT
-    );
+    const result = memoryLimiter.check(rateLimitKey, PERSONALITY_LIMIT);
     if (!result.allowed) {
       rateLimitDenied = true;
       retryAfterSeconds = Math.max(
@@ -207,19 +219,43 @@ export async function GET(request: Request) {
   try {
     loaded = await loadInsightMetrics(request, { timeZone });
   } catch (error) {
+    const upstreamStatus =
+      error instanceof InsightMetricsUnavailableError
+        ? error.response?.status
+        : undefined;
     const status =
-      error instanceof InsightMetricsUnavailableError &&
-      error.response.status === 429
-        ? 429
+      upstreamStatus === 400 ||
+      upstreamStatus === 401 ||
+      upstreamStatus === 404 ||
+      upstreamStatus === 429
+        ? upstreamStatus
         : 503;
+    // Our side couldn't load the metrics, so nothing was generated: give the
+    // hourly unit back. Answers about the request itself (400, 401, 404) and
+    // GitHub's own 429 keep it, so retrying them stays rate limited.
+    if (status === 503) {
+      if (usesUpstash)
+        await upstashRateLimitRefund({
+          key: rateLimitKey,
+          windowSeconds: PERSONALITY_WINDOW_SECONDS,
+        });
+      else memoryLimiter.refund(rateLimitKey);
+    }
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
-        ? error.response.headers.get("retry-after")
+        ? (error.response?.headers?.get("retry-after") ?? null)
         : null;
+    const errorMessage =
+      status === 404
+        ? "Account not found"
+        : status === 401
+          ? "Unauthorized"
+          : status === 400
+            ? "Invalid organization account ID"
+            : "Complete metrics are unavailable; personality report was not generated";
     return NextResponse.json(
       {
-        error:
-          "Complete metrics are unavailable; personality report was not generated",
+        error: errorMessage,
       },
       {
         status,
@@ -285,11 +321,16 @@ export async function GET(request: Request) {
 
   const dimensions = computePersonalityDimensions(metrics);
   let report: PersonalityReport = {
-    ...buildFallbackReport(dimensions, {
-      longestStreak: metrics.longestStreak,
-      prsMerged: metrics.prsMerged,
-    }),
+    ...(await buildFallbackReport(
+      dimensions,
+      {
+        longestStreak: metrics.longestStreak,
+        prsMerged: metrics.prsMerged,
+      },
+      locale
+    )),
     locale,
+    timeZone,
   };
   // A stand-in model wrote the AI report, so the AI cache keeps it only
   // briefly: the 24h row does too.
@@ -306,7 +347,8 @@ export async function GET(request: Request) {
       nightCommitPct: dimensions.nightCommitPct,
       morningCommitPct: dimensions.morningCommitPct,
       totalCommits: metrics.totalCommits,
-      activeDays: metrics.activeDays,
+      // Keep the full lookback for scoring, but match the prompt to its commits.
+      activeDays: streakRaw.activeDays90d ?? metrics.activeDays,
       longestStreak: metrics.longestStreak,
       prsMerged: metrics.prsMerged,
       medianMergeTimeDays:
@@ -328,6 +370,11 @@ export async function GET(request: Request) {
     };
 
     const quotaUser = session.githubId;
+    // A unit this request was charged is given back when Groq never answered
+    // (error, timeout, empty reply). An answer that can't be used keeps the
+    // charge: Groq did the work, and the global cap has to count it.
+    let charged = false;
+    let answered = false;
     try {
       // The 24h row above expired but the numbers didn't move: reuse the
       // last report instead of paying for it again, with no AI quota. The
@@ -342,6 +389,7 @@ export async function GET(request: Request) {
             console.warn(
               `[personality] AI quota check returned ${quota.status} — falling back to rule-based report`
             );
+          charged = !quota;
           return !quota;
         },
         generate: async () => {
@@ -360,6 +408,7 @@ export async function GET(request: Request) {
             await groqRes.json(),
             "personality"
           );
+          answered = content.trim() !== "";
           // Cut-off JSON can't be parsed; keep the rule-based report instead.
           // null is never stored, so a cut-off reply is asked for again.
           const parsed =
@@ -378,11 +427,13 @@ export async function GET(request: Request) {
           ...parsed,
           source: "ai",
           locale,
+          timeZone,
         } as PersonalityReport;
       }
     } catch (err) {
       console.error("Groq API error — falling back to rule-based report", err);
     }
+    if (charged && !answered) await refundAiQuota(quotaUser);
   }
 
   const now = new Date();

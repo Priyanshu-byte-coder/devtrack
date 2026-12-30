@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock("@/components/ApiDocsClient", () => ({ default: () => null }));
 
 import { INDEXNOW_KEY, indexNowPayload } from "@/lib/indexnow";
 import {
@@ -117,5 +118,16 @@ describe("Year in Code landing", () => {
       "callbackUrl"
     );
     expect(callback).toBe("/wrapped?year=2026");
+  });
+});
+
+describe("api-docs page metadata", () => {
+  it("has its own title, description, canonical and share card", async () => {
+    const { metadata } = await import("@/app/api-docs/page");
+    expect(metadata.title).toBe("API docs");
+    expect(metadata.description).toContain("DevTrack API");
+    expect(metadata.alternates?.canonical).toBe("/api-docs");
+    expect(metadata.openGraph?.url).toBe("/api-docs");
+    expect(metadata.openGraph?.title).toBe("DevTrack API docs");
   });
 });

@@ -60,7 +60,7 @@ async function fetchCachedIssuesDetails(
 ): Promise<IssuesMetricsDetails> {
   const normalizedExcludedOrgs = orgName ? [] : [...excludedOrgs].sort();
   const key = metricsCacheKey(cache.userId, "issues", {
-    v: 2,
+    v: 3,
     githubLogin,
     orgName: orgName || undefined,
     excludedOrgs:
@@ -228,6 +228,15 @@ async function getCombinedIssuesMetrics(session: Session, bypass: boolean) {
     const merged = combineIssuesMetrics(fulfilled);
     if (!merged) {
       return combinedFailureResponse(results);
+    }
+
+    if (fulfilled.length < results.length) {
+      const reason = `Issue metrics loaded for ${fulfilled.length} of ${results.length} linked accounts`;
+      return Response.json({
+        ...merged,
+        complete: false,
+        partialReason: [merged.partialReason, reason].filter(Boolean).join("; "),
+      });
     }
 
     return Response.json(merged);

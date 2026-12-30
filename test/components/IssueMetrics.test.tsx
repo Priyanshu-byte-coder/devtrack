@@ -62,6 +62,44 @@ describe("IssueMetrics", () => {
     expect(screen.getByText("\u2191 2 more than last month")).toBeVisible();
   });
 
+  it("explains sampled results without showing a raw API tooltip", async () => {
+    (global.fetch as any).mockImplementation(() =>
+      Promise.resolve({
+        status: 200,
+        ok: true,
+        headers: { get: () => null },
+        json: () =>
+          Promise.resolve({
+            ...issuesData,
+            complete: false,
+            partialReason:
+              "Issue metrics use only the first 100 GitHub Search results",
+          }),
+      })
+    );
+
+    renderWithIntl(<IssueMetrics />);
+
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(
+      enMessages.pullRequests.issueAnalytics.partialResults
+    );
+    expect(notice).toBeVisible();
+    expect(notice).not.toHaveAttribute("title");
+  });
+
+  it("keeps the tiles and hides the trend when the comparison is unavailable", async () => {
+    (global.fetch as any).mockImplementation(() => Promise.resolve({
+      status: 200, ok: true,
+      json: async () => ({ ...issuesData, trendAvailable: false, complete: false }),
+    }));
+    renderWithIntl(<IssueMetrics />);
+    expect(await screen.findByText("Opened (30d)")).toBeVisible();
+    expect(screen.getByText("12")).toBeVisible();
+    expect(screen.queryByText("↑ 2 more than last month")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeVisible();
+  });
+
   it("renders the card in Spanish", async () => {
     render(
       <NextIntlClientProvider locale="es" messages={esMessages}>

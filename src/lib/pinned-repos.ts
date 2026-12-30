@@ -5,6 +5,10 @@ import { isValidGitHubUsername } from "@/lib/validate-github-username";
 /** At most this many repositories can be pinned. */
 export const MAX_PINNED_REPOS = 3;
 
+// Bound GitHub calls on profiles with several high-activity pins.
+const MAX_SPARKLINE_PAGES = 5;
+const SPARKLINE_PAGE_SIZE = 100;
+
 // GitHub repository names: letters, digits, ".", "-" and "_", up to 100.
 const REPO_NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
 
@@ -93,21 +97,39 @@ export async function fetchPinnedRepoDetails(
         )
           return null;
 
-        // 2. Fetch commits by author for the last 30 days
-        const commitsRes = await githubRequest(
-          `${GITHUB_API}/repos/${repoFullName}/commits?author=${githubLogin}&since=${sinceStr}&per_page=100`,
-          { headers, cache: "no-store" }
+        // Count UTC-day commits across pages. The next relation is only a
+        // continuation signal; the token is never sent to a URL from a header.
+        const commitsUrl = new URL(
+          `${GITHUB_API}/repos/${repoFullName}/commits`
         );
-
-        const commitsData = commitsRes.ok ? await commitsRes.json() : [];
-        const commitsArray = Array.isArray(commitsData) ? commitsData : [];
-
-        // Count commits by UTC day (YYYY-MM-DD).
+        commitsUrl.search = new URLSearchParams({
+          author: githubLogin,
+          since: sinceStr,
+          per_page: String(SPARKLINE_PAGE_SIZE),
+        }).toString();
         const dailyCounts: Record<string, number> = {};
-        for (const item of commitsArray) {
-          if (item?.commit?.author?.date) {
-            const dateStr = item.commit.author.date.slice(0, 10);
-            dailyCounts[dateStr] = (dailyCounts[dateStr] ?? 0) + 1;
+        for (let page = 1; page <= MAX_SPARKLINE_PAGES; page++) {
+          if (page > 1) commitsUrl.searchParams.set("page", String(page));
+          try {
+            const response = await githubRequest(commitsUrl.toString(), {
+              headers,
+              cache: "no-store",
+            });
+            if (!response.ok) break;
+            const commits: unknown = await response.json();
+            if (!Array.isArray(commits)) break;
+            for (const item of commits) {
+              const date = item?.commit?.author?.date;
+              if (typeof date !== "string") continue;
+              const day = date.slice(0, 10);
+              dailyCounts[day] = (dailyCounts[day] ?? 0) + 1;
+            }
+            const link = response.headers?.get("link");
+            if (!link || !/;\s*rel="next"/.test(link)) break;
+          } catch (error) {
+            if (page === 1) throw error;
+            // A later failure should not discard a pin we already populated.
+            break;
           }
         }
 

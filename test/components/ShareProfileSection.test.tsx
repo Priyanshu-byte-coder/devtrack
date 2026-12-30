@@ -134,6 +134,17 @@ describe("buildShareText", () => {
     ).toContain("7-day streak");
   });
 
+  it("omits a zero-day streak from unranked profile share text", () => {
+    const profile = { username: "octocat", rank: null, streak: 0 };
+
+    expect(buildShareText({ ...profile, isOwner: false })).toBe(
+      "Check out @octocat's coding stats on DevTrack"
+    );
+    expect(buildShareText({ ...profile, isOwner: true })).toBe(
+      "Tracking my coding on DevTrack. Climb the leaderboard with me:"
+    );
+  });
+
   it("adds UTM tags without dropping existing query parameters", () => {
     const url = new URL(
       shareUrl("https://devtrack.live/u/octocat?ref=readme", "linkedin")

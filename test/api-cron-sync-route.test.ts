@@ -64,6 +64,8 @@ describe("POST /api/cron/sync", () => {
       {
         data: [
           {
+            id: "link1",
+            github_id: "101",
             user_id: "u1",
             github_login: "alice",
             access_token_encrypted: "enc1",
@@ -94,6 +96,14 @@ describe("POST /api/cron/sync", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(syncGitHubAchievementsForUser).toHaveBeenCalledTimes(1);
+    expect(syncGitHubAchievementsForUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "u1",
+        githubId: "101",
+        linkedAccountId: "link1",
+        githubLogin: "alice",
+      })
+    );
     expect(body).toMatchObject({
       success: true,
     });

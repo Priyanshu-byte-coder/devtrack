@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import type { InactiveRepo } from "@/types/inactive-repos";
+import { nativeSelectClass } from "@/components/ui/select";
 
 const THRESHOLDS = [30, 60, 90] as const;
 type ThresholdDays = (typeof THRESHOLDS)[number];
@@ -109,7 +110,7 @@ export default function InactiveRepositoriesCard() {
               setThresholdDays(Number(event.target.value) as ThresholdDays)
             }
             aria-label={t("inactiveRepos.thresholdAria")}
-            className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-sm text-[var(--card-foreground)]"
+            className={`${nativeSelectClass} px-2 py-1 text-sm`}
           >
             {THRESHOLDS.map((days) => (
               <option key={days} value={days}>

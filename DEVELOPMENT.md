@@ -32,6 +32,14 @@ corepack prepare pnpm@11.13.1 --activate
 pnpm install --frozen-lockfile
 ```
 
+### Framework and compiler versions
+
+Keep React and React DOM on the same major version as their type packages. The lockfile resolves both runtime packages to 18.3.1. Next.js 16.4.6 declares `^18.2.0` as an accepted peer range for both, so we retain React 18 for this release. Evaluate React 19 separately with a production build and browser tests.
+
+When updating Next.js, run `pnpm why react` and `pnpm why react-dom` after installation. Check the resolved versions against Next.js peer dependencies and investigate any additional runtime versions. Keep the exact TypeScript version in `package.json` aligned with the lockfile (currently 6.0.3).
+
+The `**/*.ts` include in `tsconfig.json` covers ambient declarations in `src/types/`. Before removing `css.d.ts` or `vercel-extensions.d.ts`, run `pnpm type-check` with the candidate file removed. Check the global CSS import in `src/app/layout.tsx` and both dynamic imports in `DeferredVercelMetrics.tsx`.
+
 ---
 
 ## 2. Set up Supabase
@@ -78,6 +86,7 @@ For an existing deployment, follow the [database adoption guide](supabase/README
    - **Application name:** `DevTrack (local)`
    - **Homepage URL:** `http://localhost:3000`
    - **Authorization callback URL:** `http://localhost:3000/api/auth/callback/github`
+   - **Secondary GitHub link callback URL:** `http://localhost:3000/api/auth/link-github/callback`
 3. Click **Register application**
 4. Copy **Client ID** → `GITHUB_ID`
 5. Click **Generate a new client secret** → copy it → `GITHUB_SECRET`
@@ -176,11 +185,21 @@ Production hosting notes are in the [self-hosting guide](docs/self-hosting.md).
 
 ## 5. Run the dev server
 
+From the repository root, check the values in [`.env.local`](#4-configure-environment) before starting the server:
+
+```bash
+pnpm run validate-env
+```
+
+Fix any reported errors and rerun the command until it prints `Environment validation passed.` The validator checks URL and encryption key formats and flags potentially exposed secrets. It can pass with missing credentials, so test GitHub sign-in too.
+
+Start the server:
+
 ```bash
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Click **Sign in with GitHub**.
+Open [http://localhost:3000](http://localhost:3000), click **Sign in with GitHub**, and authorize the app if prompted. Confirm that the [dashboard](http://localhost:3000/dashboard) loads.
 
 ---
 
@@ -235,6 +254,17 @@ All GitHub API calls use the signed-in user's OAuth token — stored in the sess
 
 ---
 
+## Where to put tests
+
+Choose the directory by test runner. The singular and plural directories serve different suites.
+
+| Suite | Location | Run |
+| --- | --- | --- |
+| Vitest unit, component and API tests | Prefer `test/**/*.test.ts` or `test/**/*.test.tsx`. Vitest also discovers colocated tests under `src/`. | `pnpm test` |
+| Node test runner | Place `*.test.js` and `*.test.mjs` directly in `test/`. | `pnpm test:node` |
+| Playwright end-to-end tests | `e2e/` | `pnpm test:e2e` |
+| Playwright visual regression | Specs and styles in `tests/visual/`, reference images in `tests/snapshots/` | `pnpm exec playwright test -c playwright.visual.config.mjs` |
+
 ## Available scripts
 
 | Command                        | What it does                                                                          |
@@ -264,7 +294,12 @@ pnpm lint && pnpm type-check && pnpm test
 1. **Check it isn't already shown.** Each chart or stat should appear once; look through the dashboard pages first.
 2. **Build the component** in `src/components/MyWidget.tsx` (`"use client"`), wrapped in `px-frame` with a `font-pixel` title, following the arcade design system in [CONTRIBUTING.md](./CONTRIBUTING.md).
 3. **Add an API route** in `src/app/api/metrics/my-widget/route.ts` if it needs data, then run `pnpm api:generate`.
-4. **Register it** in `src/components/dashboard/widgets.tsx` with `slot(id, title, render)`, which adds the error boundary, lazy loading and accessible region.
+4. **Register it** in the [widget registry](./src/components/dashboard/widgets.tsx). Every slot provides a labelled region and an error boundary. Choose when the widget should mount:
+   - For a widget that should start rendering as soon as the page renders, use `slot(id, title, render)`, as `ContributionGraph` does. The fourth argument, `deferred`, defaults to `false`.
+   - For a below-the-fold widget, pass `true` as the fourth argument, as `PersonalRecords` does. [LazyWidget](./src/components/LazyWidget.tsx) shows a skeleton until the slot approaches the viewport, so data fetching triggered on mount also waits.
+
+   Chart code can load separately in either case. For example, `ContributionGraph` starts rendering immediately and uses `next/dynamic` to load its chart module in a separate JavaScript chunk. The slot's `deferred` argument controls whether rendering waits for the viewport.
+
 5. **Place it** on the right page in `src/app/dashboard/*/page.tsx`, under a `SectionTitle`.
 
 Pattern for an API route:
@@ -445,9 +480,9 @@ Do not copy files from `supabase/legacy-migrations/`; they are an archive.
 
 - **Symptom:** After initiating GitHub sign-in, the browser gets stuck in a redirect loop, returns to `/auth/signin?error=github`, or displays a redirect URI mismatch error.
 - **Likely Cause:** The **Authorization callback URL** in your GitHub developer settings does not match the URL configured locally.
-- **Solution:** Visit your GitHub account settings, go to **Developer Settings > OAuth Apps**, open your registered application, and verify that the **Authorization callback URL** matches `http://localhost:3000/api/auth/callback/github` exactly.
+- **Solution:** Visit your GitHub account settings, go to **Developer Settings > OAuth Apps**, open your registered application, and verify that the **Authorization callback URL** matches `http://localhost:3000/api/auth/callback/github` exactly and that `http://localhost:3000/api/auth/link-github/callback` is also registered for linking a secondary GitHub account.
 
-> **Note:** If you are deploying to a platform like Netlify or Vercel, also add your production callback URL (e.g., `https://your-app.netlify.app/api/auth/callback/github`) in the same GitHub OAuth App settings. GitHub allows multiple callback URLs.
+> **Note:** If you are deploying to a platform like Netlify or Vercel, also add your production callback URLs (e.g., `https://your-app.netlify.app/api/auth/callback/github` and `https://your-app.netlify.app/api/auth/link-github/callback` for linking a secondary GitHub account) in the same GitHub OAuth App settings. GitHub allows multiple callback URLs.
 
 ### 5. `NEXTAUTH_SECRET` not set or invalid
 

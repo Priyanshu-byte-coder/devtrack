@@ -31,12 +31,63 @@ export async function commitTimelineShim(
   const body = typeof init?.body === "string" ? init.body : "";
   if (
     !String(input).endsWith("/graphql") ||
-    !/query Commit(Repos|History)\b/.test(body)
+    !/query (Commit(Repos|History)|StreakDays)\b/.test(body)
   )
     return fetch(input, init);
   const { variables } = JSON.parse(body) as {
     variables: Record<string, string | null>;
   };
+
+  // Streak days come from the contribution calendar: each commit the test
+  // describes is a contribution on its UTC day.
+  if (body.includes("query StreakDays")) {
+    const login = variables.login!;
+    const q = `author:${login} author-date:>=${variables.yearAgo!.slice(0, 10)}`;
+    const res = await fetch(
+      `https://api.github.com/search/commits?q=${encodeURIComponent(q)}&per_page=100&page=1`,
+      { headers: init?.headers }
+    );
+    if (!res.ok) return res;
+    const items =
+      ((await res.json()) as { items?: SearchCommit[] }).items ?? [];
+    const perDay = new Map<string, number>();
+    const perRepo = new Map<string, Map<string, number>>();
+    for (const item of items) {
+      const day = item.commit.author.date.slice(0, 10);
+      perDay.set(day, (perDay.get(day) ?? 0) + 1);
+      const repo = item.repository?.full_name ?? "test/repo";
+      const days = perRepo.get(repo) ?? new Map<string, number>();
+      days.set(day, (days.get(day) ?? 0) + 1);
+      perRepo.set(repo, days);
+    }
+    return json({
+      user: {
+        year: {
+          contributionCalendar: {
+            weeks: [
+              {
+                contributionDays: [...perDay].map(
+                  ([date, contributionCount]) => ({ date, contributionCount })
+                ),
+              },
+            ],
+          },
+          commitContributionsByRepository: [...perRepo].map(
+            ([nameWithOwner, days]) => ({
+              repository: { nameWithOwner },
+              contributions: {
+                totalCount: days.size,
+                nodes: [...days].map(([day, commitCount]) => ({
+                  occurredAt: `${day}T12:00:00Z`,
+                  commitCount,
+                })),
+              },
+            })
+          ),
+        },
+      },
+    });
+  }
 
   if (body.includes("query CommitRepos")) {
     const login = variables.login!;

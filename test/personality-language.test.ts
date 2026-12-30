@@ -188,4 +188,30 @@ describe("GET /api/personality — reply language", () => {
     expect(body).toEqual({ data: cached, cached: true });
     expect(mocks.groq).not.toHaveBeenCalled();
   });
+
+  it("writes the fallback report in Hindi when Groq is not configured", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    stubCache(null);
+    const { GET } = await import("@/app/api/personality/route");
+
+    const body = await (await GET(hindiRequest())).json();
+
+    expect(body.data.source).toBe("fallback");
+    expect(body.data.locale).toBe("hi");
+    expect(body.data.description).toMatch(/[\u0900-\u097F]/);
+    expect(body.data.description).not.toContain("follow-through");
+    expect(mocks.groq).not.toHaveBeenCalled();
+  });
+
+  it("keeps the fallback report in English for English users", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    stubCache(null);
+    const { GET } = await import("@/app/api/personality/route");
+
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("fallback");
+    expect(body.data.locale).toBe("en");
+    expect(body.data.description).toContain("commit rhythm");
+  });
 });

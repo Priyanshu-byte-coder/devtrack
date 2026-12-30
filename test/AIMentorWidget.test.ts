@@ -35,6 +35,18 @@ function renderMentor(selectedAccount: string | null = null) {
   return render(mentorElement(selectedAccount));
 }
 
+// The widget sends the browser's time zone with every request (#4901).
+const timeZoneParam = new URLSearchParams({
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+}).toString();
+
+function mentorUrl(accountId?: string) {
+  const account = accountId
+    ? `&accountId=${encodeURIComponent(accountId)}`
+    : "";
+  return `/api/ai-insights?type=weekly_summary${account}&${timeZoneParam}`;
+}
+
 const mockAIData = {
   data: {
     insights: [
@@ -231,15 +243,13 @@ describe("AIMentorWidget Component", () => {
     await waitFor(() => {
       expect(screen.getByText("AI Mentor")).toBeInTheDocument();
     });
-    expect(vi.mocked(global.fetch).mock.calls[0]?.[0]).toBe(
-      "/api/ai-insights?type=weekly_summary"
-    );
+    expect(vi.mocked(global.fetch).mock.calls[0]?.[0]).toBe(mentorUrl());
 
     for (const account of ["linked-42", "combined", "org:100:acme-corp"]) {
       rerender(mentorElement(account));
 
       await waitFor(() => {
-        const expected = `/api/ai-insights?type=weekly_summary&accountId=${encodeURIComponent(account)}`;
+        const expected = mentorUrl(account);
         expect(
           vi.mocked(global.fetch).mock.calls.some(([url]) => url === expected)
         ).toBe(true);
@@ -277,21 +287,17 @@ describe("AIMentorWidget Component", () => {
     rerender(mentorElement("linked-42"));
     rerender(mentorElement("org:100:acme"));
 
-    pending[
-      "/api/ai-insights?type=weekly_summary&accountId=org%3A100%3Aacme"
-    ]?.resolve(makeResponse("Latest org insight wins"));
+    pending[mentorUrl("org:100:acme")]?.resolve(
+      makeResponse("Latest org insight wins")
+    );
 
     await waitFor(() => {
       expect(screen.getByText("Latest org insight wins")).toBeInTheDocument();
     });
 
     // Stale responses/errors from earlier accounts settle late and must be ignored.
-    pending["/api/ai-insights?type=weekly_summary"]?.resolve(
-      makeResponse("Stale primary data")
-    );
-    pending["/api/ai-insights?type=weekly_summary&accountId=linked-42"]?.reject(
-      new Error("Stale network error")
-    );
+    pending[mentorUrl()]?.resolve(makeResponse("Stale primary data"));
+    pending[mentorUrl("linked-42")]?.reject(new Error("Stale network error"));
 
     await waitFor(() => {
       expect(screen.getByText("Latest org insight wins")).toBeInTheDocument();

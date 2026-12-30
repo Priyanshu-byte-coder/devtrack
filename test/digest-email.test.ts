@@ -80,6 +80,31 @@ describe("digest-email", () => {
       expect(result).toContain("Longest streak");
     });
 
+    it("leaves a zero streak out of the inbox preview line", () => {
+      const result = buildDigestHtml({
+        ...BASE_DATA,
+        metrics: makeMetrics({
+          weeklyCommits: 1,
+          prsThisWeek: 0,
+          streak: makeStreak({ current: 0 }),
+        }),
+      });
+      expect(result).toContain("1 commit and 0 PRs this week.");
+      expect(result).not.toContain("0 days streak");
+    });
+
+    it("writes a live streak in the preview line as an N-day streak", () => {
+      const result = buildDigestHtml({
+        ...BASE_DATA,
+        metrics: makeMetrics({
+          weeklyCommits: 12,
+          prsThisWeek: 2,
+          streak: makeStreak({ current: 3 }),
+        }),
+      });
+      expect(result).toContain("12 commits, 2 PRs and a 3-day streak this week.");
+    });
+
     it("renders language colours for known languages", () => {
       const result = buildDigestHtml({
         ...BASE_DATA,
@@ -171,6 +196,17 @@ describe("buildDigestHtml arcade layout", () => {
     weeklyRank: { rank: 1, players: 227, tier: "legend" as const },
   };
 
+  it("labels the contribution count as opened PRs in both formats", () => {
+    const data = {
+      githubLogin: "octocat",
+      metrics,
+      unsubscribeUrl: "u",
+      weekLabel: "November 10, 2026",
+    };
+    expect(buildDigestHtml(data)).toContain("PRs opened");
+    expect(buildDigestText(data)).toContain("PRs opened:   79");
+  });
+
   it("shows the weekly rank and tier, and no emoji anywhere", () => {
     const html = buildDigestHtml({
       githubLogin: "octocat",
@@ -211,5 +247,36 @@ describe("buildDigestHtml arcade layout", () => {
     });
     expect(text).toContain("Weekly rank: #1 of 227 · Legend");
     expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+});
+
+describe("figures GitHub couldn't give", () => {
+  const data = {
+    githubLogin: "octocat",
+    metrics: {
+      streak: { current: null, longest: null, lastCommitDate: null },
+      weeklyCommits: 12,
+      weeklyActiveDays: 3,
+      prsThisWeek: null,
+      topLanguages: [],
+      topRepos: [],
+    },
+    unsubscribeUrl: "https://example.test/u",
+    weekLabel: "November 10, 2026",
+  };
+
+  it("leaves them out of the HTML instead of showing zero", () => {
+    const html = buildDigestHtml(data);
+    expect(html).not.toContain("PRs opened");
+    expect(html).not.toContain(">Streak<");
+    expect(html).not.toMatch(/0 PRs|0 days/);
+    expect(html).toContain("12 commits this week.");
+  });
+
+  it("leaves them out of the plain text", () => {
+    const text = buildDigestText(data);
+    expect(text).not.toContain("PRs opened");
+    expect(text).not.toContain("streak");
+    expect(text).toContain("Commits:      12");
   });
 });

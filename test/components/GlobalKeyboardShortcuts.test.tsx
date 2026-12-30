@@ -137,27 +137,32 @@ describe("GlobalKeyboardShortcuts and KeyboardShortcuts integration", () => {
   });
 
   it("handles G+D and G+P chords and resets chord state after completion", () => {
-    const goalSection = document.createElement("div");
-    goalSection.id = "goals-section";
-    const scrollIntoViewMock = vi.fn();
-    goalSection.scrollIntoView = scrollIntoViewMock;
-    document.body.appendChild(goalSection);
-
     renderShortcutsSetup();
+
+    const goalsSection = document.createElement("div");
+    goalsSection.id = "goals-section";
+    goalsSection.scrollIntoView = vi.fn();
+    document.body.appendChild(goalsSection);
 
     fireEvent.keyDown(document, { key: "g" });
     fireEvent.keyDown(document, { key: "d" });
     expect(pushMock).toHaveBeenCalledWith("/dashboard");
+    expect(pushMock).toHaveBeenCalledTimes(1);
 
     // Pressing 'p' right after G+D must NOT trigger G+P because the chord reset
     fireEvent.keyDown(document, { key: "p" });
-    expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    expect(goalsSection.scrollIntoView).not.toHaveBeenCalled();
 
     fireEvent.keyDown(document, { key: "g" });
     fireEvent.keyDown(document, { key: "p" });
-    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
 
-    document.body.removeChild(goalSection);
+    expect(goalsSection.scrollIntoView).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "center",
+    });
+    expect(pushMock).toHaveBeenCalledTimes(1);
+
+    document.body.removeChild(goalsSection);
   });
 
   it("ignores shortcuts while typing in inputs or contenteditable elements", () => {

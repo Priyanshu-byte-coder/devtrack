@@ -8,6 +8,34 @@ export const SITE_URL =
 export const SITE_NAME = "DevTrack";
 export const REPO_URL = "https://github.com/Priyanshu-byte-coder/devtrack";
 
+/** One id for DevTrack everywhere, so every page's schema points at the same entity. */
+export const ORGANIZATION_ID = `${SITE_URL}/#organization`;
+
+/**
+ * DevTrack's own profiles on other sites, for `sameAs`. Only official
+ * profiles of the project belong here (not personal accounts, share links
+ * or invite links). Add a LinkedIn page, X account or YouTube channel here
+ * once one exists.
+ */
+export const BRAND_PROFILES = [REPO_URL];
+
+/** The project's public contact address (README, Code of Conduct). */
+export const CONTACT_EMAIL = "contact@devtrack.live";
+
+/**
+ * A pointer to the Organization for author and publisher fields. It repeats
+ * the name and url because the full Organization block is only on the home
+ * page, and a bare `@id` gives a guide page's article no publisher name.
+ */
+export function organizationRef() {
+  return {
+    "@type": "Organization",
+    "@id": ORGANIZATION_ID,
+    name: SITE_NAME,
+    url: SITE_URL,
+  };
+}
+
 type JsonLdValue = Record<string, unknown> | Record<string, unknown>[];
 
 /** `<` is escaped so user-controlled strings (bios, names) cannot close the tag. */
@@ -47,16 +75,53 @@ export function siteJsonLd() {
       alternateName: ["DevTrack Live", "devtrack.live"],
       description:
         "A free GitHub activity tracker and developer leaderboard: track your GitHub activity, keep your streak alive, and see how you rank against developers worldwide.",
-      publisher: { "@id": `${SITE_URL}/#organization` },
+      publisher: { "@id": ORGANIZATION_ID },
     },
     {
       "@context": "https://schema.org",
       "@type": "Organization",
-      "@id": `${SITE_URL}/#organization`,
+      "@id": ORGANIZATION_ID,
       name: SITE_NAME,
+      alternateName: ["DevTrack Live", "devtrack.live"],
       url: SITE_URL,
-      logo: `${SITE_URL}/android-chrome-512x512.png`,
-      sameAs: [REPO_URL],
+      logo: {
+        "@type": "ImageObject",
+        "@id": `${SITE_URL}/#logo`,
+        url: `${SITE_URL}/android-chrome-512x512.png`,
+        contentUrl: `${SITE_URL}/android-chrome-512x512.png`,
+        width: 512,
+        height: 512,
+        caption: SITE_NAME,
+      },
+      image: { "@id": `${SITE_URL}/#logo` },
+      description:
+        "DevTrack is a free, open-source GitHub activity tracker and global developer leaderboard. It turns commits, pull requests, code reviews and streaks into a 0 to 1000 score with tiers from Bronze to Legend.",
+      // Several unrelated products share the name; this tells search and
+      // answer engines which DevTrack this is.
+      disambiguatingDescription:
+        "The open-source GitHub leaderboard and activity tracker at devtrack.live. Not affiliated with TechExcel DevTrack, the DevTrack VS Code extension or other products named DevTrack.",
+      sameAs: BRAND_PROFILES,
+      email: CONTACT_EMAIL,
+      contactPoint: {
+        "@type": "ContactPoint",
+        contactType: "customer support",
+        email: CONTACT_EMAIL,
+        url: `${SITE_URL}/contact`,
+        availableLanguage: "English",
+      },
+      // The creator and copyright holder (LICENSE), with the profiles the
+      // site's footer links to.
+      founder: {
+        "@type": "Person",
+        name: "Priyanshu Doshi",
+        url: "https://github.com/Priyanshu-byte-coder",
+        sameAs: [
+          "https://github.com/Priyanshu-byte-coder",
+          "https://www.linkedin.com/in/priyanshu-doshi-21a54230a/",
+        ],
+      },
+      // No address: DevTrack is an online open-source project with no
+      // published postal address.
     },
   ];
 }
@@ -65,8 +130,12 @@ export function softwareApplicationJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
+    "@id": `${SITE_URL}/#software`,
     name: SITE_NAME,
     url: SITE_URL,
+    description:
+      "Free, open-source GitHub activity tracker: a 0 to 1000 score from your commits, pull requests, reviews and streaks, and a global developer leaderboard.",
+    publisher: { "@id": ORGANIZATION_ID },
     applicationCategory: "DeveloperApplication",
     operatingSystem: "Web",
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },

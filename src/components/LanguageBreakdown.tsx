@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
+import { useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
 import LanguageShareInfo from "@/components/LanguageShareInfo";
@@ -43,9 +44,10 @@ function getColor(name: string): string {
 
 export default function LanguageBreakdown() {
   const { selectedAccount } = useAccount();
+  const t = useTranslations("dashboard.languageBreakdown");
   const [languages, setLanguages] = useState<Language[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const { setSummary, setIsUpdating } =
     useDashboardWidgetA11y("language-breakdown");
 
@@ -60,14 +62,18 @@ export default function LanguageBreakdown() {
     }
     const top = languages[0];
     setSummary(
-      `Top language: ${top.name}, ${top.percentage}%. ${languages.length} language${languages.length === 1 ? "" : "s"} tracked.`
+      t("summary", {
+        language: top.name,
+        percentage: String(top.percentage),
+        count: languages.length,
+      })
     );
-  }, [languages, setSummary]);
+  }, [languages, setSummary, t]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    setError(null);
+    setError(false);
     const url =
       selectedAccount !== null
         ? `/api/metrics/languages?accountId=${encodeURIComponent(selectedAccount)}`
@@ -82,7 +88,7 @@ export default function LanguageBreakdown() {
       })
       .catch(() => {
         if (active) {
-          setError("Failed to load language statistics. Please try again later.");
+          setError(true);
         }
       })
       .finally(() => {
@@ -138,7 +144,7 @@ export default function LanguageBreakdown() {
         {/* Inline heading: when it wraps on a phone, the (i) follows its last word. */}
         <div className="min-w-0">
           <h2 className="inline font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            Language Breakdown
+            {t("title")}
           </h2>
           {!loading && languages.length > 0 && (
             <LanguageShareInfo className="ml-2" />
@@ -146,7 +152,7 @@ export default function LanguageBreakdown() {
         </div>
         {!loading && languages.length > 0 && (
           <span className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-            {languages.length} language{languages.length === 1 ? "" : "s"}
+            {t("count", { count: languages.length })}
           </span>
         )}
       </div>
@@ -158,7 +164,7 @@ export default function LanguageBreakdown() {
           aria-busy="true"
           className="space-y-3"
         >
-          <span className="sr-only">Loading language breakdown</span>
+          <span className="sr-only">{t("loading")}</span>
           <SkeletonBlock className="h-6" />
           <div
             aria-hidden="true"
@@ -171,19 +177,18 @@ export default function LanguageBreakdown() {
         </div>
       ) : error ? (
         <p className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-          {error}
+          {t("error")}
         </p>
       ) : languages.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-10 text-center">
           <div className="mb-3 text-4xl">🧩</div>
 
           <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
-            No language data available
+            {t("emptyTitle")}
           </h3>
 
           <p className="mt-2 max-w-sm text-sm text-[var(--muted-foreground)]">
-            Start committing code to repositories and we&apos;ll analyze the
-            language distribution across your projects.
+            {t("emptyBody")}
           </p>
 
           <a
@@ -192,7 +197,7 @@ export default function LanguageBreakdown() {
             rel="noopener noreferrer"
             className="mt-4 inline-flex rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--control)]"
           >
-            Create Repository
+            {t("createRepository")}
           </a>
         </div>
       ) : (

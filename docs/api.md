@@ -325,7 +325,6 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 | Method | Route                            | Auth     | Description                                                                                  |
 | ------ | -------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
-| GET    | `/api/webhooks/dispatch`         | Session  | Send your `daily.summary` or `weekly.summary` to your webhooks now (`?period=daily\|weekly`) |
 | POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user                                                        |
 | POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks                                          |
 
@@ -364,13 +363,13 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 | Method   | Route                             | Schedule (UTC)             | Description                                      |
 | -------- | --------------------------------- | -------------------------- | ------------------------------------------------ |
-| GET      | `/api/cron/goals-sync`            | 00:05, 06:05, 12:05, 18:05 | Sync goal progress from GitHub                   |
-| GET      | `/api/notifications/weekly`       | 00:05                      | Weekly summaries to users' webhook URLs          |
-| GET      | `/api/cron/open-source`           | 00:05                      | Collect merged PRs into 1,000+ star repositories |
-| GET      | `/api/cron/gamification`          | 00:05                      | Rank snapshots, progress and season results      |
-| GET      | `/api/sponsors/sync`              | 00:05                      | Sync GitHub Sponsors data                        |
-| GET      | `/api/cron/weekly-digest`         | 09:00                      | Weekly digest emails (Resend)                    |
-| GET      | `/api/notifications/discord-sync` | 20:00                      | Discord reminders                                |
+| GET      | `/api/cron/goals-sync`            | 00:37, 06:37, 12:37, 18:37 | Sync goal progress from GitHub                   |
+| GET      | `/api/notifications/weekly`       | 00:37                      | Weekly summaries to users' webhook URLs          |
+| GET      | `/api/cron/open-source`           | 00:37                      | Collect merged PRs into 1,000+ star repositories |
+| GET      | `/api/cron/gamification`          | 00:37                      | Rank snapshots, progress and season results      |
+| GET      | `/api/sponsors/sync`              | 00:37                      | Sync GitHub Sponsors data                        |
+| GET      | `/api/cron/weekly-digest`         | 09:13                      | Weekly digest emails (Resend)                    |
+| GET      | `/api/notifications/discord-sync` | Every hour at :23          | Discord reminders                                |
 | GET/POST | `/api/cron/sync`                  | Not scheduled              | Refresh GitHub achievements for linked accounts  |
 | GET      | `/api/leaderboard/refresh`        | Not scheduled              | Rebuild the leaderboard cache                    |
 

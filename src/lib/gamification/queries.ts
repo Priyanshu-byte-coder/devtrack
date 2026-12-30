@@ -3,6 +3,11 @@ import { unstable_cache } from "next/cache";
 import { isSupabaseAdminAvailable, supabaseAdmin } from "@/lib/supabase-admin";
 import type { LeaderboardPeriod } from "@/lib/leaderboard";
 import type { Tier } from "@/lib/gamification/scoring";
+import {
+  DEMO_PLAYERS,
+  demoBaseline,
+  isLeaderboardDemo,
+} from "@/lib/leaderboard-demo";
 
 /** Every read below is cached under this tag; the daily cron revalidates it. */
 export const GAMIFICATION_CACHE_TAG = "gamification";
@@ -33,6 +38,7 @@ export interface Progress {
 export const getBaselineRanks = (period: LeaderboardPeriod, today: string) =>
   unstable_cache(
     async (): Promise<Baseline> => {
+      if (isLeaderboardDemo()) return demoBaselineRanks();
       if (isPlaywright()) {
         return {
           date: "2026-01-01",
@@ -74,6 +80,21 @@ export const getBaselineRanks = (period: LeaderboardPeriod, today: string) =>
     ["gamification-baseline", period, today],
     { revalidate: TTL_SECONDS, tags: [GAMIFICATION_CACHE_TAG] }
   )();
+
+/** Demo movement: each player's overall rank, nudged up or down a little. */
+function demoBaselineRanks(): Baseline {
+  const fixtureScores = [929, 794, 710, 512, 265];
+  const players = [
+    ...fixtureScores.map((score, i) => ({ id: `fixture-${i + 1}`, score })),
+    ...DEMO_PLAYERS.map((p) => ({ id: `demo-${p.login}`, score: p.score })),
+  ].sort((a, b) => b.score - a.score);
+  const ranks: Record<string, number> = {};
+  players.forEach((player, index) => {
+    const rank = demoBaseline(index + 1, player.id);
+    if (rank !== null) ranks[player.id] = rank;
+  });
+  return { date: "2026-01-01", ranks };
+}
 
 type ProgressRow = {
   user_id: string;
@@ -132,23 +153,23 @@ const PLAYWRIGHT_PROGRESS: Record<string, Progress> = {
   },
 };
 
-/** Progress for many users at once (one query), keyed by user id. */
+/**
+ * Progress for many users at once (one query), keyed by user id. Throws when
+ * the read fails, so an empty map isn't cached in place of real progress.
+ */
 export const getProgressByUserIds = (ids: string[]) =>
   unstable_cache(
     async (): Promise<Record<string, Progress>> => {
       if (isPlaywright()) return PLAYWRIGHT_PROGRESS;
       if (!isSupabaseAdminAvailable || ids.length === 0) return {};
-      try {
-        const { data } = await supabaseAdmin
-          .from("user_progress")
-          .select("user_id, xp, level, tier, best_tier, best_rank")
-          .in("user_id", ids);
-        return Object.fromEntries(
-          (data ?? []).map((r) => [r.user_id, toProgress(r)])
-        );
-      } catch {
-        return {};
-      }
+      const { data, error } = await supabaseAdmin
+        .from("user_progress")
+        .select("user_id, xp, level, tier, best_tier, best_rank")
+        .in("user_id", ids);
+      if (error) throw error;
+      return Object.fromEntries(
+        (data ?? []).map((r) => [r.user_id, toProgress(r)])
+      );
     },
     ["gamification-progress", [...ids].sort().join(",")],
     { revalidate: TTL_SECONDS, tags: [GAMIFICATION_CACHE_TAG] }
@@ -165,7 +186,8 @@ export async function getProgressForUser(
 
 /**
  * Progress for a public profile, by GitHub login. Null for private profiles
- * and for people who haven't joined the leaderboard yet.
+ * and for people who haven't joined the leaderboard yet. Throws when a read
+ * fails, so a database hiccup isn't cached as "no progress" for 10 minutes.
  */
 export const getProgressForLogin = (login: string) =>
   unstable_cache(
@@ -176,23 +198,21 @@ export const getProgressForLogin = (login: string) =>
           : null;
       }
       if (!isSupabaseAdminAvailable) return null;
-      try {
-        const { data: user } = await supabaseAdmin
-          .from("users")
-          .select("id")
-          .ilike("github_login", login)
-          .eq("is_public", true)
-          .maybeSingle();
-        if (!user) return null;
-        const { data } = await supabaseAdmin
-          .from("user_progress")
-          .select("user_id, xp, level, tier, best_tier, best_rank")
-          .eq("user_id", user.id)
-          .maybeSingle();
-        return data ? toProgress(data) : null;
-      } catch {
-        return null;
-      }
+      const { data: user, error: userError } = await supabaseAdmin
+        .from("users")
+        .select("id")
+        .ilike("github_login", login)
+        .eq("is_public", true)
+        .maybeSingle();
+      if (userError) throw userError;
+      if (!user) return null;
+      const { data, error } = await supabaseAdmin
+        .from("user_progress")
+        .select("user_id, xp, level, tier, best_tier, best_rank")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? toProgress(data) : null;
     },
     ["gamification-progress-login", login.toLowerCase()],
     {
@@ -229,6 +249,7 @@ export interface ScoreHistoryPoint {
  * Recent daily score and rank snapshots for a public, opted-in member.
  * A null result means the member is not eligible to expose leaderboard data;
  * an empty array means they are eligible but do not have snapshots yet.
+ * Throws when a read fails, so the failure isn't cached as either of those.
  */
 export const getScoreHistoryForLogin = (
   login: string,
@@ -246,37 +267,33 @@ export const getScoreHistoryForLogin = (
       }
       if (!isSupabaseAdminAvailable) return null;
 
-      try {
-        const { data: user, error: userError } = await supabaseAdmin
-          .from("users")
-          .select("id")
-          .ilike("github_login", login)
-          .eq("is_public", true)
-          .eq("leaderboard_opt_in", true)
-          .maybeSingle();
-        if (userError) throw userError;
-        if (!user) return null;
+      const { data: user, error: userError } = await supabaseAdmin
+        .from("users")
+        .select("id")
+        .ilike("github_login", login)
+        .eq("is_public", true)
+        .eq("leaderboard_opt_in", true)
+        .maybeSingle();
+      if (userError) throw userError;
+      if (!user) return null;
 
-        const { data, error } = await supabaseAdmin
-          .from("leaderboard_snapshots")
-          .select("captured_on, rank, score_v2, tier")
-          .eq("user_id", user.id)
-          .eq("period", period)
-          .order("captured_on", { ascending: false })
-          .limit(365);
-        if (error) throw error;
+      const { data, error } = await supabaseAdmin
+        .from("leaderboard_snapshots")
+        .select("captured_on, rank, score_v2, tier")
+        .eq("user_id", user.id)
+        .eq("period", period)
+        .order("captured_on", { ascending: false })
+        .limit(365);
+      if (error) throw error;
 
-        return (data ?? [])
-          .map((row) => ({
-            capturedOn: row.captured_on,
-            rank: row.rank,
-            score: row.score_v2,
-            tier: row.tier as Tier,
-          }))
-          .reverse();
-      } catch {
-        return null;
-      }
+      return (data ?? [])
+        .map((row) => ({
+          capturedOn: row.captured_on,
+          rank: row.rank,
+          score: row.score_v2,
+          tier: row.tier as Tier,
+        }))
+        .reverse();
     },
     ["gamification-score-history", login.toLowerCase(), period],
     {
@@ -290,6 +307,9 @@ export const getScoreHistoryForLogin = (
  * snapshot. Null unless the profile is public and on the leaderboard; the
  * badge then reads "not ranked yet" without saying why, so it never reveals
  * whether a private account exists.
+ *
+ * Throws when a read fails, so a database error is never cached as "not
+ * ranked yet" (unstable_cache keeps returned values, not thrown errors).
  */
 export const getRankBadgeRow = (login: string, board: BadgeBoardPeriod) =>
   unstable_cache(
@@ -312,56 +332,57 @@ export const getRankBadgeRow = (login: string, board: BadgeBoardPeriod) =>
           : null;
       }
       if (!isSupabaseAdminAvailable) return null;
-      try {
-        const { data: user } = await supabaseAdmin
-          .from("users")
-          .select("id")
-          .ilike("github_login", login)
-          .eq("is_public", true)
-          .eq("leaderboard_opt_in", true)
-          .maybeSingle();
-        if (!user) return null;
 
-        const { data: latest } = await supabaseAdmin
+      const { data: user, error: userError } = await supabaseAdmin
+        .from("users")
+        .select("id")
+        .ilike("github_login", login)
+        .eq("is_public", true)
+        .eq("leaderboard_opt_in", true)
+        .maybeSingle();
+      if (userError) throw userError;
+      if (!user) return null;
+
+      const { data: latest, error: latestError } = await supabaseAdmin
+        .from("leaderboard_snapshots")
+        .select("captured_on, rank, tier, score_v2, streak, commits, prs")
+        .eq("user_id", user.id)
+        .eq("period", board)
+        .order("captured_on", { ascending: false })
+        .limit(2);
+      if (latestError) throw latestError;
+      const current = latest?.[0];
+      if (!current) return null;
+      const previous = latest?.[1] ?? null;
+
+      const [{ count, error: countError }, progress] = await Promise.all([
+        supabaseAdmin
           .from("leaderboard_snapshots")
-          .select("captured_on, rank, tier, score_v2, streak, commits, prs")
-          .eq("user_id", user.id)
+          .select("user_id", { count: "exact", head: true })
           .eq("period", board)
-          .order("captured_on", { ascending: false })
-          .limit(2);
-        const current = latest?.[0];
-        if (!current) return null;
-        const previous = latest?.[1] ?? null;
+          .eq("captured_on", current.captured_on),
+        supabaseAdmin
+          .from("user_progress")
+          .select("xp, level")
+          .eq("user_id", user.id)
+          .maybeSingle(),
+      ]);
+      if (countError) throw countError;
+      if (progress.error) throw progress.error;
 
-        const [{ count }, progress] = await Promise.all([
-          supabaseAdmin
-            .from("leaderboard_snapshots")
-            .select("user_id", { count: "exact", head: true })
-            .eq("period", board)
-            .eq("captured_on", current.captured_on),
-          supabaseAdmin
-            .from("user_progress")
-            .select("xp, level")
-            .eq("user_id", user.id)
-            .maybeSingle(),
-        ]);
-
-        return {
-          rank: current.rank,
-          total: count ?? current.rank,
-          tier: current.tier as Tier,
-          scoreV2: current.score_v2,
-          previousRank: previous?.rank ?? null,
-          hasPrevious: previous !== null,
-          level: progress.data?.level ?? null,
-          xp: progress.data ? Number(progress.data.xp) : null,
-          streak: current.streak,
-          commits: current.commits,
-          prs: current.prs,
-        };
-      } catch {
-        return null;
-      }
+      return {
+        rank: current.rank,
+        total: count ?? current.rank,
+        tier: current.tier as Tier,
+        scoreV2: current.score_v2,
+        previousRank: previous?.rank ?? null,
+        hasPrevious: previous !== null,
+        level: progress.data?.level ?? null,
+        xp: progress.data ? Number(progress.data.xp) : null,
+        streak: current.streak,
+        commits: current.commits,
+        prs: current.prs,
+      };
     },
     ["gamification-rank-badge", login.toLowerCase(), board],
     {

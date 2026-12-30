@@ -199,9 +199,79 @@ describe("summarizePullRequests", () => {
     });
   });
 
+  it("includes PRs opened on the Sunday cutoff in the 7-day chart", () => {
+    const result = summarizePullRequests(
+      [
+        raw({
+          inRange: [pr(42, { createdAt: "2026-12-06T14:00:00Z" })],
+          inRangeTotal: 1,
+        }),
+      ],
+      "7d",
+      new Date("2026-12-13T12:00:00Z")
+    );
+
+    expect(result.opened).toBe(1);
+    expect(result.weeks).toEqual([
+      { weekStart: "2026-11-30", opened: 1, merged: 0 },
+      { weekStart: "2026-12-07", opened: 0, merged: 0 },
+    ]);
+  });
+
+  it.each([
+    ["30d", "2027-01-05T12:00:00Z", 6, "2027-01-04"],
+    ["90d", "2027-03-06T12:00:00Z", 14, "2027-03-01"],
+  ] as const)(
+    "buckets opens and merges by their own dates for %s",
+    (range, now, weeks, lastWeek) => {
+      const result = summarizePullRequests(
+        [
+          raw({
+            inRange: [
+              pr(42, {
+                state: "MERGED",
+                createdAt: "2026-12-06T14:00:00Z",
+                mergedAt: "2026-12-07T10:00:00Z",
+              }),
+            ],
+            inRangeTotal: 1,
+          }),
+        ],
+        range,
+        new Date(now)
+      );
+
+      expect(result).toMatchObject({ opened: 1, merged: 1 });
+      expect(result.weeks).toHaveLength(weeks);
+      expect(result.weeks.slice(0, 2)).toEqual([
+        { weekStart: "2026-11-30", opened: 1, merged: 0 },
+        { weekStart: "2026-12-07", opened: 0, merged: 1 },
+      ]);
+      expect(result.weeks.at(-1)).toEqual({
+        weekStart: lastWeek,
+        opened: 0,
+        merged: 0,
+      });
+    }
+  );
+
+  it("does not add a preceding bucket when the cutoff falls on Monday", () => {
+    const result = summarizePullRequests(
+      [],
+      "7d",
+      new Date("2026-12-14T12:00:00Z")
+    );
+
+    expect(result.weeks).toEqual([
+      { weekStart: "2026-12-07", opened: 0, merged: 0 },
+      { weekStart: "2026-12-14", opened: 0, merged: 0 },
+    ]);
+  });
+
   it("summarises reviews given", () => {
     expect(summary.reviews).toEqual({
       total: 3,
+      totalSampled: false,
       prsReviewed: 2,
       participationRate: 1,
       sampled: false,

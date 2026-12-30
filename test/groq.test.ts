@@ -130,7 +130,7 @@ describe("groqChatCompletion", () => {
   });
 
   it("doesn't send reasoning_effort to models that don't take it", async () => {
-    process.env.GROQ_MODEL = "llama-3.3-70b-versatile";
+    process.env.GROQ_MODEL = "qwen/qwen3.8-27b";
     fetchMock.mockResolvedValue(ok());
     const { groqChatCompletion } = await import("@/lib/groq");
 
@@ -184,6 +184,20 @@ describe("groqChatCompletion", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("7");
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("tries Groq's production models before the preview one", async () => {
+    // Llama 3.3 70B and 3.1 8B were shut down, so a default list that still
+    // named them had one working model and no fallback for a 429.
+    fetchMock.mockImplementation(async () => rateLimited());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await groqChatCompletion({ messages: [{ role: "user", content: "x" }] });
+    expect(fetchMock.mock.calls.map(modelOf)).toEqual([
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+    ]);
   });
 
   it.each([500, 502, 503])(

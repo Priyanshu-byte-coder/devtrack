@@ -106,3 +106,10 @@ describe("aiMaxTokensFor", () => {
     }
   });
 });
+
+
+it("falls back to English when the browser rejects its only supported locale", () => {
+  expect(
+    getAiLocaleFromRequest(requestWith({ "accept-language": "fr, hi;q=0" }))
+  ).toBe("en");
+});

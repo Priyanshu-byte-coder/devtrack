@@ -582,6 +582,49 @@ describe("scoreContributions", () => {
     expect(result.totalReposContributed).toBe(2);
   });
 
+  it("counts each repository's real commit count, not the 30-commit sample", () => {
+    // The fetcher samples at most 30 commits per repository and keeps GitHub's
+    // count of the user's commits as commitCount.
+    const sample = (n: number) => Array.from({ length: n }, () => makeCommit());
+    const data = makeContributionData({
+      repositories: [
+        makeRepo({ name: "a", commits: sample(30), commitCount: 400 }),
+        makeRepo({ name: "b", commits: sample(30), commitCount: 120 }),
+        makeRepo({ name: "c", commits: sample(12), commitCount: 12 }),
+        // No count from GitHub: fall back to the sample.
+        makeRepo({ name: "d", commits: sample(3) }),
+      ],
+    });
+
+    expect(scoreContributions(data).totalCommits).toBe(535);
+  });
+
+  it("counts each repository's real merged PRs, not the 20-PR sample", () => {
+    const sample = (n: number) =>
+      Array.from({ length: n }, () => makePR({ additions: 10, deletions: 5 }));
+    const busy = makeRepo({ pullRequests: sample(20), mergedPRCount: 189 });
+    // No count from GitHub: fall back to the sample.
+    const quiet = makeRepo({ name: "b", pullRequests: sample(3) });
+
+    expect(
+      scoreContributions(makeContributionData({ repositories: [busy, quiet] }))
+    ).toMatchObject({
+      totalPRsMerged: 192,
+      // Only the sampled pull requests have a known size.
+      totalAdditions: 230,
+      avgPRSize: 15,
+    });
+    expect(analyzeRepository(busy)).toMatchObject({
+      prsMerged: 189,
+      totalAdditions: 200,
+      partialLines: true,
+    });
+    expect(analyzeRepository(quiet)).toMatchObject({
+      prsMerged: 3,
+      partialLines: false,
+    });
+  });
+
   it("computes avgPRSize correctly from merged PRs only", () => {
     const data = makeContributionData({
       repositories: [

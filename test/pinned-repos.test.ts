@@ -48,6 +48,61 @@ describe("pinned-repos", () => {
     }
   });
 
+  it.each(["complete", "later failure", "page cap"])(
+    "reads pinned commit pages without losing collected counts (%s)",
+    async (mode) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-03-10T23:30:00Z"));
+      const latest = { commit: { author: { date: "2026-03-10T10:00:00Z" } } };
+      const earlier = { commit: { author: { date: "2026-02-09T10:00:00Z" } } };
+      const link =
+        '<https://api.github.com/repositories/123/commits?page=2>; rel="next"';
+      try {
+        const { fetchPinnedRepoDetails } =
+          await import("../src/lib/pinned-repos");
+        const mockFetch = vi.fn(async (url: string) => {
+          const parsed = new URL(url);
+          if (!parsed.pathname.endsWith("/commits")) return Response.json({});
+          const page = Number(parsed.searchParams.get("page") ?? "1");
+          if (page === 1) {
+            return Response.json(
+              Array.from({ length: 100 }, () => latest),
+              { headers: { link } }
+            );
+          }
+          if (mode === "later failure") throw new Error("Page two timed out");
+          return Response.json(
+            [earlier],
+            mode === "page cap" ? { headers: { link } } : undefined
+          );
+        });
+        vi.stubGlobal("fetch", mockFetch);
+
+        const [repo] = await fetchPinnedRepoDetails(
+          "testuser",
+          ["test/repo"],
+          "fake-token",
+          "owner"
+        );
+        expect(repo.sparkline[0]).toBe(
+          mode === "later failure" ? 0 : mode === "page cap" ? 4 : 1
+        );
+        expect(repo.sparkline[29]).toBe(100);
+        expect(mockFetch).toHaveBeenCalledTimes(mode === "page cap" ? 6 : 3);
+        const secondUrl = new URL(mockFetch.mock.calls[2][0]);
+        expect(secondUrl.pathname).toBe("/repos/test/repo/commits");
+        expect(secondUrl.searchParams.get("author")).toBe("testuser");
+        expect(secondUrl.searchParams.get("since")).toBe(
+          "2026-02-09T00:00:00.000Z"
+        );
+        expect(secondUrl.searchParams.get("page")).toBe("2");
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+      }
+    }
+  );
+
   describe("LANGUAGE_COLORS", () => {
     it("maps TypeScript to correct color", async () => {
       const { fetchPinnedRepoDetails } =

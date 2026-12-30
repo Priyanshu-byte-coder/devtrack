@@ -80,6 +80,16 @@ Sign in once, then paste this into your profile README (replace `YOUR_LOGIN`):
 [![Commits this month](https://devtrack.live/api/badge/commits?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)
 ```
 
+**Hall of Fame card:** your tier, six trophy tracks and the 1,000+ star projects you've had pull requests merged into, in one card. Add `&style=classic` for a plain version in light or dark.
+
+<p align="center">
+  <a href="https://devtrack.live/u/priyanshu-byte-coder"><img src="https://devtrack.live/api/badge/hall-of-fame?user=priyanshu-byte-coder" alt="DevTrack Hall of Fame card" width="80%" /></a>
+</p>
+
+```md
+[![DevTrack Hall of Fame](https://devtrack.live/api/badge/hall-of-fame?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)
+```
+
 More options in [BADGE_API.md](./BADGE_API.md).
 
 **Your data, your call.** You can hide your profile or leave the leaderboard in one click. The board shows totals only, never private repository names or code. Export or delete your account any time.
@@ -111,7 +121,7 @@ Good first changes:
 
 **How it works:** pick an [open issue](https://github.com/Priyanshu-byte-coder/devtrack/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and comment to get assigned, branch from `main`, run `pnpm run lint && pnpm run type-check && pnpm test`, then open a PR. [CONTRIBUTING.md](./CONTRIBUTING.md) covers code style, the arcade design system and reviews, and [DEVELOPMENT.md](./DEVELOPMENT.md) the full signed-in setup.
 
-> **Winter of Code Social 2026:** DevTrack is a [WOCS](https://woc.codesocial.tech) project. Register there first, then see [how points and labels work](./CONTRIBUTING.md#winter-of-code-social-wocs-2026).
+> **Winter of Code Social 2026:** DevTrack is a [WOCS](https://woc.codesocial.tech) project. Register only if you want to earn WOCS points. You can contribute without registering. See [how WOCS points and labels work](./CONTRIBUTING.md#winter-of-code-social-wocs-2026).
 
 ### Tech stack
 

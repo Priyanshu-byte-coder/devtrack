@@ -48,6 +48,9 @@ query GuestProfile($login: String!) {
       totalCount
       nodes { name url description stargazerCount primaryLanguage { name } }
     }
+    topRepositoriesByStars: repositories(ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC, first: 6, orderBy: { field: STARGAZERS, direction: DESC }) {
+      nodes { name url description stargazerCount primaryLanguage { name } }
+    }
     contributionsCollection {
       contributionYears
       totalCommitContributions
@@ -97,10 +100,19 @@ async function graphql<T>(
     );
   }
   if (!res.ok) throw new Error(`GitHub GraphQL failed: ${res.status}`);
-  const json = (await res.json()) as {
+  let json: {
     data?: T;
     errors?: Array<{ type?: string; message?: string }>;
   };
+  try {
+    json = await res.json();
+  } catch {
+    // A 200 whose body was cut off mid-stream ("Unexpected end of JSON
+    // input") is a network hiccup, not a bug: show "try again".
+    throw new GuestProfileUnavailableError(
+      "GitHub GraphQL returned an unreadable body"
+    );
+  }
   // An unknown login comes back as `user: null` with a NOT_FOUND error.
   const fatal = json.errors?.filter((e) => e.type !== "NOT_FOUND");
   // "Resource limits for this query exceeded" comes and goes with GitHub's
@@ -193,7 +205,15 @@ export async function fetchGuestProfile(
     ),
     fetchPublicGists(data.user.login, token),
   ]);
-  return buildGuestProfile(data.user, lifetime, publicGists);
+  const profile = buildGuestProfile(data.user, lifetime, publicGists);
+  return lifetime ? profile : { ...profile, partial: true };
+}
+
+/** Carries a partial profile out of the cache: what throws is not stored. */
+class PartialGuestProfile extends Error {
+  constructor(readonly profile: GuestProfile) {
+    super("Guest profile is missing its all-time totals");
+  }
 }
 
 const PLAYWRIGHT_GUEST = "playwright-guest";
@@ -295,10 +315,21 @@ export async function getGuestProfile(
     if (process.env.DEVTRACK_DEMO === "true") return demoGuest(key);
     return null;
   }
-  return unstable_cache(() => fetchGuestProfile(key), ["guest-profile", key], {
-    revalidate: GUEST_TTL_SECONDS,
-    tags: [publicProfileTag(key)],
-  })();
+  const cached = unstable_cache(
+    async () => {
+      const profile = await fetchGuestProfile(key);
+      if (profile?.partial) throw new PartialGuestProfile(profile);
+      return profile;
+    },
+    ["guest-profile", key],
+    { revalidate: GUEST_TTL_SECONDS, tags: [publicProfileTag(key)] }
+  );
+  try {
+    return await cached();
+  } catch (error) {
+    if (error instanceof PartialGuestProfile) return error.profile;
+    throw error;
+  }
 }
 
 export type Registration = { isPublic: boolean } | null;

@@ -17,15 +17,20 @@
  *    loading the entire user table into memory and hitting Vercel timeout
  *    limits on large deployments.
  * 3. Skip users whose last digest was sent within the past 6 days
- *    (idempotency guard prevents duplicate sends on re-runs).
+ *    (idempotency guard prevents duplicate sends on re-runs) and users the
+ *    weekly board shows did nothing this week, then claim the
+ *    user by moving last_digest_sent_at in one conditional update, so two
+ *    overlapping runs never both send. A send that does not go out gives the
+ *    claim back.
  * 4. Fetch weekly metrics via GITHUB_TOKEN when configured; fall back
  *    to sending the email without metrics when the token is absent.
  * 5. Render HTML + plain-text email and POST to Resend.
- * 6. Record the send timestamp (best-effort; failure does not cancel batch).
+ * 6. The claim from step 3 is the send record; there is no later write.
  * 7. Within each page, process users in bounded parallel sub-batches
  *    (BATCH_SIZE = 5) via Promise.allSettled so one failure never blocks
  *    the rest.
- * 8. Return { totalUsersProcessed, emailsSent, emailsFailed, skippedCount, errors }.
+ * 8. Return { totalUsersProcessed, emailsSent, emailsFailed, skippedCount,
+ *    skippedInactive, errors }.
  *
  * Backward-compatible contract:
  *   • `message: "No users opted in"` when zero opted-in rows exist.
@@ -40,7 +45,8 @@ import {
   buildUnsubscribeUrl,
 } from "@/lib/weekly-digest";
 import type { DigestBoardEntry } from "@/lib/weekly-digest";
-import { getLeaderboardData } from "@/lib/leaderboard";
+import { savedLeaderboard } from "@/lib/leaderboard";
+import { leaderboardWeekLabel } from "@/lib/leaderboard-period";
 import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
 import { buildDigestHtml, buildDigestText } from "@/lib/digest-email";
 import { validateCronRequest } from "@/lib/cron-auth";
@@ -69,6 +75,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Resend allows a few requests per second; a 429 is retried after this pause.
 const RATE_LIMIT_RETRY_MS = 1100;
+// Leave room within the cron budget for the rest of the batch and its response.
+const RESEND_TIMEOUT_MS = 8000;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -88,22 +96,25 @@ interface SendError {
 type SendResult = {
   ok: boolean;
   skipped?: boolean;
+  uncertain?: boolean;
   error?: string;
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function currentWeekLabel(): string {
-  const now = new Date();
-  const dayOfWeek = now.getDay();
-  const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + daysToMonday);
-  return monday.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+/**
+ * True when the weekly board shows no commits, no pull requests and no active
+ * days for this member. An email that would only say "0 commits" is skipped:
+ * it reads like spam and uses up the daily send limit that active members
+ * need. Nothing is claimed, so a member who becomes active later in the week
+ * gets their digest on a later run. Members missing from the board are never
+ * treated as inactive; their week is unknown.
+ */
+function isInactiveWeek(entry: DigestBoardEntry | undefined): boolean {
+  if (!entry) return false;
+  return (
+    entry.commits === 0 && entry.prs === 0 && (entry.activeDays ?? 0) === 0
+  );
 }
 
 /**
@@ -128,10 +139,13 @@ async function sendEmail(params: {
   const from =
     process.env.RESEND_FROM_EMAIL ?? "DevTrack <digest@devtrack.live>";
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), RESEND_TIMEOUT_MS);
   try {
     const send = () =>
       fetch("https://api.resend.com/emails", {
         method: "POST",
+        signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey}`,
@@ -167,23 +181,64 @@ async function sendEmail(params: {
   } catch (err) {
     return {
       ok: false,
+      // A network error can occur after Resend accepted the message.
+      uncertain: true,
       error: err instanceof Error ? err.message : String(err),
     };
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
+type Claim =
+  | { status: "claimed"; claimedAt: string }
+  | { status: "taken" }
+  | { status: "error" };
+
 /**
- * Record the digest send timestamp for a user.
- * Best-effort — errors are logged but do not propagate to the caller.
+ * Claim a user's digest before sending it. The row changes only while
+ * last_digest_sent_at still holds the value this run read, so when two runs
+ * overlap (a cut-off call retried while the first is still working) one wins
+ * and the other skips the user. Claiming first also means a failed write stops
+ * the email, instead of being ignored and sent again by the next run.
  */
-async function recordDigestSent(userId: string): Promise<void> {
-  try {
-    await supabaseAdmin
-      .from("users")
-      .update({ last_digest_sent_at: new Date().toISOString() })
-      .eq("id", userId);
-  } catch (err) {
-    console.error(`[weekly-digest] Failed to record send for ${userId}:`, err);
+async function claimDigest(
+  userId: string,
+  previous: string | null
+): Promise<Claim> {
+  const claimedAt = new Date().toISOString();
+  const update = supabaseAdmin
+    .from("users")
+    .update({ last_digest_sent_at: claimedAt })
+    .eq("id", userId);
+  const { data, error } = await (
+    previous === null
+      ? update.is("last_digest_sent_at", null)
+      : update.eq("last_digest_sent_at", previous)
+  ).select("id");
+  if (error) {
+    console.error(`[weekly-digest] Could not claim ${userId}:`, error);
+    return { status: "error" };
+  }
+  return data?.length ? { status: "claimed", claimedAt } : { status: "taken" };
+}
+
+/**
+ * Give a claim back after a digest that did not go out, so the next run tries
+ * the user again. If this write fails the user waits for the next cooldown.
+ */
+async function releaseDigest(
+  userId: string,
+  claimedAt: string,
+  previous: string | null
+): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("users")
+    .update({ last_digest_sent_at: previous })
+    .eq("id", userId)
+    .eq("last_digest_sent_at", claimedAt);
+  if (error) {
+    console.error(`[weekly-digest] Could not release ${userId}:`, error);
   }
 }
 
@@ -205,27 +260,19 @@ async function sentInLastDay(): Promise<number | null> {
 }
 
 /**
- * Process a single user: check cooldown, fetch metrics, render and send email,
- * then record the send timestamp.
+ * Fetch a user's metrics, then render and send their email.
  */
-async function processUser(
+async function sendDigest(
   user: UserRow,
   weekLabel: string,
   githubToken: string | undefined,
   boardEntry: DigestBoardEntry | undefined,
   place?: { rank: number; players: number }
 ): Promise<{
-  status: "sent" | "failed" | "skipped_cooldown" | "skipped_unconfigured";
+  status: "sent" | "failed" | "skipped_unconfigured";
   error?: string;
+  retainClaim?: boolean;
 }> {
-  // ── Cooldown guard ────────────────────────────────────────────────────────
-  if (user.last_digest_sent_at) {
-    const lastSent = new Date(user.last_digest_sent_at).getTime();
-    if (Date.now() - lastSent < DIGEST_COOLDOWN_MS) {
-      return { status: "skipped_cooldown" };
-    }
-  }
-
   // ── Metric aggregation ────────────────────────────────────────────────────
   // Prefer the week the leaderboard already computed; search GitHub only for
   // someone missing from it.
@@ -239,7 +286,11 @@ async function processUser(
     );
   } else if (githubToken) {
     try {
-      metrics = await buildDigestMetrics(user.github_login, githubToken);
+      metrics = await buildDigestMetrics(
+        user.github_login,
+        githubToken,
+        user.id ? { id: user.id, timezone: user.timezone } : undefined
+      );
     } catch (err) {
       // Log and continue — the email is still delivered without live metrics.
       console.warn(
@@ -280,6 +331,7 @@ async function processUser(
     return {
       status: "failed",
       error: result.error,
+      retainClaim: result.uncertain,
     };
   }
 
@@ -289,13 +341,78 @@ async function processUser(
     };
   }
 
-  if (user.id) {
-    await recordDigestSent(user.id);
-  }
-
   return {
     status: "sent",
   };
+}
+
+/**
+ * Process a single user: check the cooldown, claim the user, then fetch
+ * metrics and send. A digest that does not go out gives the claim back.
+ */
+async function processUser(
+  user: UserRow,
+  weekLabel: string,
+  githubToken: string | undefined,
+  boardEntry: DigestBoardEntry | undefined,
+  place?: { rank: number; players: number }
+): Promise<{
+  status:
+    | "sent"
+    | "failed"
+    | "skipped_cooldown"
+    | "skipped_inactive"
+    | "skipped_unconfigured";
+  error?: string;
+}> {
+  // ── Cooldown guard ────────────────────────────────────────────────────────
+  if (user.last_digest_sent_at) {
+    const lastSent = new Date(user.last_digest_sent_at).getTime();
+    if (Date.now() - lastSent < DIGEST_COOLDOWN_MS) {
+      return { status: "skipped_cooldown" };
+    }
+  }
+
+  // ── Inactive week ─────────────────────────────────────────────────────────
+  if (isInactiveWeek(boardEntry)) return { status: "skipped_inactive" };
+
+  // ── Claim ─────────────────────────────────────────────────────────────────
+  // A user without an id can't be claimed (or recorded), as before.
+  let claim: Claim | null = null;
+  if (user.id) {
+    const previous = user.last_digest_sent_at ?? null;
+    claim = await claimDigest(user.id, previous);
+    if (claim.status === "taken") return { status: "skipped_cooldown" };
+    if (claim.status === "error") {
+      return { status: "failed", error: "Could not claim the digest" };
+    }
+  }
+
+  const release = async () => {
+    if (user.id && claim?.status === "claimed") {
+      await releaseDigest(
+        user.id,
+        claim.claimedAt,
+        user.last_digest_sent_at ?? null
+      );
+    }
+  };
+
+  try {
+    const result = await sendDigest(
+      user,
+      weekLabel,
+      githubToken,
+      boardEntry,
+      place
+    );
+    // Do not immediately retry an email whose delivery is unknown.
+    if (result.status !== "sent" && !result.retainClaim) await release();
+    return result;
+  } catch (err) {
+    await release();
+    throw err;
+  }
 }
 
 // ─── Route handler ────────────────────────────────────────────────────────────
@@ -326,13 +443,17 @@ export async function GET(request: Request) {
       });
     }
 
-    const weekLabel = currentWeekLabel();
+    const weekLabel = leaderboardWeekLabel();
     const githubToken = process.env.GITHUB_TOKEN || undefined;
 
-    // One read of the cached weekly board covers every user's numbers.
-    const weekBoard = await getLeaderboardData(false, { period: "week" }).catch(
-      () => null
-    );
+    // One read of the saved weekly board covers every user's numbers. Never
+    // build it here: a build takes longer than Netlify lets this request
+    // run, and every call timed out with a 504 while the week board was
+    // missing (2026-12-12). Without a board, each user's week comes from
+    // GitHub search instead.
+    const weekBoard = await savedLeaderboard("week", {
+      allowStale: true,
+    }).catch(() => null);
     const boardById = new Map<string, DigestBoardEntry>(
       (weekBoard?.leaders.commits ?? []).map((e) => [e.id, e])
     );
@@ -347,6 +468,7 @@ export async function GET(request: Request) {
     let emailsSent = 0;
     let emailsFailed = 0;
     let skippedCount = 0;
+    let skippedInactive = 0;
     let skippedUnconfigured = 0;
     let limitReached = false;
     let timeBudgetReached = false;
@@ -364,7 +486,7 @@ export async function GET(request: Request) {
         .eq("weekly_digest_opt_in", true)
         .not("email", "is", null)
         // Without an order Postgres may return rows in a different order on
-        // each page, and recordDigestSent rewrites rows mid-run (#4172).
+        // each page, and the claim rewrites rows mid-run (#4172).
         .order("id")
         .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
 
@@ -431,6 +553,8 @@ export async function GET(request: Request) {
               });
             } else if (status === "skipped_cooldown") {
               skippedCount++;
+            } else if (status === "skipped_inactive") {
+              skippedInactive++;
             } else if (status === "skipped_unconfigured") {
               // No mailer configured. Not a success and not a failure, but it
               // must be counted or the outcome vanishes from the response.
@@ -450,7 +574,7 @@ export async function GET(request: Request) {
     }
 
     console.log(
-      `[weekly-digest] done — processed:${totalUsersProcessed} sent:${emailsSent} failed:${emailsFailed} skipped:${skippedCount} unconfigured:${skippedUnconfigured} limitReached:${limitReached}`
+      `[weekly-digest] done — processed:${totalUsersProcessed} sent:${emailsSent} failed:${emailsFailed} skipped:${skippedCount} inactive:${skippedInactive} unconfigured:${skippedUnconfigured} limitReached:${limitReached}`
     );
 
     return NextResponse.json({
@@ -459,6 +583,7 @@ export async function GET(request: Request) {
       emailsSent,
       emailsFailed,
       skippedCount,
+      skippedInactive,
       skippedUnconfigured,
       sentInLastDay: sentBefore + emailsSent,
       limitReached,

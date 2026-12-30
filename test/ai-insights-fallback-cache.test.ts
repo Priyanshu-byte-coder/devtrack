@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { supabaseQueryStub } from "./supabase-query-stub";
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -20,7 +21,10 @@ vi.mock("@/lib/supabase", () => ({
 vi.mock("@/lib/ai-prompts", () => ({
   weeklyProductivityPrompt: () => ({ system: "system", data: "data" }),
 }));
-vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.quota }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.quota,
+  refundAiQuota: vi.fn(),
+}));
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: mocks.groq }));
 vi.mock("@/lib/insight-metrics", () => ({
   loadInsightMetrics: mocks.metrics,
@@ -46,7 +50,12 @@ function cacheMiss() {
     order: () => chain,
     limit: () => ({ maybeSingle }),
   };
-  mocks.supabaseFrom.mockReturnValue({ select: () => chain, upsert });
+  // The route also reads the saved time zone from `users`; none is saved here.
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "users"
+      ? supabaseQueryStub({ data: null, error: null })
+      : { select: () => chain, upsert }
+  );
   return upsert;
 }
 

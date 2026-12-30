@@ -1,6 +1,7 @@
 "use client";
 
 import { registerDashboardRefresh } from "@/lib/dashboard-sync";
+import { parseGitHubRateLimit } from "@/lib/github-rate-limit-client";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -15,9 +16,12 @@ import {
 } from "@/lib/goal-tracker";
 import ConfirmModal from "@/components/ConfirmModal";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
+import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
+import { daysBetween, toLocalDateStr } from "@/lib/date-utils";
 import GoalHistory from "@/components/GoalHistory";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
 
@@ -46,11 +50,15 @@ interface Goal {
   } | null;
 }
 
+// Synthwave's chart-7 matches its accent, so use its distinct purple chart token.
+const SIDE_PROJECT_COLOR_CLASSES =
+  "[--goal-category-color:var(--chart-7)] [[data-theme=synthwave]_&]:[--goal-category-color:var(--chart-4)] text-[var(--goal-category-color)] border-[var(--goal-category-color)]";
+
 const CATEGORY_BADGE_CLASSES: Record<GoalCategory, string> = {
-  "side-project": "bg-purple-500/10 text-purple-400 border-purple-500/30",
-  work: "bg-blue-500/10 text-blue-400 border-blue-500/30",
-  dsa: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-  "open-source": "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+  "side-project": `${SIDE_PROJECT_COLOR_CLASSES} bg-[color-mix(in_srgb,var(--goal-category-color)_10%,transparent)]`,
+  work: "bg-accent/10 text-accent border-accent/30",
+  dsa: "bg-warning/10 text-warning border-warning/30",
+  "open-source": "bg-success/10 text-success border-success/30",
 };
 
 const CATEGORY_OPTIONS: GoalCategory[] = [
@@ -63,14 +71,22 @@ const CATEGORY_OPTIONS: GoalCategory[] = [
 const STATUS_FILTER_VALUES: GoalStatusFilter[] = ["all", "active", "completed"];
 
 function getDeadlineDaysLeft(deadline: string): number {
-  const msLeft = new Date(deadline).getTime() - Date.now();
-  return Math.ceil(msLeft / (1000 * 60 * 60 * 24));
+  // The UTC timestamp encodes the date selected in the user's local picker.
+  return daysBetween(toLocalDateStr(), deadline.slice(0, 10));
 }
 
 export function useGoalTracker() {
   const t = useTranslations("goals");
   const [goals, setGoals] = useState<Goal[]>([]);
+  const pendingIncrements = useRef(new Set<string>());
+  const [incrementingIds, setIncrementingIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const [incrementError, setIncrementError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Empty list is only trustworthy after /api/goals succeeds. A failed load
+  // leaves goals as [] too, which must not look like "you have no goals".
+  const [goalsLoaded, setGoalsLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -113,12 +129,16 @@ export function useGoalTracker() {
           if (latestGoals.current && latestGoals.current !== request)
             return latestGoals.current;
           setGoals(goals);
+          setGoalsLoaded(true);
           setLastUpdated(new Date());
           return goals;
         },
         (error) => {
           if (latestGoals.current && latestGoals.current !== request)
             return latestGoals.current;
+          // A failed reload means the current list is no longer confirmed,
+          // even if an earlier load succeeded with no goals.
+          setGoalsLoaded(false);
           throw error;
         }
       )
@@ -143,7 +163,9 @@ export function useGoalTracker() {
         } catch (_) {}
 
         if (res.status === 429) {
-          setSyncError(errData.error ?? t("errors.rateLimit"));
+          // GitHub's limit comes with a code, not a message to show.
+          const message = parseGitHubRateLimit(errData) ? null : errData.error;
+          setSyncError(message ?? t("errors.rateLimit"));
         } else if (res.status === 401) {
           setSyncError(t("errors.unauthorized"));
         } else if (res.status === 502) {
@@ -245,6 +267,42 @@ export function useGoalTracker() {
     }
   }
 
+  async function handleIncrement(goal: Goal) {
+    const pending = pendingIncrements.current;
+    if (goal.current >= goal.target || pending.has(goal.id)) return;
+    pending.add(goal.id);
+    setIncrementingIds(new Set(pending));
+    setIncrementError(null);
+
+    try {
+      const res = await fetch(`/api/goals/${goal.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current: goal.current + 1 }),
+      });
+      if (!res.ok) {
+        setIncrementError(t("errors.incrementFailed"));
+        return;
+      }
+      const data: { goal?: { current?: number } } = await res.json();
+      const current = data.goal?.current;
+      if (typeof current !== "number" || !Number.isFinite(current)) {
+        setIncrementError(t("errors.incrementFailed"));
+        return;
+      }
+      setGoals((previous) =>
+        previous.map((item) =>
+          item.id === goal.id ? { ...item, current } : item
+        )
+      );
+    } catch {
+      setIncrementError(t("errors.incrementFailed"));
+    } finally {
+      pending.delete(goal.id);
+      setIncrementingIds(new Set(pending));
+    }
+  }
+
   async function handleDelete(id: string) {
     const previousGoals = goals;
     setGoals((prev) => prev.filter((g) => g.id !== id));
@@ -322,6 +380,7 @@ export function useGoalTracker() {
     goals,
     setGoals,
     loading,
+    goalsLoaded,
     setLoading,
     syncing,
     syncError,
@@ -356,6 +415,9 @@ export function useGoalTracker() {
     handleSync,
     handleCreate,
     handleDelete,
+    handleIncrement,
+    incrementingIds,
+    incrementError,
     getCompletionLabel,
   };
 }
@@ -368,6 +430,7 @@ export default function GoalTracker() {
     goals,
     setGoals,
     loading,
+    goalsLoaded,
     syncing,
     syncError,
     setSyncError,
@@ -401,6 +464,9 @@ export default function GoalTracker() {
     handleSync,
     handleCreate,
     handleDelete,
+    handleIncrement,
+    incrementingIds,
+    incrementError,
     getCompletionLabel,
   } = useGoalTracker();
   const updatedLabel = useMinutesAgo(lastUpdated);
@@ -554,7 +620,7 @@ export default function GoalTracker() {
           disabled={syncing}
           title={t("refreshLabel")}
           aria-label={t("refreshLabel")}
-          className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs text-[var(--muted-foreground)] transition hover:text-[var(--card-foreground)] hover:border-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-btn px-btn-sm px-btn-ghost disabled:cursor-not-allowed disabled:opacity-50"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -588,6 +654,12 @@ export default function GoalTracker() {
         </div>
       )}
 
+      {incrementError && (
+        <p role="alert" className="mb-4 text-sm text-[var(--destructive)]">
+          {incrementError}
+        </p>
+      )}
+
       {/* Delete Error */}
       {deleteError && (
         <div className="mb-4 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-[var(--destructive)] flex justify-between items-center">
@@ -618,10 +690,13 @@ export default function GoalTracker() {
       )}
 
       {goals.length === 0 ? (
-        // The create form sits right below, so a one-line hint beats a second call to action.
-        <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
-          {t("empty")}
-        </p>
+        // Show the empty hint only after a successful load, and never while
+        // an error banner is on screen. Refresh stays available either way.
+        goalsLoaded && !syncError ? (
+          <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
+            {t("empty")}
+          </p>
+        ) : null
       ) : (
         <>
           {goals.some((g) => g.category) && (
@@ -652,7 +727,9 @@ export default function GoalTracker() {
                   aria-pressed={activeCategoryFilter === c}
                   className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
                     activeCategoryFilter === c
-                      ? CATEGORY_BADGE_CLASSES[c].replace("/10", "/20")
+                      ? c === "side-project"
+                        ? `${SIDE_PROJECT_COLOR_CLASSES} bg-[color-mix(in_srgb,var(--goal-category-color)_20%,transparent)]`
+                        : CATEGORY_BADGE_CLASSES[c].replace("/10", "/20")
                       : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
                   }`}
                 >
@@ -746,7 +823,7 @@ export default function GoalTracker() {
               const completionLabel = getCompletionLabel(goal);
               const isOverdue =
                 !completed &&
-                goal.deadline !== null &&
+                !!goal.deadline &&
                 getDeadlineDaysLeft(goal.deadline) < 0;
               const isAutoSynced =
                 goal.unit === "commits" || goal.unit === "prs";
@@ -840,8 +917,8 @@ export default function GoalTracker() {
                         )}
                       </div>
                       {completed ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-500">
-                          <span className="bg-emerald-500/15 px-1.5 py-0.5 font-pixel text-[10px] uppercase tracking-[0.12em]">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
+                          <span className="bg-success/15 px-1.5 py-0.5 font-pixel text-[10px] uppercase tracking-[0.12em]">
                             {t("status.questComplete")}
                           </span>
                           {completionLabel}
@@ -849,7 +926,7 @@ export default function GoalTracker() {
                       ) : completionLabel ? (
                         <span
                           className={`text-xs font-medium ${
-                            isOverdue ? "text-red-500" : "text-orange-500"
+                            isOverdue ? "text-destructive" : "text-warning"
                           }`}
                         >
                           {completionLabel}
@@ -866,7 +943,7 @@ export default function GoalTracker() {
                         <span
                           className={`text-xs font-medium ${
                             goal.last_period.completed
-                              ? "text-emerald-500"
+                              ? "text-success"
                               : "text-[var(--muted-foreground)]"
                           }`}
                           title={t("lastPeriodTitle", {
@@ -897,29 +974,17 @@ export default function GoalTracker() {
 
                       {!isAutoSynced && (
                         <button
-                          onClick={async () => {
-                            const newCurrent = goal.current + 1;
-                            if (newCurrent > goal.target) return;
-                            const res = await fetch(`/api/goals/${goal.id}`, {
-                              method: "PATCH",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ current: newCurrent }),
-                            });
-                            if (res.ok) {
-                              setGoals((prevGoals) =>
-                                prevGoals.map((g) =>
-                                  g.id === goal.id
-                                    ? { ...g, current: newCurrent }
-                                    : g
-                                )
-                              );
-                            }
-                          }}
-                          disabled={goal.current >= goal.target}
+                          type="button"
+                          onClick={() => void handleIncrement(goal)}
+                          disabled={
+                            goal.current >= goal.target ||
+                            incrementingIds.has(goal.id)
+                          }
+                          aria-busy={incrementingIds.has(goal.id)}
                           aria-label={t("incrementAriaLabel", {
                             title: goal.title,
                           })}
-                          className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
+                          className="rounded bg-accent px-2 py-1 text-xs text-background hover:bg-accent/90 disabled:opacity-50"
                         >
                           +1
                         </button>
@@ -953,7 +1018,7 @@ export default function GoalTracker() {
                   </div>
 
                   <div
-                    className={`relative h-3 overflow-hidden bg-[var(--control)] ${isSurpassed ? "ring-1 ring-emerald-500/40" : ""}`}
+                    className={`relative h-3 overflow-hidden bg-[var(--control)] ${isSurpassed ? "ring-1 ring-success/40" : ""}`}
                   >
                     {/* Notches split the bar into pixel segments. */}
                     <span
@@ -962,11 +1027,7 @@ export default function GoalTracker() {
                     />
                     <div
                       className={`h-full transition-[width] duration-700 motion-reduce:transition-none ${
-                        isSurpassed
-                          ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]"
-                          : completed
-                            ? "bg-emerald-500"
-                            : "bg-[var(--accent)]"
+                        completed ? "bg-success" : "bg-[var(--accent)]"
                       }`}
                       style={{
                         width: `${barsAnimated ? Math.max(0, Math.min(progressWidth, 100)) : 0}%`,
@@ -1107,7 +1168,7 @@ export default function GoalTracker() {
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
               disabled={creating}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
+              className={`${nativeSelectClass} w-full px-3 py-2 text-sm`}
             >
               <option value="commits">{t("form.unitOptions.commits")}</option>
               <option value="prs">{t("form.unitOptions.prs")}</option>
@@ -1132,7 +1193,7 @@ export default function GoalTracker() {
             value={category}
             onChange={(e) => setCategory(e.target.value as GoalCategory | "")}
             disabled={creating}
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
+            className={`${nativeSelectClass} w-full px-3 py-2 text-sm`}
           >
             <option value="">{t("form.noCategory")}</option>
             {CATEGORY_OPTIONS.map((c) => (
@@ -1159,7 +1220,7 @@ export default function GoalTracker() {
               value={deadline}
               onChange={(e) => setDeadline(e.target.value)}
               disabled={creating}
-              min={new Date().toISOString().split("T")[0]}
+              min={toLocalDateStr()}
               aria-label={t("form.deadlineLabel")}
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
             />
@@ -1173,18 +1234,15 @@ export default function GoalTracker() {
           >
             {t("form.recurrenceLabel")}
           </span>
-          <div className="flex gap-2">
+          <div className={arcadeTabGroupClass}>
             {(["none", "weekly", "monthly"] as Recurrence[]).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRecurrence(r)}
                 disabled={creating}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium border transition-colors ${
-                  recurrence === r
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                    : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
-                }`}
+                aria-pressed={recurrence === r}
+                className={arcadeTabClass(recurrence === r, "px-2")}
               >
                 {t(`recurrence.${r}`)}
               </button>
@@ -1208,11 +1266,11 @@ export default function GoalTracker() {
         <button
           type="submit"
           disabled={creating || !title.trim()}
-          className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
         >
           {creating ? (
             <>
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
               {t("form.submitting")}
             </>
           ) : (

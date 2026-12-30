@@ -8,6 +8,7 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import { githubGraphQL } from "@/lib/github-fetch";
 import { computeHealthScore } from "@/lib/repo-health";
 import { LANGUAGE_COLORS } from "@/lib/language-colors";
 import { RepoAnalyticsResponse } from "@/lib/repo-analytics-types";
@@ -16,6 +17,14 @@ import { parseRepoParam } from "@/lib/repo-analytics-utils";
 
 export const dynamic = "force-dynamic";
 const GITHUB_API = "https://api.github.com";
+
+const OPEN_ISSUES_QUERY = `
+  query OpenIssues($owner: String!, $name: String!) {
+    repository(owner: $owner, name: $name) {
+      issues(states: OPEN) { totalCount }
+    }
+  }
+`;
 
 const COLORS = [
   "#3b82f6",
@@ -32,6 +41,7 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const accessToken = session.accessToken;
   const rawRepo = req.nextUrl.searchParams.get("repo");
   if (!rawRepo) {
     return Response.json({ error: "Missing repo parameter" }, { status: 400 });
@@ -70,14 +80,21 @@ export async function GET(req: NextRequest) {
   );
 
   try {
+    let secondaryFailed = false;
     const data = await withMetricsCache(
       {
         bypass,
         key,
         // The sheet asks the reader to check back in a minute while GitHub is
         // still computing, so that placeholder must not be kept for the hour.
+        // Transient secondary failures use the same short TTL so empty or zero
+        // fallback data is not cached for an hour either.
         ttlSeconds: (data: RepoAnalyticsResponse) =>
-          data.statsBuilding ? 30 : 60 * 60,
+          secondaryFailed ||
+          data.statsBuilding ||
+          data.overview.openIssues === null
+            ? 30
+            : 60 * 60,
       },
       async () => {
         const repoRes = await githubRequest(repoUrl, {
@@ -89,6 +106,16 @@ export async function GET(req: NextRequest) {
         });
         if (!repoRes.ok) throw new Error("API error fetching repo overview");
         const repoData = await repoRes.json();
+        const issueData = await githubGraphQL<{
+          repository: { issues: { totalCount: number } } | null;
+        }>(OPEN_ISSUES_QUERY, accessToken, { owner, name: repo }).catch(
+          () => null
+        );
+        const count = issueData?.repository?.issues?.totalCount;
+        const openIssues =
+          typeof count === "number" && Number.isSafeInteger(count) && count >= 0
+            ? count
+            : null;
 
         const contribRes = await githubRequest(
           `${GITHUB_API}/repos/${safeRepoPath}/contributors?per_page=10`,
@@ -100,6 +127,7 @@ export async function GET(req: NextRequest) {
             cache: "no-store",
           }
         );
+        if (!contribRes.ok) secondaryFailed = true;
         const contribData = contribRes.ok ? await contribRes.json() : [];
 
         const langRes = await githubRequest(
@@ -112,6 +140,7 @@ export async function GET(req: NextRequest) {
             cache: "no-store",
           }
         );
+        if (!langRes.ok) secondaryFailed = true;
         const langData = langRes.ok ? await langRes.json() : {};
 
         const totalBytes = Object.values(langData).reduce(
@@ -165,6 +194,8 @@ export async function GET(req: NextRequest) {
               });
             }
           }
+        } else {
+          secondaryFailed = true;
         }
 
         if (timeline.length === 0) {
@@ -185,7 +216,7 @@ export async function GET(req: NextRequest) {
           commitFrequency: timeline.reduce((a, b) => a + b.events, 0),
           prMergeRate: 0.8,
           avgPrOpenTimeHours: 24,
-          openIssuesCount: repoData.open_issues_count || 0,
+          openIssuesCount: openIssues ?? repoData.open_issues_count ?? 0,
           daysSinceLastCommit: 1,
           contributorCount: 0,
           documentationScore: 0,
@@ -204,6 +235,7 @@ export async function GET(req: NextRequest) {
             cache: "no-store",
           }
         );
+        if (!prRes.ok) secondaryFailed = true;
         const prLinkHeader = prRes.headers.get("link") ?? "";
         const prLastMatch = prLinkHeader.match(/page=(\d+)>; rel="last"/);
         let totalPrs = 0;
@@ -221,7 +253,7 @@ export async function GET(req: NextRequest) {
             description: repoData.description,
             stars: repoData.stargazers_count,
             forks: repoData.forks_count,
-            openIssues: repoData.open_issues_count,
+            openIssues,
             watchers:
               repoData.subscribers_count || repoData.watchers_count || 0,
             license: repoData.license?.name || "No License",

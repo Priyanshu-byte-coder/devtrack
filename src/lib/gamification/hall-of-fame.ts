@@ -57,7 +57,7 @@ export const getHallOfFameForLogin = (login: string) =>
 
       const { data: user, error: userError } = await supabaseAdmin
         .from("users")
-        .select("id, github_login, leaderboard_opt_in")
+        .select("id, github_login, leaderboard_opt_in, public_widgets")
         .ilike("github_login", login)
         .eq("is_public", true)
         .maybeSingle();
@@ -140,8 +140,13 @@ export const getHallOfFameForLogin = (login: string) =>
       );
       const bestRank = progress?.data?.best_rank ?? snap?.rank ?? null;
 
+      const showOpenSource =
+        !Array.isArray(user.public_widgets) ||
+        user.public_widgets.includes("opensource");
+
       return {
         login: user.github_login,
+        showOpenSource,
         ranked: snap !== null,
         rank: snap?.rank ?? null,
         total,
@@ -161,14 +166,14 @@ export const getHallOfFameForLogin = (login: string) =>
           openSourcePrs,
           bestRank,
         },
-        orgs: owners.map((o) => ({
+        orgs: (showOpenSource ? owners : []).map((o) => ({
           owner: o.owner,
           mergedPrs: o.totalMergedPrs,
           maxStars: o.maxStars,
         })),
       };
     },
-    ["hall-of-fame", login.toLowerCase()],
+    ["hall-of-fame-v2", login.toLowerCase()],
     {
       revalidate: TTL_SECONDS,
       tags: [GAMIFICATION_CACHE_TAG, `public-profile:${login.toLowerCase()}`],

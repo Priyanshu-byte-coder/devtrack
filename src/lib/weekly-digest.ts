@@ -1,4 +1,5 @@
 import { githubRequest } from "@/lib/github-request";
+import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 /**
  * Weekly digest service — data aggregation and unsubscribe token utilities.
  *
@@ -27,7 +28,8 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface DigestStreak {
-  current: number;
+  /** Unknown when the streak lookup failed. */
+  current: number | null;
   /** Unknown when the metrics come from the leaderboard, which keeps only the current streak. */
   longest: number | null;
   lastCommitDate: string | null;
@@ -48,7 +50,8 @@ export interface DigestMetrics {
   streak: DigestStreak;
   weeklyCommits: number;
   weeklyActiveDays: number;
-  prsThisWeek: number;
+  /** Unknown when the pull request search failed. */
+  prsThisWeek: number | null;
   topLanguages: DigestLanguage[];
   topRepos: DigestTopRepo[];
   /** Place on the weekly leaderboard, by score, when the numbers came from it. */
@@ -91,6 +94,55 @@ export async function fetchWeeklyMergedPrs(
 }
 
 /**
+ * Count opened PR contributions using the same UTC window and GitHub
+ * contribution metric as the weekly leaderboard. This avoids a search
+ * request per board player and keeps the fallback definition consistent.
+ */
+export async function fetchWeeklyOpenedPrs(
+  githubLogin: string,
+  token: string
+): Promise<number> {
+  const response = await githubRequest("https://api.github.com/graphql", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      query: `query DigestOpenedPrs($login: String!, $from: DateTime!) {
+        user(login: $login) {
+          contributionsCollection(from: $from) { totalPullRequestContributions }
+        }
+      }`,
+      variables: {
+        login: githubLogin,
+        from: `${leaderboardWeekStart()}T00:00:00Z`,
+      },
+    }),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Weekly opened PR count unavailable");
+  const result = (await response.json()) as {
+    errors?: unknown[];
+    data?: {
+      user?: {
+        contributionsCollection?: { totalPullRequestContributions?: number };
+      } | null;
+    };
+  };
+  const count =
+    result.data?.user?.contributionsCollection?.totalPullRequestContributions;
+  if (
+    result.errors?.length ||
+    typeof count !== "number" ||
+    !Number.isFinite(count) ||
+    count < 0
+  )
+    throw new Error("Weekly opened PR count unavailable");
+  return count;
+}
+
+/**
  * Aggregate the weekly digest metrics for a single user.
  *
  * Metric requests run concurrently through the shared GitHub transport.
@@ -99,7 +151,8 @@ export async function fetchWeeklyMergedPrs(
  */
 export async function buildDigestMetrics(
   githubLogin: string,
-  token: string
+  token: string,
+  member?: { id: string; timezone?: string | null }
 ): Promise<DigestMetrics> {
   const [
     streakResult,
@@ -108,11 +161,13 @@ export async function buildDigestMetrics(
     reposResult,
     prsResult,
   ] = await Promise.allSettled([
-    fetchPublicStreak(githubLogin, token),
+    // The streak the badge and profile show (contribution days, freezes and
+    // the member's timezone), not one counted from this token's view.
+    fetchPublicStreak(githubLogin, member),
     fetchPublicContributions(githubLogin, token, 7),
     fetchPublicTopLanguages(githubLogin, token),
     fetchPublicTopRepos(githubLogin, token, 7),
-    fetchWeeklyMergedPrs(githubLogin, token),
+    fetchWeeklyOpenedPrs(githubLogin, token),
   ]);
 
   // The week's commits are the point of the digest: if they're missing or
@@ -124,13 +179,12 @@ export async function buildDigestMetrics(
     throw new Error("Weekly digest metrics unavailable or incomplete");
   }
 
-  // The rest is best-effort. GitHub search often flags results incomplete, and
-  // a busy year of commits can outrun the streak lookup's time budget; failing
-  // on either left the most active users with an empty digest. A partial streak
-  // lookup is cut off at the oldest end, so the current streak stays right and
-  // only the longest can be short, never shorter than the current one.
+  // The rest is best-effort: GitHub search often flags results incomplete,
+  // and failing on that left the most active users with an empty digest. A
+  // streak that couldn't be counted is left out rather than sent as 0.
   const streak: DigestStreak =
-    streakResult.status === "fulfilled"
+    streakResult.status === "fulfilled" &&
+    streakResult.value.complete !== false
       ? {
           current: streakResult.value.current,
           longest: Math.max(
@@ -139,7 +193,7 @@ export async function buildDigestMetrics(
           ),
           lastCommitDate: streakResult.value.lastCommitDate,
         }
-      : { current: 0, longest: 0, lastCommitDate: null };
+      : { current: null, longest: null, lastCommitDate: null };
 
   const contributions = contributionsResult.value;
 
@@ -157,7 +211,7 @@ export async function buildDigestMetrics(
   const topRepos: DigestTopRepo[] =
     reposResult.status === "fulfilled" ? reposResult.value.slice(0, 3) : [];
 
-  const prsThisWeek = prsResult.status === "fulfilled" ? prsResult.value : 0;
+  const prsThisWeek = prsResult.status === "fulfilled" ? prsResult.value : null;
 
   return {
     streak,

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { submitGoalWithRefresh, type CreateGoalPayload } from "@/lib/goal-tracker";
+import {
+  submitGoalWithRefresh,
+  type CreateGoalPayload,
+} from "@/lib/goal-tracker";
 
 const basePayload: CreateGoalPayload = {
   title: "Ship more fixes",
@@ -83,7 +86,8 @@ describe("submitGoalWithRefresh", () => {
 
     expect(result).toEqual({
       created: true,
-      error: "Goal created, but refreshing goals failed. Please try refreshing.",
+      error:
+        "Goal created, but refreshing goals failed. Please try refreshing.",
     });
     expect(handleSync).toHaveBeenCalledTimes(1);
     expect(loadGoals).not.toHaveBeenCalled();
@@ -149,6 +153,29 @@ describe("submitGoalWithRefresh", () => {
     expect(loadGoals).not.toHaveBeenCalled();
   });
 
+  it.each(["reviews", "issues_opened", "issues_closed", "open_source_prs"])(
+    "calls handleSync for %s unit when request succeeds",
+    async (unit) => {
+      const fetchImpl = vi.fn().mockResolvedValue({ ok: true });
+      const handleSync = vi.fn().mockResolvedValue(undefined);
+      const loadGoals = vi.fn();
+
+      const result = await submitGoalWithRefresh({
+        fetchImpl,
+        payload: { ...basePayload, unit },
+        handleSync,
+        loadGoals,
+      });
+
+      expect(result).toEqual({
+        created: true,
+        error: null,
+      });
+      expect(handleSync).toHaveBeenCalledTimes(1);
+      expect(loadGoals).not.toHaveBeenCalled();
+    }
+  );
+
   it("handles network error during fetch", async () => {
     const fetchImpl = vi.fn().mockRejectedValue(new Error("Network error"));
     const handleSync = vi.fn();
@@ -183,7 +210,8 @@ describe("submitGoalWithRefresh", () => {
 
     expect(result).toEqual({
       created: true,
-      error: "Goal created, but refreshing goals failed. Please try refreshing.",
+      error:
+        "Goal created, but refreshing goals failed. Please try refreshing.",
     });
   });
 

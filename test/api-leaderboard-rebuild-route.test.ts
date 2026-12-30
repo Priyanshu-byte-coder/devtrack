@@ -21,7 +21,7 @@ vi.mock("@/lib/leaderboard", () => ({
   getLeaderboardCacheKey: (period = "month") => `leaderboard:v1:${period}`,
   LEADERBOARD_PERIODS: ["all", "month", "week"],
   setMemoryCachedLeaderboard: mocks.setMemoryCachedLeaderboard,
-  CACHE_STALE_SECONDS: 300,
+  LEADERBOARD_KEEP_SECONDS: 172800,
 }));
 
 vi.mock("@/lib/metrics-cache", () => ({
@@ -156,7 +156,9 @@ describe("POST /api/leaderboard/rebuild", () => {
         expect(mocks.cacheSet).toHaveBeenCalledWith(
           expectedKey,
           mockPayload,
-          300
+          // Kept two days like every other writer, so a missed refresh
+          // still leaves a board to serve.
+          172800
         );
         expect(mocks.setMemoryCachedLeaderboard).toHaveBeenCalledWith(
           mockPayload,

@@ -2,14 +2,17 @@ import "server-only";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { revalidateTag } from "next/cache";
 import {
+  MAX_LEADERBOARD_PLAYERS,
   refreshLeaderboardCache,
   savedLeaderboard,
   type LeaderboardPeriod,
 } from "@/lib/leaderboard";
 import { rankByScoreV2, type RankedEntry } from "@/lib/gamification/ranking";
 
-export { rankByScoreV2 } from "@/lib/gamification/ranking";
+import { rebuildLeaderboardStep } from "@/lib/leaderboard-chunked-build";
 import { GAMIFICATION_CACHE_TAG } from "@/lib/gamification/queries";
+
+export { rankByScoreV2 } from "@/lib/gamification/ranking";
 
 const PERIODS: LeaderboardPeriod[] = ["week", "month", "all"];
 
@@ -71,13 +74,10 @@ export interface GamificationStepResult {
 /**
  * The daily capture in short steps, for hosts that cut requests off.
  *
- * Each leaderboard rebuild calls GitHub for every player and takes up to
- * ~20 seconds when caches are cold; three in one request ran past Netlify's
- * 30-second edge timeout (2026-12-09: 504, no snapshot that day). Each call
- * now rebuilds at most one board, and the final step saves from the boards
- * the rebuilds left in Redis. The cursor is "<UTC day>:<step>", so a run
- * left half-done on an earlier day starts over rather than saving stale
- * boards under today's date.
+ * Each period uses the same time-boxed, resumable builds as the refresh
+ * cron. The final step saves from complete boards in Redis. The cursor
+ * includes the UTC day, step and optional build cursor so an unfinished
+ * previous day is never saved as today's capture.
  */
 export async function runGamificationSteps(
   cursor: string | null,
@@ -85,21 +85,32 @@ export async function runGamificationSteps(
   now: Date = new Date()
 ): Promise<GamificationStepResult> {
   const today = utcDay(now);
-  const [cursorDay, cursorStep] = (cursor ?? "").split(":");
+  // The first two fields also accept the older day:step cursor. A
+  // partially built period appends its own period:build:next:part cursor.
+  const [cursorDay, cursorStep, ...buildParts] = (cursor ?? "").split(":");
   let step =
     cursorDay === today && /^\d+$/.test(cursorStep ?? "")
       ? Math.min(Number(cursorStep), STEPS.length)
       : 0;
+  let buildCursor = cursorDay === today ? buildParts.join(":") || null : null;
   const ran: string[] = [];
-  let rebuilt = false;
+  let completed = false;
 
   while (step < STEPS.length) {
     const name = STEPS[step];
     if (name !== "save") {
-      // One rebuild per call, and none started after the budget.
-      if (rebuilt || Date.now() >= deadline) break;
-      await refreshLeaderboardCache({ period: name });
-      rebuilt = true;
+      // Complete at most one period per call, and checkpoint partial builds.
+      if (completed || Date.now() >= deadline) break;
+      const result = await rebuildLeaderboardStep(name, buildCursor, deadline);
+      if (result.nextCursor) {
+        return {
+          capturedOn: today,
+          ran,
+          nextCursor: `${today}:${step}:${result.nextCursor}`,
+        };
+      }
+      buildCursor = null;
+      completed = true;
       ran.push(name);
       step++;
       continue;
@@ -113,8 +124,8 @@ export async function runGamificationSteps(
       else missing.push(period);
     }
     if (missing.length > 0) {
-      // The saved copy expired or Redis lost it: rebuild from that board.
       step = PERIODS.indexOf(missing[0]);
+      buildCursor = null;
       continue;
     }
     const summary = await saveCapture(now, ranked);
@@ -123,6 +134,88 @@ export async function runGamificationSteps(
   }
 
   return { capturedOn: today, ran, nextCursor: `${today}:${step}` };
+}
+
+/**
+ * Records the season that just ended, once.
+ *
+ * The job runs just after midnight UTC, so on the 1st the rolling month board
+ * covers that month. A run on the 1st can be dropped or fail, so a later one
+ * closes the season from the month standings stored for its end.
+ */
+async function closeEndedSeason(
+  now: Date,
+  monthBoard: RankedEntry[]
+): Promise<{ seasonClosed: string | null; seasonResults: number }> {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth();
+  const season = seasonFor(new Date(Date.UTC(year, month, 0)));
+  const nothing = { seasonClosed: null, seasonResults: 0 };
+
+  const standings =
+    now.getUTCDate() === 1
+      ? monthBoard.map((e) => ({
+          user_id: e.id,
+          rank: e.rankV2,
+          score_v2: e.scoreV2,
+          tier: e.tier,
+        }))
+      : await storedStandings(season, year, month);
+  if (standings.length === 0) return nothing;
+
+  const { error } = await supabaseAdmin.from("season_results").upsert(
+    standings.map(({ user_id, rank, score_v2, tier }) => ({
+      season,
+      user_id,
+      rank,
+      score_v2,
+      tier,
+    })),
+    { onConflict: "season,user_id", ignoreDuplicates: true }
+  );
+  if (error)
+    throw new Error(`Closing season ${season} failed: ${error.message}`);
+  return { seasonClosed: season, seasonResults: standings.length };
+}
+
+/**
+ * The newest month standings captured in the last days of `season`, or on the
+ * 1st after it. Empty when the season is already closed or nothing that late
+ * was captured: an earlier board is not how the season finished.
+ */
+async function storedStandings(season: string, year: number, month: number) {
+  const { data: closed, error: closedError } = await supabaseAdmin
+    .from("season_results")
+    .select("user_id")
+    .eq("season", season)
+    .limit(1);
+  if (closedError)
+    throw new Error(`Reading season ${season} failed: ${closedError.message}`);
+  if (closed?.length) return [];
+
+  const { data: latest, error: latestError } = await supabaseAdmin
+    .from("leaderboard_snapshots")
+    .select("captured_on")
+    .eq("period", "month")
+    .gte("captured_on", utcDay(new Date(Date.UTC(year, month, -2))))
+    .lte("captured_on", utcDay(new Date(Date.UTC(year, month, 1))))
+    .order("captured_on", { ascending: false })
+    .limit(1);
+  if (latestError)
+    throw new Error(`Reading season ${season} failed: ${latestError.message}`);
+  const day = latest?.[0]?.captured_on;
+  if (!day) return [];
+
+  const { data, error } = await supabaseAdmin
+    .from("leaderboard_snapshots")
+    .select("user_id, rank, score_v2, tier")
+    .eq("period", "month")
+    .eq("captured_on", day)
+    .order("rank", { ascending: true })
+    .limit(MAX_LEADERBOARD_PLAYERS);
+  if (error)
+    throw new Error(`Reading season ${season} failed: ${error.message}`);
+  return data ?? [];
 }
 
 async function saveCapture(
@@ -177,31 +270,10 @@ async function saveCapture(
     if (error) throw new Error(`Saving progress failed: ${error.message}`);
   }
 
-  // The job runs just after midnight UTC, so on the 1st the rolling month
-  // board covers the month that just ended.
-  let seasonClosed: string | null = null;
-  let seasonResults = 0;
-  if (now.getUTCDate() === 1 && ranked.month.length > 0) {
-    seasonClosed = seasonFor(new Date(now.getTime() - 86_400_000));
-    const results = ranked.month.map((e) => ({
-      season: seasonClosed!,
-      user_id: e.id,
-      rank: e.rankV2,
-      score_v2: e.scoreV2,
-      tier: e.tier,
-    }));
-    const { error } = await supabaseAdmin
-      .from("season_results")
-      .upsert(results, {
-        onConflict: "season,user_id",
-        ignoreDuplicates: true,
-      });
-    if (error)
-      throw new Error(
-        `Closing season ${seasonClosed} failed: ${error.message}`
-      );
-    seasonResults = results.length;
-  }
+  const { seasonClosed, seasonResults } = await closeEndedSeason(
+    now,
+    ranked.month
+  );
 
   // Rank movement and progress shown on pages read through this tag.
   revalidateTag(GAMIFICATION_CACHE_TAG, { expire: 0 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   getYearRange,
   calculateLongestStreak,
@@ -7,16 +7,12 @@ import {
   getPeakCodingHour,
   getCommitLocalHour,
   calculatePersonality,
+  getMonthlyContributions,
+  getWeekdayContributions,
+  getHourCounts,
+  getDailyLevels,
 } from "@/lib/wrapped";
-import { calculateStreak } from "@/lib/streak";
-
-vi.mock("@/lib/streak", () => ({
-  calculateStreak: vi.fn(),
-}));
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
+import { calculateStreakFromDates } from "@/lib/streak";
 
 describe("wrapped", () => {
   describe("getYearRange", () => {
@@ -60,41 +56,26 @@ describe("wrapped", () => {
 
   describe("calculateLongestStreak", () => {
     it("returns 0 for empty contributions map", () => {
-      vi.mocked(calculateStreak).mockReturnValue({
-        currentStreak: 0,
-        longestStreak: 0,
-      });
       expect(calculateLongestStreak({})).toBe(0);
     });
 
     it("returns streak from calculateStreak for single active day", () => {
-      vi.mocked(calculateStreak).mockReturnValue({
-        currentStreak: 1,
-        longestStreak: 1,
-      });
       expect(calculateLongestStreak({ "2024-01-15": 5 })).toBe(1);
     });
 
-    it("returns longest streak for multiple days", () => {
-      vi.mocked(calculateStreak).mockReturnValue({
-        currentStreak: 10,
-        longestStreak: 30,
-      });
-      expect(calculateLongestStreak({ "2024-01-15": 3, "2024-02-10": 5 })).toBe(
-        30
-      );
+    it("agrees with the dashboard on sparse calendar data", () => {
+      const days = { "2024-01-04": 1, "2024-01-01": 2, "2024-01-02": 1 };
+      const dashboard = calculateStreakFromDates(new Set(Object.keys(days)));
+      expect(dashboard.longest).toBe(2);
+      expect(calculateLongestStreak(days)).toBe(dashboard.longest);
     });
 
-    it("filters out dates with zero contributions", () => {
-      vi.mocked(calculateStreak).mockReturnValue({
-        currentStreak: 1,
-        longestStreak: 1,
-      });
-      calculateLongestStreak({ "2024-01-15": 0, "2024-01-16": 5 });
-      const calledDates = vi.mocked(calculateStreak).mock.calls[0][0];
-      expect(
-        calledDates.map((d: Date) => d.toISOString().slice(0, 10))
-      ).not.toContain("2024-01-15");
+    it("keeps zero-count days as breaks even when the dashboard has a freeze", () => {
+      const days = { "2024-01-01": 1, "2024-01-02": 0, "2024-01-03": 2 };
+      expect(calculateLongestStreak(days)).toBe(1);
+      const freezes = new Set(["2024-01-02"]);
+      const active = new Set(["2024-01-01", "2024-01-03"]);
+      expect(calculateStreakFromDates(active, freezes).longest).toBe(3);
     });
   });
 
@@ -418,5 +399,53 @@ describe("wrapped", () => {
       expect(typeof result.description).toBe("string");
       expect(typeof result.reason).toBe("string");
     });
+  });
+});
+
+describe("story series", () => {
+  const byDate = {
+    "2024-01-01": 3, // Monday
+    "2024-01-07": 2, // Sunday
+    "2024-02-29": 5, // Thursday
+    "2024-12-31": 1, // Tuesday
+    "2024-06-15": 0, // Saturday, no work
+  };
+
+  it("totals contributions per month, January first", () => {
+    const months = getMonthlyContributions(byDate);
+    expect(months).toHaveLength(12);
+    expect(months[0]).toBe(5);
+    expect(months[1]).toBe(5);
+    expect(months[5]).toBe(0);
+    expect(months[11]).toBe(1);
+  });
+
+  it("totals contributions per weekday in UTC, Sunday first", () => {
+    expect(getWeekdayContributions(byDate)).toEqual([2, 3, 1, 0, 5, 0, 0]);
+  });
+
+  it("counts commit hours and ignores out-of-range values", () => {
+    const counts = getHourCounts([0, 23, 23, 14, -1, 24, 3.5]);
+    expect(counts).toHaveLength(24);
+    expect(counts[0]).toBe(1);
+    expect(counts[23]).toBe(2);
+    expect(counts[14]).toBe(1);
+    expect(counts.reduce((sum, value) => sum + value, 0)).toBe(4);
+  });
+
+  it("encodes one level per day from start to end, scaled to the busiest day", () => {
+    const levels = getDailyLevels(
+      { "2024-01-01": 8, "2024-01-02": 1, "2024-01-04": 4, "2024-01-05": 7 },
+      "2024-01-01",
+      "2024-01-05"
+    );
+    expect(levels).toBe("41024");
+  });
+
+  it("covers a leap year and returns nothing for a bad range", () => {
+    expect(getDailyLevels({}, "2024-01-01", "2024-12-31")).toHaveLength(366);
+    expect(getDailyLevels({}, "2024-01-01", "2024-12-31")).toMatch(/^0+$/);
+    expect(getDailyLevels({}, "2024-02-01", "2024-01-01")).toBe("");
+    expect(getDailyLevels({}, "nope", "2024-01-01")).toBe("");
   });
 });

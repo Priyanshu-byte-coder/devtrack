@@ -124,4 +124,65 @@ describe("daily focus input validation", () => {
     expect(remove.status).toBe(400);
     expect(mocks.supabaseFrom).not.toHaveBeenCalled();
   });
+
+  describe("GET /api/daily-focus", () => {
+    function mockFocusQuery(result: { data: unknown; error: unknown }) {
+      const single = vi.fn().mockResolvedValue(result);
+      const eqDate = vi.fn().mockReturnValue({ single });
+      const eqUser = vi.fn().mockReturnValue({ eq: eqDate });
+      const select = vi.fn().mockReturnValue({ eq: eqUser });
+      mocks.supabaseFrom.mockReturnValue({ select });
+      return { select, eqUser, eqDate, single };
+    }
+
+    it("returns 200 with the saved goal for an existing record", async () => {
+      const { eqUser, eqDate } = mockFocusQuery({
+        data: { id: "focus-1", goal_text: "Plan", date: "2026-07-17" },
+        error: null,
+      });
+
+      const response = await GET(
+        makeRequest("/api/daily-focus?date=2026-07-17")
+      );
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ goal: "Plan" });
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("daily_focus");
+      expect(eqUser).toHaveBeenCalledWith("user_id", "user-1");
+      expect(eqDate).toHaveBeenCalledWith("date", "2026-07-17");
+    });
+
+    it("returns 200 with an empty goal when no record exists (PGRST116)", async () => {
+      mockFocusQuery({
+        data: null,
+        error: {
+          code: "PGRST116",
+          message: "JSON object requested, multiple (or no) rows returned",
+        },
+      });
+
+      const response = await GET(
+        makeRequest("/api/daily-focus?date=2026-07-17")
+      );
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ goal: "" });
+    });
+
+    it("returns 500 when the Supabase query fails with a non-PGRST116 error", async () => {
+      mockFocusQuery({
+        data: null,
+        error: { code: "42P01", message: "relation does not exist" },
+      });
+
+      const response = await GET(
+        makeRequest("/api/daily-focus?date=2026-07-17")
+      );
+
+      expect(response.status).toBe(500);
+      await expect(response.json()).resolves.toEqual({
+        error: "Failed to fetch goal",
+      });
+    });
+  });
 });

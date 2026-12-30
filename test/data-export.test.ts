@@ -61,6 +61,7 @@ function buildChain(result: unknown) {
     "gte",
     "order",
     "limit",
+    "range",
     "maybeSingle",
     "single",
     "in",
@@ -85,7 +86,20 @@ function setupSupabase(
   auditRow: unknown = null,
   streakMilestonesData: unknown[] = []
 ) {
-  const auditInsert = vi.fn().mockResolvedValue({ data: null, error: null });
+  // The route claims the hourly slot by inserting its audit row first, so
+  // the insert resolves to the claim and the earliest-row lookup returns
+  // either the pre-existing auditRow (rate-limited) or the claim itself.
+  const claimRow = { id: "claim-1", created_at: new Date().toISOString() };
+  const auditInsert = vi.fn().mockImplementation(() => {
+    const inserted = Promise.resolve({ data: claimRow, error: null });
+    return {
+      then: inserted.then.bind(inserted),
+      select: () => ({ single: () => inserted }),
+    };
+  });
+  const auditDelete = vi.fn().mockReturnValue({
+    eq: vi.fn().mockResolvedValue({ data: null, error: null }),
+  });
   const emptyResult = { data: [], error: null };
   const userResult = {
     data: {
@@ -106,10 +120,15 @@ function setupSupabase(
             eq: vi.fn().mockReturnValue({
               gte: vi.fn().mockReturnValue({
                 order: vi.fn().mockReturnValue({
-                  limit: vi.fn().mockReturnValue({
-                    maybeSingle: vi
-                      .fn()
-                      .mockResolvedValue({ data: auditRow, error: null }),
+                  order: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockReturnValue({
+                      maybeSingle: vi.fn().mockResolvedValue({
+                        data: auditRow
+                          ? { id: "earlier-export", ...(auditRow as object) }
+                          : claimRow,
+                        error: null,
+                      }),
+                    }),
                   }),
                 }),
               }),
@@ -117,6 +136,7 @@ function setupSupabase(
           }),
         }),
         insert: auditInsert,
+        delete: auditDelete,
       };
     }
     if (table === "users") {
@@ -132,7 +152,7 @@ function setupSupabase(
     return { select: vi.fn().mockReturnValue(chain) };
   });
 
-  return { auditInsert };
+  return { auditInsert, auditDelete };
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -193,7 +213,9 @@ describe("GET /api/user/data-export", () => {
     // PostgREST rejects `.in("webhook_id", [])`, so a delivery query with an
     // empty filter would 503 the export; the route must not issue one.
     const deliveriesIn = vi.fn().mockImplementation(() => {
-      throw new Error("webhook_deliveries must not be queried with an empty filter");
+      throw new Error(
+        "webhook_deliveries must not be queried with an empty filter"
+      );
     });
     mocks.supabaseFrom.mockImplementation((table: string) =>
       table === "webhook_deliveries"
@@ -303,6 +325,187 @@ describe("GET /api/user/data-export", () => {
       );
     }
   );
+
+  // ── Leaderboard snapshots pagination ────────────────────────────────────
+
+  function makeLeaderboardSnapshots(count: number) {
+    const periods = ["all_time", "monthly", "weekly"];
+    const baseMs = Date.UTC(2026, 11, 31);
+    return Array.from({ length: count }, (_, i) => {
+      const dayOffset = Math.floor(i / periods.length);
+      const captured_on = new Date(baseMs - dayOffset * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      return {
+        period: periods[i % periods.length],
+        captured_on,
+        rank: i + 1,
+        score_v2: 1000 - (i % 100),
+      };
+    });
+  }
+
+  function mockLeaderboardSnapshotsTable(
+    rows: Array<Record<string, unknown>>,
+    {
+      pageCap = 1000,
+      failOnPage,
+    }: { pageCap?: number; failOnPage?: number } = {}
+  ) {
+    const { auditDelete } = setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    const eq = vi.fn();
+    const order = vi.fn();
+    const pageOrders: Array<Array<[string, boolean]>> = [];
+    let currentOrders: Array<[string, boolean]> = [];
+    let pageCalls = 0;
+    const range = vi.fn((from: number, to: number) => {
+      pageCalls += 1;
+      if (failOnPage === pageCalls) {
+        return Promise.resolve({
+          data: null,
+          error: { message: "statement timeout" },
+        });
+      }
+      const sorted = [...rows].sort((a, b) => {
+        for (const [column, ascending] of currentOrders) {
+          const cmp = String(a[column]).localeCompare(String(b[column]));
+          if (cmp !== 0) return ascending ? cmp : -cmp;
+        }
+        return 0;
+      });
+      return Promise.resolve({
+        data: sorted.slice(from, Math.min(to + 1, from + pageCap)),
+        error: null,
+      });
+    });
+    const chain: any = {
+      eq: eq.mockImplementation(() => chain),
+      order: order.mockImplementation(
+        (column: string, opts: { ascending: boolean }) => {
+          currentOrders.push([column, opts.ascending]);
+          return chain;
+        }
+      ),
+      range,
+    };
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "leaderboard_snapshots"
+        ? {
+            select: vi.fn(() => {
+              currentOrders = [];
+              pageOrders.push(currentOrders);
+              return chain;
+            }),
+          }
+        : original(table)
+    );
+    return { eq, order, pageOrders, range, auditDelete };
+  }
+
+  it("exports all 1,098 leaderboard snapshots across multiple pages", async () => {
+    const snapshots = makeLeaderboardSnapshots(3 * 366);
+    const { eq, range } = mockLeaderboardSnapshotsTable(snapshots);
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const exported = body.sections.leaderboardSnapshots;
+    expect(exported).toHaveLength(1098);
+    expect(exported[0]).toEqual(snapshots[0]);
+    expect(exported[1097]).toEqual(snapshots[1097]);
+    expect(
+      new Set(exported.map((r: any) => `${r.captured_on}:${r.period}`)).size
+    ).toBe(1098);
+    expect(eq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(range.mock.calls).toEqual([
+      [0, 999],
+      [1000, 1097],
+    ]);
+  });
+
+  it("exports all 1,098 leaderboard snapshots when the server caps pages at 500 rows", async () => {
+    const snapshots = makeLeaderboardSnapshots(3 * 366);
+    const { range } = mockLeaderboardSnapshotsTable(snapshots, {
+      pageCap: 500,
+    });
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const exported = body.sections.leaderboardSnapshots;
+    expect(exported).toHaveLength(1098);
+    expect(exported[0]).toEqual(snapshots[0]);
+    expect(exported[1097]).toEqual(snapshots[1097]);
+    expect(
+      new Set(exported.map((r: any) => `${r.captured_on}:${r.period}`)).size
+    ).toBe(1098);
+    expect(range.mock.calls).toEqual([
+      [0, 999],
+      [500, 1097],
+      [1000, 1097],
+    ]);
+  });
+
+  it("orders leaderboard snapshots deterministically by captured_on desc, then period asc", async () => {
+    const unsorted = [
+      { period: "weekly", captured_on: "2026-12-30", rank: 2 },
+      { period: "all_time", captured_on: "2026-12-31", rank: 1 },
+      { period: "monthly", captured_on: "2026-12-31", rank: 2 },
+      { period: "weekly", captured_on: "2026-12-31", rank: 3 },
+      { period: "all_time", captured_on: "2026-12-30", rank: 1 },
+    ];
+    const { pageOrders } = mockLeaderboardSnapshotsTable(unsorted);
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(pageOrders).toEqual([
+      [
+        ["captured_on", false],
+        ["period", true],
+      ],
+      [
+        ["captured_on", false],
+        ["period", true],
+      ],
+    ]);
+    expect(body.sections.leaderboardSnapshots).toEqual([
+      { period: "all_time", captured_on: "2026-12-31", rank: 1 },
+      { period: "monthly", captured_on: "2026-12-31", rank: 2 },
+      { period: "weekly", captured_on: "2026-12-31", rank: 3 },
+      { period: "all_time", captured_on: "2026-12-30", rank: 1 },
+      { period: "weekly", captured_on: "2026-12-30", rank: 2 },
+    ]);
+  });
+
+  it("exports empty leaderboard snapshots when none exist", async () => {
+    const { range } = mockLeaderboardSnapshotsTable([]);
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.sections.leaderboardSnapshots).toEqual([]);
+    expect(range.mock.calls).toEqual([[0, 999]]);
+  });
+
+  it("fails the export when a second leaderboard snapshots page fails", async () => {
+    const snapshots = makeLeaderboardSnapshots(3 * 366);
+    const { range, auditDelete } = mockLeaderboardSnapshotsTable(snapshots, {
+      failOnPage: 2,
+    });
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: "Export data is unavailable",
+    });
+    expect(range.mock.calls).toEqual([
+      [0, 999],
+      [1000, 1097],
+    ]);
+    expect(auditDelete).toHaveBeenCalledOnce();
+  });
 
   // ── JSON response & Streak Milestones Correct Columns ──────────────────
 
@@ -493,7 +696,7 @@ it("fails explicitly when an export dataset cannot be read", async () => {
     githubLogin: "alice",
   });
   mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
-  const { auditInsert } = setupSupabase();
+  const { auditDelete } = setupSupabase();
   const original = mocks.supabaseFrom.getMockImplementation()!;
   mocks.supabaseFrom.mockImplementation((table: string) =>
     table === "goals"
@@ -508,5 +711,98 @@ it("fails explicitly when an export dataset cannot be read", async () => {
   expect(await response.json()).toEqual({
     error: "Export data is unavailable",
   });
-  expect(auditInsert).not.toHaveBeenCalled();
+  // The failed export releases the claim it took up front, so the user
+  // can retry instead of being rate-limited by an export they never got.
+  expect(auditDelete).toHaveBeenCalledOnce();
+});
+
+it("lets only one of two concurrent exports through the hourly limit", async () => {
+  mocks.getServerSession.mockResolvedValue({
+    githubId: "gh-1",
+    githubLogin: "alice",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+  setupSupabase(null);
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+
+  // A tiny in-memory data_export_audit table. Inserts land after a tick so
+  // both requests are genuinely in flight at the same time.
+  type AuditRow = Record<string, string>;
+  const rows: AuditRow[] = [];
+  let nextId = 0;
+  const auditTable = () => ({
+    insert: (row: AuditRow) => {
+      const inserted = (async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const stored = {
+          ...row,
+          id: `audit-${++nextId}`,
+          created_at: new Date().toISOString(),
+        };
+        rows.push(stored);
+        return { data: stored, error: null };
+      })();
+      return {
+        then: inserted.then.bind(inserted),
+        select: () => ({ single: () => inserted }),
+      };
+    },
+    select: () => {
+      const filters: Array<[string, string]> = [];
+      let since = "";
+      const orders: Array<[string, boolean]> = [];
+      const chain: any = {
+        eq: (column: string, value: string) => {
+          filters.push([column, value]);
+          return chain;
+        },
+        gte: (_column: string, value: string) => {
+          since = value;
+          return chain;
+        },
+        order: (column: string, opts: { ascending: boolean }) => {
+          orders.push([column, opts.ascending]);
+          return chain;
+        },
+        limit: () => chain,
+        maybeSingle: async () => {
+          const matching = rows
+            .filter(
+              (row) =>
+                filters.every(([column, value]) => row[column] === value) &&
+                row.created_at >= since
+            )
+            .sort((a, b) => {
+              for (const [column, ascending] of orders) {
+                const cmp = a[column].localeCompare(b[column]);
+                if (cmp !== 0) return ascending ? cmp : -cmp;
+              }
+              return 0;
+            });
+          return { data: matching[0] ?? null, error: null };
+        },
+      };
+      return chain;
+    },
+    delete: () => ({
+      eq: async (column: string, value: string) => {
+        const index = rows.findIndex((row) => row[column] === value);
+        if (index >= 0) rows.splice(index, 1);
+        return { data: null, error: null };
+      },
+    }),
+  });
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "data_export_audit" ? auditTable() : original(table)
+  );
+
+  const { GET } = await import("@/app/api/user/data-export/route");
+  const [first, second] = await Promise.all([
+    GET(makeRequest()),
+    GET(makeRequest()),
+  ]);
+
+  expect([first.status, second.status].sort()).toEqual([200, 429]);
+  // Only the winning export leaves an audit row behind.
+  expect(rows).toHaveLength(1);
 });

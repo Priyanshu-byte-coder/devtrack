@@ -161,8 +161,7 @@ export async function POST(req: NextRequest) {
 
     // The widget sends the user's local date. Without it we fall back to
     // the server's UTC date so older clients keep working (see GET above).
-    const targetDate =
-      (body as Record<string, unknown>).date ?? utcToday();
+    const targetDate = (body as Record<string, unknown>).date ?? utcToday();
     // The typeof check narrows targetDate to string for the upsert below;
     // validateDate rejects anything that is not a real YYYY-MM-DD date.
     if (typeof targetDate !== "string" || validateDate(targetDate)) {
@@ -189,6 +188,41 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(data);
+  } catch {
+    return NextResponse.json(
+      { error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const userId = await getAppUserId(req);
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const targetDate = req.nextUrl.searchParams.get("date") ?? utcToday();
+    const dateError = validateDate(targetDate);
+    if (dateError) {
+      return NextResponse.json({ error: dateError }, { status: 400 });
+    }
+
+    const { error } = await supabaseAdmin
+      .from("daily_notes")
+      .delete()
+      .eq("user_id", userId)
+      .eq("date", targetDate);
+
+    if (error) {
+      return NextResponse.json(
+        { error: "Failed to clear note" },
+        { status: 500 }
+      );
+    }
+
+    return new NextResponse(null, { status: 204 });
   } catch {
     return NextResponse.json(
       { error: "Something went wrong" },

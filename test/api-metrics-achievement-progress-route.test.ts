@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { GET } from "@/app/api/metrics/achievement-progress/route";
 import { getServerSession } from "@/lib/server-session";
 import { githubRequest } from "@/lib/github-request";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { withMetricsCache } from "@/lib/metrics-cache";
 import { syncGitHubAchievementsForUser } from "@/lib/github-achievements";
@@ -73,6 +74,47 @@ describe("GET /api/metrics/achievement-progress", () => {
     const res = await GET(makeRequest());
     expect(res.status).toBe(401);
   });
+
+  it.each([401, 429])(
+    "handles a late achievement sync rejection after returning %i",
+    async (status) => {
+      const sync =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof syncGitHubAchievementsForUser>>
+        >();
+      vi.mocked(syncGitHubAchievementsForUser).mockReturnValue(sync.promise);
+      if (status === 401) {
+        vi.mocked(githubRequest).mockResolvedValue(
+          new Response("Bad credentials", { status: 401 })
+        );
+      } else {
+        vi.mocked(githubRequest).mockRejectedValue(
+          new GitHubRateLimitError(null, 60)
+        );
+      }
+      const consoleSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+
+      try {
+        const res = await GET(makeRequest());
+        expect(res.status).toBe(status);
+        expect(syncGitHubAchievementsForUser).toHaveBeenCalledOnce();
+        if (status === 429) expect(res.headers.get("Retry-After")).toBe("60");
+
+        const error = new Error("Achievement source unavailable");
+        sync.reject(error);
+        await vi.waitFor(() =>
+          expect(consoleSpy).toHaveBeenCalledWith(
+            "[achievement-progress] achievement sync error",
+            error
+          )
+        );
+      } finally {
+        consoleSpy.mockRestore();
+      }
+    }
+  );
 
   it("degrades gracefully with 200 when GitHub GraphQL returns an error", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -154,6 +196,7 @@ describe("GET /api/metrics/achievement-progress", () => {
     expect(pullShark?.progressDescription).toBe("15 / 16 merged PRs");
     expect(body.map(({ slug }) => slug)).toContain("galaxy-brain");
     expect(syncGitHubAchievementsForUser).toHaveBeenCalledWith({
+      githubId: "12345",
       userId: "user_1",
       githubLogin: "octocat",
       token: "gho_test_token",

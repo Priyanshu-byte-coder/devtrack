@@ -129,7 +129,7 @@ function makeGenerateRequest(body: unknown) {
 
 describe("POST /api/cv/generate cache freshness against analysis timestamp", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mocks.resolveAppUser.mockResolvedValue({ id: "app-user-uuid" });
 
     mocks.fromMock.mockImplementation((table: string) => {
@@ -226,9 +226,53 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         projectDescriptions: expect.stringContaining("Frontend Developer"),
         professionalSummary: expect.stringContaining("Frontend Developer"),
         skillSummary: expect.stringContaining("Frontend Developer"),
-      }
+      },
+      { onAnswer: expect.any(Function) }
     );
     expect(mocks.contentUpsertResult).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reuse a resume if a new scan finished during generation", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime("2026-12-04T10:00:00Z");
+    const role = "Frontend Developer";
+    const first = makeClassification("2026-12-04T09:00:00Z");
+    const rescan = makeClassification("2026-12-04T10:00:05Z");
+    rescan.contributionScores.totalCommits = 42;
+    let analysis = first;
+    let saved: unknown = null;
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-overlap",
+      githubLogin: "dev",
+      accessToken: "gho_token",
+    });
+    mocks.analysisSelectResult.mockImplementation(() => ({
+      data: { analysis_data: analysis, generated_at: analysis.generatedAt },
+    }));
+    mocks.contentSelectResult.mockImplementation(() => ({ data: saved }));
+    mocks.contentUpsertResult.mockImplementation((row) => {
+      saved = row;
+      return { error: null };
+    });
+    mocks.generateResumeContent.mockImplementation(async (input) => {
+      // A second tab finishes scanning while the first tab waits for the AI.
+      analysis = rescan;
+      vi.setSystemTime("2026-12-04T10:00:10Z");
+      return makeResume(
+        role,
+        `${input.contributionScores.totalCommits} commits`,
+        new Date().toISOString()
+      );
+    });
+    const generate = async () =>
+      (await POST(makeGenerateRequest({ role }))).json();
+
+    expect((await generate()).content.professionalSummary).toBe("18 commits");
+    const fresh = await generate();
+    expect(fresh.cached).toBe(false);
+    expect(fresh.content.professionalSummary).toBe("42 commits");
+    expect(await generate()).toEqual({ content: fresh.content, cached: true });
+    expect(mocks.generateResumeContent).toHaveBeenCalledTimes(2);
   });
 
   it("regenerates when client analysis.generatedAt is newer than cached resume", async () => {
@@ -294,7 +338,8 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         projectDescriptions: expect.stringContaining("Backend Developer"),
         professionalSummary: expect.stringContaining("Backend Developer"),
         skillSummary: expect.stringContaining("Backend Developer"),
-      }
+      },
+      { onAnswer: expect.any(Function) }
     );
     expect(mocks.generateResumeContent.mock.calls[0]?.[0]).not.toEqual(
       dbAnalysis
@@ -364,7 +409,8 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         projectDescriptions: expect.stringContaining("Backend Developer"),
         professionalSummary: expect.stringContaining("Backend Developer"),
         skillSummary: expect.stringContaining("Backend Developer"),
-      }
+      },
+      { onAnswer: expect.any(Function) }
     );
     expect(mocks.generateResumeContent.mock.calls[0]?.[0]).not.toEqual(
       clientAnalysis
@@ -582,7 +628,8 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         projectDescriptions: expect.stringContaining("Backend Developer"),
         professionalSummary: expect.stringContaining("Backend Developer"),
         skillSummary: expect.stringContaining("Backend Developer"),
-      }
+      },
+      { onAnswer: expect.any(Function) }
     );
     expect(mocks.generateResumeContent.mock.calls[0]?.[0]).not.toEqual(
       futureClientAnalysis
@@ -652,7 +699,8 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         projectDescriptions: expect.stringContaining("Backend Developer"),
         professionalSummary: expect.stringContaining("Backend Developer"),
         skillSummary: expect.stringContaining("Backend Developer"),
-      }
+      },
+      { onAnswer: expect.any(Function) }
     );
   });
 });

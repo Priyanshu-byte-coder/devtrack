@@ -156,7 +156,7 @@ function verdict(m: DigestMetrics | null): { title: string; line: string } {
       line: "This week's numbers are still being counted. Your dashboard has the latest.",
     };
   const r = m.weeklyRank;
-  if (m.weeklyCommits === 0 && m.prsThisWeek === 0)
+  if (m.weeklyCommits === 0 && !m.prsThisWeek)
     return {
       title: "Game paused.",
       line: "A quiet week. One commit starts the next run.",
@@ -176,7 +176,7 @@ function verdict(m: DigestMetrics | null): { title: string; line: string } {
       title: "Perfect week.",
       line: "Seven days out of seven. That's how high scores are built.",
     };
-  if (m.streak.current >= 7)
+  if (m.streak.current !== null && m.streak.current >= 7)
     return {
       title: `${m.streak.current}-day run.`,
       line: "Your streak is alive. Keep it going this week.",
@@ -193,7 +193,7 @@ export interface DigestEmailData {
   githubLogin: string;
   metrics: DigestMetrics | null;
   unsubscribeUrl: string;
-  weekLabel: string; // e.g. "November 10, 2026"
+  weekLabel: string; // the days the numbers cover, e.g. "15–21 December 2026"
   /** Where the art lives; defaults to this site's /email folder. */
   assetBase?: string;
 }
@@ -205,9 +205,14 @@ export function buildDigestHtml(data: DigestEmailData): string {
   const v = verdict(m);
 
   // Inbox preview line, hidden in the body.
-  const preview = m
-    ? `${pluralise(m.weeklyCommits, "commit")}, ${pluralise(m.prsThisWeek, "PR")} and a ${pluralise(m.streak.current, "day")} streak this week.`
-    : "Your week on DevTrack.";
+  let preview = "Your week on DevTrack.";
+  if (m) {
+    const figures = [pluralise(m.weeklyCommits, "commit")];
+    if (m.prsThisWeek !== null) figures.push(pluralise(m.prsThisWeek, "PR"));
+    if (m.streak.current !== null && m.streak.current > 0)
+      figures.push(`a ${m.streak.current}-day streak`);
+    preview = `${new Intl.ListFormat("en-GB").format(figures)} this week.`;
+  }
 
   // ── Hi-score screen ───────────────────────────────────────────────────────
   const scoresHtml = m
@@ -223,16 +228,20 @@ export function buildDigestHtml(data: DigestEmailData): string {
       <tr><td style="padding:2px 20px 4px 20px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           ${scoreRow("Commits", m.weeklyCommits.toLocaleString("en-US"))}
-          ${scoreRow("PRs merged", m.prsThisWeek.toLocaleString("en-US"))}
-          ${scoreRow("Active days", `${m.weeklyActiveDays}/7`, dayBlocks(m.weeklyActiveDays))}
-          ${scoreRow(
-            "Streak",
-            `${m.streak.current}<span style="font-size:11px;color:${MUTED};">&nbsp;${m.streak.current === 1 ? "DAY" : "DAYS"}</span>`,
-            m.streak.longest !== null
-              ? `<span style="font-family:${BODY};font-size:12px;color:${MUTED};">Longest streak: ${pluralise(m.streak.longest, "day")}</span>`
-              : "",
-            true
-          )}
+          ${m.prsThisWeek !== null ? scoreRow("PRs opened", m.prsThisWeek.toLocaleString("en-US")) : ""}
+          ${scoreRow("Active days", `${m.weeklyActiveDays}/7`, dayBlocks(m.weeklyActiveDays), m.streak.current === null)}
+          ${
+            m.streak.current === null
+              ? ""
+              : scoreRow(
+                  "Streak",
+                  `${m.streak.current}<span style="font-size:11px;color:${MUTED};">&nbsp;${m.streak.current === 1 ? "DAY" : "DAYS"}</span>`,
+                  m.streak.longest !== null
+                    ? `<span style="font-family:${BODY};font-size:12px;color:${MUTED};">Longest streak: ${pluralise(m.streak.longest, "day")}</span>`
+                    : "",
+                  true
+                )
+          }
         </table>
       </td></tr>
     </table>`,
@@ -367,7 +376,7 @@ export function buildDigestHtml(data: DigestEmailData): string {
               </tr></table>
               <h1 style="margin:0;font-family:${HEADLINE};font-size:22px;font-weight:700;font-synthesis:none;line-height:1.4;text-transform:uppercase;color:${INK};">${esc(v.title)}</h1>
               <p style="margin:12px 0 0 0;font-family:${BODY};font-size:15px;line-height:1.6;color:${MUTED};">${esc(v.line)}</p>
-              <p style="margin:10px 0 0 0;font-family:${PIXEL};font-size:11px;font-weight:700;letter-spacing:1.5px;color:#7a88a6;text-transform:uppercase;">Week of ${esc(weekLabel)}</p>
+              <p style="margin:10px 0 0 0;font-family:${PIXEL};font-size:11px;font-weight:700;letter-spacing:1.5px;color:#7a88a6;text-transform:uppercase;">${esc(weekLabel)}</p>
             </td>
           </tr>
 
@@ -451,7 +460,7 @@ export function buildDigestText(data: DigestEmailData): string {
 
   const lines: string[] = [
     `DEVTRACK · WEEKLY HIGH SCORE`,
-    `Week of ${weekLabel}`,
+    weekLabel,
     ``,
     `Player 1: @${githubLogin}`,
     `${v.title.toUpperCase()} ${v.line}`,
@@ -462,10 +471,10 @@ export function buildDigestText(data: DigestEmailData): string {
     lines.push(
       `HI-SCORES`,
       `  Commits:      ${m.weeklyCommits}`,
-      `  PRs merged:   ${m.prsThisWeek}`,
+      ...(m.prsThisWeek !== null ? [`  PRs opened:   ${m.prsThisWeek}`] : []),
       `  Active days:  ${m.weeklyActiveDays}/7`
     );
-    if (m.streak.current > 0) {
+    if (m.streak.current !== null && m.streak.current > 0) {
       lines.push(`  Current streak: ${pluralise(m.streak.current, "day")}`);
       if (m.streak.longest !== null)
         lines.push(`  Longest streak: ${pluralise(m.streak.longest, "day")}`);

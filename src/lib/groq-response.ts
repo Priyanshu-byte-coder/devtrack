@@ -11,23 +11,24 @@
  * marks them; callers read the mark with isTemporaryFallback(). A WeakSet
  * leaves the Response itself untouched.
  */
-const temporaryFallbacks = new WeakSet<Response>();
+const temporaryFallbacks = new WeakSet<object>();
 
-/** Marks `res` as answered by a stand-in model during a temporary failure. */
-export function markTemporaryFallback(res: Response): Response {
-  temporaryFallbacks.add(res);
-  return res;
+/** Marks `value` as produced by a stand-in model during a temporary failure. */
+export function markTemporaryFallback<T extends object>(value: T): T {
+  temporaryFallbacks.add(value);
+  return value;
 }
 
 /**
- * True when a stand-in model wrote this reply because the preferred model
- * was rate limited (429), failing (5xx) or unreachable. Show such a reply,
- * but don't store it (see showOnce() in ai-cache.ts): the cache would keep
- * serving it for days after the preferred model is back. A fallback from a
- * retired or blocked model is not marked, since that model isn't coming back.
+ * True when a stand-in model wrote this reply (or a resume built from one)
+ * because the preferred model was rate limited (429), failing (5xx) or
+ * unreachable. Store such a reply only briefly (see keepBriefly() in
+ * ai-cache.ts): kept for the usual 24 hours–7 days, it would still be served
+ * long after the preferred model is back. A fallback from a retired or
+ * blocked model is not marked, since that model isn't coming back.
  */
-export function isTemporaryFallback(res: Response): boolean {
-  return temporaryFallbacks.has(res);
+export function isTemporaryFallback(value: object | null | undefined): boolean {
+  return value != null && temporaryFallbacks.has(value);
 }
 
 export interface GroqReply {
@@ -41,23 +42,24 @@ export interface GroqReply {
  * cut off at max_tokens, so it isn't mistaken for a parsing bug.
  */
 export function readGroqReply(data: unknown, feature: string): GroqReply {
-  const choice = (
-    data as {
-      choices?: Array<{
-        finish_reason?: string | null;
-        message?: { content?: string | null };
-      }>;
-    } | null
-  )?.choices?.[0];
+  const choices = isRecord(data) ? data.choices : undefined;
+  const firstChoice: unknown = Array.isArray(choices) ? choices[0] : undefined;
+  const choice = isRecord(firstChoice) ? firstChoice : undefined;
+  const message = choice?.message;
+  const content = isRecord(message) ? message.content : undefined;
 
   const reply = {
-    content: choice?.message?.content ?? "",
+    content: typeof content === "string" ? content : "",
     truncated: choice?.finish_reason === "length",
   };
   if (reply.truncated) {
     console.warn(`[groq] ${feature} reply was cut off at max_tokens`);
   }
   return reply;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /**
@@ -71,10 +73,11 @@ export function readGroqText(data: unknown, feature: string): string {
 }
 
 /**
- * Drops an unfinished last sentence. A sentence ends at `.`, `!`, `?`, or
- * Devanagari danda (`।`, `॥`) (optionally followed by closing quotes or
- * brackets) before whitespace or the end of the text, so a decimal such as
- * "1.6" doesn't end one.
+ * Drops an unfinished last sentence. A sentence ends at `.`, `!`, `?`,
+ * Devanagari danda (`।`, `॥`), or an ellipsis (`…`) (optionally followed by
+ * closing quotes or brackets) before whitespace or the end of the text. A
+ * decimal such as "1.6" and the full stop in common abbreviations (e.g.
+ * `e.g.`, `i.e.`, `Dr.`) do not end a sentence.
  *
  * Markdown replies also end blocks without a full stop: a heading, list item
  * or table row is complete once its line ends, and so is any line followed
@@ -83,30 +86,57 @@ export function readGroqText(data: unknown, feature: string): string {
  * code block that never closes, are dropped.
  */
 export function keepCompleteSentences(text: string): string {
+  const lines = text.split("\n");
   let end = 0;
-  for (const match of text.matchAll(SENTENCE_END)) {
-    end = match.index + match[0].length;
-  }
-
-  // The last line is the one that was cut off, so only lines before a
-  // newline can count as finished blocks.
   let lineStart = 0;
-  for (
-    let newline = text.indexOf("\n");
-    newline !== -1;
-    newline = text.indexOf("\n", newline + 1)
-  ) {
-    const line = text.slice(lineStart, newline);
-    if (BLOCK_LINE.test(line) || text[newline + 1] === "\n") {
-      end = Math.max(end, newline);
+  let openFence: string | undefined;
+
+  for (const [index, rawLine] of lines.entries()) {
+    const line = rawLine.replace(/\r$/, "");
+    const offset = lineStart;
+    const lineEnd = offset + line.length;
+    lineStart += rawLine.length + 1;
+
+    const fence = FENCE_LINE.exec(line);
+    if (openFence) {
+      if (
+        fence &&
+        fence[1][0] === openFence[0] &&
+        fence[1].length >= openFence.length &&
+        /^[ \t]*$/.test(fence[2])
+      ) {
+        openFence = undefined;
+        end = lineEnd;
+      }
+      continue;
     }
-    lineStart = newline + 1;
+    if (fence && (fence[1][0] === "~" || !fence[2].includes("`"))) {
+      openFence = fence[1];
+      continue;
+    }
+
+    for (const match of line.matchAll(SENTENCE_END)) {
+      if (isAbbreviationEnd(line, match.index)) continue;
+      end = offset + match.index + match[0].length;
+    }
+
+    // Only newline-terminated prose can count as a complete Markdown line.
+    const followedByBlankLine =
+      index + 2 < lines.length && /^[ \t]*\r?$/.test(lines[index + 1]);
+    if (
+      index < lines.length - 1 &&
+      (BLOCK_LINE.test(line) || followedByBlankLine)
+    ) {
+      end = lineEnd;
+    }
   }
 
   return tidyCutOff(text.slice(0, end));
 }
 
-const SENTENCE_END = /[.!?।॥]["'”’)\]]*(?=\s|$)/g;
+const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
+
+const SENTENCE_END = /[.!?।॥…]["'”’)\]]*(?=\s|$)/g;
 
 /** A markdown heading, list item or table row. */
 const BLOCK_LINE = /^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)/;
@@ -114,22 +144,21 @@ const BLOCK_LINE = /^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)/;
 /** A blank line, a heading, or a list marker with no item text after it. */
 const DANGLING_LINE = /^\s*(?:#{1,6}\s.*|[-*+]|\d+[.)])?\s*$/;
 
-const isFence = (line: string) => line.trimStart().startsWith("```");
+/** True when a period closes a common abbreviation, not a sentence. */
+function isAbbreviationEnd(line: string, index: number): boolean {
+  if (line[index] !== ".") return false;
+  const before = line.slice(0, index);
+  // e.g. / i.e. — the matched dot is the second one (after g/e).
+  if (/[Ee]\.[Gg]$/.test(before) || /[Ii]\.[Ee]$/.test(before)) return true;
+  const word = before.match(/([A-Za-z]+)$/)?.[1];
+  if (!word) return false;
+  if (/^(?:Mr|Mrs|Ms|Dr)$/.test(word)) return true;
+  return /^(?:vs|cf|approx|incl)$/i.test(word);
+}
 
-/**
- * Removes what only made sense with the text that was cut off: an unclosed
- * code block (from its opening fence), then any trailing heading, bare list
- * marker or blank line.
- */
+/** Remove trailing headings, bare list markers and blank lines. */
 function tidyCutOff(kept: string): string {
-  let lines = kept.trimEnd().split("\n");
-
-  const fences = lines.filter(isFence).length;
-  if (fences % 2 === 1) {
-    let open = lines.length - 1;
-    while (!isFence(lines[open])) open--;
-    lines = lines.slice(0, open);
-  }
+  const lines = kept.trimEnd().split("\n");
 
   while (lines.length > 0 && DANGLING_LINE.test(lines[lines.length - 1])) {
     lines.pop();

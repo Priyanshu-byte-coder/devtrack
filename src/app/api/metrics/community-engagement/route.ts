@@ -6,7 +6,7 @@ import { resolveAppUser } from "@/lib/resolve-user";
 import { supabaseAdmin } from "@/lib/supabase";
 import { calculateStreakFromDates } from "@/lib/streak";
 import {
-  fetchCommitStreakDates,
+  fetchStreakDays,
   loadStreakSettings,
   type StreakSettings,
 } from "@/lib/streak-data";
@@ -49,21 +49,21 @@ const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     id: "streak-7",
     title: "Week Warrior",
-    description: "Maintained a 7-day commit streak",
+    description: "Maintained a 7-day streak",
     emoji: "🔥",
     check: (s) => s.currentStreak >= 7 || s.longestStreak >= 7,
   },
   {
     id: "streak-30",
     title: "Month Master",
-    description: "Maintained a 30-day commit streak",
+    description: "Maintained a 30-day streak",
     emoji: "🌟",
     check: (s) => s.currentStreak >= 30 || s.longestStreak >= 30,
   },
   {
     id: "streak-100",
     title: "Century Coder",
-    description: "Maintained a 100-day commit streak",
+    description: "Maintained a 100-day streak",
     emoji: "💯",
     check: (s) => s.currentStreak >= 100 || s.longestStreak >= 100,
   },
@@ -133,7 +133,7 @@ async function fetchAuthoritativeStreak(
       .eq("user_id", userId)
       .order("streak_count", { ascending: false })
       .limit(1),
-    fetchCommitStreakDates(
+    fetchStreakDays(
       githubLogin,
       token,
       { bypass, userId: githubId },

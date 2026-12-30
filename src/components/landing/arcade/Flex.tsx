@@ -42,7 +42,6 @@ const SAMPLE_BADGES = [
       state: "ok",
       current: 42,
       longest: 90,
-      lowerBound: false,
       lastWeek: [true, true, true, false, true, true, true],
     }),
   },

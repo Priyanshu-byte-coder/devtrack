@@ -19,6 +19,7 @@ import {
   type CodebaseSize,
 } from "@/lib/codebase-size";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 
 interface RepoItemProps {
   repo: Repo;
@@ -54,20 +55,30 @@ const RepoItem = memo(
     const locale = useLocale();
     const numberFormat = new Intl.NumberFormat(locale);
     const badgeTitle = health
-      ? t("topRepos.healthBadgeTitle", {
-          commitFrequency: numberFormat.format(health.signals.commitFrequency),
-          prMergeRate:
-            health.signals.prMergeRate === null
-              ? "—"
-              : `${numberFormat.format(Math.round(health.signals.prMergeRate * 100))}%`,
-          avgPrTime: numberFormat.format(
-            Math.round(health.signals.avgPrOpenTimeHours ?? 0)
-          ),
-          openIssues: numberFormat.format(health.signals.openIssuesCount),
-          daysSinceLastCommit: numberFormat.format(
-            health.signals.daysSinceLastCommit
-          ),
-        })
+      ? t(
+          health.signals.avgPrOpenTimeHours === null
+            ? "topRepos.healthBadgeTitleNoTime"
+            : "topRepos.healthBadgeTitle",
+          {
+            commitFrequency: numberFormat.format(
+              health.signals.commitFrequency
+            ),
+            prMergeRate:
+              health.signals.prMergeRate === null
+                ? "—"
+                : `${numberFormat.format(Math.round(health.signals.prMergeRate * 100))}%`,
+            avgPrTime:
+              health.signals.avgPrOpenTimeHours === null
+                ? "—"
+                : numberFormat.format(
+                    Math.round(health.signals.avgPrOpenTimeHours)
+                  ),
+            openIssues: numberFormat.format(health.signals.openIssuesCount),
+            daysSinceLastCommit: numberFormat.format(
+              health.signals.daysSinceLastCommit
+            ),
+          }
+        )
       : undefined;
 
     const badgeClass =
@@ -160,12 +171,12 @@ const RepoItem = memo(
           </div>
           <span className="shrink-0 flex items-center gap-2">
             {healthLoading ? (
-              <SkeletonBlock className="h-5 w-9 rounded" />
+              <SkeletonBlock className="h-5 w-9" />
             ) : health ? (
               <button
                 type="button"
                 onClick={() => onSelectHealth(repo.name)}
-                className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold cursor-pointer ${badgeClass}`}
+                className={`inline-flex cursor-pointer items-center px-2 py-0.5 text-xs font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${badgeClass}`}
                 title={badgeTitle}
                 aria-label={t("topRepos.viewHealthAria", { name: shortName })}
               >
@@ -173,7 +184,7 @@ const RepoItem = memo(
               </button>
             ) : (
               <span
-                className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--control)] px-2 py-0.5 text-xs font-semibold text-[var(--muted-foreground)]"
+                className="inline-flex items-center border border-[var(--border)] bg-[var(--control)] px-2 py-0.5 text-xs font-semibold text-[var(--muted-foreground)]"
                 title={t("topRepos.noHealthDataTitle")}
               >
                 --
@@ -631,7 +642,7 @@ export default function TopRepos() {
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
           aria-label={t("topRepos.timeRangeAria")}
-          className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-sm text-[var(--card-foreground)]"
+          className={`${nativeSelectClass} px-2 py-1 text-sm`}
         >
           <option value={7}>{t("actions.timeRanges.last7d")}</option>
           <option value={30}>{t("actions.timeRanges.last30d")}</option>
@@ -827,6 +838,7 @@ export default function TopRepos() {
       {activeHealthRepo && healthScores[activeHealthRepo] && (
         <RepoHealthPanel
           health={healthScores[activeHealthRepo]}
+          days={days}
           isOpen={true}
           onClose={() => setActiveHealthRepo(null)}
         />

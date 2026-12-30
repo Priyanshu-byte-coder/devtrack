@@ -22,6 +22,11 @@ import {
 } from "@/lib/metrics-cache";
 import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
+import {
+  customRangeSince,
+  getDateInTimezone,
+  shiftDateKey,
+} from "@/lib/request-time-zone";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +81,7 @@ function parseDateRange(
       Math.round(
         (Date.parse(`${toParam}T00:00:00Z`) -
           Date.parse(`${fromParam}T00:00:00Z`)) /
-        MS_PER_DAY
+          MS_PER_DAY
       ) + 1;
     if (!Number.isFinite(days) || days < 1 || days > MAX_CUSTOM_RANGE_DAYS) {
       return { error: "Invalid date range" };
@@ -118,7 +123,9 @@ async function fetchProductiveHoursForAccount(
   toDate?: string,
   orgName?: string | null
 ): Promise<ProductiveHoursResponse> {
+  const isCustomRange = Boolean(fromDate && toDate);
   const key = metricsCacheKey(cacheContext.userId, "productive-hours", {
+    v: isCustomRange ? 2 : undefined,
     days,
     githubLogin,
     timezone,
@@ -137,7 +144,14 @@ async function fetchProductiveHoursForAccount(
     async () => {
       const since = new Date();
       since.setDate(since.getDate() - days);
-      const sinceStr = fromDate ?? toLocalDateStr(since);
+      // Custom ranges are expressed as local calendar dates. Pad the UTC
+      // collection window so the first/last local day is fully represented,
+      // then keep only commits whose local date falls inside the range.
+      const needsLocalPadding = isCustomRange && timezone !== "UTC";
+      const sinceStr = needsLocalPadding
+        ? customRangeSince(fromDate!, timezone)
+        : (fromDate ?? toLocalDateStr(since));
+      const until = needsLocalPadding ? shiftDateKey(toDate!, 1) : toDate;
 
       const result = requireUnthrottled(
         await collectAuthorCommits<GitHubCommitSearchItem>(
@@ -146,19 +160,19 @@ async function fetchProductiveHoursForAccount(
           token,
           {
             fresh: cacheContext.bypass,
+            ...(until ? { searchUntil: until } : {}),
           }
         )
       );
       const repoFilter = repo?.trim() || null;
-      const hasScope = Boolean(repoFilter || orgName || toDate);
+      const hasScope = Boolean(repoFilter || orgName || until);
       const allItems = hasScope
         ? scopeCommits(result.items, {
-          repo: repoFilter,
-          org: orgName,
-          until: toDate,
-        })
+            repo: repoFilter,
+            org: orgName,
+            until,
+          })
         : result.items;
-      const totalCount = hasScope ? allItems.length : result.total;
 
       const formatter = new Intl.DateTimeFormat("en-US", {
         timeZone: timezone,
@@ -167,15 +181,31 @@ async function fetchProductiveHoursForAccount(
         hourCycle: "h23",
       });
       const counts: Record<string, number> = {};
+      let acceptedCount = 0;
 
       for (const item of allItems) {
         const utcDate = new Date(item.commit.author.date);
         if (Number.isNaN(utcDate.getTime())) continue;
 
+        if (isCustomRange) {
+          const localDate = getDateInTimezone(
+            item.commit.author.date,
+            timezone
+          );
+          if (localDate < fromDate! || localDate > toDate!) continue;
+        }
+
+        acceptedCount += 1;
         const { day, hour } = getDayAndHourInTimeZone(utcDate, formatter); // 0 Sun … 6 Sat, 0–23
         const k = `${day}-${hour}`;
         counts[k] = (counts[k] ?? 0) + 1;
       }
+
+      const totalCount = isCustomRange
+        ? acceptedCount
+        : hasScope
+          ? allItems.length
+          : result.total;
 
       return buildResponse(counts, totalCount, days, timezone);
     }

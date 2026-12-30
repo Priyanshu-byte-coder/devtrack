@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import React, {
@@ -152,7 +152,7 @@ export default function GlobalKeyboardShortcuts() {
         return;
       }
 
-      // Alt+T / Option+T to toggle theme
+      // Alt+T / Option+T to toggle theme (Option+T produces a special character in e.key on macOS)
       if (
         e.altKey &&
         !e.ctrlKey &&
@@ -174,7 +174,7 @@ export default function GlobalKeyboardShortcuts() {
         return;
       }
 
-      // Ignore browser/system shortcuts
+      // Ignore browser/system shortcuts (Ctrl+R, Cmd+B, Cmd+G, Shift+R, etc.)
       if (hasCommandModifier || e.shiftKey) {
         return;
       }
@@ -213,11 +213,9 @@ export default function GlobalKeyboardShortcuts() {
       // G + P -> Goals
       if (gPressed && key === "p") {
         resetChord();
-
         document
           .getElementById("goals-section")
           ?.scrollIntoView({ behavior: "smooth", block: "center" });
-
         e.preventDefault();
         return;
       }

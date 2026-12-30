@@ -123,11 +123,33 @@ export async function upstashRateLimitFixedWindow(options: {
   return { allowed: true };
 }
 
+const FIXED_WINDOW_REFUND_LUA =
+  "local c = tonumber(redis.call('GET', KEYS[1]) or '0'); if c > 0 then return redis.call('DECR', KEYS[1]) end; return 0";
+
+/**
+ * Gives back one unit that upstashRateLimitFixedWindow charged for `key`,
+ * never below zero. DECR keeps the key's TTL, so the window is unchanged.
+ * When Redis can't be reached the in-memory fallback bucket is refunded
+ * instead, matching where the charge most likely went.
+ */
+export async function upstashRateLimitRefund(options: {
+  key: string;
+  windowSeconds: number;
+}): Promise<void> {
+  const results = await upstashPipeline([
+    ["EVAL", FIXED_WINDOW_REFUND_LUA, 1, options.key],
+  ]);
+  if (results[0] && !results[0].error) return;
+
+  const bucket = fallbackBuckets.get(`${options.windowSeconds}:${options.key}`);
+  if (bucket && bucket.count > 0) bucket.count -= 1;
+}
+
 export async function upstashTryAcquireLock(options: {
   key: string;
   ttlSeconds: number;
   value?: string;
-}): Promise<boolean> {
+}): Promise<boolean | null> {
   // The lock value is an ownership token — whoever holds it may release the
   // lock, so it must not be guessable from the clock. Math.random() is not.
   // Web Crypto rather than node:crypto so this stays usable from the edge runtime.
@@ -137,8 +159,12 @@ export async function upstashTryAcquireLock(options: {
     ["SET", options.key, value, "NX", "EX", options.ttlSeconds],
   ]);
 
-  // Upstash returns "OK" when set, null when not set.
-  return results[0]?.result === "OK";
+  // Upstash returns "OK" when set and null when someone else holds it. No
+  // answer at all (Redis down, or over its request quota) is not "held":
+  // null tells the caller to carry on as if there were no Redis.
+  const reply = results[0];
+  if (!reply || reply.error !== undefined) return null;
+  return reply.result === "OK";
 }
 
 const RELEASE_LOCK_LUA =

@@ -61,9 +61,10 @@ describe("GET /api/badge/hall-of-fame", () => {
       reset: Math.floor(Date.now() / 1000) + 60,
     });
     vi.mocked(getHallOfFameForLogin).mockResolvedValue(data);
-    vi.mocked(avatarDataUris).mockImplementation(async (logins) =>
-      Object.fromEntries(logins.map((l) => [l, PNG]))
-    );
+    vi.mocked(avatarDataUris).mockImplementation(async (logins) => ({
+      uris: Object.fromEntries(logins.map((l) => [l, PNG])),
+      incomplete: false,
+    }));
   });
 
   it("renders the card with CDN caching that varies on the query", async () => {
@@ -72,6 +73,8 @@ describe("GET /api/badge/hall-of-fame", () => {
     expect(res.headers.get("content-type")).toContain("image/svg+xml");
     expect(res.headers.get("cache-control")).toContain("s-maxage=21600");
     expect(res.headers.get("netlify-vary")).toBe("query");
+    expect(res.headers.get("vercel-cache-tag")).toBe("public-profile:octo-dev");
+    expect(res.headers.get("netlify-cache-tag")).toBe("public-profile:octo-dev");
     const svg = await res.text();
     expect(svg).toContain("DevTrack Hall of Fame for @Octo-Dev");
     expect(getHallOfFameForLogin).toHaveBeenCalledWith("octo-dev");
@@ -109,6 +112,28 @@ describe("GET /api/badge/hall-of-fame", () => {
       .mock.calls.find(([, size]) => size === 48);
     expect(logoCall?.[0]).toHaveLength(12);
   });
+
+  it.each(["arcade", "classic"])(
+    "omits the hidden open-source row in the %s badge",
+    async (style) => {
+      const request = req(`user=octo-dev&style=${style}`);
+      const visible = await (await GET(request)).text();
+      expect(visible).toContain("Contributed to 1k+ star projects: org0");
+      vi.mocked(avatarDataUris).mockClear();
+      vi.mocked(getHallOfFameForLogin).mockResolvedValue({
+        ...data,
+        showOpenSource: false,
+      });
+
+      const res = await GET(request);
+      expect(res.status).toBe(200);
+      const svg = await res.text();
+      expect(svg).toContain("DevTrack Hall of Fame for @Octo-Dev");
+      expect(svg).not.toContain("org0");
+      expect(svg).not.toContain("No merges into");
+      expect(avatarDataUris).toHaveBeenCalledExactlyOnceWith(["Octo-Dev"], 96);
+    }
+  );
 
   it("uses classic message cards for classic requests", async () => {
     vi.mocked(getHallOfFameForLogin).mockResolvedValue(null);

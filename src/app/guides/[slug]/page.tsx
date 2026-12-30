@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { GUIDES, findGuide } from "@/content/guides";
-import { JsonLd, SITE_NAME, SITE_URL } from "@/lib/seo/json-ld";
+import { JsonLd, SITE_URL, organizationRef } from "@/lib/seo/json-ld";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 import Breadcrumbs from "@/components/seo/Breadcrumbs";
 
@@ -76,8 +76,8 @@ export default async function GuidePage({
             inLanguage: "en",
             isAccessibleForFree: true,
             isPartOf: { "@id": `${SITE_URL}/#website` },
-            author: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
-            publisher: { "@id": `${SITE_URL}/#organization` },
+            author: organizationRef(),
+            publisher: organizationRef(),
           },
           {
             "@context": "https://schema.org",

@@ -358,3 +358,48 @@ describe("mergeCIAnalytics", () => {
     expect(result.failedRepos).toEqual(["repoY"]);
   });
 });
+
+describe("combined duration samples", () => {
+  const account = (
+    totalRuns: number,
+    count: number,
+    minutes: number
+  ): CIAnalyticsResponse => ({
+    totalRuns,
+    durationSampleCount: count,
+    durationTotalMinutes: minutes,
+    averageDurationMinutes: count ? Math.round((minutes / count) * 10) / 10 : 0,
+    successRate: 100,
+    flakiestWorkflow: null,
+    reposChecked: 1,
+  });
+
+  it("weights only valid duration samples while retaining all runs", () => {
+    const result = mergeCIAnalytics(account(100, 1, 10), account(1, 1, 100));
+    expect(result.averageDurationMinutes).toBe(55);
+    expect(result.totalRuns).toBe(101);
+    expect(result.durationSampleCount).toBe(2);
+    expect(result.successRate).toBe(100);
+  });
+
+  it("does not treat missing durations as zero-minute samples", () => {
+    const result = mergeCIAnalytics(account(100, 0, 0), account(1, 1, 20));
+    expect(result.averageDurationMinutes).toBe(20);
+    expect(
+      mergeCIAnalytics(account(2, 0, 0), account(3, 0, 0))
+        .averageDurationMinutes
+    ).toBe(0);
+  });
+
+  it("keeps unrounded totals across multiple merges", () => {
+    const accounts = [
+      account(2, 2, 0.14),
+      account(1, 1, 0.14),
+      account(1, 1, 0.24),
+    ];
+    const result = accounts.reduce(mergeCIAnalytics);
+    expect(result.durationTotalMinutes).toBeCloseTo(0.52);
+    expect(result.averageDurationMinutes).toBe(0.1);
+    expect(result.durationSampleCount).toBe(4);
+  });
+});

@@ -21,7 +21,8 @@ export async function getRankRow(
   login: string,
   board: BadgeBoardPeriod
 ): Promise<RankBadgeRow | null> {
-  const row = await getRankBadgeRow(login, board);
+  // A failed snapshot read falls through to the live board, like a missing one.
+  const row = await getRankBadgeRow(login, board).catch(() => null);
   if (row) return row;
 
   try {

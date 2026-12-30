@@ -7,6 +7,13 @@ import { cn } from "@/lib/utils";
  */
 export const arcadeTabGroupClass = "inline-flex flex-wrap items-center gap-1";
 
+/**
+ * Toggle bar container with a defined border and recessed surface so
+ * adjacent tab groups read as distinct controls.
+ */
+export const arcadeToggleBarClass =
+  "inline-flex flex-wrap items-center gap-1 border border-[var(--border)] bg-[var(--background)] p-1";
+
 export function arcadeTabClass(active: boolean, className?: string) {
   return cn(
     "inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 font-pixel text-xs uppercase tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
