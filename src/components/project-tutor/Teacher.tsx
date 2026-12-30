@@ -48,7 +48,7 @@ export default function Teacher({
         <span className={solid ? "invisible" : undefined}>
           <PixelSprite frame={frame} scale={6} />
         </span>
-        {stage && <BitCanvas pose={pose} onReady={setSolid} />}
+        {stage && <BitCanvas pose={pose} away={false} onReady={setSolid} />}
       </span>
       <div>{children}</div>
     </div>
