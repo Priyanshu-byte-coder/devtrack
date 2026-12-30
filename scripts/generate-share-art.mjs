@@ -9,13 +9,16 @@
  *   node scripts/generate-share-art.mjs ask duel   only these
  *   node scripts/generate-share-art.mjs --draft --out some/folder gold
  *   node scripts/generate-share-art.mjs --guest-card
+ *   node scripts/generate-share-art.mjs --thumbs
  *
  * Writes public/og/art/<name>.png. Everything fades to the cards' ground
  * colour at the edges, so a card can place a picture anywhere at any size.
  * Needs only sharp. Takes about a minute per picture.
  *
  * --guest-card draws public/og/whats-this-devs-score.png, the finished card
- * for people who aren't on DevTrack, from the pictures already there.
+ * for people who aren't on DevTrack, from the pictures already there. --thumbs
+ * makes public/og/thumb/<name>.webp, the backdrop buttons in the share studio;
+ * run it after redrawing a picture.
  */
 import { mkdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -39,6 +42,13 @@ const TIERS = {
 const CYAN = "#22d8ff";
 const ORANGE = "#ff7a2a";
 const GREEN = "#2fe06a";
+/** The colours a card can be in besides its tier's: CARD_ACCENTS in card-spec.ts. */
+const ACCENTS = {
+  cyan: CYAN,
+  green: GREEN,
+  orange: ORANGE,
+  pink: "#ff5fae",
+};
 
 // ── Small maths ──────────────────────────────────────────────────────────
 
@@ -1082,6 +1092,244 @@ SCENES.bit = () => ({
   camera: { from: [-8, 21, 62], at: [0, 14.5, 0], fov: 37 },
 });
 
+const HULL = { a: colour("#dfe6f5", 0.78), g: 0.15 };
+
+/** Bit surfs a rocket over the squares. */
+const rocket = (hex) => () => {
+  const paint = solid(hex, 0.8);
+  const [bright, dim] = [lit(hex, 0.9), lit(hex, 0.45)];
+  // Along its own length: the nozzle at 0, the nose at 31.
+  const radius = (y) =>
+    y < 3 ? 3.4 : y < 21 ? 5.4 : [5, 4.6, 4.2, 3.7, 3.2, 2.6, 1.9, 1.2][y - 21];
+  const cells = [];
+  for (let y = 0; y < 29; y++) {
+    const r = radius(y);
+    for (let x = -6; x <= 6; x++)
+      for (let z = -6; z <= 6; z++) {
+        const d = Math.hypot(x, z);
+        if (d > r || (d < r - 2 && y > 0 && y < 28)) continue;
+        cells.push([
+          x,
+          y,
+          z,
+          y < 3
+            ? GLASS
+            : y >= 21
+              ? paint
+              : y === 5 || y === 6 || y === 19
+                ? bright
+                : HULL,
+        ]);
+      }
+  }
+  // A porthole on the side we see.
+  ["..##..", ".#ww#.", "#wwww#", "#wwww#", ".#ww#.", "..##.."].forEach(
+    (row, r) =>
+      [...row].forEach((c, i) => {
+        if (c !== ".")
+          cells.push([i - 3, 16 - r, 6, c === "w" ? PORTHOLE : paint]);
+      })
+  );
+  // Fins, one block thick, swept back past the nozzle.
+  const fin = [
+    "##",
+    "###",
+    "####",
+    "#####",
+    "#####",
+    "#####",
+    "####",
+    "###",
+    "##",
+  ];
+  for (const turn of [0, 1, 2, 3])
+    fin.forEach((row, r) => {
+      const y = 9 - r;
+      for (let i = 0; i < row.length; i++) {
+        const out = 5 + i + (r > 5 ? r - 5 : 0);
+        for (const t of [0, 1])
+          cells.push(
+            turn % 2
+              ? [t, y, turn === 1 ? out : -out, paint]
+              : [turn ? -out : out, y, t, paint]
+          );
+      }
+    });
+  // The flame: white hot at the nozzle, then gold, then the card's colour.
+  const rnd = randomFrom(19);
+  const flame = [];
+  for (let y = 0; y < 15; y++) {
+    const r = (y < 4 ? 3 + y * 0.45 : 4.6 - (y - 4) * 0.34) + (rnd() - 0.5);
+    for (let x = -5; x <= 5; x++)
+      for (let z = -5; z <= 5; z++) {
+        const d = Math.hypot(x, z);
+        if (d > r || rnd() < y / 26) continue;
+        flame.push([
+          x,
+          -1 - y,
+          z,
+          d < r * 0.45 && y < 8 ? FILL : y + d < 8 ? FLAME : bright,
+        ]);
+      }
+  }
+  const lean = chain(
+    move(-9.5, 13.2, 0),
+    turnZ(-0.95),
+    turnY(0.32),
+    size(1.02)
+  );
+  // Sparks shaken loose from the flame.
+  const sparks = Array.from({ length: 12 }, () => [
+    Math.round((rnd() - 0.5) * 16),
+    -8 - Math.round(rnd() * 12),
+    Math.round((rnd() - 0.5) * 12),
+    rnd() < 0.5 ? FLAME : dim,
+  ]);
+  return {
+    world: [
+      blocks(cells, lean),
+      blocks(flame, lean),
+      blocks(sparks, lean),
+      blocks(
+        field({
+          x: [-9, 11],
+          z: [-10, 7],
+          colours: [hex],
+          seed: 31,
+          tall: 2,
+          share: 0.26,
+          keep: (i, k) =>
+            Math.hypot(i, k) < 11 ? (i > 0 && k < -3 ? 3 : 1) : 0,
+        }),
+        chain(size(3), move(0, 0.5, 0))
+      ),
+      ...bit(chain(move(-0.8, 26, 1), turnY(0.1), turnZ(0.1), size(0.9)), {
+        armL: [-0.15, 1.5],
+        armR: [-0.15, 1.75],
+        legL: 0.32,
+        legR: -0.32,
+        head: [0, 0.12, -0.05],
+        open: true,
+      }),
+    ],
+    lamps: [KEY, LOW, rim(hex)],
+    sky: SKY,
+    centre: [0, 0],
+    floorFade: 26,
+    camera: { from: [-8, 22, 66], at: [0.5, 20.5, 0], fov: 39 },
+  };
+};
+const PORTHOLE = lit("#bdf4ff", 1);
+const FLAME = lit("#ffb52e", 1.15);
+
+/** A cabinet as tall as a house, mid-game, with Bit cheering beside it. */
+const arcade = (hex) => () => {
+  const [bright, mid, paint] = [lit(hex, 0.95), lit(hex, 0.4), solid(hex, 0.7)];
+  const SCREEN = { a: colour("#05060c"), g: 0.25 };
+  const cells = [];
+  const W = 8;
+  // How far forward the cabinet comes at each height, foot to marquee.
+  const front = (y) =>
+    y < 2
+      ? 5
+      : y < 11
+        ? 4
+        : y < 13
+          ? 8
+          : y < 14
+            ? 6
+            : y < 27
+              ? 2
+              : y < 32
+                ? 6
+                : 5;
+  const invader = [
+    "..#.....#..",
+    "...#...#...",
+    "..#######..",
+    ".##.###.##.",
+    "###########",
+    "#.#######.#",
+    "#.#.....#.#",
+    "...##.##...",
+  ];
+  for (let y = 0; y < 33; y++)
+    for (let x = -W; x <= W; x++)
+      for (let z = -7; z <= front(y); z++) {
+        const side = Math.abs(x) === W;
+        const face = z === front(y);
+        if (!side && !face && z > -7 && y > 0 && y < 32 && z < front(y) - 1)
+          continue;
+        let paintAs = GLASS;
+        if (side) paintAs = z === front(y) || y === 32 ? bright : GLASS;
+        else if (y >= 27 && y < 32 && face) paintAs = bright;
+        else if (y >= 14 && y < 27 && face) {
+          paintAs = SCREEN;
+          const row = invader[25 - y];
+          const c = row?.[x + 5];
+          if (c === "#") paintAs = INVADER;
+          // The ground line.
+          else if (y === 14) paintAs = mid;
+        } else if (y >= 3 && y < 10 && face) {
+          // The coin door.
+          const door = Math.abs(x) < 4;
+          paintAs = door
+            ? Math.abs(x) === 2 && y > 4 && y < 8
+              ? FLAME
+              : paint
+            : GLASS;
+        }
+        cells.push([x, y, z, paintAs]);
+      }
+  // Two lives left, on the marquee.
+  ["#.#...#.#", "###...###", ".#.....#."].forEach((row, r) =>
+    [...row].forEach((c, i) => {
+      if (c === "#") cells.push([i - 4, 30 - r, 7, SCREEN]);
+    })
+  );
+  // Joystick and buttons.
+  cells.push([-5, 13, 7, HULL], [-5, 14, 7, HULL]);
+  cells.push(...box([-6, -4], [15, 17], [6, 8], RED_LIGHT));
+  for (const x of [1, 3, 5]) cells.push([x, 13, 7, x === 3 ? FLAME : bright]);
+  return {
+    world: [
+      blocks(cells, chain(move(6.5, 3, -6), turnY(-0.5), size(1.02))),
+      blocks(
+        field({
+          x: [-9, 11],
+          z: [-9, 8],
+          colours: [hex],
+          seed: 57,
+          tall: 2,
+          share: 0.3,
+          keep: (i, k) =>
+            Math.hypot(i - 2, k + 1.5) < 4.4
+              ? 1
+              : Math.hypot(i, k) < 10.5
+                ? i > 3 && k < 3
+                  ? 3
+                  : 2
+                : 0,
+        }),
+        chain(size(3), move(0, 0.5, 0))
+      ),
+      ...bit(chain(move(-13.5, 6, 10), turnY(0.3), size(0.9)), CHEER),
+    ],
+    lamps: [KEY, LOW, rim(hex)],
+    sky: SKY,
+    centre: [0, 0],
+    floorFade: 26,
+    camera: { from: [-10, 15, 64], at: [0.5, 18, 0], fov: 36 },
+  };
+};
+const INVADER = lit("#f4fbff", 1.05);
+const RED_LIGHT = solid("#ff3b52", 0.95);
+
+for (const [tint, hex] of Object.entries({ ...TIERS, ...ACCENTS })) {
+  SCENES[`rocket-${tint}`] = rocket(hex);
+  SCENES[`arcade-${tint}`] = arcade(hex);
+}
+
 // ── Run ──────────────────────────────────────────────────────────────────
 
 /** The guest card is an ordinary share card, saved to a file. */
@@ -1122,7 +1370,24 @@ async function guestCard() {
   }
 }
 
+async function thumbs() {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  mkdirSync(join(root, "public/og/thumb"), { recursive: true });
+  const names = Object.keys(SCENES).filter(
+    (name) => name in TIERS || /^(climb$|rocket-|arcade-)/.test(name)
+  );
+  for (const name of names)
+    await sharp(join(root, "public/og/art", `${name}.png`))
+      .resize(400)
+      .webp({ quality: 78 })
+      .toFile(join(root, "public/og/thumb", `${name}.webp`));
+}
+
 const args = process.argv.slice(2);
+if (args.includes("--thumbs")) {
+  await thumbs();
+  process.exit(0);
+}
 if (args.includes("--guest-card")) {
   await guestCard();
   process.exit(0);
