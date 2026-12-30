@@ -21,7 +21,10 @@
     "allBadges": "All badges",
     "copyAll": "Copy all",
     "copyReadmeSnippet": "Copy README snippet",
-    "copyMarkdownFailed": "Failed to copy Markdown. Please copy it manually."
+    "copyMarkdownFailed": "Failed to copy Markdown. Please copy it manually.",
+    "skipToContent": "Skip to main content",
+    "backToTop": "Back to top",
+    "offline": "Offline. Showing saved data."
   },
   "navigation": {
     "main": "Main navigation",
@@ -2594,5 +2597,15 @@
     "copyFailed": "Couldn't copy it. Try again.",
     "makeYourOwn": "Make your own card",
     "onReadme": "Put it on your README"
+  },
+  "celebration": {
+    "tierUp": "Tier up!",
+    "levelUp": "Level up!",
+    "reachedTier": "You reached {tier} tier",
+    "reachedLevel": "You reached level {level}",
+    "levelChange": "LV {from} → LV {to}",
+    "shareCard": "Share my card",
+    "addToReadme": "Add to README",
+    "close": "Close"
   }
 }

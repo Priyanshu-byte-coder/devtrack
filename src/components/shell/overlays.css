@@ -1,0 +1,625 @@
+/*
+ * Things that float over every page: skip link, toasts, offline note, back to
+ * top, first-run tour and the level-up screen. Bit has the bottom right corner
+ * (his own places are in globals.css); on phones everything else down there
+ * leaves the right-hand column to him and to the back-to-top block above him.
+ */
+.nd {
+  /* Height of the phone tab bar, on pages that have one. */
+  --floor: 0px;
+  --bit-column: 84px;
+  /* From the bottom up: too many requests, offline, toasts. The first two
+     tell their height themselves (useNoteHeight.ts). */
+  --offline-bottom: calc(
+    var(--floor) + 20px + var(--throttle-note, 0px) + var(--throttle-gap, 0px)
+  );
+  --toast-bottom: calc(
+    var(--offline-bottom) + var(--offline-note, 0px) + var(--offline-gap, 0px)
+  );
+}
+
+@media (max-width: 1023px) {
+  .nd:has(.mobile-tabbar) {
+    --floor: calc(68px + max(8px, env(safe-area-inset-bottom)));
+  }
+}
+
+.nd:has(.offline-pill) {
+  --offline-gap: 12px;
+}
+
+.nd:has(.throttle-dock > *) {
+  --throttle-gap: 16px;
+}
+
+/* ── Skip link: slides in when it gets the focus ── */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  z-index: 100;
+}
+
+.skip-link:not(:focus) {
+  transform: translateY(-200%);
+}
+
+/* ── Toasts (sonner): solid blocks, one colour per kind ── */
+.nd [data-sonner-toaster] {
+  font-family: inherit;
+}
+
+/* The stepped shape is painted, not clipped: sonner needs the space around a
+   toast to keep the stack open under the pointer. */
+.nd [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  --tone: #f1f4ff;
+  gap: 14px;
+  padding: 15px 20px;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--tone) 0 0) 6px 0 / calc(100% - 12px) 100% no-repeat,
+    linear-gradient(var(--tone) 0 0) 0 6px / 100% calc(100% - 12px) no-repeat;
+  box-shadow: none;
+  color: #05070f;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.nd [data-sonner-toaster] [data-sonner-toast][data-type="success"] {
+  --tone: var(--c-green);
+}
+
+.nd [data-sonner-toaster] [data-sonner-toast][data-type="error"] {
+  --tone: var(--c-red);
+}
+
+.nd [data-sonner-toaster] [data-sonner-toast][data-type="warning"] {
+  --tone: var(--c-gold);
+}
+
+.nd [data-sonner-toaster] [data-sonner-toast][data-type="info"] {
+  --tone: var(--c-cyan);
+}
+
+.nd [data-sonner-toaster] [data-sonner-toast] [data-title] {
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.nd [data-sonner-toaster] [data-sonner-toast] [data-description] {
+  color: inherit;
+  font-weight: 500;
+}
+
+.nd [data-sonner-toaster] [data-sonner-toast] [data-icon] {
+  width: 27px;
+  height: 27px;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .nd [data-sonner-toaster] {
+    width: calc(100vw - 12px - var(--bit-column));
+  }
+
+  .nd [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+    width: 100%;
+    padding: 14px 16px;
+  }
+}
+
+/* His bubble opens over the same spot. */
+@media (max-width: 767px) {
+  body:has([data-sonner-toast], .offline-pill, .throttle-dock > *)
+    .buddy-bubble {
+    visibility: hidden;
+  }
+}
+
+/* ── Offline note ── */
+.offline-pill {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--offline-bottom);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 11px 22px 12px;
+  background: var(--c-gold);
+  clip-path: var(--step);
+  color: #05070f;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  transition: bottom 0.3s var(--ease-out);
+  animation: offline-in 0.3s var(--ease-out) backwards;
+}
+
+.offline-pill i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: #05070f;
+  animation: offline-pulse 1s steps(1, end) infinite;
+}
+
+@media (max-width: 1023px) {
+  .offline-pill {
+    right: auto;
+    left: 12px;
+    max-width: calc(100vw - 12px - var(--bit-column));
+    margin: 0;
+  }
+}
+
+@keyframes offline-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+@keyframes offline-pulse {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+/* ── Too many requests (ThrottleBanner), on the dashboard ── */
+.throttle-dock {
+  position: fixed;
+  bottom: calc(var(--floor) + 20px);
+  left: 12px;
+  z-index: 40;
+  width: min(26rem, calc(100vw - 12px - var(--bit-column)));
+}
+
+@media (min-width: 1024px) {
+  .throttle-dock {
+    /* Beside the side panel. */
+    bottom: 24px;
+    left: calc(15rem + 24px);
+  }
+}
+
+/* ── Back to top: a block that fills up from below ── */
+.back-to-top {
+  position: fixed;
+  right: 2rem;
+  bottom: 2rem;
+  z-index: 40;
+  width: 58px;
+  height: 58px;
+  background: var(--accent);
+  clip-path: var(--step);
+  color: var(--foreground);
+  transition: transform 0.3s var(--ease-out);
+}
+
+.back-to-top:hover {
+  transform: scale(1.1);
+}
+
+.back-to-top > span {
+  position: absolute;
+  inset: 3px;
+  display: grid;
+  place-items: center;
+  background: #0a0c14;
+  clip-path: var(--step);
+}
+
+.back-to-top > .back-to-top__fill {
+  inset: 0;
+  background: var(--accent);
+  color: #05070f;
+  clip-path: inset(calc((1 - var(--progress, 0)) * 100%) 0 0);
+}
+
+/* An outline would be clipped away with the corners. */
+.nd .back-to-top:focus-visible {
+  --accent: var(--focus-ring);
+  outline: 0;
+}
+
+.nd .back-to-top:focus-visible > span:first-child {
+  background: #0b4a58;
+}
+
+@media (max-width: 1023px) {
+  .nd:has(.mobile-tabbar) .back-to-top {
+    right: 1rem;
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* On phones Bit has the corner, so the block goes above him. */
+@media (max-width: 767px) {
+  .back-to-top {
+    right: 1rem;
+    bottom: 6.25rem;
+    width: 52px;
+    height: 52px;
+  }
+
+  .nd:has(.mobile-tabbar) .back-to-top {
+    bottom: calc(10.25rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* ── Bit on one of these: `--bit` tall (buddy/BitFigure.tsx) ── */
+.bit-figure {
+  position: relative;
+  display: block;
+  width: calc(var(--bit) * 0.75);
+  height: var(--bit);
+}
+
+.bit-figure svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bit-figure[data-hop] {
+  animation: bit-hop 0.42s ease-out;
+}
+
+@keyframes bit-hop {
+  40% {
+    transform: translateY(calc(var(--bit) * -0.17));
+  }
+}
+
+/* ── First-run tour (driver.js) ── */
+.nd .driver-popover.devtrack-tour {
+  --line: var(--c-gold);
+  --plate: #08090f;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 24px));
+  min-width: 0;
+  max-width: none;
+  padding: 26px 24px 24px;
+  border-radius: 0;
+  /* Painted, not clipped: Bit stands on the top edge. */
+  background:
+    linear-gradient(var(--plate) 0 0) 10px 4px / calc(100% - 20px)
+      calc(100% - 8px) no-repeat,
+    linear-gradient(var(--plate) 0 0) 4px 10px / calc(100% - 8px)
+      calc(100% - 20px) no-repeat,
+    linear-gradient(var(--line) 0 0) 6px 0 / calc(100% - 12px) 100% no-repeat,
+    linear-gradient(var(--line) 0 0) 0 6px / 100% calc(100% - 12px) no-repeat;
+  box-shadow: none;
+  color: var(--foreground);
+  font-family: inherit;
+}
+
+.tour-bit {
+  --bit: 116px;
+  position: absolute;
+  bottom: calc(100% - 3px);
+  left: 24px;
+}
+
+.nd .devtrack-tour .driver-popover-title {
+  padding-right: 40px;
+  color: var(--foreground);
+  font: 400 clamp(38px, 11vw, 46px) / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+html:lang(hi) .nd .devtrack-tour .driver-popover-title {
+  line-height: 1.25;
+}
+
+.nd .devtrack-tour .driver-popover-description {
+  margin-top: 12px;
+  color: var(--muted-foreground);
+  font: 500 17px / 1.45 var(--font-body);
+}
+
+.nd .devtrack-tour .driver-popover-footer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+  margin-top: 20px;
+}
+
+.nd .devtrack-tour .driver-popover-progress-text {
+  display: flex;
+  gap: 5px;
+}
+
+.devtrack-tour .driver-popover-progress-text i {
+  flex: 1;
+  height: 14px;
+  background: var(--control-hover);
+}
+
+.devtrack-tour .driver-popover-progress-text i[data-on] {
+  background: var(--line);
+}
+
+.nd .devtrack-tour .driver-popover-navigation-btns {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.nd .devtrack-tour .driver-popover-footer button {
+  --line: var(--c-cyan);
+  position: relative;
+  isolation: isolate;
+  flex: 1 1 auto;
+  min-height: 52px;
+  margin: 0;
+  padding: 4px 16px 6px;
+  border: 0;
+  border-radius: 0;
+  background: var(--line);
+  clip-path: var(--step);
+  color: var(--foreground);
+  font: 400 27px / 1 var(--font-game);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.devtrack-tour .driver-popover-prev-btn::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  background: #0a0c14;
+  clip-path: var(--step);
+}
+
+/* On the first step there is nothing to go back to. */
+.nd .devtrack-tour .driver-popover-footer .driver-popover-btn-disabled {
+  display: none !important;
+}
+
+.nd .devtrack-tour .driver-popover-footer .driver-popover-next-btn {
+  --line: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.nd .devtrack-tour .driver-popover-footer button:is(:hover, :focus-visible) {
+  outline: 0;
+  color: #05070f;
+}
+
+.nd .devtrack-tour .driver-popover-footer button:focus-visible {
+  --line: var(--focus-ring);
+}
+
+.nd .devtrack-tour .driver-popover-next-btn:hover:not(:focus-visible) {
+  --line: var(--accent-secondary);
+}
+
+.devtrack-tour .driver-popover-prev-btn:is(:hover, :focus-visible)::before {
+  opacity: 0;
+}
+
+.nd .devtrack-tour .driver-popover-close-btn {
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  color: var(--foreground);
+  font-size: 30px;
+}
+
+.nd .devtrack-tour .driver-popover-close-btn:is(:hover, :focus-visible) {
+  outline: 0;
+  background: var(--foreground);
+  color: #05070f;
+}
+
+.devtrack-tour .driver-popover-arrow {
+  display: none;
+}
+
+/* He is on the first and last plates, so not in the corner behind them. */
+.driver-active :is(.buddy-dock, .buddy-peek) {
+  visibility: hidden;
+}
+
+/* ── Level up: the whole screen, down to the phone tab bar ── */
+.level-up {
+  --tall: 100svh;
+  --bit: clamp(84px, calc(var(--tall) * 0.22), 230px);
+  position: fixed;
+  inset: 0 0 var(--floor);
+  z-index: 60;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  align-content: safe center;
+  overflow: hidden auto;
+  background: var(--background);
+}
+
+.nd .level-up:focus {
+  outline: 0;
+}
+
+.level-up__confetti {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+}
+
+.level-up__word {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  /* The letters stand on the band. */
+  margin: 0 min(var(--pad), 3vw) -10px;
+}
+
+.level-up__word .bit-figure {
+  /* His shoes touch the letters. */
+  margin-bottom: -2px;
+}
+
+.block-word {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: calc(var(--tall) * 0.34);
+  overflow: visible;
+}
+
+.block-word__side {
+  fill: color-mix(in srgb, var(--tier) 38%, #020204);
+}
+
+.block-word__block rect {
+  fill: color-mix(in srgb, var(--tier) 72%, #020204);
+}
+
+.block-word__block rect:nth-child(2) {
+  fill: var(--tier);
+}
+
+.block-word__block rect:nth-child(3) {
+  fill: color-mix(in srgb, var(--tier) 30%, #fff);
+}
+
+/* A strip of Bit's tape in the tier's colour. */
+.level-up__band {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 0.5em;
+  padding: 34px var(--pad) 26px;
+  background: var(--tier);
+  box-shadow:
+    inset 0 -7px var(--tier),
+    inset 0 -10px #0a0f22;
+  color: #05070f;
+  font: 400 clamp(46px, min(11vw, 13svh), 120px) / 0.85 var(--font-game);
+  text-align: center;
+  text-transform: uppercase;
+  transform-origin: 0 50%;
+}
+
+html:lang(hi) .level-up__band {
+  line-height: 1.25;
+}
+
+.level-up__band p + p {
+  font-size: 0.6em;
+}
+
+.level-up__actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: clamp(20px, 4svh, 40px) var(--pad);
+}
+
+.nd .level-up__actions .nd-btn-alt {
+  --line: var(--tier);
+}
+
+@media (max-width: 599px) {
+  .level-up__actions {
+    display: grid;
+    width: 100%;
+    max-width: 440px;
+    gap: 12px;
+  }
+}
+
+/* On its side a phone has no height to spare for the tab bar. */
+@media (orientation: landscape) {
+  .level-up {
+    --tall: calc(100svh - var(--floor));
+  }
+}
+
+/* Too short for a stack: Bit stands beside the word, so the buttons fit. */
+@media (max-height: 480px) and (min-width: 480px) {
+  .level-up {
+    /* What the band and the buttons leave, with room for his hops. */
+    --bit: clamp(64px, calc(var(--tall) - 164px), calc(var(--tall) * 0.45));
+  }
+
+  .level-up__word {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 10px;
+    /* Clear of the close button. */
+    margin-inline: 72px;
+  }
+
+  .level-up__word .bit-figure {
+    flex: none;
+    margin-bottom: 0;
+  }
+
+  .block-word {
+    flex: 0 1 auto;
+    width: calc(var(--bit) * var(--ratio));
+    min-width: 0;
+    max-height: none;
+  }
+
+  .level-up__band {
+    padding-block: 22px 18px;
+  }
+
+  .level-up__actions {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    padding: 12px;
+  }
+
+  .level-up__actions .nd-btn {
+    min-height: 48px;
+    padding-inline: 18px;
+  }
+}
+
+.nd .level-up__close {
+  --line: var(--tier);
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offline-pill {
+    transition: none;
+  }
+
+  .offline-pill,
+  .offline-pill i,
+  .bit-figure[data-hop] {
+    animation: none;
+  }
+
+  .back-to-top:hover {
+    transform: none;
+  }
+}

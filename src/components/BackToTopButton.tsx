@@ -1,99 +1,71 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowUp } from "lucide-react";
+import { useTranslations } from "next-intl";
+import PixelIcon from "@/components/shell/PixelIcon";
 
+const SHOW_AFTER_PX = 300;
+
+/** How far down the page we are, 0 to 1. */
+function readProgress() {
+  const height = document.documentElement.scrollHeight - window.innerHeight;
+  return height > 0 ? Math.min(window.scrollY / height, 1) : 0;
+}
+
+/** A block that fills up as you scroll down, and takes you back. */
 export default function BackToTopButton() {
+  const t = useTranslations("common");
   // On the landing page this corner is Bit's.
   const isLanding = usePathname() === "/";
   const [isVisible, setIsVisible] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
+  const fill = useRef<HTMLSpanElement | null>(null);
 
-  const handleScroll = () => {
-    if (typeof window !== "undefined") {
-      const scrollTop = window.scrollY;
-      const docHeight =
-        document.documentElement.scrollHeight - window.innerHeight;
-      const progress = docHeight > 0 ? Math.min(scrollTop / docHeight, 1) : 0;
-      setIsVisible(scrollTop > 300);
-      setScrollProgress(progress);
-    }
-  };
-
-  const scrollToTop = () => {
-    if (typeof window !== "undefined") {
-      window.scrollTo({
-        top: 0,
-        behavior: "smooth",
-      });
-    }
-  };
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.addEventListener("scroll", handleScroll, { passive: true });
-      return () => {
-        window.removeEventListener("scroll", handleScroll);
-      };
-    }
+  // Written straight to the element: every scroll event would be a render.
+  const paint = useCallback(() => {
+    fill.current?.style.setProperty("--progress", String(readProgress()));
   }, []);
 
-  const radius = 24;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference * (1 - scrollProgress);
+  const mountFill = useCallback(
+    (element: HTMLSpanElement | null) => {
+      fill.current = element;
+      paint();
+    },
+    [paint]
+  );
 
-  const ringColor = "var(--accent)";
+  useEffect(() => {
+    const onScroll = () => {
+      setIsVisible(window.scrollY > SHOW_AFTER_PX);
+      paint();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [paint]);
+
+  if (!isVisible || isLanding) return null;
+
+  const scrollToTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
   return (
-    <>
-      {isVisible && !isLanding && (
-        <div className="back-to-top fixed bottom-8 right-8 z-40">
-          <div className="relative flex items-center justify-center">
-            <svg className="absolute h-14 w-14 -rotate-90" viewBox="0 0 56 56">
-              <circle
-                cx="28"
-                cy="28"
-                r={radius}
-                fill="none"
-                stroke={ringColor}
-                strokeWidth="4"
-                opacity="0.15"
-              />
-              <circle
-                cx="28"
-                cy="28"
-                r={radius}
-                fill="none"
-                stroke={ringColor}
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={strokeDashoffset}
-                style={{
-                  filter:
-                    "drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent))",
-                }}
-                className="transition-[stroke-dashoffset] duration-100"
-              />
-            </svg>
-            <button
-              onClick={scrollToTop}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  scrollToTop();
-                }
-              }}
-              type="button"
-              aria-label="Back to top"
-              className="flex h-12 w-12 items-center justify-center rounded-full bg-black/50 backdrop-blur-md text-white shadow-lg transition-[transform,background-color,box-shadow] duration-300 hover:scale-110 hover:shadow-xl hover:bg-black/70 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
-            >
-              <ArrowUp size={24} aria-hidden="true" className="text-white/90" />
-            </button>
-          </div>
-        </div>
-      )}
-    </>
+    <button
+      type="button"
+      onClick={scrollToTop}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        scrollToTop();
+      }}
+      aria-label={t("backToTop")}
+      className="back-to-top"
+    >
+      <span>
+        <PixelIcon name="up" />
+      </span>
+      {/* The same arrow in dark, showing only where the block is filled. */}
+      <span ref={mountFill} className="back-to-top__fill">
+        <PixelIcon name="up" />
+      </span>
+    </button>
   );
 }
