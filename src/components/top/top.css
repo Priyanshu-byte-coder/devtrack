@@ -1,0 +1,643 @@
+/*
+ * Top developers: every language and country in its own solid colour.
+ * --c is the colour of the block, or of the whole list on a list's page.
+ */
+
+/* ── Languages: a wall of solid blocks ── */
+.tp-wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tp-wall li {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tp-wall a {
+  --lit: color-mix(in srgb, var(--c) 55%, #fff);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.6vw, 24px);
+  height: clamp(104px, 9vw, 132px);
+  padding: 8px clamp(18px, 2vw, 30px) 16px;
+  background: var(--c);
+  box-shadow:
+    inset 0 8px var(--lit),
+    inset 0 -12px color-mix(in srgb, var(--c) 62%, #05070f);
+  color: #05070f;
+  font: 400 clamp(52px, 5.1vw, 76px) / 0.8 var(--font-game);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition:
+    transform 0.12s steps(3),
+    background 0.12s steps(2);
+}
+
+.tp-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(56px, 5vw, 70px);
+  aspect-ratio: 1;
+  background: #05070f;
+  clip-path: var(--step);
+}
+
+.tp-logo svg {
+  width: 64%;
+  height: 64%;
+}
+
+/* Printed on the far end of the block, and cut off by it. */
+.tp-syntax {
+  height: 74%;
+  margin: 0 -26px 0 auto;
+  opacity: 0.2;
+  transition: transform 0.16s steps(4);
+}
+
+.nd .tp-wall a:is(:hover, :focus-visible) {
+  z-index: 1;
+  outline: 0;
+  background: var(--lit);
+  transform: translateY(-8px);
+}
+
+.tp-wall a:is(:hover, :focus-visible) .tp-syntax {
+  opacity: 1;
+  transform: translateX(-34px);
+}
+
+.tp-wall a:active {
+  transform: translateY(4px);
+}
+
+.tp-wall[data-small] a {
+  height: 82px;
+  gap: 14px;
+  padding: 4px 18px 10px;
+  box-shadow:
+    inset 0 5px var(--lit),
+    inset 0 -8px color-mix(in srgb, var(--c) 62%, #05070f);
+  font-size: 46px;
+}
+
+.tp-wall[data-small] .tp-logo {
+  width: 48px;
+}
+
+@media (max-width: 639px) {
+  .tp-wall {
+    gap: 5px;
+  }
+
+  .tp-wall a {
+    height: 82px;
+    gap: 11px;
+    padding-inline: 11px;
+    font-size: clamp(36px, 10.6vw, 44px);
+  }
+
+  .tp-logo {
+    width: 44px;
+  }
+
+  .tp-syntax {
+    display: none;
+  }
+
+  .tp-wall[data-small] a {
+    height: 66px;
+    gap: 10px;
+    padding-inline: 11px;
+    font-size: 35px;
+  }
+
+  .tp-wall[data-small] .tp-logo {
+    width: 38px;
+  }
+}
+
+/* ── Countries: a wall of flags ── */
+.tp-flags {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.tp-flags a {
+  position: relative;
+  display: block;
+  height: 100%;
+  background: #0e1019;
+  transition: transform 0.12s steps(3);
+}
+
+.nd .tp-flags svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-shadow: none;
+}
+
+.tp-flags span {
+  display: block;
+  padding: 9px 12px 13px;
+  color: var(--foreground);
+  font: 400 clamp(25px, 2.1vw, 34px) / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd .tp-flags a:is(:hover, :focus-visible) {
+  z-index: 1;
+  outline: 0;
+  background: var(--foreground);
+  transform: translateY(-8px);
+}
+
+.tp-flags a:is(:hover, :focus-visible) span {
+  color: #05070f;
+}
+
+.tp-flags[data-small] {
+  grid-template-columns: repeat(9, 1fr);
+}
+
+.tp-flags[data-small] span {
+  padding: 7px 9px 10px;
+  font-size: 24px;
+}
+
+@media (max-width: 1100px) {
+  .tp-flags,
+  .tp-flags[data-small] {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (max-width: 639px) {
+  .tp-flags {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+
+  .tp-flags[data-small] {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .tp-flags[data-small] span {
+    padding: 6px 7px 9px;
+    font-size: 22px;
+  }
+}
+
+/* ── What the lists are ── */
+.tp-about {
+  display: grid;
+  gap: 28px clamp(32px, 6vw, 96px);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.tp-about :is(h2, .nd-h2) + p {
+  margin-top: 18px;
+}
+
+.tp-about__lead {
+  font-size: clamp(21px, 1.9vw, 27px);
+  line-height: 1.45;
+}
+
+@media (min-width: 900px) {
+  .tp-about {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ── The keyboard: the name of the key ── */
+.tp-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 3px 14px 7px;
+  color: #05070f;
+  font: 400 34px / 1 var(--font-game);
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 899px) {
+  :is(.tp-hub, .tp-hero) .nd-stage {
+    position: relative;
+    height: clamp(210px, 34svh, 420px);
+  }
+
+  .tp-label {
+    font-size: 25px;
+  }
+}
+
+/* The page starts right below: get to the languages and people sooner. */
+@media (max-width: 639px) {
+  .tp-hub .nd-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .nd .tp-hub .nd-btn {
+    flex: 1;
+    padding-inline: 6px;
+    font-size: clamp(22px, 6.4vw, 26px);
+  }
+
+  :is(.tp-hub, .tp-hero) .nd-hero__copy {
+    padding-bottom: 20px;
+  }
+
+  .tp-hub + .nd-section {
+    padding-top: 12px;
+  }
+
+  .nd .tp-hero nav {
+    margin-top: 8px;
+    font-size: 16px;
+  }
+
+  .nd .tp-hero__go {
+    display: none;
+  }
+}
+
+/* ── A list ── */
+.nd .tp-hero nav {
+  color: var(--muted-foreground);
+  font-size: 17px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tp-hero nav a,
+.tp-hero nav span {
+  display: inline-block;
+  padding-block: 10px;
+}
+
+.nd .tp-hero nav [aria-current] {
+  color: var(--c);
+}
+
+.tp-hero h1 {
+  color: var(--c);
+}
+
+.nd .tp-hero .nd-btn-alt {
+  --line: var(--c);
+}
+
+.tp-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  scroll-margin-top: 100px;
+}
+
+.tp-dev {
+  --lit: color-mix(in srgb, var(--c) 45%, #fff);
+  position: relative;
+  isolation: isolate;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 104px 60px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 20px;
+  min-height: 86px;
+  padding-right: 24px;
+  background: #0b0d16;
+  font-size: 17px;
+}
+
+/* Followers next to the first place's, as the length of the lit edge. */
+.tp-dev::before {
+  content: "";
+  position: absolute;
+  inset: auto auto 0 104px;
+  z-index: -1;
+  width: calc((100% - 104px) * var(--share));
+  height: 6px;
+  background: var(--c);
+}
+
+.tp-dev__rank {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  padding-bottom: 6px;
+  background: var(--c);
+  color: #05070f;
+  font: 400 58px / 1 var(--font-game);
+}
+
+.tp-dev img {
+  width: 60px;
+  height: 60px;
+  background: var(--control);
+}
+
+.tp-dev__who a {
+  font-size: 21px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* The link covers its whole row. */
+.tp-dev__who a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.nd .tp-dev__who a:focus-visible {
+  outline: 0;
+}
+
+.nd .tp-dev__who a:focus-visible::after {
+  outline: 4px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
+.tp-dev__who p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-dev__fans {
+  text-align: right;
+}
+
+.nd .tp-dev__fans b {
+  color: inherit;
+  font: 400 44px / 0.9 var(--font-game);
+}
+
+.nd .tp-duel {
+  --line: var(--c);
+  z-index: 1;
+  min-height: 46px;
+  font: 400 26px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.tp-dev:is(:hover, :focus-within) {
+  background: var(--c);
+  color: #05070f;
+}
+
+.nd .tp-dev:is(:hover, :focus-within) .tp-duel {
+  --line: #05070f;
+}
+
+.nd .tp-dev .tp-duel:is(:hover, :focus-visible) {
+  background: #05070f;
+  color: var(--foreground);
+}
+
+/* The first three: whole slabs of the list's colour. */
+.tp-dev[data-top] {
+  grid-column: auto;
+  grid-template-columns: auto 128px minmax(0, 1fr);
+  grid-template-areas: "rank face who" "rank face fans" "rank face duel";
+  align-content: center;
+  gap: 8px 24px;
+  padding: 34px 28px 40px;
+  background: var(--c);
+  box-shadow:
+    inset 0 10px var(--lit),
+    inset 0 -12px color-mix(in srgb, var(--c) 62%, #05070f);
+  color: #05070f;
+}
+
+.tp-dev[data-top]::before {
+  content: none;
+}
+
+.tp-dev[data-top] .tp-dev__rank {
+  grid-area: rank;
+  align-self: center;
+  font-size: 150px;
+  line-height: 0.7;
+}
+
+.tp-dev[data-top] img {
+  grid-area: face;
+  width: 128px;
+  height: 128px;
+  background: #05070f;
+  clip-path: var(--step);
+}
+
+.tp-dev[data-top] .tp-dev__who {
+  grid-area: who;
+}
+
+.tp-dev[data-top] .tp-dev__who a {
+  font: 400 clamp(36px, 3.4vw, 52px) / 0.85 var(--font-game);
+}
+
+.tp-dev[data-top] .tp-dev__fans {
+  grid-area: fans;
+  text-align: left;
+}
+
+.nd .tp-dev[data-top] .tp-duel {
+  --line: #05070f;
+  grid-area: duel;
+  justify-self: start;
+  color: var(--foreground);
+}
+
+.nd .tp-dev[data-top] .tp-duel:is(:hover, :focus-visible) {
+  background: var(--foreground);
+  color: #05070f;
+}
+
+.tp-dev[data-top]:is(:hover, :focus-within) {
+  background: var(--lit);
+}
+
+.tp-dev[data-top="1"] {
+  grid-column: 1 / -1;
+  grid-template-columns: auto 212px minmax(0, 1fr) auto;
+  grid-template-areas: "rank face who fans" "rank face duel fans";
+  gap: 14px 36px;
+  padding: 44px 44px 52px;
+}
+
+.tp-dev[data-top="1"] .tp-dev__rank {
+  font-size: 290px;
+}
+
+.tp-dev[data-top="1"] img {
+  width: 212px;
+  height: 212px;
+}
+
+.tp-dev[data-top="1"] .tp-dev__who {
+  align-self: end;
+}
+
+.tp-dev[data-top="1"] .tp-dev__who a {
+  font-size: clamp(48px, 6.6vw, 104px);
+}
+
+.tp-dev[data-top="1"] .tp-duel {
+  align-self: start;
+}
+
+.nd .tp-dev[data-top="1"] .tp-dev__fans b {
+  display: block;
+  margin-bottom: 10px;
+  font-size: clamp(64px, 7vw, 112px);
+}
+
+@media (max-width: 1100px) {
+  .tp-list {
+    grid-template-columns: 1fr;
+  }
+
+  .tp-dev[data-top="1"] {
+    grid-template-columns: auto 150px minmax(0, 1fr);
+    grid-template-areas: "rank face who" "rank face fans" "rank face duel";
+    gap: 10px 24px;
+    padding: 36px 28px 44px;
+  }
+
+  .tp-dev[data-top="1"] .tp-dev__rank {
+    font-size: 210px;
+  }
+
+  .tp-dev[data-top="1"] img {
+    width: 150px;
+    height: 150px;
+  }
+
+  .nd .tp-dev[data-top="1"] .tp-dev__fans b {
+    display: inline;
+    font-size: 64px;
+  }
+}
+
+@media (max-width: 639px) {
+  .tp-list {
+    gap: 5px;
+  }
+
+  .tp-dev {
+    grid-template-columns: 54px 48px minmax(0, 1fr) auto;
+    grid-template-areas: "rank face who who" "rank face fans duel";
+    gap: 4px 12px;
+    padding: 12px 12px 16px 0;
+    font-size: 16px;
+  }
+
+  .tp-dev::before {
+    left: 54px;
+    width: calc((100% - 54px) * var(--share));
+  }
+
+  .tp-dev__rank {
+    grid-area: rank;
+    margin-block: -12px -16px;
+    font-size: 38px;
+  }
+
+  .tp-dev img {
+    grid-area: face;
+    align-self: start;
+    width: 48px;
+    height: 48px;
+  }
+
+  .tp-dev__who {
+    grid-area: who;
+  }
+
+  .tp-dev__who a {
+    font-size: 19px;
+  }
+
+  .tp-dev__fans {
+    grid-area: fans;
+    text-align: left;
+  }
+
+  .nd .tp-dev__fans b {
+    display: block;
+    font-size: 36px;
+  }
+
+  .nd .tp-duel {
+    grid-area: duel;
+  }
+
+  .tp-dev[data-top],
+  .tp-dev[data-top="1"] {
+    grid-template-columns: 48px 84px minmax(0, 1fr);
+    grid-template-areas: "rank face who" "rank face fans" "duel duel duel";
+    gap: 6px 14px;
+    padding: 28px 14px 28px;
+  }
+
+  .tp-dev[data-top] .tp-dev__rank,
+  .tp-dev[data-top="1"] .tp-dev__rank {
+    margin: 0;
+    font-size: 108px;
+  }
+
+  .tp-dev[data-top] img,
+  .tp-dev[data-top="1"] img {
+    width: 84px;
+    height: 84px;
+  }
+
+  .tp-dev[data-top] .tp-dev__who a,
+  .tp-dev[data-top="1"] .tp-dev__who a {
+    font-size: clamp(25px, 7.4vw, 31px);
+  }
+
+  .nd .tp-dev[data-top] .tp-dev__fans b {
+    font-size: 48px;
+  }
+
+  .nd .tp-dev[data-top] .tp-duel {
+    justify-self: stretch;
+    justify-content: center;
+    margin-top: 10px;
+  }
+}
+
+.tp-end {
+  margin-top: 34px;
+  font-size: 19px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-wall a,
+  .tp-flags a,
+  .tp-syntax {
+    transition: none;
+  }
+}
+
+/* No room for three names side by side: the list below has them. */
+@media (max-width: 1279px) {
+  .tp-hero .lb-sign:not([data-kind="1"]) :is(span > span, i) {
+    display: none;
+  }
+}
