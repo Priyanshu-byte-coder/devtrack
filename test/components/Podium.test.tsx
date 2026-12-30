@@ -22,7 +22,10 @@ function place(
   };
 }
 
-const render = (places: PodiumPlace[], invite?: { place?: string }) =>
+const render = (
+  places: PodiumPlace[],
+  invite?: { place?: string; returnTo: string }
+) =>
   renderToString(
     <Podium places={places} caption="Overall · all time" invite={invite} />
   );
@@ -71,9 +74,15 @@ describe("Podium", () => {
 
   it("invites signed-out visitors, naming the open board", () => {
     const places = [place("ada", "929")];
-    expect(
-      render(places, { place: "Pune" }).replace(/<!-- -->/g, "")
-    ).toContain("where you&#x27;d land in Pune.");
-    expect(render(places)).not.toContain("Press start");
+    const html = render(places, {
+      place: "Pune",
+      returnTo: "/leaderboard?city=Pune",
+    }).replace(/<!-- -->/g, "");
+    expect(html).toContain("where you&#x27;d land in Pune.");
+    expect(html).toContain("Sign in with GitHub");
+    expect(html).toContain(
+      'href="/auth/signin?callbackUrl=%2Fleaderboard%3Fcity%3DPune"'
+    );
+    expect(render(places)).not.toContain("Sign in with GitHub");
   });
 });

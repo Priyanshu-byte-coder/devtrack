@@ -1,11 +1,12 @@
 import PixelSprite from "@/components/buddy/PixelSprite";
 import { frameToPaths } from "@/components/buddy/sprites";
-import { SIGN_IN_HREF } from "@/components/landing/arcade/types";
+import Link from "@/components/Link";
 import { TROPHY } from "@/components/landing/arcade/stage/pixels";
 import Slab from "@/components/leaderboard/Slab";
 import Stats, { type Stat } from "@/components/leaderboard/Stats";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
 import type { Tier } from "@/lib/gamification/scoring";
+import { signInHref } from "@/lib/sign-in-href";
 
 export interface PodiumPlace {
   username: string;
@@ -39,8 +40,11 @@ export default function Podium({
   places: PodiumPlace[];
   /** What is ranked: "Overall · all time". */
   caption: string;
-  /** Signed-out visitors are asked in; `place` names the open board. */
-  invite?: { place?: string };
+  /**
+   * Signed-out visitors are asked in; `place` names the open board and
+   * `returnTo` is its address, to come back to.
+   */
+  invite?: { place?: string; returnTo: string };
 }) {
   return (
     <section aria-label="Top three" className="lb-podium">
@@ -95,13 +99,17 @@ export default function Podium({
           <div>
             <h3 className="nd-h3">Could this be you?</h3>
             <p>
-              Sign in with GitHub to see where you&apos;d land
+              See where you&apos;d land
               {invite.place ? ` in ${invite.place}` : ""}.
             </p>
           </div>
-          <a href={SIGN_IN_HREF} className="nd-btn">
-            Press start
-          </a>
+          <Link
+            href={signInHref(invite.returnTo)}
+            rel="nofollow"
+            className="nd-btn"
+          >
+            Sign in with GitHub
+          </Link>
         </div>
       )}
     </section>

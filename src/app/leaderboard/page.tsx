@@ -297,7 +297,10 @@ async function LeaderboardTable({
     Boolean(filters.lang) || filters.period !== "all" || placed;
   const followingView = filters.view === "following";
 
-  if (followingView && !viewer) return <FollowingSignIn />;
+  // Where signing in brings people back to: this board, as filtered.
+  const returnTo = leaderboardHref(activeTab, filters);
+
+  if (followingView && !viewer) return <FollowingSignIn returnTo={returnTo} />;
 
   let [leaderboard, following] = await Promise.all([
     getLeaderboardData(false, { period: filters.period }),
@@ -577,7 +580,10 @@ async function LeaderboardTable({
                 invite={
                   viewer
                     ? undefined
-                    : { place: placed ? placeLabel(filters.place) : undefined }
+                    : {
+                        place: placed ? placeLabel(filters.place) : undefined,
+                        returnTo,
+                      }
                 }
               />
             )}
@@ -625,7 +631,7 @@ async function LeaderboardTable({
       )}
 
       {/* Signed in, YouCard already says how to join. */}
-      {!viewer && !viewerOnBoard && <JoinPanel />}
+      {!viewer && !viewerOnBoard && <JoinPanel returnTo={returnTo} />}
 
       <SponsorSlot className="lb-sponsor" />
     </>
@@ -982,6 +988,7 @@ export default async function LeaderboardPage({
           places={places}
           hrefFor={hrefForPlace}
           signedIn={viewer !== null}
+          returnTo={leaderboardHref(activeTab, filters)}
         />
       ) : (
         <Suspense

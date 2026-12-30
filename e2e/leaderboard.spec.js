@@ -122,6 +122,21 @@ test("the Following view shows your circle with global ranks", async ({
   await expect(page.getByRole("region", { name: "Top three" })).toHaveCount(0);
 });
 
+test("signing in from a board comes back to that board", async ({ page }) => {
+  const back = (path) => `/auth/signin?callbackUrl=${encodeURIComponent(path)}`;
+  await page.goto("/leaderboard?view=following");
+  await expect(
+    page.getByRole("link", { name: "Sign in with GitHub" })
+  ).toHaveAttribute("href", back("/leaderboard?tab=overall&view=following"));
+
+  await page.goto("/leaderboard/places?by=city");
+  await expect(
+    page
+      .getByRole("region", { name: "Your city" })
+      .getByRole("link", { name: "Sign in with GitHub" })
+  ).toHaveAttribute("href", back("/leaderboard/places?tab=overall&by=city"));
+});
+
 // Place boards (fixture places live in lib/leaderboard-places).
 async function signInAs(page, baseURL, login, id) {
   const { encode } = await import("next-auth/jwt");
