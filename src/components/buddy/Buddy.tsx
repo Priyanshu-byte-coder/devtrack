@@ -30,6 +30,10 @@ const HIDDEN_KEY = "devtrack:buddy-hidden";
 export const BUDDY_FORCE_KEY = "devtrack:buddy-force";
 const GREETED_PREFIX = "devtrack:buddy-greeted:";
 
+/** How long a finished line stays, plus a bit more for longer ones. */
+const HOLD_MS = 1400;
+const HOLD_PER_CHARACTER_MS = 15;
+
 type Mode = "idle" | "run" | "jump";
 
 function readStorage(storage: "local" | "session", key: string) {
@@ -59,7 +63,7 @@ function writeStorage(
  * pixel one in browsers that can't draw it. He runs while you
  * scroll, jumps when you stop hard, finds a coin at the bottom of the page
  * and, when clicked, says something about the page you're on (the copy is
- * in lib/buddy-lines.ts). On the leaderboard he's less helpful, and first has
+ * in lib/buddy-lines.ts). What he says goes away by itself. On the leaderboard he's less helpful, and first has
  * to come down from the pyramid (see flight.ts).
  */
 export default function Buddy() {
@@ -79,6 +83,8 @@ export default function Buddy() {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [typed, setTyped] = useState(0);
+  /** The pointer or the focus is on the bubble, so it waits. */
+  const [held, setHeld] = useState(false);
   const [coins, setCoins] = useState(0);
   /** Whether he's drawn in 3D: null until that's known. */
   const [solid, setSolid] = useState<boolean | null>(null);
@@ -168,6 +174,7 @@ export default function Buddy() {
     (line: string) => {
       const filled = fillLine(line, login);
       setText(filled);
+      setHeld(false);
       setTyped(reduced ? filled.length : 0);
       setOpen(true);
     },
@@ -266,7 +273,17 @@ export default function Buddy() {
     return () => window.clearTimeout(id);
   }, [typing, typed]);
 
-  // Escape closes the box.
+  // Said and read: the bubble goes away.
+  useEffect(() => {
+    if (!open || typing || held) return;
+    const id = window.setTimeout(
+      () => setOpen(false),
+      HOLD_MS + text.length * HOLD_PER_CHARACTER_MS
+    );
+    return () => window.clearTimeout(id);
+  }, [open, typing, held, text]);
+
+  // Escape closes it sooner.
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -276,25 +293,19 @@ export default function Buddy() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const nextLine = useCallback(() => {
-    const lines = script.lines;
-    say(lines[lineIndex.current % lines.length]);
-    lineIndex.current += 1;
-  }, [script, say]);
-
   const hop = () => {
     if (reduced) return;
     setMode("jump");
     window.setTimeout(() => setMode("idle"), 420);
   };
 
+  // One line per click. Once he has said them all he only hops.
   const onBuddyClick = () => {
-    if (typing) {
-      setTyped(text.length);
-      return;
-    }
     hop();
-    nextLine();
+    const line = script.lines[lineIndex.current];
+    if (!line) return;
+    lineIndex.current += 1;
+    say(line);
   };
 
   const hide = () => {
@@ -344,46 +355,25 @@ export default function Buddy() {
       data-solid={canvasOn && solid !== false ? "" : undefined}
       data-away={away ? "" : undefined}
     >
+      <p role="status" className="sr-only">
+        {open ? text : ""}
+      </p>
       {open && (
         <div
-          role="dialog"
-          aria-label={t("dialogAria", { stage: script.stage })}
-          className="buddy-bubble px-frame absolute bottom-full right-0 mb-3 w-[min(20rem,calc(100vw-7rem))] bg-[var(--card)] p-3 text-[var(--card-foreground)]"
+          className="buddy-bubble"
+          onPointerEnter={() => setHeld(true)}
+          onPointerLeave={() => setHeld(false)}
+          onFocus={() => setHeld(true)}
+          onBlur={() => setHeld(false)}
         >
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--accent)]">
-              Bit · {script.stage}
-            </span>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label={t("close")}
-              className="font-pixel text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            >
-              ✕
-            </button>
-          </div>
-          <p className="min-h-[2.5rem] text-sm leading-snug" aria-live="polite">
-            <span aria-hidden="true">{text.slice(0, typed)}</span>
-            <span className="sr-only">{text}</span>
-          </p>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={hide}
-              className="text-[11px] text-[var(--muted-foreground)] underline-offset-2 hover:underline"
-            >
+          <div className="buddy-bubble__plate">
+            {/* The whole line holds the space, so the bubble doesn't grow. */}
+            <p aria-hidden="true">
+              {text.slice(0, typed)}
+              <span className="invisible">{text.slice(typed)}</span>
+            </p>
+            <button type="button" onClick={hide}>
               {t("hide")}
-            </button>
-            <button
-              type="button"
-              onClick={() => (typing ? setTyped(text.length) : nextLine())}
-              className="font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--accent)]"
-            >
-              {typing ? t("skip") : t("next")}{" "}
-              <span className={typing ? "" : "px-blink"} aria-hidden="true">
-                ▶
-              </span>
             </button>
           </div>
         </div>
@@ -394,7 +384,6 @@ export default function Buddy() {
         type="button"
         onClick={onBuddyClick}
         aria-label={t("buttonAria", { stage: script.stage })}
-        aria-expanded={open}
         className="buddy-button relative block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
       >
         {coins > 0 && (
