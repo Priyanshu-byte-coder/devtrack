@@ -267,6 +267,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       operationId: get_api_auth_link_github
+  /api/badge/card/{login}/{spec}:
+    get:
+      operationId: get_api_badge_card_login_spec_
+      summary: A member's own share card (PNG)
+      description: >-
+        login is a DevTrack member in lower case. spec is size-scene-accent-stats, for example
+        wide-rocket-pink-score.streak.commits.prs. Sizes: wide, square, readme. Scenes: trophy, pyramid,
+        rocket, arcade. Accents: tier, cyan, green, orange, pink. Stats: one to four of score, streak,
+        commits, prs, reviews, level, opensource, badges, in this order, joined by dots.
+      tags:
+        - badge
+      parameters:
+        - name: login
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: spec
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: PNG card. Stats the member hides are left off
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '307':
+          description: >-
+            Redirect to a general DevTrack card for any other spelling, an unknown or private profile, or when
+            rate limited (120 a minute per IP)
+      security: []
   /api/badge/commits:
     get:
       tags:

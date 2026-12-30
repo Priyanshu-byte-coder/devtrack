@@ -163,7 +163,7 @@ DevTrack uses the Next.js App Router under `src/app`.
 
 The dashboard pages are composed from widgets registered in `src/components/dashboard/widgets.tsx` (`slot()` adds the error boundary, lazy loading and accessible region). Widgets call focused API routes rather than sharing a large client-side data store. The menu lives in `src/components/shell/nav.ts`.
 
-Share images (`opengraph-image` routes, `/og/site.png`) are drawn by `src/lib/og/card-response.tsx` from the layouts in `src/lib/gamification/share-card.tsx`, `duel-card.tsx` and `src/lib/og/site-card.tsx`. The block pictures behind them are files in `public/og/art/`; `node scripts/generate-share-art.mjs [names]` redraws them and `--guest-card` redraws `public/og/whats-this-devs-score.png`. The renderer only reads TrueType, so `public/fonts/jersey-10.ttf` and `chakra-petch-600.ttf` are the site's own woff2 fonts converted with fontTools.
+Share images (`opengraph-image` routes, `/og/site.png`) are drawn by `src/lib/og/card-response.tsx` from the layouts in `src/lib/gamification/share-card.tsx`, `duel-card.tsx` and `src/lib/og/site-card.tsx`. Cards members put together themselves (`src/components/profile/CardStudio.tsx`) come from `/api/badge/card/<login>/<spec>`; `src/lib/gamification/card-spec.ts` gives each one a single address. The studio draws its preview with the same `share-card.tsx`. The block pictures behind them are files in `public/og/art/`; `node scripts/generate-share-art.mjs [names]` redraws them, `--thumbs` redraws the studio's small pictures and `--guest-card` redraws `public/og/whats-this-devs-score.png`. The renderer only reads TrueType, so `public/fonts/jersey-10.ttf` and `chakra-petch-600.ttf` are the site's own woff2 fonts converted with fontTools.
 
 UI text is translated into `en`, `es`, `hi` and `pt-BR` (`messages/*.json`, `src/i18n/`). There are four themes: arcade, daylight, terminal and synthwave.
 
@@ -191,7 +191,7 @@ Route handlers live in `src/app/api`. There are about 100 routes; [api.md](./api
 | `/api/notifications/*`                                                                              | Notification feed, weekly webhook summaries, Discord reminders                          |
 | `/api/public/[username]`, `/api/users/*`                                                            | Public profile data, user search, open-source contributions                             |
 | `/api/leaderboard/*`, `/api/score-preview`                                                          | Leaderboard, rebuild endpoints, "where would I rank" preview                            |
-| `/api/badge/*`                                                                                      | README badges: rank, streak, commits, open source                                       |
+| `/api/badge/*`                                                                                      | README badges: rank, streak, commits, open source, Hall of Fame, share cards            |
 | `/api/og/user`, `/api/wrapped/og`                                                                   | Old share image links; redirect to the live `opengraph-image` cards                     |
 | `/api/wrapped`                                                                                      | Year in Code data                                                                       |
 | `/api/personality`, `/api/ai-insights`                                                              | AI Code Personality Report and AI mentor insights (Groq, with deterministic fallbacks)  |
@@ -325,7 +325,7 @@ Components in `src/components/` are organized by feature:
 | `src/components/gamification/`        | `RankCard`, `TierBadge`, `XpBar`, `LevelChip`, `LevelUpCelebration`, `NextTierQuest`, `ScoreHistoryCard`                                                                 |
 | `src/components/buddy/`               | Bit the mascot (`Buddy`, `PixelSprite`, `sprites.ts`) and `PixelLoader`                                                                                                  |
 | `src/components/pixel/`               | `PixelArt` icons                                                                                                                                                         |
-| `src/components/profile/`             | `PlayerCard`, `GuestProfileView`, `ClaimProfileButton`                                                                                                                   |
+| `src/components/profile/`             | `PlayerCard`, `CardStudio`, `GuestProfileView`, `ClaimProfileButton`                                                                                                     |
 | `src/components/compare/`             | `DuelRounds`, `RematchForm`                                                                                                                                              |
 | `src/components/top/`                 | `TopBoardView`                                                                                                                                                           |
 | `src/components/leaderboard/`         | `LeaderboardFilters`, `Podium`                                                                                                                                           |

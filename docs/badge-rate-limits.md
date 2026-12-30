@@ -24,11 +24,11 @@ This page covers rate limiting on the DevTrack badge endpoints: who is limited, 
 
 Badge endpoints are public: no authentication is needed to fetch a badge. Two kinds of limit apply:
 
-| Layer                          | Enforced by                                              | Applies to                                   | Limit                              |
-| ------------------------------ | -------------------------------------------------------- | -------------------------------------------- | ---------------------------------- |
-| **DevTrack badge rate limit**  | `checkBadgeRateLimit()` in `src/lib/badge-rate-limit.ts` | streak and commits badges                    | 20 requests / minute / IP, shared  |
-| **DevTrack stored-data limit** | `checkBadgeRateLimit(ip, "stored")`                      | open-source badge and Hall of Fame card      | 120 requests / minute / IP, shared |
-| **GitHub API rate limit**      | GitHub                                                   | streak and commits badges (they call GitHub) | GitHub's search limits (see below) |
+| Layer                          | Enforced by                                              | Applies to                                          | Limit                              |
+| ------------------------------ | -------------------------------------------------------- | --------------------------------------------------- | ---------------------------------- |
+| **DevTrack badge rate limit**  | `checkBadgeRateLimit()` in `src/lib/badge-rate-limit.ts` | streak and commits badges                           | 20 requests / minute / IP, shared  |
+| **DevTrack stored-data limit** | `checkBadgeRateLimit(ip, "stored")`                      | open-source badge, Hall of Fame card and share card | 120 requests / minute / IP, shared |
+| **GitHub API rate limit**      | GitHub                                                   | streak and commits badges (they call GitHub)        | GitHub's search limits (see below) |
 
 The rank badge has no per-IP limit. It reads leaderboard snapshots, not the GitHub API, and every README view arrives from the same few GitHub image-proxy addresses.
 
@@ -38,7 +38,7 @@ The rank badge has no per-IP limit. It reads leaderboard snapshots, not the GitH
 
 - **Scope:** per client IP. The IP comes from `getClientIp()` in `src/lib/rate-limit.ts`, which only trusts the forwarding header of the proxy named in `TRUSTED_PROXY`.
 - **Live limit:** 20 requests per minute, **shared** by `/api/badge/streak-shield` and `/api/badge/commits`, which call GitHub.
-- **Stored-data limit:** 120 requests per minute, **shared** by `/api/badge/opensource` and `/api/badge/hall-of-fame`, which only read DevTrack's database. Its counter is separate from the live one, so one never uses up the other.
+- **Stored-data limit:** 120 requests per minute, **shared** by `/api/badge/opensource`, `/api/badge/hall-of-fame` and `/api/badge/card/*`, which only read DevTrack's database. Its counter is separate from the live one, so one never uses up the other.
 - **Window:** a sliding-window estimate over 60 seconds: the current minute's count plus a weighted share of the previous minute's.
 - **Storage:** in memory, per server instance. Counters are not shared between instances and reset when an instance restarts.
 
@@ -48,13 +48,14 @@ At 20 requests per minute, one client cannot use up a deployment's GitHub search
 
 ## Endpoints
 
-| Endpoint                   | Parameters                                          | DevTrack limit     | Calls GitHub |
-| -------------------------- | --------------------------------------------------- | ------------------ | ------------ |
-| `/api/badge/streak-shield` | `user` (required)                                   | 20/min/IP, shared  | Yes          |
-| `/api/badge/commits`       | `user` (required)                                   | 20/min/IP, shared  | Yes          |
-| `/api/badge/opensource`    | `user` (required)                                   | 120/min/IP, shared | No           |
-| `/api/badge/hall-of-fame`  | `user` (required), `style`, `theme`                 | 120/min/IP, shared | No           |
-| `/api/badge/rank`          | `user` (required), `board` (`all`, `month`, `week`) | None               | No           |
+| Endpoint                         | Parameters                                          | DevTrack limit     | Calls GitHub |
+| -------------------------------- | --------------------------------------------------- | ------------------ | ------------ |
+| `/api/badge/streak-shield`       | `user` (required)                                   | 20/min/IP, shared  | Yes          |
+| `/api/badge/commits`             | `user` (required)                                   | 20/min/IP, shared  | Yes          |
+| `/api/badge/opensource`          | `user` (required)                                   | 120/min/IP, shared | No           |
+| `/api/badge/hall-of-fame`        | `user` (required), `style`, `theme`                 | 120/min/IP, shared | No           |
+| `/api/badge/card/<login>/<spec>` | in the path                                         | 120/min/IP, shared | No           |
+| `/api/badge/rank`                | `user` (required), `board` (`all`, `month`, `week`) | None               | No           |
 
 ---
 
@@ -67,7 +68,7 @@ Successful streak and commits badges include:
 | `X-RateLimit-Remaining` | Requests left in the current window              |
 | `X-RateLimit-Reset`     | Unix time (seconds) when the current window ends |
 
-Their `429` responses add `X-RateLimit-Limit: 20` and `Retry-After`. The open-source badge and Hall of Fame card send rate-limit headers only when limited. The rank badge and error badges send none.
+Their `429` responses add `X-RateLimit-Limit: 20` and `Retry-After`. The open-source badge and Hall of Fame card send rate-limit headers only when limited. The share card, rank badge and error badges send none.
 
 ### Example: successful response headers
 
@@ -99,7 +100,7 @@ X-RateLimit-Reset: 1718800260
 
 Body: plain text, `Rate limit exceeded`.
 
-Open-source badge and Hall of Fame card, over the DevTrack limit: **not** a `429`. They answer `200` with an image that says to try again, `Cache-Control: no-store` and `Retry-After`. GitHub's image proxy shows a broken icon for any other status, and `no-store` keeps the message from outliving the limit.
+Open-source badge and Hall of Fame card, over the DevTrack limit: **not** a `429`. They answer `200` with an image that says to try again, `Cache-Control: no-store` and `Retry-After`. GitHub's image proxy shows a broken icon for any other status, and `no-store` keeps the message from outliving the limit. The share card redirects (`307`, `no-store`) to a general DevTrack card instead.
 
 Streak and commits badges, when GitHub rate limits DevTrack: `429` with a JSON body describing GitHub's limit and a `Retry-After` header (see below).
 
@@ -212,18 +213,19 @@ Set them in `.env.local` for local development.
 
 ## Implementation Reference
 
-| File                                       | Purpose                                                          |
-| ------------------------------------------ | ---------------------------------------------------------------- |
-| `src/lib/badge-rate-limit.ts`              | `checkBadgeRateLimit()` and `getBadgeClientIp()`                 |
-| `src/lib/rate-limit.ts`                    | `getClientIp()` and `TRUSTED_PROXY` handling                     |
-| `src/lib/gamification/badge-response.ts`   | `svgBadgeResponse()`: SVG headers, `ETag` and `304` handling     |
-| `src/lib/badge-validation.ts`              | Username checks and the "invalid user" / "user not found" badges |
-| `src/app/api/badge/commits/route.ts`       | Commits badge                                                    |
-| `src/app/api/badge/streak-shield/route.ts` | Streak badge                                                     |
-| `src/app/api/badge/opensource/route.ts`    | Open-source badge                                                |
-| `src/app/api/badge/rank/route.ts`          | Rank badge (no per-IP limit; reads leaderboard snapshots)        |
-| `src/app/api/badge/hall-of-fame/route.ts`  | Hall of Fame card                                                |
-| `src/lib/gamification/pixel-badge.ts`      | The badge frame, and `messageBadge()` for every error badge      |
+| File                                              | Purpose                                                          |
+| ------------------------------------------------- | ---------------------------------------------------------------- |
+| `src/lib/badge-rate-limit.ts`                     | `checkBadgeRateLimit()` and `getBadgeClientIp()`                 |
+| `src/lib/rate-limit.ts`                           | `getClientIp()` and `TRUSTED_PROXY` handling                     |
+| `src/lib/gamification/badge-response.ts`          | `svgBadgeResponse()`: SVG headers, `ETag` and `304` handling     |
+| `src/lib/badge-validation.ts`                     | Username checks and the "invalid user" / "user not found" badges |
+| `src/app/api/badge/commits/route.ts`              | Commits badge                                                    |
+| `src/app/api/badge/streak-shield/route.ts`        | Streak badge                                                     |
+| `src/app/api/badge/opensource/route.ts`           | Open-source badge                                                |
+| `src/app/api/badge/rank/route.ts`                 | Rank badge (no per-IP limit; reads leaderboard snapshots)        |
+| `src/app/api/badge/hall-of-fame/route.ts`         | Hall of Fame card                                                |
+| `src/app/api/badge/card/[login]/[spec]/route.tsx` | Share card                                                       |
+| `src/lib/gamification/pixel-badge.ts`             | The badge frame, and `messageBadge()` for every error badge      |
 
 ---
 

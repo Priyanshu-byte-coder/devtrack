@@ -99,9 +99,34 @@ A full card: avatar, tier, six trophy tracks (commits, pull requests, code revie
 
 Implementation: `src/app/api/badge/hall-of-fame/route.ts`, rendered by `src/lib/gamification/hall-of-fame-card.ts` (arcade) and `hall-of-fame-classic.ts` (classic).
 
+### Share card
+
+`GET /api/badge/card/<login>/<size>-<scene>-<accent>-<stats>`
+
+A PNG card you put together yourself on your own profile page (`/u/<you>#share`), which also gives you the finished address and README code.
+
+| Part     | Values                                                                                                                       |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `login`  | GitHub username, in lower case                                                                                               |
+| `size`   | `wide` (1200x630), `square` (1080x1080), `readme` (1200x400)                                                                 |
+| `scene`  | `trophy`, `pyramid`, `rocket`, `arcade`                                                                                      |
+| `accent` | `tier` (your tier's color), `cyan`, `green`, `orange`, `pink`                                                                |
+| `stats`  | one to four of `score`, `streak`, `commits`, `prs`, `reviews`, `level`, `opensource`, `badges`, in this order, joined by `.` |
+
+```md
+[![My DevTrack card](https://devtrack.live/api/badge/card/your_login/readme-rocket-pink-score.streak.commits.prs)](https://devtrack.live/u/your_login)
+```
+
+- Every card has exactly one address. Any other spelling, an unknown or private profile, or going over the rate limit redirects (`307`) to a general DevTrack card.
+- Stats you hide in your profile settings are left off, even when the address asks for them.
+- `https://devtrack.live/u/<login>?card=<spec>` is your profile with that card as its link preview.
+- Shares the per-IP limit for stored-data images (see below).
+
+Implementation: `src/app/api/badge/card/[login]/[spec]/route.tsx`; addresses are read by `src/lib/gamification/card-spec.ts`.
+
 ## Caching
 
-GitHub serves README images through its camo proxy and would otherwise keep them for a long time, so every badge sends an explicit, short `Cache-Control` and an `ETag`:
+GitHub serves README images through its camo proxy and would otherwise keep them for a long time, so every badge sends an explicit, short `Cache-Control`, and the SVG ones an `ETag`:
 
 | Badge        | Cache-Control                                                        |
 | ------------ | -------------------------------------------------------------------- |
@@ -110,12 +135,13 @@ GitHub serves README images through its camo proxy and would otherwise keep them
 | Commits      | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400`   |
 | Open source  | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400`   |
 | Hall of Fame | `public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400` |
+| Share card   | `public, max-age=300, s-maxage=86400, stale-while-revalidate=604800` |
 
 Expect a change to show up within a few minutes on DevTrack, and a little longer inside a GitHub README. Error badges use shorter caches (`max-age=60`), and the "invalid user" and "user not found" badges are not cached (`no-store`), so a fixed problem clears quickly.
 
 ## Rate limits
 
-The streak and commits badges call GitHub, so they share a limit of **20 requests per minute per IP**, then return `429`. The open-source badge and Hall of Fame card are drawn from stored data and share their own limit of **120 requests per minute per IP**; over it they return an uncached "try again" image with status `200`, because GitHub's image proxy shows a broken icon for anything else. The rank badge has no per-IP limit. Details, headers and environment variables: [docs/badge-rate-limits.md](./docs/badge-rate-limits.md).
+The streak and commits badges call GitHub, so they share a limit of **20 requests per minute per IP**, then return `429`. The open-source badge, Hall of Fame card and share card are drawn from stored data and share their own limit of **120 requests per minute per IP**; over it the first two return an uncached "try again" image with status `200`, because GitHub's image proxy shows a broken icon for anything else, and the share card redirects to a general DevTrack card. The rank badge has no per-IP limit. Details, headers and environment variables: [docs/badge-rate-limits.md](./docs/badge-rate-limits.md).
 
 ## Self-hosting
 

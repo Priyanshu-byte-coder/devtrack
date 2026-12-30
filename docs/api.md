@@ -244,12 +244,13 @@ The `x-devtrack-leaderboard-cache` response header says which cache answered. Se
 
 ### Badges
 
-| Method | Route                      | Auth   | Description                                                                               |
-| ------ | -------------------------- | ------ | ----------------------------------------------------------------------------------------- |
-| GET    | `/api/badge/rank`          | Public | Pixel rank badge: rank, tier, score, level (`?user=`, optional `&board=all\|month\|week`) |
-| GET    | `/api/badge/streak-shield` | Public | Pixel streak badge: current and best streak, last seven days (`?user=`)                   |
-| GET    | `/api/badge/commits`       | Public | Pixel commits-this-month badge (`?user=`)                                                 |
-| GET    | `/api/badge/opensource`    | Public | Number of organizations whose 1,000+ star repos merged your PRs (`?user=`)                |
+| Method | Route                            | Auth   | Description                                                                               |
+| ------ | -------------------------------- | ------ | ----------------------------------------------------------------------------------------- |
+| GET    | `/api/badge/rank`                | Public | Pixel rank badge: rank, tier, score, level (`?user=`, optional `&board=all\|month\|week`) |
+| GET    | `/api/badge/streak-shield`       | Public | Pixel streak badge: current and best streak, last seven days (`?user=`)                   |
+| GET    | `/api/badge/commits`             | Public | Pixel commits-this-month badge (`?user=`)                                                 |
+| GET    | `/api/badge/opensource`          | Public | Number of organizations whose 1,000+ star repos merged your PRs (`?user=`)                |
+| GET    | `/api/badge/card/[login]/[spec]` | Public | A member's own share card as a PNG; the spec names its size, scene, accent and stats      |
 
 See [BADGE_API.md](../BADGE_API.md) for embedding and caching, and [badge-rate-limits.md](./badge-rate-limits.md) for rate limits.
 
@@ -431,18 +432,18 @@ Error responses use this shape:
 
 ### Rate Limiting
 
-| Scope                                       | Limit                                                                      |
-| ------------------------------------------- | -------------------------------------------------------------------------- |
-| `/api/metrics/*` and `/api/contact` (proxy) | 60 requests/min per signed-in user, 10 requests/min per IP when signed out |
-| Sign-in callbacks                           | 60 requests per 15 minutes per IP                                          |
-| `/api/leaderboard`                          | 20 requests/min per IP                                                     |
-| `/api/public/{username}`                    | 30 requests/min per IP                                                     |
-| `/api/score-preview`                        | 12 requests/min per IP                                                     |
-| Streak and commits badges                   | 20 requests/min per IP, shared across the two                              |
-| Open-source badge and Hall of Fame card     | 120 requests/min per IP, shared; answers `200` with a message image        |
-| `/api/contact`                              | 3 submissions per hour per IP                                              |
-| AI and CV routes, data export               | Per-user limits listed in the tables above                                 |
-| GitHub API                                  | GitHub's own limits (5,000 requests/hour per token for REST)               |
+| Scope                                               | Limit                                                                                                           |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `/api/metrics/*` and `/api/contact` (proxy)         | 60 requests/min per signed-in user, 10 requests/min per IP when signed out                                      |
+| Sign-in callbacks                                   | 60 requests per 15 minutes per IP                                                                               |
+| `/api/leaderboard`                                  | 20 requests/min per IP                                                                                          |
+| `/api/public/{username}`                            | 30 requests/min per IP                                                                                          |
+| `/api/score-preview`                                | 12 requests/min per IP                                                                                          |
+| Streak and commits badges                           | 20 requests/min per IP, shared across the two                                                                   |
+| Open-source badge, Hall of Fame card and share card | 120 requests/min per IP, shared; answers `200` with a message image (the share card redirects to a general one) |
+| `/api/contact`                                      | 3 submissions per hour per IP                                                                                   |
+| AI and CV routes, data export                       | Per-user limits listed in the tables above                                                                      |
+| GitHub API                                          | GitHub's own limits (5,000 requests/hour per token for REST)                                                    |
 
 The proxy, leaderboard, public profile, AI and CV limits use Upstash Redis when it is configured and fall back to in-memory counters. The badge, score preview, contact and sign-in limits are always in-memory, so they count per server instance. Client IPs come from the header set by the proxy named in `TRUSTED_PROXY`. A `429` response includes a `Retry-After` header.
 
