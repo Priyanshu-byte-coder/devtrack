@@ -1558,11 +1558,7 @@
   },
   "buddy": {
     "bringBack": "Bring back Bit",
-    "dialogAria": "Bit says, {stage}",
-    "close": "Close",
     "hide": "Hide Bit",
-    "skip": "Skip",
-    "next": "Next",
     "buttonAria": "Bit, the DevTrack guide. Tip about {stage}"
   },
   "repositories": {
