@@ -1536,11 +1536,7 @@
   },
   "buddy": {
     "bringBack": "Bit को वापस लाएं",
-    "dialogAria": "Bit कहता है, {stage}",
-    "close": "बंद करें",
     "hide": "Bit को छिपाएं",
-    "skip": "छोड़ें",
-    "next": "अगला",
     "buttonAria": "Bit, DevTrack मार्गदर्शक। {stage} के बारे में सुझाव"
   },
   "repositories": {
