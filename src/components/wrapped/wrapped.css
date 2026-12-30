@@ -1,0 +1,848 @@
+/* Year in Code: a full-screen show. The 3D stage fills it, the words sit
+   beside the stage on wide screens and above it on narrow ones. */
+.nd .wr {
+  --c: #ffbe2e;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.wr .nd-stage,
+html:not(.stage-on) .wr .nd-stage {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+
+.wr .nd-stage canvas {
+  mask-image: none;
+}
+
+.wr-signs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.wr-signs span {
+  position: absolute;
+  color: #fff;
+  font: 400 26px / 1 var(--font-game);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wr-signs span[data-strong] {
+  padding: 3px 14px 6px;
+  background: var(--c);
+  color: #05060c;
+  font-size: 40px;
+}
+
+/* ── Words ── */
+.wr-story {
+  position: absolute;
+  inset: 0;
+}
+
+.wr-copy {
+  position: absolute;
+  top: 84px;
+  bottom: 24px;
+  left: clamp(24px, 5vw, 84px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(47vw, 760px);
+  container-type: inline-size;
+}
+
+.wr-lead {
+  color: var(--foreground);
+  font: 400 clamp(36px, 3.7vw, 60px) / 0.9 var(--font-game);
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.wr-hero {
+  margin-top: 14px;
+  color: var(--c);
+  /* Jersey 10 letters are a little under half as wide as they are tall. */
+  font: 400 clamp(34px, min(calc(100cqw / var(--letters) / 0.5), 40vh), 330px) /
+    0.74 var(--font-game);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.wr-word {
+  white-space: nowrap;
+}
+
+.wr-unit {
+  margin-top: 18px;
+  color: var(--foreground);
+  font: 400 clamp(30px, 3.2vw, 52px) / 0.95 var(--font-game);
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.wr-caption {
+  max-width: 30em;
+  margin-top: 26px;
+  color: var(--muted-foreground);
+  font-size: clamp(17px, 1.45vw, 21px);
+  line-height: 1.45;
+}
+
+.wr-caption span {
+  display: block;
+  margin-top: 8px;
+}
+
+.wr-title {
+  color: var(--foreground);
+  font: 400 clamp(56px, 9.6vw, 160px) / 0.78 var(--font-game);
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.wr-start {
+  justify-content: center;
+}
+
+.wr-start .nd-row {
+  margin-top: 32px;
+}
+
+.wr .wr-go {
+  min-height: 72px;
+  padding-inline: 38px;
+  font-size: 42px;
+}
+
+.wr-loading {
+  display: grid;
+  min-height: 60px;
+  padding: 4px 24px 8px;
+  place-content: center;
+  background: var(--c);
+  color: #05060c;
+  font: 400 30px / 0.9 var(--font-game);
+  text-transform: uppercase;
+  clip-path: var(--step);
+  animation: wr-blink 1.2s steps(2) infinite alternate;
+}
+
+.nd .wr-year {
+  --line: var(--c-cyan);
+  display: grid;
+}
+
+.nd .wr-select {
+  height: 72px;
+  padding: 0 22px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 400 36px / 1 var(--font-game);
+  cursor: pointer;
+}
+
+.wr-select option {
+  background: var(--control);
+  color: var(--foreground);
+}
+
+.wr-langs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 26px;
+  margin-top: 18px;
+  font-size: 20px;
+}
+
+.nd .wr-langs b {
+  color: var(--lang);
+  font: 400 34px / 1 var(--font-game);
+}
+
+.wr-info {
+  position: relative;
+  z-index: 3;
+}
+
+.wr-info button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Flat pictures of the data, only when there's no stage to build them. */
+.wr-chart {
+  margin-top: 26px;
+}
+
+.wr:has(canvas[data-ready]) .wr-chart {
+  display: none;
+}
+
+.wr-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 180px;
+  font-size: 15px;
+}
+
+.wr-bars li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  min-width: 0;
+  text-align: center;
+}
+
+.wr-bars i {
+  display: block;
+  background: #2b3044;
+}
+
+.wr-bars [data-best] {
+  color: var(--c);
+}
+
+.wr-bars [data-best] i {
+  background: var(--c);
+}
+
+/* ── Progress and controls ── */
+.wr-tap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.wr-bar {
+  position: absolute;
+  inset: max(18px, env(safe-area-inset-top)) clamp(24px, 5vw, 84px) auto;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 24px;
+}
+
+.wr-progress {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+}
+
+.wr-progress > span {
+  flex: 1;
+  height: 12px;
+  overflow: hidden;
+  background: #232738;
+}
+
+.wr-progress [data-done],
+.wr-fill {
+  background: var(--c);
+}
+
+.wr-fill {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  animation: wr-fill linear forwards;
+  /* It's the clock: with reduced motion, where the site cuts every animation
+     short, the stories would race past. */
+  animation-duration: var(--ms) !important;
+}
+
+.wr[data-paused="true"] .wr-fill {
+  animation-play-state: paused;
+}
+
+.wr-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.wr-key {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  background: rgba(2, 2, 4, 0.6);
+  color: var(--foreground);
+  clip-path: var(--step);
+}
+
+.wr-key:hover,
+.nd .wr-key:focus-visible {
+  outline: 0;
+  background: var(--c);
+  color: #05060c;
+}
+
+.wr-key:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* ── The card ── */
+.wr-final {
+  position: absolute;
+  inset: 86px clamp(24px, 5vw, 84px) 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+}
+
+.wr-share {
+  grid-area: 1 / 1;
+  align-self: center;
+  max-width: 620px;
+}
+
+.wr-share .wr-title {
+  font-size: clamp(52px, 6.6vw, 110px);
+}
+
+.wr-preview {
+  grid-area: 1 / 2;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+}
+
+.wr-preview-card {
+  overflow: hidden;
+  box-shadow: 0 0 90px -10px color-mix(in srgb, var(--c) 60%, transparent);
+}
+
+.wr-offscreen {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  pointer-events: none;
+}
+
+.wr-formats,
+.wr-places,
+.wr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.wr-formats {
+  margin-top: 28px;
+}
+
+.nd .wr-formats button {
+  --line: var(--c);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 46px;
+  padding: 4px 18px 8px;
+  font: 400 28px / 1.1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.wr-formats span {
+  font: 600 15px / 1 var(--font-body);
+}
+
+.nd .wr-formats [aria-checked="true"] {
+  background: var(--line);
+  color: #05060c;
+}
+
+.nd .wr-formats [aria-checked="true"]::before {
+  opacity: 0;
+}
+
+.wr-places {
+  margin-top: 26px;
+}
+
+.nd .wr-places button {
+  display: grid;
+  flex: 1;
+  min-width: 118px;
+  justify-items: center;
+  gap: 3px;
+  padding: 16px 8px 13px;
+  color: var(--line);
+  line-height: 1.2;
+}
+
+.nd .wr-places button:is(:hover, :focus-visible) {
+  color: #05060c;
+}
+
+.nd .wr-places b {
+  margin-top: 4px;
+  color: inherit;
+  font: 400 26px / 1 var(--font-game);
+}
+
+.wr-places svg {
+  height: 26px;
+}
+
+.wr-places span {
+  color: var(--foreground);
+  font-size: 15px;
+}
+
+.wr-places button:is(:hover, :focus-visible) span {
+  color: inherit;
+}
+
+.wr-actions {
+  margin-top: 14px;
+}
+
+.wr-actions .nd-btn {
+  flex: 1;
+  padding-inline: 18px;
+}
+
+.wr-actions .wr-replay {
+  flex: none;
+}
+
+.wr-actions svg {
+  width: 22px;
+  height: 22px;
+}
+
+.wr-notice {
+  min-height: 4.4em;
+  margin-top: 16px;
+  color: var(--c-green);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.wr-notice[data-error] {
+  color: var(--destructive);
+}
+
+/* Drawn at 360px and exported three times as big, so 11px here is 33px. */
+.wr-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #020204;
+  color: #f1f4ff;
+  font: 500 12px / 1.3 var(--font-body);
+}
+
+.wr-card b {
+  font-family: var(--font-game);
+  font-weight: 400;
+}
+
+.wr-card-top {
+  padding: 18px 20px 14px;
+  background: var(--class);
+  color: #05060c;
+}
+
+.wr-card-who {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.wr-card-who :is(img, .wr-card-bit) {
+  display: grid;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  background: #05060c;
+}
+
+.nd .wr-card-who b {
+  display: block;
+  color: inherit;
+  line-height: 0.95;
+  overflow-wrap: anywhere;
+}
+
+.wr-card-who span {
+  font-weight: 600;
+}
+
+.wr-card-year {
+  margin: 10px 0 0 -4px;
+  font: 400 207px / 0.66 var(--font-game);
+  letter-spacing: -0.01em;
+}
+
+.wr-card[data-format="post"] .wr-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 20px 10px;
+}
+
+.wr-card[data-format="post"] .wr-card-year {
+  margin: 0;
+  font-size: 84px;
+}
+
+.wr-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 20px 14px;
+}
+
+.wr-card-class b {
+  display: block;
+  color: var(--class);
+  font-size: 32px;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.wr-card-class span {
+  display: block;
+  margin-top: 3px;
+}
+
+.wr-card[data-format="post"] .wr-card-class b {
+  font-size: 27px;
+}
+
+.wr-card-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 8px 10px;
+}
+
+.wr-card-numbers b {
+  display: block;
+  font-size: 38px;
+  line-height: 0.85;
+}
+
+.wr-card-numbers li:first-child {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  gap: 8px;
+  font: 400 26px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.wr-card-numbers li:first-child b {
+  color: #fff;
+  font-size: 68px;
+  line-height: 0.72;
+}
+
+.wr-card-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 14px;
+}
+
+.wr-card-facts dt {
+  color: #b9bece;
+  font-size: 11px;
+}
+
+.wr-card-facts dd {
+  overflow: hidden;
+  font: 400 21px / 0.95 var(--font-game);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wr-card-mix {
+  display: flex;
+  height: 8px;
+  background: #232738;
+}
+
+.wr-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.wr-card-foot b {
+  color: var(--class);
+  font-size: 22px;
+}
+
+.wr-card[data-format="post"] .wr-card-body {
+  gap: 4px;
+  padding-block: 9px 9px;
+}
+
+.wr-card[data-format="post"] .wr-card-numbers li:first-child b {
+  font-size: 54px;
+}
+
+.wr-card[data-format="post"] .wr-card-numbers b {
+  font-size: 32px;
+}
+
+/* ── Phones and tablets: words on top, the show below ── */
+@media (max-width: 899px) {
+  .wr .nd-stage {
+    top: max(48svh, 344px);
+  }
+
+  /* These have the most to read. */
+  .wr:is([data-scene="persona"], [data-scene="languages"]) .nd-stage {
+    top: max(54svh, 404px);
+  }
+
+  .wr .nd-stage canvas {
+    mask-image: linear-gradient(transparent, #000 14%);
+  }
+
+  /* Nothing behind the card and its buttons. */
+  .wr[data-phase="card"] .nd-stage {
+    visibility: hidden;
+  }
+
+  .wr-bar {
+    right: 14px;
+    left: 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .wr[data-phase="start"] .wr-bar {
+    align-items: flex-end;
+  }
+
+  .wr-progress {
+    gap: 4px;
+  }
+
+  .wr-progress > span {
+    height: 8px;
+  }
+
+  .wr-controls {
+    justify-content: flex-end;
+  }
+
+  .wr-copy {
+    top: 88px;
+    right: 20px;
+    bottom: auto;
+    left: 20px;
+    display: block;
+    width: auto;
+  }
+
+  .wr-hero {
+    font-size: clamp(
+      34px,
+      min(calc(100cqw / var(--letters) / 0.5), 23svh),
+      260px
+    );
+  }
+
+  .wr-unit {
+    margin-top: 12px;
+  }
+
+  .wr-caption {
+    margin-top: 14px;
+  }
+
+  .wr-start {
+    top: 76px;
+  }
+
+  /* Under the thumb. */
+  .wr-start .nd-row {
+    position: fixed;
+    right: 20px;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    left: 20px;
+    flex-wrap: nowrap;
+    margin: 0;
+  }
+
+  .nd .wr-select {
+    padding: 0 12px 4px;
+  }
+
+  .wr .wr-go,
+  .nd .wr-select {
+    height: 60px;
+    min-height: 60px;
+    font-size: 32px;
+  }
+
+  .wr .wr-go {
+    flex: 1;
+    padding-inline: 16px;
+  }
+
+  .wr-signs span {
+    font-size: 22px;
+  }
+
+  .wr-signs span[data-strong] {
+    font-size: 30px;
+  }
+
+  .wr-final {
+    inset: 84px 16px max(12px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .wr-preview {
+    flex: 1;
+  }
+
+  .wr-share {
+    position: relative;
+    align-self: stretch;
+    max-width: none;
+  }
+
+  .wr-share .wr-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .wr-formats {
+    justify-content: center;
+    margin-top: 0;
+  }
+
+  .wr-places {
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .nd .wr-places button {
+    min-width: 0;
+    min-height: 62px;
+    padding: 8px 2px;
+  }
+
+  .nd .wr-places b {
+    font: 600 15px / 1 var(--font-body);
+  }
+
+  .wr-places span {
+    display: none;
+  }
+
+  .wr-actions {
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .wr-actions .nd-btn {
+    min-height: 48px;
+    padding-inline: 8px;
+    font-size: 22px;
+  }
+
+  .wr-actions .nd-btn:not(.wr-replay) svg {
+    display: none;
+  }
+
+  .wr-actions .wr-replay {
+    min-width: 48px;
+  }
+
+  /* Over the card, so its room isn't kept empty. */
+  .wr-notice {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    min-height: 0;
+    margin: 0 0 10px;
+    padding: 10px 14px;
+    background: #04170f;
+  }
+
+  .wr-notice:empty {
+    display: none;
+  }
+}
+
+/* ── Movement ── */
+.wr-in {
+  animation: wr-in 0.4s steps(6) backwards;
+  animation-delay: var(--d, 0ms);
+}
+
+.wr-pop {
+  animation: wr-pop 0.45s steps(7) backwards;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes wr-in {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+}
+
+@keyframes wr-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes wr-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes wr-blink {
+  to {
+    background: #a87400;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wr-in,
+  .wr-pop,
+  .wr-loading {
+    animation: none;
+  }
+}

@@ -1,0 +1,123 @@
+/* Sign-in: one gate, one big button. */
+.nd .si-go {
+  min-height: 78px;
+  padding-inline: 34px;
+  font-size: clamp(30px, 3vw, 42px);
+}
+
+.nd .si-go:disabled {
+  background: var(--accent-secondary);
+  cursor: wait;
+}
+
+.si-go svg {
+  width: 34px;
+  height: 34px;
+}
+
+.si-hero .nd-hero__copy > p {
+  max-width: 32em;
+  color: var(--muted-foreground);
+}
+
+.nd-hero__copy > .si-terms {
+  margin-top: 16px;
+  font-size: 16px;
+}
+
+.si-note {
+  max-width: 560px;
+  padding: 16px 20px 18px;
+  border-left: 8px solid var(--c-gold);
+  background: #14100a;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.si-note[data-error] {
+  border-color: var(--c-red);
+  background: #1c0a0f;
+}
+
+.si-note b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 18px;
+}
+
+.nd .si-note .nd-btn {
+  max-width: 100%;
+  margin-top: 16px;
+  padding-inline: 14px;
+}
+
+/* What you get, as one strip of colour across the page. */
+.si-unlocks h2 {
+  padding-block: 40px 22px;
+}
+
+.si-unlocks ul {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.si-unlocks li {
+  display: grid;
+  min-height: 88px;
+  padding: 8px 12px 14px;
+  place-content: center;
+  color: #05060c;
+  font: 400 clamp(28px, 3vw, 46px) / 0.9 var(--font-game);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.si-how {
+  display: grid;
+  gap: 26px 56px;
+  margin-top: 30px;
+  counter-reset: step;
+}
+
+.si-how li {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  align-items: start;
+  color: var(--muted-foreground);
+  font-size: 18px;
+  line-height: 1.55;
+  counter-increment: step;
+}
+
+.si-how li::before {
+  color: var(--c-cyan);
+  font: 400 60px / 0.7 var(--font-game);
+  content: counter(step);
+}
+
+@media (min-width: 900px) {
+  .si-how {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 899px) {
+  .si-unlocks ul {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .si-unlocks li {
+    min-height: 68px;
+  }
+
+  .nd .si-go {
+    width: 100%;
+    min-height: 68px;
+    padding-inline: 10px;
+  }
+
+  /* The button before the scene's last pixel is gone, on any phone. */
+  .si-hero .nd-stage {
+    height: clamp(210px, 38svh, 380px);
+  }
+}

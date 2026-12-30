@@ -1,0 +1,145 @@
+/* Contact: the form next to a bubble that says what you type. */
+.nd .ct-hero h1 {
+  font-size: clamp(38px, 4vw, 62px);
+  line-height: 0.86;
+}
+
+.ct-form {
+  width: min(100%, 600px);
+}
+
+.ct-form > p,
+.ct-status {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.ct-form > .ct-status {
+  margin-top: 16px;
+}
+
+.ct-status[data-tone] {
+  padding: 10px 16px 12px;
+  border-left: 8px solid var(--c-green);
+  background: #07170e;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.ct-status[data-tone="error"] {
+  border-color: var(--c-red);
+  background: #1c0a0f;
+}
+
+.ct-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.ct-fields label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ct-wide {
+  grid-column: 1 / -1;
+}
+
+.ct-fields .nd-field {
+  width: 100%;
+}
+
+.ct-fields .nd-field:has([aria-invalid="true"]) {
+  --line: var(--c-red);
+}
+
+.nd .ct-fields :is(input, textarea) {
+  width: 100%;
+  min-height: 54px;
+  padding: 13px 18px;
+  background: none;
+  outline: 0;
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.nd .ct-fields textarea {
+  min-height: 124px;
+  resize: vertical;
+}
+
+.ct-fields textarea::placeholder {
+  color: #b9bece;
+}
+
+.ct-error {
+  margin-top: 6px;
+  color: #ff8a9d;
+  font-size: 16px;
+}
+
+.ct-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  margin-top: 14px;
+}
+
+.nd .ct-send .nd-btn {
+  min-height: 64px;
+  padding-inline: 34px;
+  font-size: 30px;
+}
+
+.ct-send p {
+  flex: 1 1 200px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.ct-more {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 44px 72px;
+  color: var(--muted-foreground);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.ct-more > p {
+  grid-column: 1 / -1;
+  max-width: 34em;
+  color: var(--foreground);
+  font-size: clamp(20px, 1.9vw, 26px);
+}
+
+.ct-more div > p {
+  margin-top: 12px;
+}
+
+.ct-more .nd-btn {
+  margin-top: 20px;
+}
+
+@media (max-width: 899px) {
+  .ct-hero .nd-stage {
+    height: clamp(150px, 25svh, 260px);
+  }
+
+  .ct-fields,
+  .ct-more {
+    grid-template-columns: 1fr;
+  }
+
+  .nd .ct-send .nd-btn {
+    width: 100%;
+  }
+}

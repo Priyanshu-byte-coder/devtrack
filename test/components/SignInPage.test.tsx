@@ -32,13 +32,7 @@ vi.mock("@/components/Link", () => ({
   ),
 }));
 
-vi.mock("@/components/buddy/PixelSprite", () => ({
-  default: () => <span data-testid="pixel-sprite" />,
-}));
-
-vi.mock("@/components/pixel/PixelArt", () => ({
-  default: () => <span data-testid="pixel-art" />,
-}));
+vi.mock("@/components/signin/GateStage", () => ({ default: () => null }));
 
 describe("SignInPage", () => {
   beforeEach(() => {
