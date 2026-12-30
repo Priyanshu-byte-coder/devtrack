@@ -79,7 +79,7 @@ test("[Landing E2E] lookup rejects invalid usernames", async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("[Landing E2E] score attack shows where any developer would rank", async ({
+test("[Landing E2E] score attack locks the rank until sign-up", async ({
   page,
 }) => {
   await page.goto("/");
@@ -90,11 +90,11 @@ test("[Landing E2E] score attack shows where any developer would rank", async ({
   await attack.getByRole("button", { name: "Play ▶" }).click();
   const card = page.getByRole("region", { name: "@playwright-guest's score" });
   await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect(card).toContainText("Would rank");
-  await expect(card.getByRole("link", { name: /Claim it/ })).toHaveAttribute(
-    "href",
-    "/claim?login=playwright-guest"
-  );
+  await expect(card).toContainText("Locked");
+  await expect(card).not.toContainText(/#\d/);
+  await expect(
+    card.getByRole("link", { name: /Sign in to see your rank/ })
+  ).toHaveAttribute("href", "/claim?login=playwright-guest");
   await card.getByRole("button", { name: /Back to hi-scores/ }).click();
   await expect(page.getByRole("heading", { name: "Hi-scores" })).toBeVisible();
 });

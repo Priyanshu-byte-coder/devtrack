@@ -67,7 +67,9 @@ function lamps({ rounds, winner }: DuelResult, lit: number): Lamps {
 
 const rank = (f: DuelFighter) =>
   f.rank === null
-    ? "Not on the board"
+    ? f.member
+      ? "Not on the board"
+      : "Rank locked until they join"
     : `${f.rankEstimated ? "About " : ""}${nth(f.rank)}`;
 
 /** How many letters a line of the name needs room for: its longest part, or
