@@ -184,6 +184,8 @@ export default function Buddy() {
   useEffect(() => {
     const greeting = script.greeting;
     if (!enabled || hidden || away || !greeting) return;
+    // On a phone the box would cover what they came for.
+    if (window.matchMedia("(max-width: 767px)").matches) return;
     const key = GREETED_PREFIX + script.stage;
     if (readStorage("session", key)) return;
     const timer = window.setTimeout(() => {
