@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useBitOnStage } from "@/components/buddy/useBitOnStage";
 import PropStage from "@/components/nd/PropStage";
 import type { Tier } from "@/lib/gamification/scoring";
 import { bestDay, dayLevel, formatDay, type ActiveDay } from "./days";
@@ -43,6 +44,8 @@ export default function YearWheel({
   /** What a day counts, in the singular. */
   unit: string;
 }) {
+  // He runs on the wheel.
+  useBitOnStage();
   const [pointed, setPointed] = useState<ActiveDay | null>(null);
   const [data] = useState((): WheelData => {
     const { levels, dayOf } = rimOf(days);
