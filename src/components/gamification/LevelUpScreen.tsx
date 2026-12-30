@@ -71,8 +71,10 @@ export default function LevelUpScreen({
   const t = useTranslations("celebration");
   const still = useReducedMotion();
   const screen = useRef<HTMLDivElement>(null);
-  /** The pointer or the focus is on a button, so it waits. */
-  const [held, setHeld] = useState(false);
+  /** It waits while the pointer or the focus is on a button. */
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = hovered || focused;
   const isTier = celebration.kind === "tier";
   const profile = `/u/${login.toLowerCase()}`;
 
@@ -153,10 +155,12 @@ export default function LevelUpScreen({
 
       <div
         className="level-up__actions"
-        onPointerEnter={() => setHeld(true)}
-        onPointerLeave={() => setHeld(false)}
-        onFocus={() => setHeld(true)}
-        onBlur={() => setHeld(false)}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) =>
+          setFocused(event.currentTarget.contains(event.relatedTarget))
+        }
       >
         <Link href={`${profile}#share`} className="nd-btn">
           {t("shareCard")}

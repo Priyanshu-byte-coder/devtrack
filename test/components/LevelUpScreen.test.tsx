@@ -65,3 +65,28 @@ it("waits while the pointer is over the buttons", () => {
   wait(10_000);
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it("keeps waiting for the focus when the pointer only passes by", () => {
+  const share = screen.getByRole("link", { name: "Share my card" });
+  act(() => share.focus());
+  fireEvent.pointerEnter(share.parentElement!);
+  fireEvent.pointerLeave(share.parentElement!);
+  wait(60_000);
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it("keeps waiting for the pointer when the focus moves on to Close", () => {
+  const readme = screen.getByRole("link", { name: "Add to README" });
+  fireEvent.pointerEnter(readme.parentElement!);
+  act(() => readme.focus());
+  act(() => screen.getByRole("button").focus());
+  wait(60_000);
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it("keeps waiting when the focus goes from one button to the other", () => {
+  act(() => screen.getByRole("link", { name: "Share my card" }).focus());
+  act(() => screen.getByRole("link", { name: "Add to README" }).focus());
+  wait(60_000);
+  expect(onClose).not.toHaveBeenCalled();
+});
