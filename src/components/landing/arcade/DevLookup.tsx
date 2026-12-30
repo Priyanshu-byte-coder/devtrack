@@ -54,7 +54,7 @@ export default function DevLookup({ className = "" }: { className?: string }) {
         data-error={error ? "" : undefined}
         className="nd-note mt-2.5"
       >
-        {error ?? "No sign-up needed: see their streak, stats and rank."}
+        {error ?? "No sign-up needed: see their streak, tier and level."}
       </p>
     </form>
   );

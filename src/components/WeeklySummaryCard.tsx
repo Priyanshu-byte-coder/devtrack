@@ -444,7 +444,10 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
               type="button"
               onClick={() => {
                 void signOut({ redirect: false }).then(() => {
-                  void signIn("github", { callbackUrl: "/dashboard" });
+                  const { pathname, search } = window.location;
+                  void signIn("github", {
+                    callbackUrl: `${pathname}${search}`,
+                  });
                 });
               }}
               className="nd-btn"

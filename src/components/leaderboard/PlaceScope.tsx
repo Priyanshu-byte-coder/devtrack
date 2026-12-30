@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import PlaceSwitcher from "@/components/leaderboard/PlaceSwitcher";
 import { countryName, placeLabel } from "@/lib/places";
+import { signInHref } from "@/lib/sign-in-href";
 import {
   placeFilterKey,
   type BoardPlaces,
@@ -17,6 +18,7 @@ export const SCOPE_LABELS: Record<Scope, string> = {
 };
 
 const fmt = new Intl.NumberFormat("en-US");
+const SETTINGS_HREF = "/dashboard/settings#settings-leaderboard";
 
 type Option = { filter: PlaceFilter; label: string; count: number };
 
@@ -101,11 +103,14 @@ export function PlacePicker({
   places,
   hrefFor,
   signedIn,
+  returnTo,
 }: {
   scope: Exclude<Scope, "world">;
   places: BoardPlaces;
   hrefFor: (filter: PlaceFilter) => string;
   signedIn: boolean;
+  /** This picker's address, to come back to after signing in. */
+  returnTo: string;
 }) {
   const options = scopeOptions(scope, places);
   const noun = SCOPE_LABELS[scope].toLowerCase();
@@ -116,7 +121,14 @@ export function PlacePicker({
         <div className="lb-notice">
           <h2 className="nd-h2">No {noun} boards yet</h2>
           <p>
-            Players add their {noun} in Settings, and its board shows up here.
+            Players add their {noun} in{" "}
+            <Link
+              href={signedIn ? SETTINGS_HREF : signInHref(SETTINGS_HREF)}
+              className="nd-link"
+            >
+              Settings
+            </Link>
+            , and its board shows up here.
           </p>
         </div>
       ) : (
@@ -141,18 +153,28 @@ export function PlacePicker({
           ))}
         </ul>
       )}
-      {signedIn && (
+      {signedIn ? (
         <p className="lb-foot">
           <span>
             Not listed?{" "}
-            <Link
-              href="/dashboard/settings#settings-leaderboard"
-              className="nd-link"
-            >
+            <Link href={SETTINGS_HREF} className="nd-link">
               Add your {noun} in Settings
             </Link>
           </span>
         </p>
+      ) : (
+        <div className="lb-invite !mt-8">
+          <div>
+            <h2 className="nd-h3">Play for your {noun}</h2>
+            <p>
+              You join its board if your GitHub profile lists{" "}
+              {scope === "college" ? "your college" : "a location"}.
+            </p>
+          </div>
+          <Link href={signInHref(returnTo)} rel="nofollow" className="nd-btn">
+            Sign in with GitHub
+          </Link>
+        </div>
       )}
     </section>
   );

@@ -53,7 +53,9 @@ describe("dropping a player onto the pyramid", () => {
   it("offers the rank to people who haven't joined", async () => {
     answer({ ...preview, member: false, rank: null });
     drop("OctoCat");
-    const link = await screen.findByRole("link", { name: "Claim your rank" });
+    const link = await screen.findByRole("link", {
+      name: "Join free with GitHub",
+    });
     expect(link.getAttribute("href")).toBe("/claim?login=octocat");
   });
 

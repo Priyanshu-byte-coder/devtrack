@@ -41,8 +41,15 @@ test("guests see who won and sign in for the other rounds", async ({
     page.getByRole("link", { name: "Sign in to see all 8 rounds" })
   ).toHaveAttribute(
     "href",
-    "/auth/signin?callbackUrl=%2Fcompare%2Fplaywright-user-vs-playwright-guest"
+    "/auth/signin?callbackUrl=%2Fcompare%2Fplaywright-user-vs-playwright-guest%23rounds-heading"
   );
+  // They're dared to take on the winner, with only their own name to add.
+  await expect(
+    page.getByRole("heading", { name: "Think you can beat @playwright-user?" })
+  ).toBeVisible();
+  const form = page.getByRole("form", { name: "Start a duel" });
+  await expect(form.getByLabel("Player 1")).toHaveValue("");
+  await expect(form.getByLabel("Player 2")).toHaveValue("playwright-user");
   // The locked numbers aren't on the page at all, not just covered up.
   expect(await response.text()).not.toContain("Pull requests: @");
 });
@@ -74,6 +81,23 @@ test("a duel scores two developers round by round", async ({
     "href",
     /^(?:https?:\/\/)?(?:www\.)?x\.com\/intent\/tweet(?:\?.*)?$/
   );
+});
+
+test("a duel's own player gets a rematch, and /compare knows who they are", async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, baseURL);
+  await page.goto("/compare/playwright-user-vs-playwright-guest");
+  await expect(page.getByRole("heading", { name: "Rematch" })).toBeVisible();
+
+  await page.goto("/compare?vs=octocat");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Challenge @octocat"
+  );
+  const form = page.getByRole("form", { name: "Start a duel" });
+  await expect(form.getByLabel("Player 1")).toHaveValue("playwright-user");
+  await expect(form.getByLabel("Player 2")).toHaveValue("octocat");
 });
 
 test("a duel with an unknown player is a no contest", async ({ page }) => {
@@ -114,10 +138,11 @@ test("GitHub profile links work when starting a duel and a rematch", async ({
     /\/compare\/playwright-user-vs-playwright-guest$/
   );
 
-  await expect(left).toHaveValue("playwright-user");
+  await expect(left).toHaveValue("");
+  await expect(right).toHaveValue("playwright-user");
   await left.fill("https://github.com/playwright-guest");
   await right.fill("https://github.com/playwright-user");
-  await form.getByRole("button", { name: "New duel" }).click();
+  await form.getByRole("button", { name: "Fight" }).click();
   await expect(page).toHaveURL(
     /\/compare\/playwright-guest-vs-playwright-user$/
   );

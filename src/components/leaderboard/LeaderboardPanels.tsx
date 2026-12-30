@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import Link from "@/components/Link";
 import DevLookup from "@/components/landing/arcade/DevLookup";
-import { SIGN_IN_HREF } from "@/components/landing/arcade/types";
 import type { Climber } from "@/lib/gamification/ranking";
+import { signInHref } from "@/lib/sign-in-href";
 
 const fmt = new Intl.NumberFormat("en-US");
 
@@ -70,14 +70,14 @@ export function Notice({
 }
 
 /** The Following view needs to know who you are. */
-export function FollowingSignIn() {
+export function FollowingSignIn({ returnTo }: { returnTo: string }) {
   return (
     <Notice
       title="See your circle"
       action={
-        <a href={SIGN_IN_HREF} className="nd-btn">
-          Press start
-        </a>
+        <Link href={signInHref(returnTo)} rel="nofollow" className="nd-btn">
+          Sign in with GitHub
+        </Link>
       }
     >
       Sign in with GitHub to see where the people you follow rank.
@@ -86,7 +86,7 @@ export function FollowingSignIn() {
 }
 
 /** For signed-out visitors: how to get on the board, or where someone would land. */
-export function JoinPanel() {
+export function JoinPanel({ returnTo }: { returnTo: string }) {
   return (
     <section aria-labelledby="join-heading" className="lb-join">
       <div>
@@ -94,12 +94,12 @@ export function JoinPanel() {
           Not on the board?
         </h2>
         <p>
-          Join in one click. Your rank, tier and XP come from the activity you
-          already have.
+          Join free with GitHub. Your rank, tier and XP come from the activity
+          you already have.
         </p>
-        <a href={SIGN_IN_HREF} className="nd-btn">
-          Press start
-        </a>
+        <Link href={signInHref(returnTo)} rel="nofollow" className="nd-btn">
+          Sign in with GitHub
+        </Link>
       </div>
       <DevLookup />
     </section>

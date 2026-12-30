@@ -11,6 +11,7 @@ import {
   moreRowClass,
 } from "@/components/leaderboard/bar";
 import { countryName, placeLabel } from "@/lib/places";
+import { signInHref } from "@/lib/sign-in-href";
 import {
   PLACE_KINDS,
   PLACE_MIN_PLAYERS,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/leaderboard-places";
 
 const fmt = new Intl.NumberFormat("en-US");
+const SETTINGS_HREF = "/dashboard/settings#settings-leaderboard";
 
 /** Places listed before the viewer's own is added after a gap. */
 const SHOWN_PLACES = 50;
@@ -133,6 +135,32 @@ function YourPlaceChips({
   );
 }
 
+/** For signed-out visitors: signing in puts them on their place's team. */
+function JoinPlaceCard({
+  kind,
+  returnTo,
+}: {
+  kind: PlaceKind;
+  returnTo: string;
+}) {
+  const noun = PLACE_KIND_LABELS[kind].one;
+  return (
+    <div className="lb-you__slab">
+      <div className="lb-you__copy">
+        <h2 className="nd-h3">Play for your {noun}</h2>
+        <p>
+          Its best {PLACE_TOP_PLAYERS} players carry it up this board. You join
+          its team if your GitHub profile lists{" "}
+          {kind === "college" ? "your college" : "a location"}.
+        </p>
+      </div>
+      <Link href={signInHref(returnTo)} rel="nofollow" className="nd-btn">
+        Sign in with GitHub
+      </Link>
+    </div>
+  );
+}
+
 /**
  * The viewer's own place: its rank, the gap to the place above, and how
  * many more of its players could count.
@@ -177,10 +205,7 @@ function YourPlaceCard({
           <h2 className="nd-h3">Play for your {noun}</h2>
           <p>Its best {PLACE_TOP_PLAYERS} players carry it up this board.</p>
         </div>
-        <Link
-          href="/dashboard/settings#settings-leaderboard"
-          className="nd-btn"
-        >
+        <Link href={SETTINGS_HREF} className="nd-btn">
           Add your {noun} in Settings
         </Link>
       </div>
@@ -288,24 +313,35 @@ export default function PlaceRankings({
 
   return (
     <div data-board={kind}>
-      {signedIn && (
-        <section aria-label={`Your ${kindLabel.one}`} className="lb-you">
-          <YourPlaceCard
-            kind={kind}
-            standings={standings}
-            mine={mine}
-            pending={pending}
-            unit={unit}
-            boardHref={boardHref}
-          />
-          <YourPlaceChips places={yours} kind={kind} hrefFor={kindHref} />
-        </section>
-      )}
+      <section aria-label={`Your ${kindLabel.one}`} className="lb-you">
+        {signedIn ? (
+          <>
+            <YourPlaceCard
+              kind={kind}
+              standings={standings}
+              mine={mine}
+              pending={pending}
+              unit={unit}
+              boardHref={boardHref}
+            />
+            <YourPlaceChips places={yours} kind={kind} hrefFor={kindHref} />
+          </>
+        ) : (
+          <JoinPlaceCard kind={kind} returnTo={kindHref(kind)} />
+        )}
+      </section>
 
       {standings.length === 0 && (
         <Notice title={`No ${kindLabel.many.toLowerCase()} ranked yet`}>
           A {kindLabel.one} is ranked once {PLACE_MIN_PLAYERS} of its players
-          add it in Settings. Add yours and bring a friend.
+          add it in{" "}
+          <Link
+            href={signedIn ? SETTINGS_HREF : signInHref(SETTINGS_HREF)}
+            className="nd-link"
+          >
+            Settings
+          </Link>
+          . Add yours and bring a friend.
         </Notice>
       )}
 

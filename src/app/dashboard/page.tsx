@@ -14,6 +14,7 @@ import {
 } from "@/components/dashboard/widgets";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "@/lib/server-session";
+import { signInHref } from "@/lib/sign-in-href";
 import { decode } from "next-auth/jwt";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -63,7 +64,7 @@ export default async function DashboardPage() {
   } else {
     session = await getServerSession(authOptions);
   }
-  if (!session) redirect("/");
+  if (!session) redirect(signInHref("/dashboard"));
 
   const githubId = (session as { githubId?: string }).githubId;
 

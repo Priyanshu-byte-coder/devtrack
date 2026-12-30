@@ -21,6 +21,11 @@
   text-align: center;
 }
 
+/* "Challenge", with the opponent's name on its own line. */
+.cmp-hero h1:has(.cmp-fit) {
+  width: 100%;
+}
+
 /* One line, as large as --len letters allow; under 22px it wraps instead. */
 .cmp-fit {
   display: block;
@@ -394,6 +399,11 @@
 }
 
 /* ── Rounds ── */
+/* Signing in from a duel comes back here: clear of the header. */
+#rounds-heading {
+  scroll-margin-top: 100px;
+}
+
 .cmp-rounds {
   display: grid;
   gap: 6px;

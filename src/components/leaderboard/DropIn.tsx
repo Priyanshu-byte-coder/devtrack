@@ -121,7 +121,7 @@ function Landed({ preview }: { preview: ScorePreview }) {
           rel="nofollow"
           className="lb-landed__claim"
         >
-          Claim your rank
+          Join free with GitHub
         </Link>
       )}
     </div>

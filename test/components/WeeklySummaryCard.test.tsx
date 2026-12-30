@@ -636,7 +636,8 @@ describe("WeeklySummaryCard", () => {
     expect(await screen.findByText("Commits")).toBeInTheDocument();
   });
 
-  it("handles token_expired error by presenting reconnect action", async () => {
+  it("reconnects an expired GitHub token and returns to the open page", async () => {
+    window.history.replaceState(null, "", "/dashboard/activity?range=30");
     fetchMock.mockReturnValue(reply(200, { error: "token_expired" }));
 
     renderWithIntl(<WeeklySummaryCard />);
@@ -657,9 +658,10 @@ describe("WeeklySummaryCard", () => {
     });
     await waitFor(() => {
       expect(signIn).toHaveBeenCalledWith("github", {
-        callbackUrl: "/dashboard",
+        callbackUrl: "/dashboard/activity?range=30",
       });
     });
+    window.history.replaceState(null, "", "/");
   });
 
   it("does not show a previous account's AI summary after switching accounts", async () => {

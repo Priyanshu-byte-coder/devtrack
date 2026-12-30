@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+/** Sign-in, returning to /dashboard. */
+const SIGN_IN_URL = /\/auth\/signin\?callbackUrl=%2Fdashboard$/;
+
 /**
  * Regression tests for the Playwright auth bypass vulnerability.
  *
@@ -13,13 +16,13 @@ import { expect, test } from "@playwright/test";
  * bypass relied on — can substitute for a real NextAuth session.
  */
 
-test("unauthenticated request to /dashboard redirects to landing page", async ({
+test("unauthenticated request to /dashboard redirects to the sign-in page", async ({
   page,
 }) => {
   await page.goto("/dashboard", { waitUntil: "load" });
-  await expect(page).toHaveURL(/\/$/, { timeout: 10_000 });
+  await expect(page).toHaveURL(SIGN_IN_URL, { timeout: 10_000 });
   await expect(
-    page.getByRole("link", { name: "Sign up with GitHub" }).first()
+    page.getByRole("button", { name: "Sign in with GitHub" })
   ).toBeVisible({ timeout: 5_000 });
 });
 
@@ -51,7 +54,7 @@ test("setting playwright-dashboard-auth=1 cookie does not bypass authentication"
   await page.goto("/dashboard", { waitUntil: "load" });
 
   // The cookie alone must never grant dashboard access.
-  await expect(page).toHaveURL(/\/$/, { timeout: 10_000 });
+  await expect(page).toHaveURL(SIGN_IN_URL, { timeout: 10_000 });
   await expect(
     page.getByRole("heading", { name: "Dashboard", exact: true })
   ).not.toBeVisible({ timeout: 5_000 });
@@ -85,5 +88,5 @@ test("multiple attacker-controlled cookies combined do not bypass authentication
   await page.goto("/dashboard", { waitUntil: "load" });
 
   // A forged session token must not be accepted.
-  await expect(page).toHaveURL(/\/$/, { timeout: 10_000 });
+  await expect(page).toHaveURL(SIGN_IN_URL, { timeout: 10_000 });
 });

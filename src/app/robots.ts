@@ -5,8 +5,7 @@ const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live";
 /**
  * Signed-in and per-visitor pages: nothing indexable, and each crawl is a
  * render billed as Active CPU. "/dashboard" has no trailing slash so the
- * bare URL, which the footer links to and which redirects signed-out
- * visitors to the home page, is covered too. /claim and ?vs= duels sit
+ * bare URL, which sends signed-out visitors to sign in, is covered too. /claim and ?vs= duels sit
  * behind a link on every profile; crawling them rendered a page per
  * profile for nothing indexable.
  */
