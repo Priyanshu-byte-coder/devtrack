@@ -1036,7 +1036,7 @@ body:has(.app-shell) .site-footer {
 
 @media (max-width: 767px) {
   .buddy-dock[data-solid] {
-    --bit: 76px;
+    --bit: 66px;
   }
 }
 
