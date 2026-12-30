@@ -190,6 +190,40 @@ describe("GET /api/badge/commits", () => {
     expect(await res.text()).toBe(goodSvg);
   });
 
+  // What GitHub answers when the search times out, or for a deleted login.
+  const incompleteCount = () =>
+    Response.json({ total_count: 277883728, incomplete_results: true });
+
+  it("serves the last good badge, and keeps it, when the commit count is incomplete", async () => {
+    vi.mocked(githubRequest).mockResolvedValueOnce(
+      Response.json({ total_count: 42, incomplete_results: false })
+    );
+    const goodSvg = await (await GET(makeRequest("user=octocat"))).text();
+    expect(goodSvg).toContain("42");
+
+    vi.mocked(githubRequest).mockResolvedValueOnce(incompleteCount());
+    const res = await GET(makeRequest("user=octocat"));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-devtrack-badge")).toBe("stale");
+    expect(res.headers.get("cache-control")).toBe(
+      "public, max-age=60, s-maxage=60"
+    );
+    expect(await res.text()).toBe(goodSvg);
+    expect([...redisStore.values()]).toEqual([goodSvg]);
+  });
+
+  it("falls back like a rate limit, saving nothing, when the count is incomplete and no earlier badge exists", async () => {
+    vi.mocked(githubRequest).mockResolvedValue(incompleteCount());
+
+    const res = await GET(makeRequest("user=octocat"));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-devtrack-badge")).toBe("rate-limited");
+    expect(await res.text()).toContain("too many requests");
+    expect(redisStore.size).toBe(0);
+  });
+
   it("does not serve the last good badge after visibility is disabled", async () => {
     redisStore.set("badge:last-good:v1:commits:octocat", "<svg>42</svg>");
     vi.mocked(isPublicBadgeWidgetEnabled).mockResolvedValue(false);

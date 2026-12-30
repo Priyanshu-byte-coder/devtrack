@@ -157,7 +157,7 @@ export async function GET(req: NextRequest) {
   let lockKey: string | null = null;
   let lockToken: string | null = null;
 
-  if (!bypass) {
+  if (!bypass && !hasPlaceFilter(place)) {
     const cached = await cacheGet<LeaderboardPayload>(cacheKey);
     if (cached && isFresh(cached)) {
       return NextResponse.json(cached, {

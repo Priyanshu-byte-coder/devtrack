@@ -54,6 +54,7 @@ function createMockSupabaseChain({
     userId?: string;
   }> = [];
 
+  const updateOr = vi.fn().mockReturnThis();
   const updateEqUserId = vi
     .fn()
     .mockImplementation((_column: string, val: string) => {
@@ -63,6 +64,7 @@ function createMockSupabaseChain({
         eq: vi.fn().mockReturnThis(),
         is: vi.fn().mockReturnThis(),
         lt: vi.fn().mockReturnThis(),
+        or: updateOr,
         select: vi.fn().mockResolvedValue({
           data: updateError ? null : [{ id: current?.id }],
           error: updateError,
@@ -116,7 +118,7 @@ function createMockSupabaseChain({
     };
   });
 
-  return { selectChain, updateFn, updateEqId, updateEqUserId, updatePayloads };
+  return { selectChain, updateFn, updateEqId, updateEqUserId, updateOr, updatePayloads };
 }
 
 function mockGitHubSearchResponse(
@@ -907,6 +909,7 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
           eq: vi.fn().mockImplementation(() => ({
             eq: vi.fn().mockReturnThis(),
             is: vi.fn().mockReturnThis(),
+            or: vi.fn().mockReturnThis(),
             select: vi.fn().mockImplementation(() => {
               callCount++;
               return Promise.resolve({
@@ -1013,6 +1016,7 @@ describe("syncGoalsForUser period rollover", () => {
             filters.push([key, value]);
             return query;
           },
+          or: () => query,
           lt: (key: string, value: unknown) => {
             filters.push([key, { lt: value }]);
             return query;
@@ -1049,5 +1053,116 @@ describe("syncGoalsForUser period rollover", () => {
       vi.restoreAllMocks();
       mocks.dispatchToAllWebhooks.mockClear();
     }
+  });
+});
+
+describe("same-period sync ordering", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("rejects an older response after a newer sync has saved", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-20T12:00:00Z"));
+    let row = {
+      id: "goal", unit: "commits", repo: null,
+      period_start: "2026-05-18T00:00:00.000Z", recurrence: "weekly",
+      created_at: null, target: 10, current: 0,
+      last_synced_at: null as string | null,
+    };
+    mocks.supabaseAdmin.from.mockImplementation(() => {
+      const read = {
+        select: () => read, eq: () => read,
+        limit: async () => ({ data: [{ ...row }], error: null }),
+      };
+      return {
+        ...read,
+        update: (payload: Partial<typeof row>) => {
+          let cutoff: string | null = null;
+          let maxCurrent = Infinity;
+          const write = {
+            eq: () => write, is: () => write,
+            or: (filter: string) => { cutoff = filter.split("lt.")[1]; return write; },
+            lt: (_: string, value: number) => { maxCurrent = value; return write; },
+            select: async () => {
+              if (
+                (cutoff !== null && row.last_synced_at && row.last_synced_at >= cutoff) ||
+                row.current >= maxCurrent
+              )
+                return { data: [], error: null };
+              row = { ...row, ...payload };
+              return { data: [{ id: row.id }], error: null };
+            },
+          };
+          return write;
+        },
+      };
+    });
+    let release!: (value: ReturnType<typeof mockGitHubSearchResponse>) => void;
+    mocks.githubRequest.mockReset()
+      .mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }))
+      .mockResolvedValueOnce(mockGitHubSearchResponse(12));
+    const older = syncGoalsForUser("user", "octocat", "token");
+    await vi.waitFor(() => expect(mocks.githubRequest).toHaveBeenCalledTimes(1));
+    vi.setSystemTime(new Date("2026-05-20T12:01:00Z"));
+    expect(await syncGoalsForUser("user", "octocat", "token")).toEqual({ updated: 1 });
+    release(mockGitHubSearchResponse(3));
+    expect(await older).toEqual({ updated: 0 });
+    expect(row.current).toBe(12);
+    expect(row.last_synced_at).toBe("2026-05-20T12:01:00.000Z");
+  });
+});
+
+describe("goal scope edits during sync", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    { repo: "owner/new" },
+    { repo: null },
+    { unit: "prs" },
+    { target: 30 },
+    { recurrence: "monthly" },
+  ])("discards a count when the scope changes to %o", async (change) => {
+    let row = {
+      id: "g", unit: "commits", repo: "owner/old" as string | null,
+      recurrence: "none", period_start: "2026-01-01T00:00:00Z",
+      created_at: "2026-01-01T00:00:00Z", target: 10, current: 0,
+      last_synced_at: null as string | null,
+    };
+    mocks.dispatchToAllWebhooks.mockClear();
+    mocks.supabaseAdmin.from.mockImplementation(() => ({
+      select: () => ({ eq: () => ({ limit: async () => ({ data: [{ ...row }], error: null }) }) }),
+      update: (payload: Partial<typeof row>) => {
+        const filters: Array<[string, unknown]> = [];
+        const q = {
+          eq: (key: string, value: unknown) => { filters.push([key, value]); return q; },
+          is: (key: string, value: unknown) => { filters.push([key, value]); return q; },
+          or: () => q, lt: () => q,
+          select: async () => {
+            const matches = filters.every(([key, value]) =>
+              key === "user_id" || row[key as keyof typeof row] === value
+            );
+            if (matches) row = { ...row, ...payload };
+            return { data: matches ? [{ id: row.id }] : [], error: null };
+          },
+        };
+        return q;
+      },
+    }));
+    let release!: (value: ReturnType<typeof mockGitHubSearchResponse>) => void;
+    let started!: () => void;
+    const beginning = new Promise<void>((resolve) => { started = resolve; });
+    mocks.githubRequest.mockReset().mockImplementationOnce(() => {
+      started();
+      return new Promise((resolve) => { release = resolve; });
+    });
+    const sync = syncGoalsForUser("user", "octocat", "token");
+    await beginning;
+    row = { ...row, ...change, current: 0, last_synced_at: null };
+    release(mockGitHubSearchResponse(20));
+    expect(await sync).toEqual({ updated: 0 });
+    expect(row.current).toBe(0);
+    expect(mocks.dispatchToAllWebhooks).not.toHaveBeenCalled();
   });
 });

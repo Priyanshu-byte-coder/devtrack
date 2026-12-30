@@ -5,6 +5,7 @@ import {
   buildTutorMessages,
   FALLBACK_QUESTIONS,
   isTutorAction,
+  listSourceFiles,
   parseGitHubRepoUrl,
   parseInterviewQuestions,
   parseInterviewQuestionsStrict,
@@ -268,7 +269,12 @@ describe("grounded context in buildRepoContext", () => {
 
 describe("selectKeyFiles", () => {
   it("selects JS and TS modules while skipping declarations and minified bundles", () => {
-    const sources = ["src/main.mjs", "src/util.cjs", "src/db.mts", "server.cts"];
+    const sources = [
+      "src/main.mjs",
+      "src/util.cjs",
+      "src/db.mts",
+      "server.cts",
+    ];
     const paths = [
       "src/types.d.mts",
       "src/types.d.cts",
@@ -358,6 +364,71 @@ describe("selectKeyFiles", () => {
     ]);
 
     expect(picked).toEqual(["src/user.dart", "Form1.cs"]);
+  });
+
+  it("reads hand-written code before tests, translations and very large files", () => {
+    const picked = selectKeyFiles([
+      { path: "app/src/test/java/acme/CartTest.java", size: 90000 },
+      { path: "internal/cart/cart_test.go", size: 80000 },
+      { path: "web/locales/ru.ts", size: 95000 },
+      { path: "web/static/assets/index-DrSzx.js", size: 797000 },
+      { path: "app/src/main/java/acme/Cart.java", size: 4000 },
+      { path: "internal/cart/cart.go", size: 3000 },
+      { path: "web/contest/latest.ts", size: 2000 },
+    ]);
+
+    expect(picked).toEqual([
+      "app/src/main/java/acme/Cart.java",
+      "internal/cart/cart.go",
+      "web/contest/latest.ts",
+      "web/static/assets/index-DrSzx.js",
+      "web/locales/ru.ts",
+    ]);
+  });
+
+  it.each([
+    "lib/models/user.freezed.dart",
+    "app/src/Strings.g.kt",
+    "api/cart.pb.go",
+    "api/cart_pb2_grpc.py",
+    "lib/cart_services_pb.rb",
+    "web/routeTree.gen.ts",
+    "public/build/assets/app.js",
+  ])("skips generated file %s", (generated) => {
+    const picked = selectKeyFiles([
+      { path: generated, size: 9000 },
+      { path: "lib/cart.rb", size: 100 },
+    ]);
+
+    expect(picked).toEqual(["lib/cart.rb"]);
+  });
+});
+
+describe("listSourceFiles", () => {
+  it("lists hand-written source files, those in src/ and larger ones first", () => {
+    expect(
+      listSourceFiles([
+        { path: "package.json", size: 800 },
+        { path: "README.md", size: 5000 },
+        { path: "server/app.py", size: 900 },
+        { path: "src/small.ts", size: 100 },
+        { path: "src/big.ts", size: 3000 },
+        { path: "src/big.test.ts", size: 4000 },
+        { path: "src/locales/hi.ts", size: 4000 },
+        { path: "src/data.ts", size: 200_000 },
+        { path: "node_modules/react/index.js", size: 700 },
+      ])
+    ).toEqual(["src/big.ts", "src/small.ts", "server/app.py"]);
+  });
+
+  it("keeps the stored list short in a very large project", () => {
+    const tree = Array.from({ length: 501 }, (_, i) => ({
+      path: `src/file-${i}.ts`,
+      size: 1000 - i,
+    }));
+    const listed = listSourceFiles(tree);
+    expect(listed).toHaveLength(500);
+    expect(listed).not.toContain("src/file-500.ts");
   });
 });
 
@@ -484,8 +555,8 @@ describe("parseInterviewQuestionsStrict", () => {
 });
 
 describe("buildRepoSpecificFallbackQuestions", () => {
-  it("names the repo and its real tech, never the generic list", () => {
-    const questions = buildRepoSpecificFallbackQuestions(
+  it("names the repo and its real tech, never the generic list", async () => {
+    const questions = await buildRepoSpecificFallbackQuestions(
       "Agent Approval Gateway",
       ["TypeScript", "Python"],
       "src/gateway.ts"
@@ -508,8 +579,35 @@ describe("buildRepoSpecificFallbackQuestions", () => {
     ]);
   });
 
-  it("still names the repo when no tech stack is known", () => {
-    const questions = buildRepoSpecificFallbackQuestions("demo", []);
+  it.each([
+    ["es", "este proyecto", " y "],
+    ["hi", "यह प्रोजेक्ट", " और "],
+    ["pt-BR", "este projeto", " e "],
+  ] as const)(
+    "handles missing metadata and preserves identifiers in %s",
+    async (locale, project, joiner) => {
+      const missing = await buildRepoSpecificFallbackQuestions(
+        "",
+        [],
+        undefined,
+        locale
+      );
+      for (const question of Object.values(missing).flat()) {
+        expect(question).toContain(project);
+      }
+      const questions = await buildRepoSpecificFallbackQuestions(
+        "repo-1",
+        ["C++", "C#"],
+        "src/{id}/index.ts",
+        locale
+      );
+      expect(questions.medium[0]).toContain("src/{id}/index.ts");
+      expect(questions.medium[1]).toContain(`C++${joiner}C#`);
+    }
+  );
+
+  it("still names the repo when no tech stack is known", async () => {
+    const questions = await buildRepoSpecificFallbackQuestions("demo", []);
     const all = [...questions.easy, ...questions.medium, ...questions.advanced];
     expect(all).toHaveLength(9);
     for (const q of all) {

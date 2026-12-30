@@ -73,10 +73,11 @@ export function readGroqText(data: unknown, feature: string): string {
 }
 
 /**
- * Drops an unfinished last sentence. A sentence ends at `.`, `!`, `?`, or
- * Devanagari danda (`।`, `॥`) (optionally followed by closing quotes or
- * brackets) before whitespace or the end of the text, so a decimal such as
- * "1.6" doesn't end one.
+ * Drops an unfinished last sentence. A sentence ends at `.`, `!`, `?`,
+ * Devanagari danda (`।`, `॥`), or an ellipsis (`…`) (optionally followed by
+ * closing quotes or brackets) before whitespace or the end of the text. A
+ * decimal such as "1.6" and the full stop in common abbreviations (e.g.
+ * `e.g.`, `i.e.`, `Dr.`) do not end a sentence.
  *
  * Markdown replies also end blocks without a full stop: a heading, list item
  * or table row is complete once its line ends, and so is any line followed
@@ -115,6 +116,7 @@ export function keepCompleteSentences(text: string): string {
     }
 
     for (const match of line.matchAll(SENTENCE_END)) {
+      if (isAbbreviationEnd(line, match.index)) continue;
       end = offset + match.index + match[0].length;
     }
 
@@ -134,13 +136,25 @@ export function keepCompleteSentences(text: string): string {
 
 const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
 
-const SENTENCE_END = /[.!?।॥]["'”’)\]]*(?=\s|$)/g;
+const SENTENCE_END = /[.!?।॥…]["'”’)\]]*(?=\s|$)/g;
 
 /** A markdown heading, list item or table row. */
 const BLOCK_LINE = /^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)/;
 
 /** A blank line, a heading, or a list marker with no item text after it. */
 const DANGLING_LINE = /^\s*(?:#{1,6}\s.*|[-*+]|\d+[.)])?\s*$/;
+
+/** True when a period closes a common abbreviation, not a sentence. */
+function isAbbreviationEnd(line: string, index: number): boolean {
+  if (line[index] !== ".") return false;
+  const before = line.slice(0, index);
+  // e.g. / i.e. — the matched dot is the second one (after g/e).
+  if (/[Ee]\.[Gg]$/.test(before) || /[Ii]\.[Ee]$/.test(before)) return true;
+  const word = before.match(/([A-Za-z]+)$/)?.[1];
+  if (!word) return false;
+  if (/^(?:Mr|Mrs|Ms|Dr)$/.test(word)) return true;
+  return /^(?:vs|cf|approx|incl)$/i.test(word);
+}
 
 /** Remove trailing headings, bare list markers and blank lines. */
 function tidyCutOff(kept: string): string {

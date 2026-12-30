@@ -26,6 +26,7 @@ import {
   type ResumePrompts,
 } from "@/lib/cv/cv-prompts";
 import {
+  buildBulletGroundingFacts,
   buildGroundingFacts,
   buildProjectGroundingFacts,
   findUngroundedClaims,
@@ -303,9 +304,15 @@ function validateBulletPoints(
     const resolvedRepo = repository.trim()
       ? resolveRepo(classification, repository)
       : null;
+    const bulletFacts = buildBulletGroundingFacts(
+      candidate.text,
+      resolvedRepo,
+      facts,
+      classification.repositoryAnalyses.length
+    );
 
     if (
-      !isGrounded(candidate.text, facts, "bullet") ||
+      !isGrounded(candidate.text, bulletFacts, "bullet") ||
       !isQualitativelyGrounded(
         candidate.text,
         qualitativeFacts,
@@ -472,7 +479,7 @@ function fallbackBulletPoints(
 
     if (prs > 0) {
       bullets.push({
-        text: `Contributed ${prs} merged pull request${prs > 1 ? "s" : ""} to ${repo.name}${adds > 0 ? `, adding ${adds.toLocaleString()} lines` : ""}${langs ? ` in ${langs}` : ""}.`,
+        text: `Contributed ${prs} merged pull request${prs > 1 ? "s" : ""} to ${repo.name}${adds > 0 ? `, adding ${repo.partialLines ? "at least " : ""}${adds.toLocaleString()} lines` : ""}${langs ? ` in ${langs}` : ""}.`,
         repository: repo.name,
         confidence: 90,
         technologies: repo.languages.slice(0, 3),
@@ -533,7 +540,7 @@ function fallbackProjectDescriptions(
             ? `${count(repo.prsMerged, "pull request")} merged`
             : null,
           repo.totalAdditions > 0
-            ? `${repo.totalAdditions.toLocaleString()} lines added`
+            ? `${repo.partialLines ? "At least " : ""}${repo.totalAdditions.toLocaleString()} lines added`
             : null,
           repo.topics.length > 0
             ? `Topics: ${repo.topics.slice(0, 4).join(", ")}`

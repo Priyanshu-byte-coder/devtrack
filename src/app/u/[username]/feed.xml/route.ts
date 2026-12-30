@@ -20,6 +20,7 @@ function escapeXml(str: string): string {
 function buildAtomFeed(
   username: string,
   items: Array<{
+    id: string;
     title: string;
     url: string;
     summary: string;
@@ -36,7 +37,7 @@ function buildAtomFeed(
   <entry>
     <title>${escapeXml(item.title)}</title>
     <link href="${escapeXml(item.url)}" />
-    <id>${escapeXml(item.url)}</id>
+    <id>${escapeXml(item.id)}</id>
     <published>${item.published}</published>
     <updated>${item.published}</updated>
     <summary>${escapeXml(item.summary)}</summary>
@@ -95,6 +96,8 @@ export async function GET(
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .slice(0, 20)
       .map((item) => ({
+        // Multiple events can link to the same repository.
+        id: `${SITE_URL}/github-events/${encodeURIComponent(item.id)}`,
         title: item.title,
         url: item.url,
         summary: `${item.title} — ${item.repo}`,

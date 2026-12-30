@@ -17,7 +17,8 @@
  *    loading the entire user table into memory and hitting Vercel timeout
  *    limits on large deployments.
  * 3. Skip users whose last digest was sent within the past 6 days
- *    (idempotency guard prevents duplicate sends on re-runs), then claim the
+ *    (idempotency guard prevents duplicate sends on re-runs) and users the
+ *    weekly board shows did nothing this week, then claim the
  *    user by moving last_digest_sent_at in one conditional update, so two
  *    overlapping runs never both send. A send that does not go out gives the
  *    claim back.
@@ -28,7 +29,8 @@
  * 7. Within each page, process users in bounded parallel sub-batches
  *    (BATCH_SIZE = 5) via Promise.allSettled so one failure never blocks
  *    the rest.
- * 8. Return { totalUsersProcessed, emailsSent, emailsFailed, skippedCount, errors }.
+ * 8. Return { totalUsersProcessed, emailsSent, emailsFailed, skippedCount,
+ *    skippedInactive, errors }.
  *
  * Backward-compatible contract:
  *   • `message: "No users opted in"` when zero opted-in rows exist.
@@ -44,6 +46,7 @@ import {
 } from "@/lib/weekly-digest";
 import type { DigestBoardEntry } from "@/lib/weekly-digest";
 import { savedLeaderboard } from "@/lib/leaderboard";
+import { leaderboardWeekLabel } from "@/lib/leaderboard-period";
 import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
 import { buildDigestHtml, buildDigestText } from "@/lib/digest-email";
 import { validateCronRequest } from "@/lib/cron-auth";
@@ -99,17 +102,19 @@ type SendResult = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function currentWeekLabel(): string {
-  const now = new Date();
-  const dayOfWeek = now.getDay();
-  const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + daysToMonday);
-  return monday.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+/**
+ * True when the weekly board shows no commits, no pull requests and no active
+ * days for this member. An email that would only say "0 commits" is skipped:
+ * it reads like spam and uses up the daily send limit that active members
+ * need. Nothing is claimed, so a member who becomes active later in the week
+ * gets their digest on a later run. Members missing from the board are never
+ * treated as inactive; their week is unknown.
+ */
+function isInactiveWeek(entry: DigestBoardEntry | undefined): boolean {
+  if (!entry) return false;
+  return (
+    entry.commits === 0 && entry.prs === 0 && (entry.activeDays ?? 0) === 0
+  );
 }
 
 /**
@@ -352,7 +357,12 @@ async function processUser(
   boardEntry: DigestBoardEntry | undefined,
   place?: { rank: number; players: number }
 ): Promise<{
-  status: "sent" | "failed" | "skipped_cooldown" | "skipped_unconfigured";
+  status:
+    | "sent"
+    | "failed"
+    | "skipped_cooldown"
+    | "skipped_inactive"
+    | "skipped_unconfigured";
   error?: string;
 }> {
   // ── Cooldown guard ────────────────────────────────────────────────────────
@@ -362,6 +372,9 @@ async function processUser(
       return { status: "skipped_cooldown" };
     }
   }
+
+  // ── Inactive week ─────────────────────────────────────────────────────────
+  if (isInactiveWeek(boardEntry)) return { status: "skipped_inactive" };
 
   // ── Claim ─────────────────────────────────────────────────────────────────
   // A user without an id can't be claimed (or recorded), as before.
@@ -430,7 +443,7 @@ export async function GET(request: Request) {
       });
     }
 
-    const weekLabel = currentWeekLabel();
+    const weekLabel = leaderboardWeekLabel();
     const githubToken = process.env.GITHUB_TOKEN || undefined;
 
     // One read of the saved weekly board covers every user's numbers. Never
@@ -455,6 +468,7 @@ export async function GET(request: Request) {
     let emailsSent = 0;
     let emailsFailed = 0;
     let skippedCount = 0;
+    let skippedInactive = 0;
     let skippedUnconfigured = 0;
     let limitReached = false;
     let timeBudgetReached = false;
@@ -539,6 +553,8 @@ export async function GET(request: Request) {
               });
             } else if (status === "skipped_cooldown") {
               skippedCount++;
+            } else if (status === "skipped_inactive") {
+              skippedInactive++;
             } else if (status === "skipped_unconfigured") {
               // No mailer configured. Not a success and not a failure, but it
               // must be counted or the outcome vanishes from the response.
@@ -558,7 +574,7 @@ export async function GET(request: Request) {
     }
 
     console.log(
-      `[weekly-digest] done — processed:${totalUsersProcessed} sent:${emailsSent} failed:${emailsFailed} skipped:${skippedCount} unconfigured:${skippedUnconfigured} limitReached:${limitReached}`
+      `[weekly-digest] done — processed:${totalUsersProcessed} sent:${emailsSent} failed:${emailsFailed} skipped:${skippedCount} inactive:${skippedInactive} unconfigured:${skippedUnconfigured} limitReached:${limitReached}`
     );
 
     return NextResponse.json({
@@ -567,6 +583,7 @@ export async function GET(request: Request) {
       emailsSent,
       emailsFailed,
       skippedCount,
+      skippedInactive,
       skippedUnconfigured,
       sentInLastDay: sentBefore + emailsSent,
       limitReached,
