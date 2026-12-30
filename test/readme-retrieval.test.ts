@@ -232,6 +232,19 @@ describe("tokenize", () => {
       "lib",
     ]);
   });
+
+  it("splits an acronym from the word that follows it", () => {
+    expect(tokenize("XMLParser CSVReader")).toEqual([
+      "xml",
+      "parser",
+      "csv",
+      "reader",
+    ]);
+  });
+
+  it("keeps plural acronyms and OAuth intact", () => {
+    expect(tokenize("APIs URLs OAuth")).toEqual(["api", "url", "oauth"]);
+  });
 });
 
 describe("scoreSections", () => {

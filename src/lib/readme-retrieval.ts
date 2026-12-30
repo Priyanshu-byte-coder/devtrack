@@ -231,6 +231,8 @@ export function tokenize(text: string): string[] {
       // emoji before a word ("⚡️Quick") does not stick to it.
       .replace(/[\uFE0E\uFE0F\u20E3]/g, "")
       .replace(/([a-z])([A-Z])/g, "$1 $2")
+      // Split XML|Parser after at least two capitals, leaving OAuth and APIs intact.
+      .replace(/([A-Z]{2})([A-Z](?!s\b)[a-z])/g, "$1 $2")
       .toLowerCase()
       // Match C++ and C# before a plain word would consume just the "c".
       .match(/c(?:\+\+|#)|[\p{L}\p{M}\p{N}]+/gu)
