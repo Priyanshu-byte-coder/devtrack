@@ -215,6 +215,17 @@ export async function GET(request: Request) {
     );
   }
 
+  // Give the hourly unit back when no report is generated, so users are
+  // not locked out by requests that consumed no AI quota.
+  const refundRateLimitSlot = async () => {
+    if (usesUpstash)
+      await upstashRateLimitRefund({
+        key: rateLimitKey,
+        windowSeconds: PERSONALITY_WINDOW_SECONDS,
+      });
+    else memoryLimiter.refund(rateLimitKey);
+  };
+
   let loaded: Awaited<ReturnType<typeof loadInsightMetrics>>;
   try {
     loaded = await loadInsightMetrics(request, { timeZone });
@@ -234,12 +245,7 @@ export async function GET(request: Request) {
     // hourly unit back. Answers about the request itself (400, 401, 404) and
     // GitHub's own 429 keep it, so retrying them stays rate limited.
     if (status === 503) {
-      if (usesUpstash)
-        await upstashRateLimitRefund({
-          key: rateLimitKey,
-          windowSeconds: PERSONALITY_WINDOW_SECONDS,
-        });
-      else memoryLimiter.refund(rateLimitKey);
+      await refundRateLimitSlot();
     }
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
@@ -308,6 +314,11 @@ export async function GET(request: Request) {
   // report describes a "Steady Builder" who hasn't committed. Say so instead,
   // before spending AI quota or storing a report.
   if (!hasEnoughActivityForPersonality(metrics)) {
+    // No AI report is generated or cached, so refund the rate-limit slot
+    // (same as the 503 path above). Otherwise 5 insufficient-activity
+    // requests would lock the user out for the hour even after their
+    // activity qualifies.
+    await refundRateLimitSlot();
     return NextResponse.json({
       data: null,
       insufficientActivity: true,

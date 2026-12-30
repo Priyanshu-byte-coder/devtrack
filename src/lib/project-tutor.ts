@@ -1,4 +1,7 @@
-import type { AppLocale } from "@/i18n/config";
+import type en from "../../messages/en.json";
+import { createTranslator } from "next-intl";
+import { getMessagesForLocale } from "@/i18n/messages";
+import { defaultLocale, type AppLocale } from "@/i18n/config";
 import { aiLanguageInstruction } from "@/lib/ai-language";
 
 /**
@@ -12,7 +15,7 @@ import { aiLanguageInstruction } from "@/lib/ai-language";
  * obey, and stop that text from closing the block early.
  */
 
-import { extractJson } from "@/lib/llm-json";
+import { extractValidatedObject } from "@/lib/llm-json";
 import {
   selectReadmeExcerpt,
   selectReadmeOverview,
@@ -424,11 +427,6 @@ export const FALLBACK_QUESTIONS: InterviewQuestions = {
   ],
 };
 
-function parseQuestionObject(raw: string): Record<string, unknown> | null {
-  if (typeof raw !== "string" || !raw.trim()) return null;
-  return extractJson<Record<string, unknown>>(raw, { expect: "object" });
-}
-
 /**
  * Parses the model's interview-question JSON. Models sometimes wrap JSON in
  * prose or code fences, or return the wrong shape; anything that is not three
@@ -436,19 +434,23 @@ function parseQuestionObject(raw: string): Record<string, unknown> | null {
  * receives data it cannot render.
  */
 export function parseInterviewQuestions(raw: string): InterviewQuestions {
-  const record = parseQuestionObject(raw);
-  if (!record) return FALLBACK_QUESTIONS;
+  if (typeof raw !== "string") return FALLBACK_QUESTIONS;
+  return extractValidatedObject(raw, validateQuestions) ?? FALLBACK_QUESTIONS;
+}
 
+function validateQuestions(
+  record: Record<string, unknown>
+): InterviewQuestions | null {
   const result = {} as InterviewQuestions;
   for (const level of ["easy", "medium", "advanced"] as const) {
     const list = record[level];
-    if (!Array.isArray(list)) return FALLBACK_QUESTIONS;
+    if (!Array.isArray(list)) return null;
     const questions = list
       .filter((q): q is string => typeof q === "string")
       .map((q) => q.trim().slice(0, MAX_QUESTION_TEXT_CHARS))
       .filter(Boolean)
       .slice(0, MAX_QUESTIONS_PER_LEVEL);
-    if (questions.length === 0) return FALLBACK_QUESTIONS;
+    if (questions.length === 0) return null;
     result[level] = questions;
   }
   return result;
@@ -580,9 +582,13 @@ export function listSourceFiles(
 export function parseInterviewQuestionsStrict(
   raw: string
 ): InterviewQuestions | null {
-  const record = parseQuestionObject(raw);
-  if (!record) return null;
+  if (typeof raw !== "string") return null;
+  return extractValidatedObject(raw, validateStrictQuestions);
+}
 
+function validateStrictQuestions(
+  record: Record<string, unknown>
+): InterviewQuestions | null {
   const keys = Object.keys(record);
   if (
     keys.length !== 3 ||
@@ -620,45 +626,38 @@ export function parseInterviewQuestionsStrict(
  * the generic FALLBACK_QUESTIONS list. When even the tech stack is
  * unknown, the questions still name the repo and stay honest about that.
  */
-export function buildRepoSpecificFallbackQuestions(
+export async function buildRepoSpecificFallbackQuestions(
   repoName: string,
   techStack: string[],
-  topFile?: string
-): InterviewQuestions {
-  const name = repoName || "this project";
-  const tech = techStack.filter(Boolean);
-  const primaryTech = tech[0] ?? null;
-  const secondaryTech = tech[1] ?? null;
-
-  const techPhrase = primaryTech
-    ? `${primaryTech}${secondaryTech ? ` and ${secondaryTech}` : ""}`
-    : null;
-
+  topFile?: string,
+  locale: AppLocale = defaultLocale
+): Promise<InterviewQuestions> {
+  const t = createTranslator({
+    locale,
+    messages: (await getMessagesForLocale(locale)) as Pick<
+      typeof en,
+      "projectTutor"
+    >,
+    namespace: "projectTutor.fallbackQuestions",
+  });
+  const name = repoName || t("project");
+  const [tech, second] = techStack.filter(Boolean);
+  const stack = second ? t("pair", { tech, second }) : tech;
   return {
     easy: [
-      `What does ${name} do, and what problem does it solve?`,
-      primaryTech
-        ? `What is ${primaryTech} used for in ${name}?`
-        : `What is the main entry point of ${name}, based on its file tree?`,
-      `How would you get ${name} running on a new machine, based on its README?`,
+      t("purpose", { name }),
+      tech ? t("technology", { name, tech }) : t("entry", { name }),
+      t("setup", { name }),
     ],
     medium: [
-      topFile
-        ? `How is ${topFile} structured in ${name}, and what does it own?`
-        : `How is the codebase of ${name} organised, based on its file tree?`,
-      techPhrase
-        ? `How do ${techPhrase} fit together in ${name}?`
-        : `Which parts of ${name} depend on each other, and why?`,
-      `What is the most important design decision in ${name}, and what tradeoff did it involve?`,
+      topFile ? t("file", { name, topFile }) : t("structure", { name }),
+      stack ? t("stack", { name, stack }) : t("dependencies", { name }),
+      t("design", { name }),
     ],
     advanced: [
-      primaryTech
-        ? `How would you scale ${name}'s use of ${primaryTech} if its usage grew 10x?`
-        : `How would you scale ${name} if its usage grew 10x?`,
-      primaryTech
-        ? `How would you secure ${name}'s use of ${primaryTech}?`
-        : `What are the main failure modes in ${name}, and how would you handle them?`,
-      `What would you change in ${name} to make it easier to maintain?`,
+      tech ? t("scaleTech", { name, tech }) : t("scale", { name }),
+      tech ? t("secure", { name, tech }) : t("failures", { name }),
+      t("maintain", { name }),
     ],
   };
 }

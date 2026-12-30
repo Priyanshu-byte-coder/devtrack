@@ -103,6 +103,18 @@ describe("GET /api/user/place", () => {
     });
   });
 
+  it("suggests the city without treating a country alias as a region", async () => {
+    mocks.githubRequest.mockResolvedValue(
+      new Response(JSON.stringify({ location: "Yangon, Myanmar (Burma)" }))
+    );
+    const res = await GET();
+    expect(res.status).toBe(200);
+    expect((await res.json()).suggestion).toEqual({
+      country: "MM",
+      city: "Yangon",
+    });
+  });
+
   it("doesn't ask GitHub once a place is set", async () => {
     stored({ country: "IN", region: "Gujarat" });
     const body = await (await GET()).json();

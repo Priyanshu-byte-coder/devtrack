@@ -509,7 +509,7 @@ function fallbackBulletPoints(
         ? ` with an average size of ${contributionScores.avgPRSize.toLocaleString()} changed lines`
         : "";
     bullets.push({
-      text: `Merged ${count(contributionScores.totalPRsMerged, "pull request")} across ${count(contributionScores.totalReposContributed, "repository", "repositories")}${avgSize}.`,
+      text: `Merged ${count(contributionScores.totalPRsMerged, "pull request")}${avgSize}.`,
       repository: repos[0]?.name ?? "various",
       confidence: 95,
       technologies: contributionScores.topLanguages.slice(0, 3),

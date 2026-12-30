@@ -333,6 +333,23 @@ function ResultCard({
               </p>
             )}
           </>
+        ) : !preview.member ? (
+          // Not on DevTrack yet: the rank is what signing up unlocks.
+          <>
+            <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
+              Global rank
+            </p>
+            <p className="mt-2 font-pixel text-3xl uppercase leading-none text-[var(--card-foreground)]">
+              Locked
+            </p>
+            <p className="mt-2 text-xs text-[var(--muted-foreground)]">
+              Sign in with GitHub to see where you rank
+              {preview.players > 0
+                ? ` among ${fmt.format(preview.players)} players`
+                : ""}
+              .
+            </p>
+          </>
         ) : (
           <p className="font-pixel text-sm uppercase text-[var(--muted-foreground)]">
             Not on the leaderboard
@@ -363,7 +380,7 @@ function ResultCard({
             rel="nofollow"
             className="px-btn px-btn-sm"
           >
-            Is this you? Claim it
+            Sign in to see your rank
           </Link>
         )}
         <Link href={profileHref} className="px-btn px-btn-sm px-btn-ghost">

@@ -72,8 +72,10 @@ const DEPLOYMENT_RE =
 const ARCHITECTURE_RE =
   /\b(?:designed|architected|built|owned)\b[^.?!]{0,30}\b(?:the\s+)?(?:scalable\s+)?architecture\b|\bscalable architecture(?:s)?\b/i;
 
+// The claim does not need the word "performance": "reduced latency" and
+// "improved throughput" are the same unsupported claim in other words.
 const PERFORMANCE_CLAIM_RE =
-  /\boptimi[sz](?:ed|ing|ation)\b[^.?!]{0,30}\bperformance\b|\bimproved\b[^.?!]{0,20}\bperformance\b/i;
+  /\b(?:optimi[sz](?:ed|ing|ation)|improved|reduced|cut|lowered|boosted|increased)\b[^.?!]{0,30}\b(?:performance|latency|throughput|response times?|load times?)\b/i;
 
 const EXPERTISE_TRIGGER_RE =
   /\b(?:deep expertise|expertise|expert|mastery|highly proficient|specialist)\b\s+(?:in|of|with)\s+/gi;

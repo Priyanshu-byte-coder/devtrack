@@ -544,6 +544,43 @@ describe("generateResumeContent", () => {
     );
   });
 
+  it.each([
+    { counts: [0, 1, 0], average: 0, expected: "Merged 1 pull request." },
+    {
+      counts: [2, 0, 1],
+      average: 42,
+      expected:
+        "Merged 3 pull requests with an average size of 42 changed lines.",
+    },
+  ])(
+    "keeps commit-only repositories out of the merged PR claim for $counts",
+    async ({ counts, average, expected }) => {
+      const result = await generateResumeContent(
+        {
+          ...classification,
+          repositoryAnalyses: counts.map((prsMerged, i) => ({
+            ...classification.repositoryAnalyses[0],
+            name: `repo-${i}`,
+            prsMerged,
+          })),
+          contributionScores: {
+            ...classification.contributionScores,
+            totalReposContributed: counts.length,
+            totalPRsMerged: counts.reduce((sum, n) => sum + n, 0),
+            avgPRSize: average,
+          },
+        },
+        role,
+        undefined,
+        { useAi: false }
+      );
+
+      expect(result.bulletPoints.map((bullet) => bullet.text)).toContain(
+        expected
+      );
+    }
+  );
+
   it("gives only partial line totals as a minimum in the fallback", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("GROQ_API_KEY", "");

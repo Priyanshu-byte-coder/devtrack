@@ -19,6 +19,7 @@ import type {
 } from "@/types/cv-types";
 
 type Kind = "prs" | "lines" | "commits" | "repos" | "reviews" | "other";
+type ClaimKind = Kind | "netLines";
 
 interface QuotedQuantity {
   value: number;
@@ -47,7 +48,7 @@ const VERSION_COMPATIBLE_OTHER_RE =
 
 // Pure quantity/scale/time nouns that never modify a library version.
 const QUANTITY_OTHER_RE =
-  /^(?:users?|customers?|clients?|people|developers?|engineers?|contributors?|members?|teammates?|stars?|downloads?|installs?|visitors?|requests?|transactions?|records?|ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b/;
+  /^(?:users?|customers?|clients?|people|developers?|engineers?|contributors?|members?|teammates?|stars?|forks?|followers?|subscribers?|views?|impressions?|downloads?|installs?|visitors?|requests?|transactions?|records?|dollars?|rupees?|euros?|ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b/;
 
 // Units we send numbers for. Anything else ("users", "%", "years") never
 // appears in the data, so it can only be true if the user's own repo text
@@ -227,12 +228,15 @@ function spelledNumbers(text: string): SpelledNumber[] {
   return numbers;
 }
 
+const PERCENT_SUFFIX = /^\s*(?:%|per\s*cent\b(?!-[a-z]))/i;
 const NUMBER =
-  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|percent\b)|[x×](?![\w]))?/gi;
-// "net increase of 360 lines", "netting +360 lines". Not ".NET" or "ASP.NET".
-const NET_BEFORE = /(?<![.\w])net(?:s|ted|ting)?(?:[\s-]+\w+){0,3}\s+\+?$/i;
+  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|per\s*cent\b(?!-[a-z]))|[x×](?![\w]))?/gi;
+// Keep "net" local to one count. In "360 net lines from 420 additions"
+// it belongs to 360, as it does in "480 lines with net growth of 360 lines".
+const NET_BEFORE =
+  /(?<![.\w])net(?:s|ted|ting)?(?:[\s-]+(?!(?:lines?|s?loc|with|and)\b)[a-z]+){0,3}\s+\+?$/i;
 // "360 net new lines", "360 lines net", "360 lines of net new code".
-const NET_AFTER = /^(?:\s+\w+){0,2}?\s+net\b/i;
+const NET_AFTER = /^(?:\s+(?!(?:and|with|for)\b)[a-z]+){0,2}?\s+net\b/i;
 function toNumber(digits: string, suffix = ""): number {
   const n = Number(digits.replace(/,/g, ""));
   const s = suffix.toLowerCase();
@@ -272,6 +276,11 @@ function quotedQuantitiesIn(
       continue;
     }
     quantities.push({ value: toNumber(digits, suffix), unit: metric });
+  }
+
+  for (const spelled of spelledNumbers(normalized)) {
+    if (PERCENT_SUFFIX.test(normalized.slice(spelled.end)))
+      quantities.push({ value: spelled.value, unit: "percent" });
   }
 
   return quantities;
@@ -405,7 +414,7 @@ function normalizeUnit(unit: string): string {
 /** Counts, percentages and multipliers are distinct evidence categories. */
 function quotedUnit(unit: UnitMatch | null, ratio?: string): string | null {
   if (ratio) {
-    return /%|percent/i.test(ratio) ? "percent" : "multiplier";
+    return /%|per\s*cent/i.test(ratio) ? "percent" : "multiplier";
   }
   return unit?.kind === "other" ? unit.unit : null;
 }
@@ -529,13 +538,19 @@ function resolveClaimKind(
   text: string,
   index: number,
   length: number
-): Kind | null {
-  if (!unit || unit.kind !== "prs") {
+): ClaimKind | null {
+  if (unit?.kind !== "prs" && unit?.kind !== "lines") {
     return unit?.kind ?? null;
   }
 
   const before = text.slice(0, index);
   const after = text.slice(index + length);
+
+  if (unit.kind === "lines") {
+    return NET_BEFORE.test(before) || NET_AFTER.test(after)
+      ? "netLines"
+      : "lines";
+  }
 
   if (/\b(?:merged|merging)\s*$/i.test(before)) {
     return "prs";
@@ -555,7 +570,7 @@ function resolveClaimKind(
 }
 
 function grounded(
-  kind: Kind,
+  kind: ClaimKind,
   claim: number,
   abbreviated: boolean,
   facts: GroundingFacts,
@@ -631,18 +646,19 @@ export function findUngroundedClaims(
     if (!kind) continue;
 
     const quoteUnit = currency ? null : quotedUnit(unit, ratio);
-    const isNetLines =
-      kind === "lines" &&
-      (NET_BEFORE.test(normalized.slice(0, index)) ||
-        NET_AFTER.test(normalized.slice(index + whole.length)));
     const isGrounded = (claim: number) =>
-      grounded(kind, claim, abbreviated, facts, quoteUnit) ||
-      (isNetLines && facts.netLines.some((n) => covers(claim, n, abbreviated)));
+      grounded(kind, claim, abbreviated, facts, quoteUnit);
     if (!claims.every(isGrounded)) ungrounded.push(whole.trim());
   }
 
   for (const spelled of spelledNumbers(normalized)) {
-    const unit = matchUnit(normalized.slice(spelled.end));
+    const rest = normalized.slice(spelled.end);
+    if (PERCENT_SUFFIX.test(rest)) {
+      if (!grounded("other", spelled.value, false, facts, "percent"))
+        ungrounded.push(spelled.phrase);
+      continue;
+    }
+    const unit = matchUnit(rest);
     if (
       isVersionOrLabelToken(
         rawWordBefore(normalized, spelled.index),

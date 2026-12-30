@@ -439,6 +439,19 @@ describe("parseInterviewQuestionsStrict", () => {
     advanced: ["Advanced one?", "Advanced two?", "Advanced three?"],
   };
 
+  it("applies each parser’s own rules before choosing a candidate", () => {
+    const partial = { easy: ["a"], medium: ["b"], advanced: ["c"] };
+    const raw = [partial, valid].map((item) => JSON.stringify(item)).join("\n");
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(partial);
+  });
+
+  it("accepts questions wrapped in a JSON array", () => {
+    const raw = JSON.stringify([valid]);
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(valid);
+  });
+
   it("accepts valid 3/3/3 JSON", () => {
     expect(parseInterviewQuestionsStrict(JSON.stringify(valid))).toEqual(valid);
   });
@@ -555,8 +568,8 @@ describe("parseInterviewQuestionsStrict", () => {
 });
 
 describe("buildRepoSpecificFallbackQuestions", () => {
-  it("names the repo and its real tech, never the generic list", () => {
-    const questions = buildRepoSpecificFallbackQuestions(
+  it("names the repo and its real tech, never the generic list", async () => {
+    const questions = await buildRepoSpecificFallbackQuestions(
       "Agent Approval Gateway",
       ["TypeScript", "Python"],
       "src/gateway.ts"
@@ -579,8 +592,35 @@ describe("buildRepoSpecificFallbackQuestions", () => {
     ]);
   });
 
-  it("still names the repo when no tech stack is known", () => {
-    const questions = buildRepoSpecificFallbackQuestions("demo", []);
+  it.each([
+    ["es", "este proyecto", " y "],
+    ["hi", "यह प्रोजेक्ट", " और "],
+    ["pt-BR", "este projeto", " e "],
+  ] as const)(
+    "handles missing metadata and preserves identifiers in %s",
+    async (locale, project, joiner) => {
+      const missing = await buildRepoSpecificFallbackQuestions(
+        "",
+        [],
+        undefined,
+        locale
+      );
+      for (const question of Object.values(missing).flat()) {
+        expect(question).toContain(project);
+      }
+      const questions = await buildRepoSpecificFallbackQuestions(
+        "repo-1",
+        ["C++", "C#"],
+        "src/{id}/index.ts",
+        locale
+      );
+      expect(questions.medium[0]).toContain("src/{id}/index.ts");
+      expect(questions.medium[1]).toContain(`C++${joiner}C#`);
+    }
+  );
+
+  it("still names the repo when no tech stack is known", async () => {
+    const questions = await buildRepoSpecificFallbackQuestions("demo", []);
     const all = [...questions.easy, ...questions.medium, ...questions.advanced];
     expect(all).toHaveLength(9);
     for (const q of all) {
