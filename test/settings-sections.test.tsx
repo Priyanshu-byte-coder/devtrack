@@ -11,8 +11,6 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
 import SettingsPage from "../src/app/dashboard/settings/page";
-import { ThemeProvider } from "../src/components/ThemeContext";
-import AppearanceSection from "../src/components/settings/AppearanceSection";
 import ConnectedAccountsSection from "../src/components/settings/ConnectedAccountsSection";
 import DiscordSection from "../src/components/settings/DiscordSection";
 import EmailDigestSection from "../src/components/settings/EmailDigestSection";
@@ -49,7 +47,7 @@ afterEach(() => vi.unstubAllGlobals());
 function renderWithIntl(ui: ReactElement) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-      <ThemeProvider>{ui}</ThemeProvider>
+      {ui}
     </NextIntlClientProvider>
   );
 }
@@ -178,11 +176,6 @@ describe("ProfileSection", () => {
 });
 
 describe("small sections", () => {
-  it("AppearanceSection keeps its anchor and renders the preset picker", () => {
-    renderWithIntl(<AppearanceSection />);
-    expect(document.getElementById("settings-appearance")).not.toBeNull();
-  });
-
   it("LanguageSection reports the chosen locale", () => {
     const onSaveLanguage = vi.fn();
     renderWithIntl(

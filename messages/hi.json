@@ -45,7 +45,6 @@
       "closeButton": "बंद करें",
       "selectStage": "स्टेज चुनें",
       "signInWithGitHub": "गिटहब से साइन इन करें",
-      "theme": "थीम",
       "starOnGitHub": "गिटहब पर स्टार दें",
       "stages": {
         "leaderboard": {
@@ -161,9 +160,7 @@
       "modalTitle": "कीबोर्ड शॉर्टकट",
       "closeAria": "शॉर्टकट बंद करें",
       "gotIt": "समझ गया",
-      "themeAnnouncement": "{name} सक्षम",
       "actions": {
-        "toggleTheme": "थीम बदलें",
         "toggleChart": "चार्ट टॉगल करें",
         "reloadData": "डेटा पुनः लोड करें",
         "goToDashboard": "डैशबोर्ड पर जाएं",
@@ -339,7 +336,6 @@
       "copyStatsAriaLabel": "स्ट्रीक आंकड़े क्लिपबोर्ड पर कॉपी करें",
       "saveImageButton": "छवि सहेजें",
       "downloadStatsAriaLabel": "स्ट्रीक आंकड़े छवि के रूप में डाउनलोड करें",
-      "moreInfoAbout": "{label} के बारे में अधिक जानकारी",
       "prevMonth": "← पिछला",
       "nextMonth": "अगला →",
       "prevMonthAriaLabel": "पिछला महीना",
@@ -348,7 +344,6 @@
       "legendFrozen": "फ्रीज़ किया गया",
       "legendMissed": "छूट गया",
       "legendFuture": "भविष्य",
-      "calendarFootnote": "फ्रीज़ किए गए दिन ऊपर दिए गए स्ट्रीक फ्रीज़ फ़ीचर के माध्यम से सेट किए जाते हैं।",
       "statusFrozen": "फ्रीज़ किया गया",
       "statusCommitted": "कमिट किया गया",
       "statusMissed": "छूट गया"
@@ -737,14 +732,11 @@
     "title": "सेटिंग्स",
     "loadingLabel": "सेटिंग्स लोड हो रही हैं",
     "languageTitle": "भाषा",
-    "languageDescription": "DevTrack में उपयोग की जाने वाली प्रदर्शन भाषा चुनें।",
     "languageSelectLabel": "प्रदर्शन भाषा",
     "languageSaved": "भाषा प्राथमिकता सहेजी गई",
     "languageSaveFailed": "भाषा प्राथमिकता सहेजने में विफल",
     "profileTitle": "प्रोफ़ाइल सेटिंग्स",
     "profileDescription": "अपनी सार्वजनिक प्रोफ़ाइल, डैशबोर्ड प्राथमिकताएं और एकीकरण प्रबंधित करें।",
-    "appearanceTitle": "दिखावट",
-    "appearanceDescription": "वह थीम चुनें जो आपके वर्कफ़्लो से मेल खाती हो।",
     "weeklyDigestTitle": "साप्ताहिक ईमेल डाइजेस्ट",
     "weeklyDigestDescription": "आपकी कोडिंग आदतों का सारांश देने वाला एक साप्ताहिक ईमेल। डिफ़ॉल्ट रूप से चालू; इसे यहां कभी भी बंद करें।",
     "notificationsTitle": "सूचनाएं",
@@ -770,7 +762,6 @@
     "stayAndSave": "रहें और सहेजें",
     "privacy": {
       "title": "गोपनीयता और डेटा",
-      "description": "अपने डेटा और गोपनीयता सेटिंग्स प्रबंधित करें",
       "exportTitle": "डेटा निर्यात करें",
       "exportDescription": "अपने सभी DevTrack डेटा का एक पोर्टेबल ZIP संग्रह डाउनलोड करें।",
       "exportDetails": "शामिल हैं: प्रोफ़ाइल और सेटिंग्स, लक्ष्य और लक्ष्य इतिहास, स्ट्रीक डेटा और योगदान मेट्रिक्स। संवेदनशील क्रेडेंशियल्स कभी शामिल नहीं किए जाते हैं। प्रति घंटे एक बार तक सीमित।",
@@ -1541,19 +1532,6 @@
       "description": "आपकी {streak} दिन की स्ट्रीक है। इसे टूटने न दें!",
       "viewStreak": "स्ट्रीक देखें",
       "dismiss": "बैनर हटाएं"
-    }
-  },
-  "themeMenu": {
-    "label": "थीम",
-    "chooseTheme": "थीम चुनें",
-    "triggerAria": "थीम: {name}. थीम चुनें",
-    "optionsAria": "थीम विकल्प",
-    "selectTheme": "थीम चुनें",
-    "descriptions": {
-      "arcade": "गहरी नीली रात, नीला नियॉन",
-      "daylight": "हल्का और स्पष्ट",
-      "terminal": "हरा फॉस्फर CRT",
-      "synthwave": "बैंगनी रात, गुलाबी और सियान"
     }
   },
   "buddy": {

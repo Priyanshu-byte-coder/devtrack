@@ -2,9 +2,8 @@ import { expect, test } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 const authSecret =
-  process.env.NEXTAUTH_SECRET ||
-  "test-nextauth-secret-for-playwright-tests";
-  
+  process.env.NEXTAUTH_SECRET || "test-nextauth-secret-for-playwright-tests";
+
 test.beforeEach(async ({ page }) => {
   const sessionToken = await encode({
     secret: authSecret,
@@ -64,7 +63,7 @@ test.beforeEach(async ({ page }) => {
       });
       return;
     }
-    
+
     await route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(mockSettings),
@@ -109,46 +108,49 @@ test.beforeEach(async ({ page }) => {
 
 const retryCases = [
   {
-    theme: "arcade",
     locale: "en",
     title: "Settings unavailable",
     description: "We couldn't load your settings. Try again to reconnect.",
     retryLabel: "Retry",
   },
   {
-    theme: "synthwave",
     locale: "es",
     title: "Configuración no disponible",
-    description: "No pudimos cargar tu configuración. Inténtalo de nuevo para volver a conectarte.",
+    description:
+      "No pudimos cargar tu configuración. Inténtalo de nuevo para volver a conectarte.",
     retryLabel: "Reintentar",
   },
   {
-    theme: "daylight",
     locale: "hi",
     title: "सेटिंग्स उपलब्ध नहीं हैं",
-    description: "हम आपकी सेटिंग्स लोड नहीं कर सके। दोबारा कनेक्ट करने के लिए फिर से कोशिश करें।",
+    description:
+      "हम आपकी सेटिंग्स लोड नहीं कर सके। दोबारा कनेक्ट करने के लिए फिर से कोशिश करें।",
     retryLabel: "फिर से कोशिश करें",
   },
   {
-    theme: "terminal",
     locale: "pt-BR",
     title: "Configurações indisponíveis",
-    description: "Não foi possível carregar suas configurações. Tente novamente para se reconectar.",
+    description:
+      "Não foi possível carregar suas configurações. Tente novamente para se reconectar.",
     retryLabel: "Tentar novamente",
   },
 ];
 
-for (const { theme, locale, title, description, retryLabel } of retryCases) {
-  test(`settings can retry a failed load without reloading in ${theme} (${locale})`, async ({
+for (const { locale, title, description, retryLabel } of retryCases) {
+  test(`settings can retry a failed load without reloading (${locale})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.addInitScript((selectedTheme) => {
-      localStorage.setItem("theme", selectedTheme);
-    }, theme);
-    await page.context().addCookies([
-      { name: "devtrack-locale", value: locale, domain: "127.0.0.1", path: "/" },
-    ]);
+    await page
+      .context()
+      .addCookies([
+        {
+          name: "devtrack-locale",
+          value: locale,
+          domain: "127.0.0.1",
+          path: "/",
+        },
+      ]);
     let failSettings = true;
     await page.route("**/api/user/settings", async (route) => {
       if (failSettings && route.request().method() === "GET") {
@@ -159,11 +161,8 @@ for (const { theme, locale, title, description, retryLabel } of retryCases) {
     });
 
     await page.goto("/dashboard/settings");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
-    await expect(
-      page.getByRole("heading", { name: title })
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(page.getByText(description, { exact: true })).toBeVisible();
     const initialDocument = await page.evaluate(() => performance.timeOrigin);
     const retry = page.getByRole("button", { name: retryLabel, exact: true });
@@ -185,7 +184,9 @@ test("settings page saves and reflects changes", async ({ page }) => {
   await page.goto("/dashboard/settings");
 
   // Wait for settings to load
-  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true })
+  ).toBeVisible();
 
   // The public profile toggle is a sr-only checkbox driven by React's onChange.
   // Clicking the hidden input directly won't fire the synthetic event.
@@ -196,7 +197,9 @@ test("settings page saves and reflects changes", async ({ page }) => {
   });
   const toggleTrack = toggleLabel.locator("div").first();
 
-  const publicProfileCheckbox = page.locator("input[aria-label='Toggle Public Profile']");
+  const publicProfileCheckbox = page.locator(
+    "input[aria-label='Toggle Public Profile']"
+  );
 
   // Initially false based on our mock
   await expect(publicProfileCheckbox).not.toBeChecked();
@@ -239,7 +242,9 @@ test("saving settings: bio, timezone, visibility persists across reload", async 
   });
   await saveDiscordButton.click();
   await expect(
-    page.getByText(/discord settings saved successfully|discord webhook removed/i)
+    page.getByText(
+      /discord settings saved successfully|discord webhook removed/i
+    )
   ).toBeVisible({ timeout: 10_000 });
 
   // 3. Change profile visibility

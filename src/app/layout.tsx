@@ -151,6 +151,10 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={getLocaleDirection(locale)}
+      // Dark only. Shared styles still key off the theme name.
+      data-theme="arcade"
+      className="dark"
+      style={{ colorScheme: "dark" }}
       suppressHydrationWarning
     >
       <head>
@@ -167,10 +171,6 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
-                // Dark only. Shared styles still key off the theme name.
-                document.documentElement.dataset.theme = 'arcade';
-                document.documentElement.classList.add('dark');
-                document.documentElement.style.colorScheme = 'dark';
                 // Whether pages get their 3D stage (LandingStage, PropStage).
                 // Decided here, before first paint, because the page is laid
                 // out differently without it.

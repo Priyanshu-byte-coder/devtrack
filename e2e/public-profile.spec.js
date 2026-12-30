@@ -45,27 +45,21 @@ test("GitHub users who haven't joined get a guest profile with a claim link", as
 test.describe("public profile on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  for (const theme of ["arcade", "daylight", "terminal", "synthwave"]) {
-    test(`page is no wider than the viewport (${theme})`, async ({ page }) => {
-      await page.addInitScript((t) => {
-        localStorage.setItem("theme", t);
-      }, theme);
-      await page.goto("/u/playwright-user");
+  test("page is no wider than the viewport", async ({ page }) => {
+    await page.goto("/u/playwright-user");
 
-      // The score history data table is visually hidden but must stay
-      // reachable by screen readers.
-      await expect(
-        page.getByRole("table", { name: /score and rank history/i })
-      ).toHaveCount(1);
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    // The score history data table is visually hidden but must stay
+    // reachable by screen readers.
+    await expect(
+      page.getByRole("table", { name: /score and rank history/i })
+    ).toHaveCount(1);
 
-      // Invisible content still widens the layout viewport, which lets the
-      // whole page pan sideways on mobile.
-      await expect
-        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
-        .toBe(390);
-    });
-  }
+    // Invisible content still widens the layout viewport, which lets the
+    // whole page pan sideways on mobile.
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBe(390);
+  });
 });
 
 test("public profile shows the Hall of Fame trophy shelf", async ({ page }) => {

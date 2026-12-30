@@ -13,7 +13,6 @@ interface ShortcutsModalProps {
 interface ShortcutItem {
   key: string;
   actionKey:
-    | "toggleTheme"
     | "toggleChart"
     | "reloadData"
     | "goToDashboard"
@@ -23,7 +22,6 @@ interface ShortcutItem {
 }
 
 const SHORTCUTS: ShortcutItem[] = [
-  { key: "Alt + T", actionKey: "toggleTheme" },
   { key: "B", actionKey: "toggleChart" },
   { key: "R", actionKey: "reloadData" },
   { key: "G + D", actionKey: "goToDashboard" },
@@ -40,19 +38,13 @@ export default function ShortcutsModal({
   const modalRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
-  const [isMac, setIsMac] = useState(false);
   const [position, setPosition] = useState<{
     top: number;
     right: number;
   } | null>(null);
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-    if (typeof window !== "undefined" && typeof navigator !== "undefined") {
-      setIsMac(/Mac|iPod|iPhone|iPad/.test(navigator.userAgent));
-    }
-  }, []);
+  useEffect(() => setMounted(true), []);
 
   // Recalculate position whenever the modal opens or the window resizes
   useEffect(() => {
@@ -205,11 +197,7 @@ export default function ShortcutsModal({
           className="flex min-h-12 items-center justify-between gap-4"
         >
           <span>{t(`actions.${item.actionKey}`)}</span>
-          <kbd className="dash-kbd">
-            {item.actionKey === "toggleTheme" && isMac
-              ? "Option + T"
-              : item.key}
-          </kbd>
+          <kbd className="dash-kbd">{item.key}</kbd>
         </div>
       ))}
 
