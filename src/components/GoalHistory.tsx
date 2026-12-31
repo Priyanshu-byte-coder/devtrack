@@ -35,6 +35,10 @@ export default function GoalHistory() {
     setError(null);
     try {
       const res = await fetch("/api/goals/history");
+      if (res.status === 401) {
+        setError(t("errors.unauthorized"));
+        return;
+      }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         setError(serverMessage(locale, data.error, th("loadFailed")));
@@ -48,7 +52,7 @@ export default function GoalHistory() {
     } finally {
       setLoading(false);
     }
-  }, [th, locale]);
+  }, [t, th, locale]);
 
   // Fetch only when the section is first opened
   useEffect(() => {

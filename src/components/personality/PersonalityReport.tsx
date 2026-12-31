@@ -69,6 +69,8 @@ export default function PersonalityReport() {
         );
       }
 
+      if (res.status === 401) throw new ShownError(t("errors.unauthorized"));
+
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new ShownError(

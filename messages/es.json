@@ -1121,7 +1121,8 @@
       "errorPrefix": "Error:",
       "rateLimitWithRetry": "Límite de velocidad alcanzado. Inténtalo de nuevo en {minutes} min.",
       "rateLimit": "Límite de velocidad alcanzado. Inténtalo de nuevo más tarde.",
-      "generateFailed": "Error al generar tu informe de personalidad"
+      "generateFailed": "Error al generar tu informe de personalidad",
+      "unauthorized": "Tu sesión se cerró. Inicia sesión e inténtalo de nuevo."
     },
     "fallback": {
       "archetypes": {
@@ -1529,7 +1530,8 @@
       "vsLastWeek": "en comparación con la semana pasada",
       "streak": "Racha",
       "dayStreak": "Racha de {count} días",
-      "topRepo": "Repositorio principal"
+      "topRepo": "Repositorio principal",
+      "unauthorized": "Tu sesión se cerró. Inicia sesión e inténtalo de nuevo."
     },
     "consistencyScore": {
       "title": "Puntuación de constancia",

@@ -1121,7 +1121,8 @@
       "errorPrefix": "Error:",
       "rateLimitWithRetry": "Rate limit reached. Try again in {minutes} min.",
       "rateLimit": "Rate limit reached. Try again later.",
-      "generateFailed": "Failed to generate your personality report"
+      "generateFailed": "Failed to generate your personality report",
+      "unauthorized": "You're signed out. Sign in and try again."
     },
     "fallback": {
       "archetypes": {
@@ -1529,7 +1530,8 @@
       "vsLastWeek": "vs last week",
       "streak": "Streak",
       "dayStreak": "{count} day streak",
-      "topRepo": "Top repo"
+      "topRepo": "Top repo",
+      "unauthorized": "You're signed out. Sign in and try again."
     },
     "consistencyScore": {
       "title": "Consistency Score",

@@ -277,11 +277,11 @@ export default function WebhookManager() {
         success: data.success,
         message: data.success
           ? t("testSuccess")
-          : serverMessage(
-              locale,
-              data.error,
-              hq("webhookFailedStatus", { status: data.statusCode })
-            ),
+          : // Without a status the host never answered, and the error is the
+            // server's own "fetch failed".
+            typeof data.statusCode === "number"
+            ? hq("webhookFailedStatus", { status: data.statusCode })
+            : t("testFailed"),
       });
 
       void loadDetails(id);

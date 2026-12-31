@@ -1121,7 +1121,8 @@
       "errorPrefix": "Erro:",
       "rateLimitWithRetry": "Limite de taxa atingido. Tente novamente em {minutes} min.",
       "rateLimit": "Limite de taxa atingido. Tente novamente mais tarde.",
-      "generateFailed": "Falha ao gerar seu relatório de personalidade"
+      "generateFailed": "Falha ao gerar seu relatório de personalidade",
+      "unauthorized": "Você saiu da conta. Entre e tente de novo."
     },
     "fallback": {
       "archetypes": {
@@ -1529,7 +1530,8 @@
       "vsLastWeek": "em relação à semana passada",
       "streak": "Sequência",
       "dayStreak": "Sequência de {count} dias",
-      "topRepo": "Repositório principal"
+      "topRepo": "Repositório principal",
+      "unauthorized": "Você saiu da conta. Entre e tente de novo."
     },
     "consistencyScore": {
       "title": "Pontuação de consistência",
