@@ -5,9 +5,6 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import type { RoomLight } from "./roomLight";
 
-/** Lets clicks, scrolling and painting go first. */
-const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
-
 /**
  * Builds a scene's shaders, and those of the effects on top of it, in the
  * background where the browser can (KHR_parallel_shader_compile). Resolves
@@ -26,7 +23,8 @@ export async function compileScene(
   // Shaders differ by target, and only the last effect draws to the screen.
   const target = renderer.getRenderTarget();
   const jobs: Promise<unknown>[] = [];
-  const quad = new THREE.PlaneGeometry(2, 2);
+  // Like the effects' own triangle, which has no normals: shaders differ by that.
+  const quad = new THREE.PlaneGeometry(2, 2).deleteAttribute("normal");
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const compile = (material: THREE.Material) =>
     jobs.push(renderer.compileAsync(new THREE.Mesh(quad, material), flat));
@@ -34,18 +32,15 @@ export async function compileScene(
     renderer.setRenderTarget(composer.renderTarget2);
     jobs.push(renderer.compileAsync(scene, camera));
     effects.forEach(compile);
+    jobs.push(room.prepare(renderer));
     renderer.setRenderTarget(null);
     if (screen) compile(screen);
-    renderer.setRenderTarget(target);
-    // Meanwhile this thread has time for the light.
-    await breathe();
-    if (signal.aborted) return;
-    room.build(renderer);
     await Promise.all(jobs);
   } catch (error) {
     if (process.env.NODE_ENV !== "production") console.warn(error);
     // Then the first frame builds them, as it would have anyway.
   } finally {
+    renderer.setRenderTarget(target);
     // Without its light the scene can't be drawn at all.
     if (!signal.aborted) room.build(renderer);
     quad.dispose();
