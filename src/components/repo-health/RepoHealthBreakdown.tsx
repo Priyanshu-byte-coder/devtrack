@@ -12,7 +12,7 @@ import {
   GRADE_COLOR,
   gradeForPercent,
 } from "@/components/repo-health/grade-tone";
-import { hudLabelClass } from "@/components/ui/arcade";
+import "@/components/repo-health/repo-health.css";
 
 interface Props {
   signals: RepoHealthSignals;
@@ -98,26 +98,17 @@ function RepoHealthBreakdown({ signals, showHeading = true }: Props) {
 
   return (
     <section aria-label={t("breakdown.sectionAria")}>
-      {showHeading && (
-        <h3 className={`mb-4 ${hudLabelClass}`}>{t("breakdown.heading")}</h3>
-      )}
+      {showHeading && <h3 className="nd-h3 mb-7">{t("breakdown.heading")}</h3>}
 
-      <ul className="space-y-4">
+      <ul className="health-signals">
         {ORDER.map((key) => {
           const label = t(`breakdown.metrics.${key}.label`);
 
           if (missing.has(key)) {
             return (
-              <li
-                key={key}
-                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"
-              >
-                <span className="font-medium text-[var(--card-foreground)]">
-                  {label}
-                </span>
-                <span className="text-[var(--muted-foreground)]">
-                  {t("breakdown.notMeasured")}
-                </span>
+              <li key={key}>
+                <strong>{label}</strong>
+                <span>{t("breakdown.notMeasured")}</span>
               </li>
             );
           }
@@ -130,59 +121,44 @@ function RepoHealthBreakdown({ signals, showHeading = true }: Props) {
           const max = numberFormatter.format(row.maxScore);
 
           return (
-            <li key={key}>
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
-                <span className="font-medium text-[var(--card-foreground)]">
-                  {label}
+            <li
+              key={key}
+              style={{
+                ["--tone" as string]: GRADE_COLOR[gradeForPercent(pct)],
+              }}
+            >
+              <span>
+                <strong>{label}</strong>
+                <span
+                  aria-label={t("breakdown.measuredValueAria", {
+                    value: rawValue,
+                  })}
+                >
+                  {rawValue}
                 </span>
-                <span className="flex items-center gap-2 tabular-nums text-[var(--muted-foreground)]">
-                  <span
-                    className="bg-[var(--control)] px-1.5 py-0.5"
-                    aria-label={t("breakdown.measuredValueAria", {
-                      value: rawValue,
-                    })}
-                  >
-                    {rawValue}
-                  </span>
-                  <span aria-label={t("breakdown.pointsAria", { earned, max })}>
-                    <span className="font-semibold text-[var(--card-foreground)]">
-                      {earned}
-                    </span>
-                    /{max}
-                  </span>
-                </span>
-              </div>
-
+              </span>
+              <span aria-label={t("breakdown.pointsAria", { earned, max })}>
+                <b>{earned}</b>/{max}
+              </span>
               <div
-                className="h-1.5 w-full overflow-hidden bg-[var(--border)]"
+                className="dash-meter"
                 role="progressbar"
                 aria-label={label}
                 aria-valuenow={pct}
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
-                <div
-                  className="h-full"
-                  style={{
-                    width: `${pct}%`,
-                    backgroundColor: GRADE_COLOR[gradeForPercent(pct)],
-                  }}
-                />
+                <span style={{ width: `${pct}%` }} />
               </div>
-
               {row.earned < row.maxScore && (
-                <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
-                  {t(`breakdown.metrics.${key}.tip`)}
-                </p>
+                <p>{t(`breakdown.metrics.${key}.tip`)}</p>
               )}
             </li>
           );
         })}
       </ul>
 
-      <p className="mt-4 border-t border-[var(--border)] pt-3 text-xs text-[var(--muted-foreground)]">
-        {t("breakdown.footer")}
-      </p>
+      <p className="nd-note mt-7">{t("breakdown.footer")}</p>
     </section>
   );
 }

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
-import { CountryFlag } from "@/components/pixel/TopIcons";
 import TopBoardView from "@/components/top/TopBoardView";
+import { FlagWall } from "@/components/top/Walls";
 import {
   TOP_COUNTRIES,
   findTopCountry,
@@ -23,7 +23,7 @@ export async function generateMetadata({
   if (!country) return { title: "Top developers" };
   const path = `/top/country/${country.slug}`;
   const title = `Top GitHub developers in ${country.name}`;
-  const description = `The most-followed developers on GitHub in ${country.name}, with their streaks, contributions and DevTrack rank. Updated daily.`;
+  const description = `The most-followed developers on GitHub in ${country.name}, with their streaks, contributions and tier. Updated daily.`;
   return {
     title,
     description,
@@ -46,7 +46,7 @@ export default async function TopCountryPage({
 
   return (
     <TopBoardView
-      kind="country"
+      board={{ kind: "country", slug: country.slug }}
       crumb={shortName}
       path={`/top/country/${country.slug}`}
       title={`Top developers in ${country.name}`}
@@ -54,33 +54,27 @@ export default async function TopCountryPage({
         <>
           The most-followed GitHub users who list {country.name} as their
           location, refreshed daily. Open anyone to see their streak,
-          contributions and where they&apos;d rank on DevTrack, or challenge
-          them to a duel.
+          contributions and tier, or challenge them to a duel.
         </>
       }
-      icon={<CountryFlag slug={country.slug} scale={4} />}
       developers={developers}
       others={{
         heading: "Other countries",
-        links: TOP_COUNTRIES.filter((c) => c.slug !== country.slug).map(
-          (c) => ({
-            href: `/top/country/${c.slug}`,
-            label: c.name.replace(/^the /, ""),
-            icon: <CountryFlag slug={c.slug} scale={1} />,
-          })
+        wall: (
+          <FlagWall
+            small
+            countries={TOP_COUNTRIES.filter((c) => c.slug !== country.slug)}
+          />
         ),
       }}
       footer={
         <>
           Based in {country.name}?{" "}
-          <Link href="/claim" className="text-[var(--accent)] hover:underline">
+          <Link href="/claim" className="nd-link">
             Claim your profile
           </Link>{" "}
           and see where you rank on the{" "}
-          <Link
-            href="/leaderboard"
-            className="text-[var(--accent)] hover:underline"
-          >
+          <Link href="/leaderboard" className="nd-link">
             DevTrack leaderboard
           </Link>
           . Lists only include people who set a location on GitHub.

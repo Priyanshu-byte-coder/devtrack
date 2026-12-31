@@ -104,9 +104,8 @@ describe("NotificationBell", () => {
     expect(
       await screen.findByText("Failed to load notifications")
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Failed to fetch notifications \(500\)/)
-    ).toBeInTheDocument();
+    // The request's own error is English in every language.
+    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
 
     const retryButton = screen.getByRole("button", { name: "Retry" });
     expect(retryButton).toBeInTheDocument();

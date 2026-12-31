@@ -176,7 +176,7 @@ describe("GET /api/badge/streak-shield route", () => {
   });
 
   describe("Rate limiting", () => {
-    it("returns 429 when checkBadgeRateLimit returns allowed: false", async () => {
+    it("shows an uncached image, not an error, when checkBadgeRateLimit returns allowed: false", async () => {
       mocks.checkBadgeRateLimit.mockReturnValue({
         allowed: false,
         remaining: 0,
@@ -186,14 +186,17 @@ describe("GET /api/badge/streak-shield route", () => {
       const req = createRequest("/api/badge/streak-shield?user=octocat");
       const res = await GET(req);
 
-      expect(res.status).toBe(429);
-      expect(res.headers.get("Retry-After")).toBeDefined();
+      // GitHub's image proxy drops anything but a 200.
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("image/svg+xml");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
       expect(res.headers.get("X-RateLimit-Limit")).toBe("20");
       expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
       expect(res.headers.get("X-RateLimit-Reset")).toBe("1700000060");
 
       const body = await res.text();
-      expect(body).toBe("Rate limit exceeded");
+      expect(body).toContain("too many requests");
     });
 
     it("extracts client IP using getBadgeClientIp", async () => {

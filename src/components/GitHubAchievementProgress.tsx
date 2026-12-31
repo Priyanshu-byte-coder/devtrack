@@ -1,7 +1,10 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import "@/components/dashboard/parts.css";
+import "@/components/dashboard/goals/goals.css";
 import type { AchievementProgressInfo } from "@/lib/achievement-progress";
 
 type FetchState =
@@ -10,30 +13,17 @@ type FetchState =
   | { status: "error" }
   | { status: "success"; items: AchievementProgressInfo[] };
 
-function ProgressBar({ percent, title }: { percent: number; title: string }) {
-  const format = useFormatter();
-  const clamped = Math.min(100, Math.max(0, percent));
-  return (
-    <div
-      role="progressbar"
-      aria-label={title}
-      aria-valuetext={format.number(clamped / 100, { style: "percent" })}
-      aria-valuenow={clamped}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      className="h-2 w-full overflow-hidden rounded-full bg-[var(--border)]"
-    >
-      <div
-        className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500"
-        style={{ width: `${clamped}%` }}
-      />
-    </div>
-  );
-}
+const TIER_TONES: Record<string, string> = {
+  Bronze: "#d9955c",
+  Silver: "#a9b9d6",
+  Gold: "var(--c-gold)",
+};
 
-function AchievementCard({ item }: { item: AchievementProgressInfo }) {
+function AchievementRow({ item }: { item: AchievementProgressInfo }) {
   const t = useTranslations("achievementProgress");
   const format = useFormatter();
+  const percent = Math.min(100, Math.max(0, item.progressPercent ?? 0));
+  const tier = item.nextMilestone?.tier;
   const metric =
     item.slug === "pull-shark"
       ? "pullShark"
@@ -51,40 +41,33 @@ function AchievementCard({ item }: { item: AchievementProgressInfo }) {
       : item.progressDescription;
 
   return (
-    <div className="border border-[var(--border)] bg-[var(--control)] p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-[var(--card-foreground)]">
-          {item.title}
-        </span>
-        {item.dataAvailable && item.nextMilestone && (
-          <span className="rounded-full bg-[var(--border)] px-2 py-0.5 text-xs text-[var(--muted-foreground)]">
-            {t(`tiers.${item.nextMilestone.tier}`)}
-          </span>
-        )}
-      </div>
-
-      {item.dataAvailable ? (
-        <>
-          <ProgressBar percent={item.progressPercent ?? 0} title={item.title} />
-          <p className="mt-1.5 text-xs text-[var(--muted-foreground)]">
-            {description ?? ""}
-          </p>
-        </>
-      ) : (
-        <p className="text-xs text-[var(--muted-foreground)] italic">
-          {t("unavailable")}
+    <li
+      className="goal-row !py-6"
+      style={{ ["--tone" as string]: TIER_TONES[tier ?? "Gold"] }}
+    >
+      <div>
+        <p className="dash-name">{item.title}</p>
+        <p className="mt-1">
+          {item.dataAvailable ? (description ?? "") : t("unavailable")}
         </p>
+      </div>
+      {item.dataAvailable && tier && (
+        <p className="dash-count !text-[34px]">{t(`tiers.${tier}`)}</p>
       )}
-    </div>
-  );
-}
-
-function SkeletonCard() {
-  return (
-    <div
-      aria-hidden="true"
-      className="h-20 animate-pulse rounded-lg bg-[var(--card-muted)]"
-    />
+      {item.dataAvailable && (
+        <div
+          role="progressbar"
+          aria-label={item.title}
+          aria-valuetext={format.number(percent / 100, { style: "percent" })}
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="dash-meter"
+        >
+          <span style={{ width: `${percent}%` }} />
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -110,41 +93,26 @@ export default function GitHubAchievementProgress() {
   }, []);
 
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="mb-1 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        {t("title")}
-      </h2>
-      <p className="mb-4 text-xs text-[var(--muted-foreground)]">
-        {t("description")}
-      </p>
-
+    <Widget title={t("title")} tone="var(--c-gold)">
       {state.status === "loading" || state.status === "idle" ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          className="space-y-3"
-        >
+        <div role="status" aria-live="polite" aria-busy="true">
           <span className="sr-only">{t("loading")}</span>
-          {[1, 2, 3, 4].map((i) => (
-            <SkeletonCard key={i} />
-          ))}
+          <div aria-hidden="true" className="dash-wait h-40" />
         </div>
       ) : state.status === "error" ? (
-        <p className="text-sm text-[var(--muted-foreground)]">
-          {t("loadError")}
-        </p>
+        <WidgetMessage error>{t("loadError")}</WidgetMessage>
       ) : state.items.length === 0 ? (
-        <p className="text-sm text-[var(--muted-foreground)]">
-          {t("allUnlocked")}
-        </p>
+        <WidgetMessage>{t("allUnlocked")}</WidgetMessage>
       ) : (
-        <div className="space-y-3">
-          {state.items.map((item) => (
-            <AchievementCard key={item.slug} item={item} />
-          ))}
-        </div>
+        <>
+          <p className="text-[17px]">{t("description")}</p>
+          <ul className="dash-items">
+            {state.items.map((item) => (
+              <AchievementRow key={item.slug} item={item} />
+            ))}
+          </ul>
+        </>
       )}
-    </div>
+    </Widget>
   );
 }

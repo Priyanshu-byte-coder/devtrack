@@ -1,0 +1,47 @@
+.dash-signs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dash-signs > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.dash-signs > div > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 12px 5px;
+  background: var(--tone);
+  color: #05070f;
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+}
+
+.dash-signs span > span {
+  overflow: hidden;
+  max-width: 190px;
+  text-overflow: ellipsis;
+}
+
+.nd .dash-signs b {
+  color: inherit;
+  font: 400 27px / 1 var(--font-game);
+}
+
+@media (max-width: 899px) {
+  .nd-stage:has(.dash-signs) {
+    position: relative;
+  }
+
+  .dash-signs span > span {
+    max-width: 150px;
+    font-size: 16px;
+  }
+}

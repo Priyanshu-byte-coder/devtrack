@@ -2,7 +2,7 @@ import { fetchPublicContributionDays } from "@/lib/contribution-days";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import {
   lastSevenDays,
   renderStreakBadge,
@@ -98,9 +98,10 @@ export async function GET(req: NextRequest) {
   const rateLimit = checkBadgeRateLimit(ip);
 
   if (!rateLimit.allowed) {
-    return new NextResponse("Rate limit exceeded", {
-      status: 429,
-      headers: {
+    // A 200, because GitHub's image proxy shows a broken icon for anything else.
+    return svgBadgeResponse(renderStreakBadge({ state: "rate-limited" }), req, {
+      cacheControl: "no-store",
+      extraHeaders: {
         "Retry-After": String(
           Math.max(rateLimit.reset - Math.floor(Date.now() / 1000), 1)
         ),

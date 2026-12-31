@@ -14,6 +14,7 @@
 import type { NextRequest } from "next/server";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import {
+  getPublicWidgetsForLogin,
   getRankBadgeRow,
   type BadgeBoardPeriod,
 } from "@/lib/gamification/queries";
@@ -23,6 +24,7 @@ import {
 } from "@/lib/gamification/rank-badge";
 import { rankMovement } from "@/lib/gamification/ranking";
 import { levelFromXp } from "@/lib/gamification/scoring";
+import { isStatPublic } from "@/lib/gamification/stat-visibility";
 import { svgBadgeResponse } from "@/lib/gamification/badge-response";
 import { RATE_LIMITED_BADGE_CACHE_CONTROL } from "@/lib/gamification/badge-last-good";
 import { logError } from "@/lib/error-handler";
@@ -63,6 +65,11 @@ export async function GET(req: NextRequest) {
   if (!row)
     return svgBadgeResponse(renderRankBadge({ state: "unranked" }), req);
 
+  // A level is mostly commits, so it stays off the badge when the member hides
+  // contributions, and when their settings can't be read.
+  const widgets = await getPublicWidgetsForLogin(login).catch(() => []);
+  const showLevel = isStatPublic("level", widgets ?? []);
+
   const data: RankBadgeData = {
     state: "ranked",
     board,
@@ -70,8 +77,9 @@ export async function GET(req: NextRequest) {
     total: row.total,
     tier: row.tier,
     scoreV2: row.scoreV2,
-    level: row.level,
-    levelProgress: row.xp === null ? null : levelFromXp(row.xp).fraction,
+    level: showLevel ? row.level : null,
+    levelProgress:
+      showLevel && row.xp !== null ? levelFromXp(row.xp).fraction : null,
     movement: rankMovement(
       row.rank,
       row.previousRank ?? undefined,

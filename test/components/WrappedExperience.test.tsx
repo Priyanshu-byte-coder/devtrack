@@ -49,6 +49,10 @@ vi.mock("../../src/components/wrapped/chiptune", () => ({
   isChiptuneSupported: () => true,
 }));
 
+vi.mock("../../src/components/buddy/useBitOnStage", () => ({
+  useBitOnStage: () => {},
+}));
+
 vi.mock("html-to-image", () => ({
   toBlob: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
 }));
@@ -237,7 +241,9 @@ describe("WrappedExperience", () => {
       await startStories();
 
       expect(mocks.start).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("Hey @octocat")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Hey @octocat" })
+      ).toBeInTheDocument();
       expect(screen.getByText("Story 1 of 12")).toBeInTheDocument();
       expect(
         screen.getByRole("group", { name: "Story progress" })
@@ -260,7 +266,9 @@ describe("WrappedExperience", () => {
 
       fireEvent.keyDown(window, { key: "ArrowLeft" });
       fireEvent.keyDown(window, { key: "ArrowLeft" });
-      expect(screen.getByText("Hey @octocat")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Hey @octocat" })
+      ).toBeInTheDocument();
       expect(mocks.blip).toHaveBeenCalledTimes(4);
     });
 
@@ -268,7 +276,7 @@ describe("WrappedExperience", () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
       await startStories();
 
-      const fill = document.querySelector(".story-fill");
+      const fill = document.querySelector(".wr-fill");
       expect(fill).not.toBeNull();
       // jsdom has no AnimationEvent, so React listens for the prefixed name.
       const name =
@@ -280,7 +288,7 @@ describe("WrappedExperience", () => {
     it("pauses with the button and with Space", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
       await startStories();
-      const frame = () => document.querySelector(".wrapped-frame")!;
+      const frame = () => document.querySelector(".wr")!;
 
       fireEvent.click(screen.getByRole("button", { name: "Pause" }));
       expect(frame()).toHaveAttribute("data-paused", "true");
@@ -396,7 +404,7 @@ describe("WrappedExperience", () => {
         name: "How languages are counted",
       });
       fireEvent.focus(info);
-      expect(document.querySelector(".wrapped-frame")).toHaveAttribute(
+      expect(document.querySelector(".wr")).toHaveAttribute(
         "data-paused",
         "true"
       );
@@ -468,7 +476,9 @@ describe("WrappedExperience", () => {
       ).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "↺ Replay" }));
-      expect(screen.getByText("Hey @octocat")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Hey @octocat" })
+      ).toBeInTheDocument();
     });
 
     it("copies the recap link", async () => {

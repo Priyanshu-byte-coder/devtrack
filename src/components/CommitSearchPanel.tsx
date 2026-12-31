@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { CommitItem } from "@/lib/github";
 
@@ -23,10 +24,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
     <>
       {parts.map((part, i) =>
         matchRegex.test(part) ? (
-          <mark
-            key={i}
-            className="bg-[var(--accent-soft)] text-[var(--foreground)] rounded-sm px-0.5"
-          >
+          <mark key={i} className="bg-[var(--c-gold)] text-[#05070f]">
             {part}
           </mark>
         ) : (
@@ -95,11 +93,7 @@ export default function CommitSearchPanel({
   }, []);
 
   if (loading) {
-    return (
-      <div className="mt-4 border-t border-[var(--border)] pt-4">
-        <div className="h-10 rounded-lg bg-[var(--background)] animate-pulse" />
-      </div>
-    );
+    return <div className="mt-6 h-[50px] animate-pulse bg-[var(--control)]" />;
   }
 
   if (commits.length === 0) {
@@ -107,56 +101,30 @@ export default function CommitSearchPanel({
   }
 
   return (
-    <div className="mt-4 border-t border-[var(--border)] pt-4">
-      {/* Search input row */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1" role="search">
-          <svg
-            className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--muted-foreground)]"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            strokeWidth={2}
-            stroke="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
-            />
-          </svg>
+    <div className="mt-6">
+      <div className="nd-row">
+        <div className="nd-field dash-search" role="search">
+          <Search aria-hidden="true" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t("commitSearch.placeholder")}
             aria-label={t("commitSearch.searchAria")}
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] py-2 pl-10 pr-10 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus:border-transparent transition-colors"
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={handleClear}
               aria-label={t("actions.clearSearch")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+              className="dash-close"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth={2}
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M6 18 18 6M6 6l12 12"
-                />
-              </svg>
+              <X aria-hidden="true" />
             </button>
           )}
         </div>
         <button
+          type="button"
           onClick={handleToggle}
           aria-label={
             isOpen
@@ -164,35 +132,19 @@ export default function CommitSearchPanel({
               : t("commitSearch.expandAria")
           }
           aria-expanded={isOpen}
-          className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--control)] px-3 py-2 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--control-hover)] transition-[background-color,opacity,transform] hover:opacity-90 active:scale-95"
+          className="nd-line nd-chip !min-h-[50px]"
         >
-          <svg
-            className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            strokeWidth={2}
-            stroke="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="m19.5 8.25-7.5 7.5-7.5-7.5"
-            />
-          </svg>
           {t("commitSearch.commitCount", { count: commits.length })}
+          <ChevronDown
+            className={`h-5 w-5 ${isOpen ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
         </button>
       </div>
 
-      {/* Results */}
       {isOpen && (
-        <div className="mt-3">
-          {/* Result count */}
-          <p
-            aria-live="polite"
-            className="mb-2 text-xs text-[var(--muted-foreground)]"
-          >
+        <div className="mt-5">
+          <p aria-live="polite" className="mb-2">
             {debouncedQuery
               ? t("commitSearch.showingMatching", {
                   shown: Math.min(visibleCount, filteredCommits.length),
@@ -206,74 +158,47 @@ export default function CommitSearchPanel({
           </p>
 
           {filteredCommits.length === 0 ? (
-            <p className="py-6 text-center text-sm text-[var(--muted-foreground)]">
+            <p className="py-4 text-lg text-[var(--foreground)]">
               {t("commitSearch.noMatches", { query: debouncedQuery })}
             </p>
           ) : (
             <>
-              <ul className="max-h-96 overflow-y-auto space-y-1 pr-1 scrollbar-thin">
+              <ul className="dash-lines max-h-[26rem] overflow-y-auto">
                 {visibleCommits.map((commit) => (
                   <li key={commit.sha}>
                     <a
                       href={commit.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-start gap-3 rounded-lg px-3 py-2 text-sm hover:bg-[var(--accent-soft)] transition-colors group"
                     >
-                      {/* Date */}
-                      <span className="shrink-0 font-mono text-xs text-[var(--muted-foreground)] pt-0.5 min-w-[4.5rem]">
-                        {commit.date}
-                      </span>
-
-                      {/* Repo badge */}
-                      <span className="shrink-0 rounded-md bg-[var(--control)] px-2 py-0.5 text-xs font-medium text-[var(--foreground)] max-w-[6rem] sm:max-w-[12rem] truncate">
+                      <span className="w-24">{commit.date}</span>
+                      <b>
                         <HighlightMatch
                           text={commit.repo}
                           query={debouncedQuery}
                         />
-                      </span>
-
-                      {/* Message */}
-                      <span className="min-w-0 flex-1 text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">
+                      </b>
+                      <span>
                         <HighlightMatch
                           text={commit.message}
                           query={debouncedQuery}
                         />
                       </span>
-
-                      {/* External link icon */}
-                      <svg
-                        className="shrink-0 h-4 w-4 text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 transition-opacity pt-0.5"
-                        xmlns="http://www.w3.org/2000/svg"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        strokeWidth={2}
-                        stroke="currentColor"
-                        aria-hidden="true"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"
-                        />
-                      </svg>
                     </a>
                   </li>
                 ))}
               </ul>
 
-              {/* Load more */}
               {hasMore && (
-                <div className="mt-2 flex justify-center">
-                  <button
-                    onClick={handleLoadMore}
-                    className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-1.5 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--control-hover)] transition-[background-color,opacity,transform] hover:opacity-90 active:scale-95"
-                  >
-                    {t("commitSearch.loadMore", {
-                      count: filteredCommits.length - visibleCount,
-                    })}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleLoadMore}
+                  className="nd-btn nd-btn-alt mt-5"
+                >
+                  {t("commitSearch.loadMore", {
+                    count: filteredCommits.length - visibleCount,
+                  })}
+                </button>
               )}
             </>
           )}

@@ -17,6 +17,9 @@ import {
   type Mock,
   vi,
 } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
+import en from "../../messages/en.json";
 import AccountToggle from "../../src/components/AccountToggle";
 import { useAccount } from "../../src/components/AccountContext";
 
@@ -27,6 +30,13 @@ vi.mock("next-auth/react", () => ({
 vi.mock("@/components/AccountContext", () => ({
   useAccount: vi.fn(),
 }));
+
+/** The page around the component gives it its messages. */
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    {children}
+  </NextIntlClientProvider>
+);
 
 const GROUP_NAME = "Select GitHub account or organization";
 
@@ -138,7 +148,7 @@ describe("AccountToggle", () => {
       const orgs = deferred();
       routeFetch({ accounts: accounts.promise, orgs: orgs.promise });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
 
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
       expect(fetchMock).toHaveBeenCalledWith("/api/accounts");
@@ -154,7 +164,7 @@ describe("AccountToggle", () => {
       const orgs = deferred();
       routeFetch({ accounts: accounts.promise, orgs: orgs.promise });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
       await act(async () => {
@@ -192,7 +202,7 @@ describe("AccountToggle", () => {
     it("lists the primary, linked, combined and organization options in order", async () => {
       routeFetch({ accounts: json(ACCOUNTS_BODY), orgs: json(ORGS_BODY) });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
 
       const group = await screen.findByRole("group", { name: GROUP_NAME });
       await within(group).findByRole("button", { name: "octocat-work" });
@@ -214,7 +224,7 @@ describe("AccountToggle", () => {
       routeFetch({ accounts: json(ACCOUNTS_BODY), orgs: json(ORGS_BODY) });
       mockSelectedAccount("org:1001:acme");
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
 
       const group = await screen.findByRole("group", { name: GROUP_NAME });
       const acme = await within(group).findByRole("button", { name: "acme" });
@@ -237,7 +247,7 @@ describe("AccountToggle", () => {
     it("presses the primary account when no account is selected", async () => {
       routeFetch({ accounts: json(ACCOUNTS_BODY), orgs: json(ORGS_BODY) });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
 
       const primary = await screen.findByRole("button", {
         name: "octocat",
@@ -253,7 +263,7 @@ describe("AccountToggle", () => {
     it("moves the pressed state when the selected account changes", async () => {
       routeFetch({ accounts: json(ACCOUNTS_BODY), orgs: json(ORGS_BODY) });
 
-      const { rerender } = render(<AccountToggle />);
+      const { rerender } = render(<AccountToggle />, { wrapper });
       await screen.findByRole("button", { name: "octocat-work" });
       await screen.findByRole("button", { name: "acme" });
 
@@ -281,7 +291,7 @@ describe("AccountToggle", () => {
     ])("clicking %s selects %j", async (name, expected) => {
       routeFetch({ accounts: json(ACCOUNTS_BODY), orgs: json(ORGS_BODY) });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
       await screen.findByRole("button", { name: "octocat-work" });
       await screen.findByRole("button", { name: "acme" });
 
@@ -299,7 +309,7 @@ describe("AccountToggle", () => {
         orgs: json(ORGS_BODY),
       });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
 
       const group = await screen.findByRole("group", { name: GROUP_NAME });
       expect(
@@ -319,7 +329,7 @@ describe("AccountToggle", () => {
         orgs: json(ORGS_BODY),
       });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
 
       expect(
         await screen.findByRole("button", { name: "acme" })
@@ -336,7 +346,7 @@ describe("AccountToggle", () => {
         orgs: json({ error: "Forbidden" }, 403),
       });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
 
       const group = await screen.findByRole("group", { name: GROUP_NAME });
       expect(
@@ -359,7 +369,7 @@ describe("AccountToggle", () => {
         orgs: () => Promise.reject(new TypeError("Failed to fetch")),
       });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
 
       expect(
         await screen.findByRole("button", { name: "octocat-work" })
@@ -382,7 +392,7 @@ describe("AccountToggle", () => {
         orgs: () => Promise.reject(new TypeError("Failed to fetch")),
       });
 
-      const { container } = render(<AccountToggle />);
+      const { container } = render(<AccountToggle />, { wrapper });
       await flushRequests();
 
       expect(
@@ -399,7 +409,7 @@ describe("AccountToggle", () => {
         orgs: json({ accounts: [], config: {} }),
       });
 
-      const { container } = render(<AccountToggle />);
+      const { container } = render(<AccountToggle />, { wrapper });
       await flushRequests();
 
       expect(
@@ -411,7 +421,7 @@ describe("AccountToggle", () => {
     it("stays hidden when the responses omit the accounts field", async () => {
       routeFetch({ accounts: json({}), orgs: json({}) });
 
-      const { container } = render(<AccountToggle />);
+      const { container } = render(<AccountToggle />, { wrapper });
       await flushRequests();
 
       expect(container).toBeEmptyDOMElement();
@@ -426,7 +436,7 @@ describe("AccountToggle", () => {
         }),
       });
 
-      const { container } = render(<AccountToggle />);
+      const { container } = render(<AccountToggle />, { wrapper });
       await flushRequests();
 
       expect(container).toBeEmptyDOMElement();
@@ -436,7 +446,7 @@ describe("AccountToggle", () => {
       mockSession(null);
       routeFetch({ accounts: json(ACCOUNTS_BODY), orgs: json(ORGS_BODY) });
 
-      const { container } = render(<AccountToggle />);
+      const { container } = render(<AccountToggle />, { wrapper });
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
@@ -459,7 +469,7 @@ describe("AccountToggle", () => {
         }),
       });
 
-      render(<AccountToggle />);
+      render(<AccountToggle />, { wrapper });
 
       const group = await screen.findByRole("group", { name: GROUP_NAME });
       expect(

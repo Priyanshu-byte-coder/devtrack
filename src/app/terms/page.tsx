@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
-import type { ReactNode } from "react";
+import DocPage, { type DocSection } from "@/components/doc/DocPage";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 const UPDATED = "2026-11-10";
 
-const SECTIONS: Array<{ title: string; body: ReactNode }> = [
+const SECTIONS: DocSection[] = [
   {
     title: "1. Using DevTrack",
     body: (
@@ -19,14 +19,8 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
         DevTrack (&quot;we&quot;, devtrack.live) is a free, open-source
         dashboard that turns your GitHub activity into stats, streaks, a score
         and a rank. By signing in or otherwise using the site you agree to these
-        terms and to our{" "}
-        <Link
-          href="/privacy-policy"
-          className="text-[var(--accent)] hover:underline"
-        >
-          Privacy Policy
-        </Link>
-        . If you don&apos;t agree, please don&apos;t use DevTrack.
+        terms and to our <Link href="/privacy-policy">Privacy Policy</Link>. If
+        you don&apos;t agree, please don&apos;t use DevTrack.
       </>
     ),
   },
@@ -99,7 +93,6 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
           href="https://github.com/Priyanshu-byte-coder/devtrack"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-[var(--accent)] hover:underline"
         >
           github.com/Priyanshu-byte-coder/devtrack
         </a>
@@ -135,10 +128,7 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
       <>
         We may update these terms; the date below shows the latest version, and
         continued use after a change means you accept it. Questions?{" "}
-        <Link href="/contact" className="text-[var(--accent)] hover:underline">
-          Contact us
-        </Link>
-        .
+        <Link href="/contact">Contact us</Link>.
       </>
     ),
   },
@@ -146,31 +136,33 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
 
 export default function TermsPage() {
   return (
-    <main className="min-h-screen bg-[var(--background)]">
-      <article className="mx-auto max-w-3xl px-4 py-12">
-        <p className="font-pixel text-[10px] uppercase tracking-[0.18em] text-[var(--accent)]">
-          Legal
-        </p>
-        <h1 className="mt-2 font-pixel text-[clamp(1.8rem,5vw,2.6rem)] uppercase leading-none text-[var(--foreground)]">
-          Terms of Service
-        </h1>
-        <p className="mt-3 text-sm text-[var(--muted-foreground)]">
+    <DocPage
+      title="Terms of Service"
+      intro={
+        <>
           Last updated <time dateTime={UPDATED}>November 10, 2026</time>
-        </p>
-
-        <div className="mt-10 space-y-8">
-          {SECTIONS.map((section) => (
-            <section key={section.title}>
-              <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-                {section.title}
-              </h2>
-              <p className="mt-3 text-[15px] leading-7 text-[var(--muted-foreground)]">
-                {section.body}
-              </p>
-            </section>
-          ))}
-        </div>
-      </article>
-    </main>
+        </>
+      }
+      color="var(--c-gold)"
+      art={[
+        "..############..",
+        ".##############.",
+        ".##oooooooooo##.",
+        ".##oooooooooo##.",
+        ".##o######ooo##.",
+        ".##oooooooooo##.",
+        ".##o########o##.",
+        ".##oooooooooo##.",
+        ".##o#####oooo##.",
+        ".##oooooooooo##.",
+        ".##o########o##.",
+        ".##oooooooooo##.",
+        ".##oooooooooo##.",
+        ".##o###oo###o##.",
+        ".##oooooooooo##.",
+        ".##############.",
+      ]}
+      sections={SECTIONS}
+    />
   );
 }
