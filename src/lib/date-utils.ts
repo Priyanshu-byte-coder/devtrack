@@ -20,18 +20,34 @@ export function formatDate(date: Date | string | number): string {
   }).format(d);
 }
 
+/** "today", "5 days ago", or the date once it is a month old, in any language. */
+function relativeDateIn(locale: string, d: Date, diffDays: number): string {
+  if (diffDays < 0 || diffDays >= 30) {
+    return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(d);
+  }
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
+    -diffDays,
+    "day"
+  );
+}
+
 /**
  * Returns a relative time string ("Today", "Yesterday", "5 days ago")
  * or the absolute formatted date for future calendar dates or dates 30+ days ago.
+ * Pass `locale` to get it in another language than English.
  * @throws {Error} If the date is invalid.
  */
-export function formatRelativeDate(date: Date | string | number): string {
+export function formatRelativeDate(
+  date: Date | string | number,
+  locale = "en"
+): string {
   const d = new Date(date);
   if (isNaN(d.getTime())) {
     throw new Error("Invalid date");
   }
   const diffDays = differenceInCalendarDays(new Date(), d);
 
+  if (locale !== "en") return relativeDateIn(locale, d, diffDays);
   if (diffDays < 0) return formatDate(d);
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";

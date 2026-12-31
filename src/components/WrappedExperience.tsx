@@ -13,23 +13,44 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useLocale, useTranslations } from "next-intl";
 import type { WrappedPersonality, WrappedStats } from "@/lib/wrapped";
-import PixelSprite from "@/components/buddy/PixelSprite";
-import PixelLoader from "@/components/buddy/PixelLoader";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Pause,
+  Play,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { useBitOnStage } from "@/components/buddy/useBitOnStage";
+import PropStage from "@/components/nd/PropStage";
+import { early } from "@/components/nd/stage/early";
 import { nativeSelectClass } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { Chiptune } from "@/components/wrapped/chiptune";
+import { createScenes, type Words } from "@/components/wrapped/show/scenes";
+import { blankYear } from "@/components/wrapped/show/blankYear";
+import { setShow } from "@/components/wrapped/show/showState";
 import {
   buildStories,
+  personaColor,
   type Story,
   type StoryHelpers,
 } from "@/components/wrapped/WrappedStorySlides";
 import WrappedShareCard, {
   type ShareCaptions,
 } from "@/components/wrapped/WrappedShareCard";
+import "@/components/wrapped/wrapped.css";
 
 const MUTE_KEY = "devtrack:wrapped-muted";
 const HOLD_MS = 180;
-const INK = "#05070f";
+/** Pixels the start button and the year take at the bottom of a phone. */
+const START_ROW = 92;
+const GOLD = "#ffbe2e";
+
+const loadShow = early(() =>
+  import("@/components/wrapped/show/stage").then((m) => m.createShow)
+);
 
 const KNOWN_PERSONAS = new Set([
   "weekend_warrior",
@@ -76,14 +97,12 @@ const MONTH_NAMES = [
   "December",
 ];
 
-/** Stagger for the `.story-in` entrance (read by the CSS as --d). */
-const delayStyle = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
-
 export default function WrappedExperience() {
   const t = useTranslations("wrapped");
   const locale = useLocale();
   const router = useRouter();
   const { data: session } = useSession();
+  useBitOnStage();
   const years = useMemo(buildYearOptions, []);
   const [selectedYear, setSelectedYear] = useState<number>(
     years[0] ?? new Date().getFullYear()
@@ -311,43 +330,24 @@ export default function WrappedExperience() {
       ...buildStories(stats, helpers),
       {
         id: "final",
-        bg: INK,
-        fg: "#ffffff",
+        color: personaColor(stats.personality?.id),
         durationMs: null,
         content: (
-          // Fits the frame without scrolling: the card preview shrinks to
-          // whatever room the header and buttons leave.
-          <div className="flex h-full flex-col items-center overflow-hidden px-4 pb-4 pt-[68px] [@media(max-height:720px)]:pb-3 [@media(max-height:720px)]:pt-[58px]">
-            <div className="flex shrink-0 flex-col items-center">
-              <p className="story-in flex items-center gap-2 border-2 border-[#f2c14e] bg-[#f2c14e]/10 px-3 py-1 [@media(max-height:720px)]:hidden font-pixel text-[9px] uppercase tracking-[0.22em] text-[#f2c14e]">
-                <span className="story-blink" aria-hidden="true">
-                  ★
-                </span>
-                {t("stories.slides.final.eyebrow")}
-                <span className="story-blink" aria-hidden="true">
-                  ★
-                </span>
-              </p>
-              <h2
-                className="story-in mb-3 mt-2 text-center font-display text-[24px] font-extrabold leading-tight [@media(max-height:720px)]:mt-0 [@media(max-height:720px)]:text-[19px]"
-                style={delayStyle(120)}
-              >
-                {t("stories.slides.final.title", { year: String(stats.year) })}
-              </h2>
-            </div>
-            <WrappedShareCard
-              stats={stats}
-              helpers={helpers}
-              avatarUrl={avatarUrl}
-              displayName={session?.user?.name}
-              shareUrl={shareUrl}
-              captions={shareCaptions}
-              onReplay={() => {
-                setIndex(0);
-                setRun((value) => value + 1);
-              }}
-            />
-          </div>
+          <WrappedShareCard
+            title={t("stories.slides.final.title", {
+              year: String(stats.year),
+            })}
+            stats={stats}
+            helpers={helpers}
+            avatarUrl={avatarUrl}
+            displayName={session?.user?.name}
+            shareUrl={shareUrl}
+            captions={shareCaptions}
+            onReplay={() => {
+              setIndex(0);
+              setRun((value) => value + 1);
+            }}
+          />
         ),
       },
     ];
@@ -363,6 +363,33 @@ export default function WrappedExperience() {
 
   const story = stories[Math.min(index, Math.max(0, stories.length - 1))];
   const isLast = index >= stories.length - 1;
+  const playing = phase === "playing" && stats && story;
+
+  /* The 3D stage follows the story. */
+  useEffect(() => {
+    const words: Words = {
+      month: (month) =>
+        new Intl.DateTimeFormat(locale, {
+          month: "short",
+          timeZone: "UTC",
+        }).format(new Date(Date.UTC(2026, month, 1))),
+      weekday: (day) =>
+        new Intl.DateTimeFormat(locale, {
+          weekday: "long",
+          timeZone: "UTC",
+        }).format(new Date(Date.UTC(2023, 0, 1 + day))),
+      hour: (hour) => formatPeakHour({ hour, label: "", commits: 0 }),
+      number: formatNumber,
+    };
+    const shown =
+      stats?.year === selectedYear ? stats : blankYear(selectedYear);
+    setShow({ scenes: createScenes(shown, words) });
+  }, [formatNumber, formatPeakHour, locale, selectedYear, stats]);
+  const sceneId = playing ? story.id : "intro";
+  useEffect(
+    () => setShow({ id: sceneId, foot: playing ? 0 : START_ROW }),
+    [playing, sceneId]
+  );
 
   const go = useCallback(
     (next: number) => {
@@ -440,8 +467,7 @@ export default function WrappedExperience() {
       else if (event.key === "ArrowLeft") go(index - 1);
       else if (event.key === "Escape") {
         // An open tooltip closes first.
-        if (document.querySelector('.wrapped-frame [aria-expanded="true"]'))
-          return;
+        if (document.querySelector('.wr [aria-expanded="true"]')) return;
         close();
       } else if (event.key === "m" || event.key === "M") toggleMute();
       else if (event.key === " " && !target?.closest("button, a")) {
@@ -479,273 +505,205 @@ export default function WrappedExperience() {
     hold.current.held = false;
   };
 
-  const playing = phase === "playing" && stats && story;
-  const colours = {
-    "--story-bg": playing ? story.bg : INK,
-    "--story-fg": playing ? story.fg : "#ffffff",
-  } as CSSProperties;
-  const iconButton =
-    "grid h-9 min-w-9 place-items-center border-2 border-current px-2 font-pixel text-[11px] uppercase hover:opacity-80";
-  const arrowButton =
-    "hidden h-12 w-12 shrink-0 place-items-center border-2 border-white/40 font-pixel text-white transition hover:border-white disabled:opacity-30 md:grid";
-
   return (
     <div
-      className="wrapped-stage fixed inset-0 z-[80] flex items-center justify-center gap-6"
-      style={colours}
+      // A film: dark by day too.
+      className="wr night"
+      data-scene={sceneId}
+      data-paused={paused ? "true" : "false"}
+      data-phase={!playing ? "start" : isLast ? "card" : "story"}
+      style={{ "--c": playing ? story.color : GOLD } as CSSProperties}
     >
-      <div
-        aria-hidden="true"
-        className="wrapped-backdrop pointer-events-none absolute inset-0 hidden md:block"
-      />
+      <PropStage load={loadShow} />
       <h1 className="sr-only">{t("header.title")}</h1>
 
-      {playing && (
-        <button
-          type="button"
-          onClick={() => go(index - 1)}
-          disabled={index === 0}
-          aria-label={t("stories.previous")}
-          className={arrowButton}
-        >
-          ◀
-        </button>
-      )}
+      {playing ? (
+        <section aria-label={t("header.title")}>
+          <div
+            key={`${run}-${story.id}`}
+            className="wr-story"
+            // A control inside a story (the languages (i)) holds the story.
+            onFocusCapture={isLast ? undefined : () => setPaused(true)}
+            onBlurCapture={isLast ? undefined : () => setPaused(false)}
+          >
+            <p className="sr-only" aria-live="polite">
+              {t("stories.storyAria", {
+                current: index + 1,
+                total: stories.length,
+              })}
+            </p>
+            {story.content}
+          </div>
 
-      <section
-        aria-label={t("header.title")}
-        data-paused={paused ? "true" : "false"}
-        className="wrapped-frame relative h-[100dvh] w-full overflow-hidden md:aspect-[9/16] md:h-[min(92dvh,880px)] md:w-auto"
-      >
-        <div
-          aria-hidden="true"
-          className="wrapped-dots pointer-events-none absolute inset-0 opacity-50"
-        />
+          {!isLast && (
+            <div
+              aria-hidden="true"
+              title={t("stories.tapHint")}
+              className="wr-tap"
+              onPointerDown={onPointerDown}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerCancel}
+              onPointerLeave={onPointerCancel}
+              onContextMenu={(event) => event.preventDefault()}
+            />
+          )}
 
-        {playing ? (
-          <>
+          <div className="wr-bar">
             <div
               aria-label={t("stories.progressAria")}
               role="group"
-              className="absolute inset-x-0 top-0 z-30 flex gap-1 px-3"
-              style={{ paddingTop: "max(10px, env(safe-area-inset-top))" }}
+              className="wr-progress"
             >
               {stories.map((item, position) => (
                 <span
                   key={item.id}
-                  className="h-1 flex-1 overflow-hidden"
-                  style={{
-                    background:
-                      "color-mix(in srgb, currentColor 25%, transparent)",
-                  }}
+                  data-done={
+                    position < index ||
+                    (position === index && item.durationMs === null) ||
+                    undefined
+                  }
                 >
-                  {position < index ||
-                  (position === index && item.durationMs === null) ? (
-                    <span className="block h-full w-full bg-current" />
-                  ) : position === index ? (
-                    <span
+                  {position === index && item.durationMs !== null && (
+                    <i
                       key={`${run}-${index}`}
-                      className="story-fill block h-full w-full bg-current"
+                      className="wr-fill"
                       style={
-                        {
-                          "--story-ms": `${item.durationMs}ms`,
-                        } as CSSProperties
+                        { "--ms": `${item.durationMs}ms` } as CSSProperties
                       }
                       onAnimationEnd={() => go(index + 1)}
                     />
-                  ) : null}
+                  )}
                 </span>
               ))}
             </div>
-
-            <div className="absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-3 pt-[max(22px,calc(env(safe-area-inset-top)+14px))]">
-              <p className="font-pixel text-[10px] uppercase tracking-[0.18em]">
-                ▲ {t("header.title")} {stats.year}
-              </p>
-              <div className="flex gap-1.5">
-                {isLast && (
-                  <button
-                    type="button"
-                    onClick={() => go(index - 1)}
-                    aria-label={t("stories.previous")}
-                    className={iconButton}
-                  >
-                    ◀
-                  </button>
-                )}
-                {!isLast && (
-                  <button
-                    type="button"
-                    onClick={() => setPaused((value) => !value)}
-                    aria-label={
-                      paused ? t("stories.resume") : t("stories.pause")
-                    }
-                    aria-pressed={paused}
-                    className={iconButton}
-                  >
-                    {paused ? "▶" : "II"}
-                  </button>
-                )}
+            <div className="wr-controls">
+              <button
+                type="button"
+                onClick={() => go(index - 1)}
+                disabled={index === 0}
+                aria-label={t("stories.previous")}
+                className="wr-key"
+              >
+                <ChevronLeft aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => go(index + 1)}
+                disabled={isLast}
+                aria-label={t("stories.next")}
+                className="wr-key"
+              >
+                <ChevronRight aria-hidden="true" />
+              </button>
+              {!isLast && (
                 <button
                   type="button"
-                  onClick={toggleMute}
-                  aria-label={
-                    muted ? t("stories.soundOff") : t("stories.soundOn")
-                  }
-                  aria-pressed={!muted}
-                  className={iconButton}
+                  onClick={() => setPaused((value) => !value)}
+                  aria-label={paused ? t("stories.resume") : t("stories.pause")}
+                  aria-pressed={paused}
+                  className="wr-key"
                 >
-                  {muted ? "♪×" : "♪"}
+                  {paused ? (
+                    <Play aria-hidden="true" />
+                  ) : (
+                    <Pause aria-hidden="true" />
+                  )}
                 </button>
-                <button
-                  type="button"
-                  onClick={close}
-                  aria-label={t("stories.close")}
-                  className={iconButton}
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            <div
-              key={`${run}-${story.id}`}
-              className="story-enter absolute inset-0"
-              // A control inside a story (the languages (i)) holds the story.
-              onFocusCapture={isLast ? undefined : () => setPaused(true)}
-              onBlurCapture={isLast ? undefined : () => setPaused(false)}
-            >
-              <p className="sr-only" aria-live="polite">
-                {t("stories.storyAria", {
-                  current: index + 1,
-                  total: stories.length,
-                })}
-              </p>
-              {story.content}
-            </div>
-
-            {!isLast && (
-              <div
-                aria-hidden="true"
-                title={t("stories.tapHint")}
-                className="absolute inset-x-0 bottom-0 top-16 z-20 cursor-pointer select-none"
-                onPointerDown={onPointerDown}
-                onPointerUp={onPointerUp}
-                onPointerCancel={onPointerCancel}
-                onPointerLeave={onPointerCancel}
-                onContextMenu={(event) => event.preventDefault()}
-              />
-            )}
-          </>
-        ) : (
-          <div className="relative flex h-full flex-col px-6 pb-10 pt-16 text-white">
-            <div className="flex items-center justify-between">
-              <p className="font-pixel text-[10px] uppercase tracking-[0.2em] text-[#f2c14e]">
-                <span className="text-[#6ba8ff]">▲</span> {t("header.eyebrow")}
-              </p>
+              )}
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={
+                  muted ? t("stories.soundOff") : t("stories.soundOn")
+                }
+                aria-pressed={!muted}
+                className="wr-key"
+              >
+                {muted ? (
+                  <VolumeX aria-hidden="true" />
+                ) : (
+                  <Volume2 aria-hidden="true" />
+                )}
+              </button>
               <button
                 type="button"
                 onClick={close}
                 aria-label={t("stories.close")}
-                className={cn(iconButton, "text-white")}
+                className="wr-key"
               >
-                ✕
+                <X aria-hidden="true" />
               </button>
             </div>
-
-            {loading ? (
-              <div className="grid flex-1 place-items-center">
-                <PixelLoader label={t("loading")} />
-              </div>
-            ) : hasError ? (
-              <div className="grid flex-1 place-items-center">
-                <div className="w-full border-2 border-destructive/60 bg-destructive/10 p-6 text-center">
-                  <p className="font-pixel text-[10px] uppercase tracking-[0.2em] text-rose-300">
-                    {t("error.eyebrow")}
-                  </p>
-                  <h2 className="mt-2 font-pixel text-xl uppercase">
-                    {t("error.title")}
-                  </h2>
-                  <p className="mt-3 text-sm text-rose-100">
-                    {t("error.message")}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setReloadKey((value) => value + 1)}
-                    className="mt-5 border-2 border-destructive bg-destructive px-4 py-2 font-pixel text-xs uppercase tracking-[0.12em] text-destructive-foreground hover:bg-destructive/90"
-                  >
-                    {t("error.retry")}
-                  </button>
-                </div>
-              </div>
-            ) : stats ? (
-              <div className="flex flex-1 flex-col">
-                <div className="flex flex-1 flex-col items-center justify-center text-center">
-                  <span className="story-bob">
-                    <PixelSprite frame="idle" scale={8} />
-                  </span>
-                  <p className="mt-6 font-pixel text-[11px] uppercase tracking-[0.22em] text-[#34d399]">
-                    {t("stories.startEyebrow")}
-                  </p>
-                  <h2 className="mt-3 font-display text-[34px] font-extrabold leading-[1.05]">
-                    {t("stories.startTitle", { year: String(stats.year) })}
-                  </h2>
-                  <p className="mt-3 max-w-xs text-base text-white/75">
-                    {t("stories.startBody")}
-                  </p>
-                  {stats.partial && stats.year === years[0] && (
-                    <p className="mt-3 max-w-xs text-xs text-amber-200/90">
-                      {t("partialYear", { year: String(stats.year) })}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-col items-center gap-4">
-                  <label className="flex items-center gap-3 font-pixel text-[10px] uppercase tracking-[0.16em] text-white/60">
-                    {t("stories.yearLabel")}
-                    <select
-                      value={selectedYear}
-                      onChange={(event) =>
-                        setSelectedYear(Number(event.target.value))
-                      }
-                      className={cn(
-                        nativeSelectClass,
-                        "h-9 border-2 px-3 font-pixel text-sm"
-                      )}
-                    >
-                      {years.map((year) => (
-                        <option key={year} value={year}>
-                          {year}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={start}
-                    className="w-full max-w-xs border-4 border-black bg-[#f2c14e] px-6 py-4 font-pixel text-base uppercase tracking-[0.14em] text-[#05070f] shadow-[6px_6px_0_0_#6ba8ff] transition hover:brightness-110"
-                  >
-                    {t("stories.start")}
-                    <span aria-hidden="true" className="story-blink ml-1">
-                      _
-                    </span>
-                  </button>
-                </div>
-              </div>
-            ) : null}
           </div>
-        )}
-      </section>
-
-      {playing && (
-        <button
-          type="button"
-          onClick={() => go(index + 1)}
-          disabled={isLast}
-          aria-label={t("stories.next")}
-          className={arrowButton}
-        >
-          ▶
-        </button>
+        </section>
+      ) : (
+        <section aria-label={t("header.title")}>
+          <div className="wr-bar">
+            <button
+              type="button"
+              onClick={close}
+              aria-label={t("stories.close")}
+              className="wr-key"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
+          <div className="wr-copy wr-start">
+            {hasError ? (
+              <>
+                <h2 className="wr-title">{t("error.title")}</h2>
+                <p className="wr-caption">{t("error.message")}</p>
+              </>
+            ) : (
+              <h2 className="wr-title">
+                {t("stories.startTitle", { year: String(selectedYear) })}
+              </h2>
+            )}
+            {!loading && !hasError && (
+              <p className="wr-caption">
+                {t("stories.startBody")}
+                {stats?.partial && stats.year === years[0] && (
+                  <span>{t("partialYear", { year: String(stats.year) })}</span>
+                )}
+              </p>
+            )}
+            <div className="nd-row">
+              {loading ? (
+                <p role="status" className="wr-loading">
+                  {t("loading")}
+                </p>
+              ) : hasError ? (
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((value) => value + 1)}
+                  className="nd-btn wr-go"
+                >
+                  {t("error.retry")}
+                </button>
+              ) : (
+                <button type="button" onClick={start} className="nd-btn wr-go">
+                  {t("stories.start")}
+                </button>
+              )}
+              <label className="wr-year nd-line">
+                <span className="sr-only">{t("stories.yearLabel")}</span>
+                <select
+                  value={selectedYear}
+                  onChange={(event) =>
+                    setSelectedYear(Number(event.target.value))
+                  }
+                  className={cn(nativeSelectClass, "wr-select")}
+                >
+                  {years.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+        </section>
       )}
     </div>
   );

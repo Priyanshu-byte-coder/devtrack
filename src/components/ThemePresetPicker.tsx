@@ -43,7 +43,7 @@ export default function ThemePresetPicker() {
               {active && (
                 <span
                   aria-hidden="true"
-                  className="font-pixel text-xs text-[var(--accent)]"
+                  className="font-pixel text-xs text-[var(--accent-ink)]"
                 >
                   ▶
                 </span>

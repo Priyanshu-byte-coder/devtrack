@@ -2,11 +2,18 @@
 
 import { useSession, signOut } from "next-auth/react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ReactNode } from "react";
 import AppShell from "@/components/shell/AppShell";
+import { signInHref } from "@/lib/sign-in-href";
+
+/** Sign in again, then back to the page that was open. */
+function signInAgainHref() {
+  const { pathname, search, hash } = window.location;
+  return signInHref(`${pathname}${search}${hash}`);
+}
 
 /**
  * Only a successful, empty session response proves the user is signed out.
@@ -32,14 +39,15 @@ function TokenRevokedBanner({
   const t = useTranslations("dashboard.layoutBanners");
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-4 bg-destructive px-6 py-3 text-destructive-foreground shadow-lg">
-      <div className="flex items-center gap-3">
-        <span className="text-xl">⚠️</span>
-        <p className="text-sm font-medium">{t("tokenRevokedMessage")}</p>
-      </div>
+    <div
+      role="alert"
+      className="fixed inset-x-0 top-0 z-[60] flex flex-wrap items-center justify-between gap-4 bg-[var(--c-red)] px-[var(--pad)] py-3 text-[17px] font-semibold text-[#05070f]"
+    >
+      <p>{t("tokenRevokedMessage")}</p>
       <button
+        type="button"
         onClick={onReauthenticate}
-        className="rounded-lg bg-card px-4 py-2 text-sm font-semibold text-destructive hover:bg-destructive-muted transition-colors"
+        className="nd-btn nd-btn-alt"
       >
         {t("reauthenticate")}
       </button>
@@ -47,7 +55,14 @@ function TokenRevokedBanner({
   );
 }
 
-export default function DashboardLayoutClient({ children }: { children: ReactNode }) {
+export default function DashboardLayoutClient({
+  children,
+  loading,
+}: {
+  children: ReactNode;
+  /** Fills the screen until the session is known. */
+  loading: ReactNode;
+}) {
   const router = useRouter();
   const t = useTranslations("dashboard.layoutBanners");
   // The dashboard page redirects signed-out visitors on the server. Client-side
@@ -56,6 +71,23 @@ export default function DashboardLayoutClient({ children }: { children: ReactNod
   const { data: session, status } = useSession();
 
   const [showTokenBanner, setShowTokenBanner] = useState(false);
+
+  // Several requests can find the session expired at once. Only the first one
+  // signs out and navigates: a later one could already be on the sign-in page.
+  const leaving = useRef(false);
+  const signInAgain = useCallback(
+    async (href: string) => {
+      leaving.current = true;
+      try {
+        await signOut({ redirect: false });
+        router.push(href);
+      } catch (error) {
+        leaving.current = false;
+        throw error;
+      }
+    },
+    [router]
+  );
 
   useEffect(() => {
     if (session?.error === "TokenRevoked") {
@@ -100,12 +132,13 @@ export default function DashboardLayoutClient({ children }: { children: ReactNod
 
       if (response.status === 401) {
         const cloned = response.clone();
+        // Read now: the page can change while the checks below run.
+        const href = signInAgainHref();
         const sessionStillActive = await hasActiveSession(originalFetch);
 
-        if (!sessionStillActive) {
+        if (!sessionStillActive && !leaving.current) {
           toast.error(t("sessionExpired"));
-          await signOut({ redirect: false });
-          router.push("/auth/signin");
+          await signInAgain(href);
         }
 
         return cloned;
@@ -117,15 +150,14 @@ export default function DashboardLayoutClient({ children }: { children: ReactNod
     return () => {
       window.fetch = originalFetch;
     };
-  }, [router, t]);
+  }, [signInAgain, t]);
 
   const handleReauthenticate = async () => {
     setShowTokenBanner(false);
-    await signOut({ redirect: false });
-    router.push("/auth/signin");
+    if (!leaving.current) await signInAgain(signInAgainHref());
   };
 
-  if (status === "loading") return null;
+  if (status === "loading") return loading;
 
   return (
     <>

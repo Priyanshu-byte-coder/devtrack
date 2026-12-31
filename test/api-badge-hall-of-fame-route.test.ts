@@ -74,7 +74,9 @@ describe("GET /api/badge/hall-of-fame", () => {
     expect(res.headers.get("cache-control")).toContain("s-maxage=21600");
     expect(res.headers.get("netlify-vary")).toBe("query");
     expect(res.headers.get("vercel-cache-tag")).toBe("public-profile:octo-dev");
-    expect(res.headers.get("netlify-cache-tag")).toBe("public-profile:octo-dev");
+    expect(res.headers.get("netlify-cache-tag")).toBe(
+      "public-profile:octo-dev"
+    );
     const svg = await res.text();
     expect(svg).toContain("DevTrack Hall of Fame for @Octo-Dev");
     expect(getHallOfFameForLogin).toHaveBeenCalledWith("octo-dev");
@@ -167,14 +169,16 @@ describe("GET /api/badge/hall-of-fame", () => {
     expect(await res.text()).toContain("Hall of Fame unavailable");
   });
 
-  it("returns an SVG 429 when rate limited", async () => {
+  it("shows an uncached image, not an error, when rate limited", async () => {
     vi.mocked(checkBadgeRateLimit).mockReturnValue({
       allowed: false,
       remaining: 0,
       reset: Math.floor(Date.now() / 1000) + 30,
     });
     const res = await GET(req());
-    expect(res.status).toBe(429);
+    // GitHub's image proxy drops anything but a 200.
+    expect(res.status).toBe(200);
+    expect(checkBadgeRateLimit).toHaveBeenCalledWith("127.0.0.1", "stored");
     expect(res.headers.get("content-type")).toContain("image/svg+xml");
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);

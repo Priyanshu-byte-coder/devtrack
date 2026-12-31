@@ -2,15 +2,10 @@
 
 import { registerDashboardRefresh } from "@/lib/dashboard-sync";
 import { useEffect, useState } from "react";
-import {
-  CalendarCheck,
-  Flame,
-  GitCommitHorizontal,
-  GitMerge,
-} from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import { useLocale, useTranslations } from "next-intl";
+import { showOnScreen } from "@/components/dashboard/cabinet/screen";
 
 type WeeklySummary = {
   commits: { current: number; previous: number };
@@ -44,19 +39,14 @@ function Delta({
   t: (key: string, values?: Record<string, string | number>) => string;
   locale: string;
 }) {
-  if (now === before)
-    return (
-      <span className="text-[var(--muted-foreground)]">
-        {t("lastWeekEqual")}
-      </span>
-    );
+  if (now === before) return <>{t("lastWeekEqual")}</>;
   const up = now > before;
   const formattedDiff = new Intl.NumberFormat(locale).format(
     Math.abs(now - before)
   );
 
   return (
-    <span className={up ? "text-success" : "text-[var(--muted-foreground)]"}>
+    <span className={up ? "text-[var(--accent-ink)]" : undefined}>
       <span aria-hidden="true">{up ? "▲" : "▼"}</span>
       <span className="sr-only">{up ? t("up") : t("down")}</span>{" "}
       {t("vsLastWeek", { count: formattedDiff })}
@@ -64,21 +54,7 @@ function Delta({
   );
 }
 
-/** Seven pixel segments, one per day of the week. */
-function WeekMeter({ days }: { days: number }) {
-  return (
-    <span className="mt-2 flex gap-1" aria-hidden="true">
-      {Array.from({ length: 7 }, (_, i) => (
-        <span
-          key={i}
-          className={`h-2 flex-1 ${i < days ? "bg-success" : "bg-[var(--control)]"}`}
-        />
-      ))}
-    </span>
-  );
-}
-
-/** This week at a glance: four numbers, one request. */
+/** The streak, huge, and this week's three totals. One request for all four. */
 export default function StatStrip() {
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<WeeklySummary | null>(null);
@@ -101,7 +77,9 @@ export default function StatStrip() {
         if (!res.ok) throw new Error("Failed to fetch weekly summary");
         const json: unknown = await res.json();
         if (!isWeeklySummary(json)) throw new Error("Invalid weekly summary");
-        if (!cancelled && request === latest) setData(json);
+        if (cancelled || request !== latest) return;
+        setData(json);
+        showOnScreen({ streak: json.streak });
       } catch (error) {
         if (!cancelled && request === latest) setFailed(true);
         if (sync) throw error;
@@ -115,139 +93,71 @@ export default function StatStrip() {
     };
   }, [selectedAccount]);
 
-  // Partial totals can't be compared with last week, so the weekly tiles say so
-  // instead of showing a delta. The streak is computed separately.
-  const partial = data?.complete === false && (
-    <span className="text-[var(--muted-foreground)]">{t("partialWeek")}</span>
-  );
+  // Partial totals can't be compared with last week, so they say so instead of
+  // showing a delta. The streak is computed separately.
+  const partial = data?.complete === false && t("partialWeek");
+  const delta = (now: number, before: number) =>
+    partial || <Delta now={now} before={before} t={t} locale={locale} />;
 
-  const tiles = [
-    {
-      label: t("streak"),
-      icon: Flame,
-      color: "#fb923c",
-      value: data?.streak,
-      unit: "D",
-      glow: Boolean(data && data.streak > 0),
-      note: data
-        ? data.streak > 0
-          ? t("keepItGoing")
-          : t("commitTodayToStart")
-        : null,
-    },
+  const totals = [
     {
       label: t("commits"),
-      icon: GitCommitHorizontal,
-      color: "#6ba8ff",
+      color: "var(--c-cyan)",
       value: data?.commits.current,
-      note: data
-        ? partial || (
-            <Delta
-              now={data.commits.current}
-              before={data.commits.previous}
-              t={t}
-              locale={locale}
-            />
-          )
-        : null,
+      note: data && delta(data.commits.current, data.commits.previous),
     },
     {
       label: t("prsMerged"),
-      icon: GitMerge,
-      color: "#c77dff",
+      color: "var(--c-purple)",
       value: data?.prs.thisWeek.merged,
-      note: data
-        ? partial || (
-            <Delta
-              now={data.prs.thisWeek.merged}
-              before={data.prs.lastWeek.merged}
-              t={t}
-              locale={locale}
-            />
-          )
-        : null,
+      note: data && delta(data.prs.thisWeek.merged, data.prs.lastWeek.merged),
     },
     {
       label: t("activeDays"),
-      icon: CalendarCheck,
-      color: "#34d399",
+      color: "var(--c-green)",
       value: data?.activeDays.thisWeek,
       unit: "/7",
-      meter: data?.activeDays.thisWeek,
-      note: data
-        ? partial || (
-            <Delta
-              now={data.activeDays.thisWeek}
-              before={data.activeDays.lastWeek}
-              t={t}
-              locale={locale}
-            />
-          )
-        : null,
+      note: data && delta(data.activeDays.thisWeek, data.activeDays.lastWeek),
     },
   ];
+  const number = (value: number | undefined) =>
+    value !== undefined ? (
+      <AnimatedNumber value={value} />
+    ) : failed ? (
+      <span aria-hidden="true">?</span>
+    ) : (
+      <span className="hq-wait" aria-hidden="true">
+        00
+      </span>
+    );
 
   return (
-    <section
-      aria-label={t("thisWeek")}
-      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-    >
-      {tiles.map((tile) => {
-        const Icon = tile.icon;
-        return (
-          <div
-            key={tile.label}
-            className="px-frame relative overflow-hidden bg-[var(--card)] p-4"
-          >
-            {/* Colour key along the top edge. */}
-            <span
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1"
-              style={{ background: tile.color }}
-            />
-            <div className="flex items-start justify-between gap-2">
-              {/* Wraps instead of truncating: "PRs merged" and "Active days"
-                  don't fit one line in a two-column grid on a phone. */}
-              <span className="min-w-0 pt-1 font-pixel text-[10px] uppercase leading-relaxed tracking-[0.14em] text-[var(--muted-foreground)]">
-                {tile.label}
-                <span className="sr-only"> {t("thisWeekAriaLabel")}</span>
-              </span>
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center ${
-                  tile.glow ? "animate-pulse" : ""
-                }`}
-                style={{
-                  background: `color-mix(in srgb, ${tile.color} 16%, transparent)`,
-                  color: tile.color,
-                }}
-              >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              </span>
-            </div>
-            {failed && !data ? (
-              <p
-                className="mt-2 font-pixel text-3xl text-[var(--muted-foreground)]"
-                title={t("unavailableRightNow")}
-              >
-                —
-              </p>
-            ) : tile.value === null || tile.value === undefined ? (
-              <div className="mt-3 h-8 w-16 animate-pulse bg-[var(--card-muted)]" />
-            ) : (
-              <p className="mt-2 font-pixel text-3xl tabular-nums leading-none text-[var(--card-foreground)]">
-                <AnimatedNumber value={tile.value} />
-                {tile.unit && (
-                  <span className="ml-0.5 text-base text-[var(--muted-foreground)]">
-                    {tile.unit}
-                  </span>
-                )}
-              </p>
-            )}
-            {tile.meter !== undefined && <WeekMeter days={tile.meter} />}
-            <p className="mt-2 text-xs">{tile.note}</p>
-          </div>
-        );
-      })}
+    <section aria-label={t("thisWeek")}>
+      <p className="hq-streak">
+        <b>{number(data?.streak)}</b>
+        <span>
+          <strong>{t("streak")}</strong>
+          {data
+            ? t(data.streak > 0 ? "keepItGoing" : "commitTodayToStart")
+            : failed && <span role="status">{t("unavailableRightNow")}</span>}
+        </span>
+      </p>
+      <ul className="nd-stats hq-totals">
+        {totals.map(({ label, color, value, unit, note }) => (
+          <li key={label}>
+            <b style={{ ["--tone" as string]: color }}>
+              {number(value)}
+              {unit}
+            </b>
+            <strong>
+              {label}
+              <span className="sr-only"> {t("thisWeekAriaLabel")}</span>
+            </strong>
+            <br />
+            {note}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

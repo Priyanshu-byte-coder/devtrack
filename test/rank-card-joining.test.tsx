@@ -8,21 +8,30 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  settings: null as { is_public: boolean; leaderboard_opt_in: boolean } | null,
+  settings: null as {
+    is_public: boolean;
+    leaderboard_opt_in: boolean;
+    public_since?: string;
+  } | null,
   settingsError: null as unknown,
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock("@/lib/supabase", () => ({
   getUserByGithubId: vi.fn(async () => ({ id: "u-new" })),
   supabaseAdmin: {
     from: () => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => {
-            if (mocks.settingsError) throw mocks.settingsError;
-            return { data: mocks.settings, error: null };
-          },
+          limit: () => ({
+            maybeSingle: async () => {
+              if (mocks.settingsError) throw mocks.settingsError;
+              return { data: mocks.settings, error: null };
+            },
+          }),
         }),
       }),
     }),
@@ -90,12 +99,16 @@ afterEach(() => {
 
 describe("RankCard for a member not on the saved board", () => {
   it("says their rank is on its way when the leaderboard is already on", async () => {
-    mocks.settings = { is_public: true, leaderboard_opt_in: true };
+    mocks.settings = {
+      is_public: true,
+      leaderboard_opt_in: true,
+      public_since: new Date().toISOString(),
+    };
 
     await renderCard();
 
     expect(
-      screen.getByRole("heading", { name: "You're joining the leaderboard" })
+      screen.getByRole("heading", { name: "Counting your year" })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Join the leaderboard" })
@@ -103,6 +116,26 @@ describe("RankCard for a member not on the saved board", () => {
     expect(
       screen.getByRole("link", { name: "See who's on it" })
     ).toBeInTheDocument();
+  });
+
+  it("does not promise a rank in seconds to someone who joined long ago", async () => {
+    mocks.settings = {
+      is_public: true,
+      leaderboard_opt_in: true,
+      public_since: "2026-01-01T00:00:00.000Z",
+    };
+
+    await renderCard();
+
+    expect(
+      screen.getByRole("heading", { name: "Your rank isn't ready yet" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Check again" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Join the leaderboard" })
+    ).not.toBeInTheDocument();
   });
 
   it.each([

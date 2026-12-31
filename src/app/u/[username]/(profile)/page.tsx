@@ -2,19 +2,10 @@ export const dynamic = "force-dynamic";
 import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
 import { Metadata } from "next";
 import Link from "@/components/Link";
-import { buttonVariants } from "@/components/ui/button";
-import Image from "next/image";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getServerSession } from "@/lib/server-session";
-import BadgeSection from "@/components/BadgeSection";
 import GitHubAchievements from "@/components/GitHubAchievements";
 import ShareProfileSection from "@/components/ShareProfileSection";
-import SponsorBadge from "@/components/SponsorBadge";
-import PinnedReposWidget from "@/components/PinnedReposWidget";
-import { ArrowLeft, Heart, Moon, Sun } from "lucide-react";
-import { authOptions } from "@/lib/auth";
-import { getUserByGithubId } from "@/lib/supabase";
-import type { PublicProfileData } from "@/lib/public-profile-data";
+import { getViewerLogin } from "@/lib/viewer-login";
 import {
   getProfileForPage,
   getPublicProfileForPage,
@@ -27,8 +18,9 @@ import {
   type GuestScoreEstimate,
   withoutRank,
 } from "@/lib/guest-profile-model";
+import GuestBand from "@/components/profile/GuestBand";
 import GuestProfileView from "@/components/profile/GuestProfileView";
-import GitHubBusy from "@/components/GitHubBusy";
+import ProfileNotice from "@/components/profile/ProfileNotice";
 import { isGitHubBusyError } from "@/lib/github-busy";
 import {
   getProgressForLogin,
@@ -36,12 +28,33 @@ import {
   type BadgeBoardPeriod,
 } from "@/lib/gamification/queries";
 import { getRankRow } from "@/lib/gamification/live-rank";
-import RankMovementBadge from "@/components/gamification/RankMovementBadge";
+import { leaderboardMembership } from "@/lib/leaderboard-membership";
+import RankWatcher from "@/components/gamification/RankWatcher";
 import ScoreHistoryCard from "@/components/gamification/ScoreHistoryCard";
-import PlayerCard, { type HudStat } from "@/components/profile/PlayerCard";
+import Activity from "@/components/profile/Activity";
+import Languages from "@/components/profile/Languages";
+import { fillDays } from "@/components/profile/days";
+import PlayerCard, { type PlayerStat } from "@/components/profile/PlayerCard";
+import ProfileChips from "@/components/profile/ProfileChips";
+import RankMovement from "@/components/profile/RankMovement";
+import RepoRows from "@/components/profile/RepoRows";
+import Spotlight from "@/components/profile/Spotlight";
+import StreakBand from "@/components/profile/StreakBand";
+import WeeklyGoals from "@/components/profile/WeeklyGoals";
+import "@/components/profile/profile.css";
 import HallOfFame from "@/components/profile/HallOfFame";
 import { getHallOfFameForLogin } from "@/lib/gamification/hall-of-fame";
 import { rankMovement } from "@/lib/gamification/ranking";
+import { isStatPublic } from "@/lib/gamification/stat-visibility";
+import { rankedCard } from "@/lib/gamification/card-facts";
+import {
+  CARD_STATS,
+  formatCardSpec,
+  isCardStatPublic,
+  parseCardSpec,
+  type CardSpec,
+} from "@/lib/gamification/card-spec";
+import { SHARE_CARD_SIZE } from "@/lib/gamification/share-card";
 import { JsonLd, breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
 
 /** Stands in for a profile section whose read failed. */
@@ -57,13 +70,6 @@ function isScoreHistoryPeriod(
   return value === "week" || value === "month" || value === "all";
 }
 
-// Extend tracking structures to forward gamification flags seamlessly downstream
-interface ExtendedPublicProfileData extends PublicProfileData {
-  userId: string;
-  isNightOwl: boolean;
-  isEarlyBird: boolean;
-}
-
 function getBaseUrl() {
   return (
     process.env.NEXT_PUBLIC_APP_URL ||
@@ -72,59 +78,37 @@ function getBaseUrl() {
   );
 }
 
-async function loadProfile(
-  username: string
-): Promise<ExtendedPublicProfileData | null> {
-  const base = await getPublicProfileForPage(username);
-  if (!base) return null;
-
-  // Compute Night Owl / Early Bird from repos
-  let nightOwlCount = 0;
-  let earlyBirdCount = 0;
-
-  (base.repos || []).forEach((repo: any) => {
-    if (repo.last_commit_date || repo.updatedAt) {
-      const commitHour = new Date(
-        repo.last_commit_date || repo.updatedAt
-      ).getHours();
-      if (commitHour >= 0 && commitHour <= 4) nightOwlCount++;
-      if (commitHour >= 5 && commitHour <= 8) earlyBirdCount++;
-    }
-  });
-
-  return {
-    ...base,
-    userId: "",
-    isNightOwl: nightOwlCount >= 1,
-    isEarlyBird: earlyBirdCount >= 1,
-  };
-}
-
-async function getLoggedInGitHubUsername() {
-  const session = await getServerSession(authOptions);
-
-  if (typeof session?.githubLogin === "string" && session.githubLogin.trim()) {
-    return session.githubLogin;
-  }
-
-  if (typeof session?.githubId === "string" && session.githubId.trim()) {
-    const user = await getUserByGithubId(session.githubId);
-    return user?.github_login ?? null;
-  }
-
-  return null;
-}
-
 function getProfileUrl(username: string) {
   return `${getBaseUrl()}/u/${username.toLowerCase()}`;
 }
 
+/**
+ * The share card drawn by ../opengraph-image.tsx. Next only adds that file to
+ * pages in its own folder: this page is in a route group below it, and its
+ * openGraph replaces the parent's, image included. So it is named here.
+ *
+ * With ?card= it is the card the owner made in the share studio instead,
+ * always in the shape link previews use.
+ */
+function shareImage(login: string, card: CardSpec | null = null) {
+  const name = login.toLowerCase();
+  return {
+    url: card
+      ? `/api/badge/card/${name}/${formatCardSpec({ ...card, size: "wide" })}`
+      : `/u/${name}/opengraph-image`,
+    ...SHARE_CARD_SIZE,
+    alt: `${login}'s DevTrack card`,
+  };
+}
+
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ username: string }>;
+  searchParams: Promise<{ card?: string | string[] }>;
 }): Promise<Metadata> {
-  const { username } = await params;
+  const [{ username }, query] = await Promise.all([params, searchParams]);
   const canonicalPath = `/u/${username.toLowerCase()}`;
 
   let lookup: Awaited<ReturnType<typeof getProfileForPage>>;
@@ -151,9 +135,9 @@ export async function generateMetadata({
   const title = `${displayName}'s GitHub stats`;
   const shareTitle = `${displayName}'s GitHub stats, streak & rank`;
   const description = `${displayName}'s coding activity on DevTrack: contribution streak, commits, pull requests, top languages and global rank.`;
+  const card = parseCardSpec(query.card);
+  const image = shareImage(displayName, card);
 
-  // No `images` here on purpose: the segment's opengraph-image.tsx renders the
-  // card from live stats. Setting images in config would override it.
   return {
     title,
     description,
@@ -161,18 +145,22 @@ export async function generateMetadata({
     openGraph: {
       title: shareTitle,
       description,
-      url: canonicalPath,
+      // Chat apps keep one preview per og:url, so a custom card needs its own.
+      url: card ? `${canonicalPath}?card=${query.card}` : canonicalPath,
       siteName: "DevTrack",
       type: "profile",
       username: displayName,
+      images: [image],
     },
     twitter: {
       card: "summary_large_image",
       title: shareTitle,
       description,
+      images: [image],
     },
   };
 }
+
 function guestMetadata(guest: GuestProfile): Metadata {
   const canonicalPath = `/u/${guest.login.toLowerCase()}`;
   const title = `${guest.login}'s GitHub stats`;
@@ -193,8 +181,14 @@ function guestMetadata(guest: GuestProfile): Metadata {
       siteName: "DevTrack",
       type: "profile",
       username: guest.login,
+      images: [shareImage(guest.login)],
     },
-    twitter: { card: "summary_large_image", title: shareTitle, description },
+    twitter: {
+      card: "summary_large_image",
+      title: shareTitle,
+      description,
+      images: [shareImage(guest.login)],
+    },
   };
 }
 
@@ -217,7 +211,7 @@ async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
   const canonical = guest.login.toLowerCase();
   const [estimate, viewerLogin] = await Promise.all([
     guestEstimate(guest),
-    getLoggedInGitHubUsername(),
+    getViewerLogin(),
   ]);
   const indexable = isIndexableGuest(guest);
 
@@ -272,10 +266,29 @@ export default async function PublicProfilePage({
     if (!isGitHubBusyError(error)) throw error;
     return (
       <ProfileThemeWrapper>
-        <GitHubBusy
-          retryHref={`/u/${encodeURIComponent(username)}`}
-          what={`@${username}'s profile`}
-        />
+        <ProfileNotice
+          busy
+          title="GitHub needs a breather"
+          actions={
+            <>
+              <Link
+                href={`/u/${encodeURIComponent(username)}`}
+                prefetch={false}
+                className="nd-btn"
+              >
+                Try again
+              </Link>
+              <Link href="/leaderboard" className="nd-btn nd-btn-alt">
+                Leaderboard
+              </Link>
+            </>
+          }
+        >
+          <p>
+            GitHub limits how often we can ask, and we hit that limit loading @
+            {username}&apos;s profile. It resets within a minute or two.
+          </p>
+        </ProfileNotice>
       </ProfileThemeWrapper>
     );
   }
@@ -295,8 +308,8 @@ export default async function PublicProfilePage({
     scoreHistoryRead,
     hallOfFame,
   ] = await Promise.all([
-    loadProfile(username),
-    getLoggedInGitHubUsername(),
+    getPublicProfileForPage(username),
+    getViewerLogin(),
     // Decoration: a database hiccup hides these sections, never the profile.
     // The loaders throw instead of returning null, so the hiccup isn't cached,
     // and the busy marker below keeps the CDN from holding it for six hours.
@@ -319,10 +332,13 @@ export default async function PublicProfilePage({
     permanentRedirect(`/u/${canonicalUsername}`);
   }
 
-  const gistsUrl = `https://gist.github.com/${profile.username}`;
-  const githubUrl = `https://github.com/${profile.username}`;
   const isOwner =
     loggedInUsername?.toLowerCase() === profile.username.toLowerCase();
+  // The owner's first visit can come before their rank is counted.
+  const membership =
+    isOwner && !globalRank
+      ? await leaderboardMembership({ login: profile.username })
+      : "out";
   const showCompareButton =
     loggedInUsername !== null &&
     loggedInUsername.toLowerCase() !== profile.username.toLowerCase();
@@ -335,6 +351,8 @@ export default async function PublicProfilePage({
   const showContributions = widgets.includes("contributions");
   const showLanguages = widgets.includes("languages");
   const showPRs = widgets.includes("prs");
+  // XP is mostly commits: with the public PR count it gives away the total.
+  const showLevel = isStatPublic("level", widgets);
 
   const memberSinceFormatted = profile.memberSince
     ? new Date(profile.memberSince).toLocaleDateString("en-US", {
@@ -343,39 +361,57 @@ export default async function PublicProfilePage({
       })
     : null;
 
-  // Headline stats, in priority order; hidden widgets never make the HUD.
-  const hudCandidates: Array<HudStat | false> = [
-    globalRank
-      ? {
-          label: "Global rank",
-          value: globalRank.rank,
-          prefix: "#",
-          sub: (
-            <RankMovementBadge
-              movement={rankMovement(
-                globalRank.rank,
-                globalRank.previousRank ?? undefined,
-                globalRank.hasPrevious
-              )}
-            />
-          ),
-        }
-      : { label: "Global rank", value: "—" },
-    showStreak && {
-      label: "Streak",
-      value: profile.streak.current,
-      suffix: "D",
+  const days = showContributions
+    ? fillDays(profile.contributions.data ?? {}, profile.contributions.days)
+    : [];
+  const tier = progress?.tier ?? globalRank?.tier ?? null;
+  // Only the owner gets the share studio. Hidden numbers stay out of it too:
+  // a card is public whoever makes it.
+  const studio = isOwner
+    ? {
+        card: globalRank
+          ? rankedCard(canonicalUsername, globalRank, widgets, hallOfFame)
+          : { state: "unranked" as const, login: canonicalUsername },
+        hidden: CARD_STATS.filter((stat) => !isCardStatPublic(stat, widgets)),
+        counting: membership !== "out",
+      }
+    : null;
+
+  // The hero's three giant numbers, best first; hidden widgets never show.
+  const statCandidates: Array<PlayerStat | false> = [
+    {
+      label: "Global rank",
+      value: globalRank ? `#${globalRank.rank.toLocaleString("en-US")}` : "–",
+      note: globalRank ? (
+        <RankMovement
+          movement={rankMovement(
+            globalRank.rank,
+            globalRank.previousRank ?? undefined,
+            globalRank.hasPrevious
+          )}
+        />
+      ) : membership === "new" ? (
+        "Counting it now"
+      ) : (
+        "Not ranked yet"
+      ),
     },
-    progress !== null && { label: "Level", value: progress.level },
+    globalRank !== null && {
+      label: "Score",
+      value: Math.round(globalRank.scoreV2),
+    },
+    showStreak && { label: "Day streak", value: profile.streak.current },
     showContributions && {
-      label: "Commits 30d",
-      value: profile.contributions.total,
+      label: "Commits, 30 days",
+      value: profile.contributions.total.toLocaleString("en-US"),
     },
-    showPRs && { label: "PRs", value: profile.pullRequests },
-    { label: "Gists", value: profile.publicGists },
+    showPRs && {
+      label: "Pull requests",
+      value: profile.pullRequests.toLocaleString("en-US"),
+    },
   ];
-  const hud = hudCandidates
-    .filter((stat): stat is HudStat => Boolean(stat))
+  const stats = statCandidates
+    .filter((stat): stat is PlayerStat => Boolean(stat))
     .slice(0, 3);
 
   return (
@@ -395,146 +431,120 @@ export default async function PublicProfilePage({
           ]),
         ]}
       />
-      <main className="mx-auto w-full max-w-6xl px-4 py-8 text-[var(--foreground)] sm:px-6 lg:px-8">
+      <main className="nd-frame pf" data-tier={tier ?? "none"}>
         {sectionsFailed && (
           // data-github-busy: the page cache keeps a profile missing its
           // Level or score history for two minutes instead of six hours.
           <span data-github-busy="" hidden />
         )}
-        {isOwner && (
-          <Link
-            href="/dashboard"
-            className="mb-6 inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted-foreground)] transition hover:text-[var(--card-foreground)] hover:border-accent/40"
-            aria-label="Back to dashboard"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            Back to dashboard
-          </Link>
-        )}
         <PlayerCard
           login={profile.username}
-          eyebrow={isOwner ? "Player 1 · you" : "Player · DevTrack member"}
-          subtitle="GitHub activity and coding stats"
+          status={isOwner ? "This is you" : "DevTrack member"}
           bio={profile.bio}
-          tier={progress?.tier ?? globalRank?.tier ?? null}
-          xp={progress?.xp ?? null}
-          hud={hud}
-          meta={
-            <>
-              {profile.isSponsor && <SponsorBadge />}
-              {profile.isNightOwl && (
-                <span
-                  title="Night Owl Milestone Badge"
-                  className="inline-flex items-center gap-1 border border-accent/40 bg-accent/10 px-2 py-0.5 font-bold text-accent"
-                >
-                  <Moon className="h-3 w-3" aria-hidden="true" />
-                  Night Owl
-                </span>
-              )}
-              {profile.isEarlyBird && (
-                <span
-                  title="Early Bird Milestone Badge"
-                  className="inline-flex items-center gap-1 border border-warning/40 bg-warning/10 px-2 py-0.5 font-bold text-warning"
-                >
-                  <Sun className="h-3 w-3" aria-hidden="true" />
-                  Early Bird
-                </span>
-              )}
-              {memberSinceFormatted && (
-                <span>Member since {memberSinceFormatted}</span>
-              )}
-              <a
-                href={githubUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 border border-[var(--border)] bg-[var(--control)] px-2.5 py-1 font-medium text-[var(--card-foreground)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
-              >
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="currentColor"
-                  className="h-3.5 w-3.5"
-                  aria-hidden="true"
-                >
-                  <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
-                </svg>
-                View on GitHub
-              </a>
-              {profile.publicGists > 0 && (
-                <a
-                  href={gistsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center border border-[var(--border)] bg-[var(--control)] px-2.5 py-1 font-medium text-[var(--card-foreground)] transition-colors hover:text-[var(--accent)]"
-                >
-                  {profile.publicGists} Gists
-                </a>
-              )}
-              {profile.hasSponsorsListing && (
-                <a
-                  href={`https://github.com/sponsors/${encodeURIComponent(profile.username)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 border border-accent/40 bg-accent/10 px-2.5 py-1 font-medium text-accent transition-colors hover:border-accent/80 hover:bg-accent/20"
-                  title={`Sponsor @${profile.username} on GitHub`}
-                >
-                  <Heart
-                    className="h-3.5 w-3.5 fill-accent text-accent"
-                    aria-hidden="true"
-                  />
-                  Sponsor me
-                </a>
-              )}
-            </>
+          tier={tier}
+          xp={showLevel ? (progress?.xp ?? null) : null}
+          stats={stats}
+          days={days}
+          unit="commit"
+          chips={
+            <ProfileChips
+              login={profile.username}
+              gists={profile.publicGists}
+              hasSponsorsListing={profile.hasSponsorsListing}
+              facts={[
+                memberSinceFormatted && `Member since ${memberSinceFormatted}`,
+                profile.isSponsor && "DevTrack sponsor",
+              ]}
+            />
           }
           actions={
             <>
-              {compareHref ? (
-                <Link href={compareHref} className="px-btn">
+              {isOwner ? (
+                <a href="#share" className="nd-btn">
+                  Share your card
+                </a>
+              ) : (
+                <Link
+                  href={
+                    compareHref ??
+                    `/compare?vs=${encodeURIComponent(canonicalUsername)}`
+                  }
+                  rel={compareHref ? undefined : "nofollow"}
+                  className="nd-btn"
+                >
                   Challenge to a duel
                 </Link>
-              ) : (
-                !isOwner && (
-                  <Link
-                    href={`/compare?vs=${encodeURIComponent(canonicalUsername)}`}
-                    rel="nofollow"
-                    className="px-btn"
-                  >
-                    Duel @{profile.username}
-                  </Link>
-                )
               )}
-              <Link href="/leaderboard" className="px-btn px-btn-ghost">
+              {isOwner ? (
+                <Link href="/dashboard" className="nd-btn nd-btn-alt">
+                  Dashboard
+                </Link>
+              ) : (
+                <a href="#share" className="nd-btn nd-btn-alt">
+                  Share
+                </a>
+              )}
+              <Link
+                href="/leaderboard"
+                className="nd-btn nd-btn-alt pf-line-gold"
+              >
                 Leaderboard
               </Link>
             </>
           }
         />
 
-        {/* Share section */}
-        <div className="mb-8">
-          <ShareProfileSection
-            username={profile.username}
-            streak={showStreak ? (profile.streak?.current ?? 0) : 0}
-            profileUrl={profileUrl}
-            isOwner={isOwner}
-            rank={
-              globalRank
-                ? {
-                    rank: globalRank.rank,
-                    total: globalRank.total,
-                    tier: globalRank.tier,
-                    level: globalRank.level,
-                  }
-                : null
-            }
-          />
-        </div>
+        {loggedInUsername === null && <GuestBand />}
+        {membership !== "out" && (
+          <section aria-label="Your rank" className="rank-watch-band nd-bleed">
+            <RankWatcher
+              board="all"
+              start={membership === "new" ? "counting" : "late"}
+            />
+          </section>
+        )}
 
         {hallOfFame && (
           <HallOfFame
             data={hallOfFame}
             isOwner={isOwner}
-            showOpenSource={profile.publicWidgets.includes("opensource")}
+            showOpenSource={widgets.includes("opensource")}
+          />
+        )}
+
+        {showStreak && (
+          <StreakBand
+            current={profile.streak.current}
+            others={[
+              { label: "Longest", value: String(profile.streak.longest) },
+              {
+                label: "Active days, 1 year",
+                value: String(profile.streak.totalActiveDays),
+              },
+              {
+                label: "Last active",
+                value: profile.streak.lastCommitDate
+                  ? new Date(profile.streak.lastCommitDate).toLocaleDateString(
+                      "en-US",
+                      { month: "short", day: "numeric" }
+                    )
+                  : "–",
+              },
+            ]}
+            warning={
+              profile.streak.complete === false
+                ? (profile.streak.partialReason ??
+                  "Streak history is incomplete.")
+                : null
+            }
+          />
+        )}
+
+        {(showContributions || showPRs) && (
+          <Activity
+            days={days}
+            commits={showContributions ? profile.contributions.total : null}
+            pullRequests={showPRs ? profile.pullRequests : null}
           />
         )}
 
@@ -546,434 +556,71 @@ export default async function PublicProfilePage({
           />
         )}
 
-        {/* Row 1: Contribution graph + Streak (gated by public_widgets) */}
-        {(showContributions || showStreak) && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {showContributions && (
-              <div className="lg:col-span-2">
-                <PublicContributionGraph data={profile.contributions} />
-              </div>
-            )}
-            {showStreak && (
-              <div className={showContributions ? "" : "lg:col-span-3"}>
-                <PublicStreakTracker streak={profile.streak} />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Languages (gated) */}
         {showLanguages && profile.topLanguages.length > 0 && (
-          <div className="mt-6">
-            <PublicLanguageBreakdown languages={profile.topLanguages} />
-          </div>
+          <section className="nd-section" aria-labelledby="languages-heading">
+            <h2 id="languages-heading" className="nd-h2">
+              Top languages
+            </h2>
+            <Languages languages={profile.topLanguages} />
+          </section>
         )}
 
-        {/* Pull Requests (gated) */}
-        {showPRs && (
-          <div className="mt-6">
-            <PublicPRCount pullRequests={profile.pullRequests} />
-          </div>
-        )}
-
-        {/* Custom Spotlight Repositories */}
         {profile.spotlightRepos?.length ? (
-          <div className="mt-6">
-            <PinnedReposWidget
-              initialRepos={profile.spotlightRepos}
-              isPublic={true}
-            />
-          </div>
+          <Spotlight repos={profile.spotlightRepos} />
         ) : null}
 
-        {/* Weekly Goal Progress */}
+        <section className="nd-section" aria-labelledby="repos-heading">
+          <h2 id="repos-heading" className="nd-h2">
+            Top repositories
+          </h2>
+          {profile.repos.length === 0 ? (
+            <p className="pf-empty">No repositories to show yet.</p>
+          ) : (
+            <RepoRows
+              unit="commit"
+              repos={profile.repos.map((repo) => ({
+                name: repo.name.split("/")[1] ?? repo.name,
+                owner: repo.name.split("/")[0],
+                url: repo.url,
+                count: repo.commits,
+              }))}
+            />
+          )}
+        </section>
+
         {profile.weeklyGoalProgress && (
-          <div className="mt-6">
-            <PublicWeeklyGoalProgress progress={profile.weeklyGoalProgress} />
-          </div>
+          <WeeklyGoals progress={profile.weeklyGoalProgress} />
         )}
 
-        {/* Top repos */}
-        <div className="mt-6">
-          <PublicTopRepos repos={profile.repos} />
-        </div>
+        <GitHubAchievements
+          achievements={profile.achievements}
+          error={profile.achievementsError}
+        />
 
-        {/* GitHub achievements */}
-        <div className="mt-6">
-          <GitHubAchievements
-            achievements={profile.achievements}
-            error={profile.achievementsError}
-          />
-        </div>
+        <ShareProfileSection
+          username={profile.username}
+          streak={showStreak ? profile.streak.current : 0}
+          profileUrl={profileUrl}
+          isOwner={isOwner}
+          studio={studio}
+          rank={
+            globalRank
+              ? {
+                  rank: globalRank.rank,
+                  total: globalRank.total,
+                  tier: globalRank.tier,
+                  level: showLevel ? globalRank.level : null,
+                }
+              : null
+          }
+        />
 
-        {/* README badges: only useful to the profile owner */}
-        {isOwner && (
-          <div className="mt-6">
-            <BadgeSection username={profile.username} />
-          </div>
-        )}
-
-        {/* Powered by DevTrack footer badge */}
-        <div className="mt-10 flex justify-center">
-          <a
-            href="https://devtrack.live"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 border-2 border-dashed border-[var(--border)] bg-[var(--card)] px-4 py-2 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)] hover:border-[var(--accent)]"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              className="h-3.5 w-3.5 text-[var(--accent)]"
-              aria-hidden="true"
-            >
-              <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
+        <p className="pf-foot">
+          <Link href="/" className="nd-link">
             Powered by DevTrack
-          </a>
-        </div>
+          </Link>
+        </p>
       </main>
     </ProfileThemeWrapper>
-  );
-}
-
-function PublicContributionGraph({
-  data: contributionData,
-}: {
-  data: {
-    days: number;
-    total: number;
-    data: Record<string, number>;
-  };
-}) {
-  // Every day in the window, zeros included, so gaps show as gaps.
-  const today = Date.parse(new Date().toISOString().slice(0, 10));
-  const days = Array.from({ length: contributionData.days }, (_, i) => {
-    const day = new Date(today - (contributionData.days - 1 - i) * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-    return { day, commits: contributionData.data?.[day] ?? 0 };
-  });
-  const max = Math.max(1, ...days.map((d) => d.commits));
-  const active = days.filter((d) => d.commits > 0).length;
-  const best = days.reduce((a, b) => (b.commits > a.commits ? b : a), days[0]);
-  const label = (day: string) =>
-    new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    });
-
-  return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Commit Activity ({contributionData.days} days)
-      </h2>
-      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
-        {[
-          { label: "Total commits", value: contributionData.total },
-          { label: "Active days", value: active },
-          {
-            label: "Best day",
-            value: best && best.commits > 0 ? best.commits : 0,
-          },
-        ].map((stat) => (
-          <div key={stat.label}>
-            <dt className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-              {stat.label}
-            </dt>
-            <dd className="font-pixel text-xl tabular-nums text-[var(--card-foreground)]">
-              {stat.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      {contributionData.total === 0 ? (
-        <p className="mt-4 text-sm text-[var(--muted-foreground)]">
-          No public commits in the last {contributionData.days} days.
-        </p>
-      ) : (
-        <>
-          <div
-            role="img"
-            aria-label={`Commits per day over the last ${contributionData.days} days: ${contributionData.total} in total, best day ${best.commits} on ${label(best.day)}.`}
-            className="mt-5 flex h-36 items-end gap-[3px]"
-          >
-            {days.map((d, i) => {
-              const steps =
-                d.commits === 0
-                  ? 0
-                  : Math.max(1, Math.round((d.commits / max) * 12));
-              const isBest = d === best && d.commits > 0;
-              return (
-                <div
-                  key={d.day}
-                  title={`${label(d.day)}: ${d.commits} commit${d.commits === 1 ? "" : "s"}`}
-                  className="flex h-full min-w-0 flex-1 flex-col justify-end"
-                >
-                  <div
-                    className="profile-bar w-full origin-bottom"
-                    style={{
-                      height: steps === 0 ? "3px" : `${(steps / 12) * 100}%`,
-                      background:
-                        steps === 0
-                          ? "var(--control)"
-                          : isBest
-                            ? "#f2c14e"
-                            : "var(--accent)",
-                      opacity: steps === 0 ? 1 : 0.45 + 0.55 * (steps / 12),
-                      animationDelay: `${i * 18}ms`,
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-2 flex justify-between font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--muted-foreground)]">
-            <span>{label(days[0].day)}</span>
-            <span>
-              <span className="text-[#f2c14e]">■</span> best day
-            </span>
-            <span>Today</span>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function PublicStreakTracker({
-  streak,
-}: {
-  streak: import("@/lib/public-profile-data").StreakData;
-}) {
-  const stats = [
-    {
-      label: "Current Streak",
-      value: streak.current,
-      unit: "days",
-      highlight: streak.current > 0,
-      icon: "🔥",
-    },
-    {
-      label: "Longest Streak",
-      value: streak.longest,
-      unit: "days",
-      highlight: false,
-      icon: "🏆",
-    },
-    {
-      label: "Active Days (365d)",
-      value: streak.totalActiveDays,
-      unit: "days",
-      highlight: false,
-      icon: "📅",
-    },
-    {
-      label: "Last Active",
-      value: streak.lastCommitDate
-        ? new Date(streak.lastCommitDate).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-          })
-        : "—",
-      unit: "",
-      highlight: false,
-      icon: "⚡",
-    },
-  ];
-
-  return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Streaks
-      </h2>
-      {streak.complete === false && (
-        <p role="status" className="mb-3 text-sm text-warning">
-          {streak.partialReason ?? "Streak history is incomplete."}
-        </p>
-      )}
-      <div className="grid grid-cols-2 gap-3">
-        {stats.map((stat) => (
-          <div
-            key={stat.label}
-            className={`border-2 p-3 ${
-              stat.highlight
-                ? "border-[var(--accent)] bg-accent/10"
-                : "border-[var(--border)] bg-[var(--control)]"
-            }`}
-          >
-            <div className="text-xs font-medium text-[var(--muted-foreground)]">
-              {stat.icon} {stat.label}
-            </div>
-            <div className="mt-1 font-pixel text-lg tabular-nums text-[var(--card-foreground)]">
-              {stat.value}
-            </div>
-            {stat.unit && (
-              <div className="text-xs text-[var(--muted-foreground)]">
-                {stat.unit}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function PublicLanguageBreakdown({
-  languages,
-}: {
-  languages: Array<{ name: string; count: number; percentage: number }>;
-}) {
-  return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Top Languages
-      </h2>
-      <div className="space-y-3">
-        {languages.map((lang) => (
-          <div key={lang.name}>
-            <div className="flex items-center justify-between text-sm mb-1">
-              <span className="font-medium text-[var(--card-foreground)]">
-                {lang.name}
-              </span>
-              <span className="text-[var(--muted-foreground)]">
-                {lang.percentage}%
-              </span>
-            </div>
-            <div className="h-2 overflow-hidden bg-[var(--control)]">
-              <div
-                className="h-full bg-[var(--accent)] transition-[width] duration-500"
-                style={{ width: `${lang.percentage}%` }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function PublicPRCount({ pullRequests }: { pullRequests: number }) {
-  return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="mb-2 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Pull Requests
-      </h2>
-      <div className="flex items-end gap-2">
-        <span className="font-pixel text-4xl tabular-nums text-[var(--accent)]">
-          {pullRequests.toLocaleString()}
-        </span>
-        <span className="mb-1 text-sm text-[var(--muted-foreground)]">
-          total PRs authored
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function PublicWeeklyGoalProgress({
-  progress,
-}: {
-  progress: { completed: number; total: number; percentage: number };
-}) {
-  const width = Math.max(0, Math.min(progress.percentage, 100));
-  const allDone = progress.total > 0 && progress.completed >= progress.total;
-
-  return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Weekly Goal Progress
-      </h2>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-        <span className="shrink-0 font-pixel text-4xl tabular-nums text-[var(--accent)]">
-          {progress.percentage}%
-        </span>
-        <div className="min-w-0 flex-1">
-          {/* Same notched pixel bar as the quest log on /dashboard/goals. */}
-          <div
-            className="relative h-3 overflow-hidden bg-[var(--control)]"
-            role="progressbar"
-            aria-valuenow={progress.completed}
-            aria-valuemin={0}
-            aria-valuemax={progress.total}
-            aria-label={`Weekly goals: ${progress.completed} of ${progress.total} completed`}
-          >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-10 bg-[repeating-linear-gradient(90deg,transparent_0_10px,var(--card)_10px_12px)]"
-            />
-            <div
-              className={`h-full ${allDone ? "bg-success" : "bg-[var(--accent)]"}`}
-              style={{ width: `${width}%` }}
-            />
-          </div>
-          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            {progress.completed} of {progress.total} weekly goals completed
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PublicTopRepos({
-  repos,
-}: {
-  repos: Array<{ name: string; commits: number; url: string }>;
-}) {
-  const maxCommits = repos[0]?.commits ?? 1;
-
-  return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Top Repositories
-      </h2>
-
-      {repos.length === 0 ? (
-        <p className="text-sm text-[var(--muted-foreground)]">
-          No repository data available.
-        </p>
-      ) : (
-        <ul className="space-y-3">
-          {repos.map((repo, idx) => {
-            const barWidth = Math.max(
-              Math.round((repo.commits / maxCommits) * 100),
-              4
-            );
-            const shortName = repo.name.split("/")[1] ?? repo.name;
-            return (
-              <li key={repo.name}>
-                <div className="flex items-center justify-between text-sm mb-1">
-                  <a
-                    href={repo.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="max-w-[70%] truncate text-[var(--card-foreground)] transition-colors hover:text-[var(--accent)]"
-                    title={repo.name}
-                  >
-                    <span className="mr-1 text-[var(--muted-foreground)]">
-                      #{idx + 1}
-                    </span>
-                    {shortName}
-                  </a>
-                  <span className="shrink-0 text-[var(--muted-foreground)]">
-                    {repo.commits} commit{repo.commits !== 1 ? "s" : ""}
-                  </span>
-                </div>
-                <div className="h-1.5 overflow-hidden bg-[var(--control)]">
-                  <div
-                    className="h-full bg-[var(--accent)] transition-[width] duration-500"
-                    style={{ width: `${barWidth}%` }}
-                  />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
   );
 }

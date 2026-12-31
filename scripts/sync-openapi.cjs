@@ -141,7 +141,7 @@ for (const file of walk("src/app/api")
       (method === "get" || !source.includes("getServerSession"))
     )
       operation.security = [{ cronAuth: [] }];
-    else if (source.includes("getServerSession"))
+    else if (/getServerSession|getViewerLogin/.test(source))
       operation.security = [{ cookieAuth: [] }];
     else operation.security = [];
     if (url === "/api/leaderboard/rebuild")

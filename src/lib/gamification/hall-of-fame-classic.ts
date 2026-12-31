@@ -10,8 +10,8 @@
 import { TIERS, type Tier } from "./scoring";
 import { escapeXml } from "./pixel-badge";
 import {
-  evaluateHallOfFame,
-  MAX_MEDALS,
+  evaluateCoreTracks,
+  maxMedals,
   medalCount,
   type TrackResult,
 } from "./achievements";
@@ -101,10 +101,8 @@ const MONO =
 
 const WIDTH = 800;
 const PAD = 20;
-const COLS = 3;
 const GAP = 12;
 const GRID_W = WIDTH - PAD * 2;
-const CELL_W = (GRID_W - GAP * (COLS - 1)) / COLS;
 const CELL_H = 108;
 const CELL_PAD = 16;
 const TILE = 40;
@@ -125,7 +123,7 @@ const TIER_NAME: Record<Tier, string> = {
 const LABEL: Record<string, string> = {
   commits: "Commits",
   prs: "Pull requests",
-  reviews: "Reviews · 1y",
+  reviews: "Reviews",
   streak: "Best streak",
   opensource: "Open source",
   rank: "Best rank",
@@ -281,12 +279,12 @@ function bar(r: TrackResult, x: number, y: number, width: number, p: Palette) {
   );
 }
 
-function cell(r: TrackResult, x: number, y: number, p: Palette) {
+function cell(r: TrackResult, x: number, y: number, width: number, p: Palette) {
   const left = x + CELL_PAD;
-  const right = x + CELL_W - CELL_PAD;
+  const right = x + width - CELL_PAD;
   const colour = r.tier ? p.tiers[r.tier] : p.faint;
   const parts: string[] = [
-    glass(x, y, CELL_W, CELL_H, p),
+    glass(x, y, width, CELL_H, p),
     iconTile(r.track.id, left, y + CELL_PAD, colour),
     eyebrow(LABEL[r.track.id], left + TILE + 12, y + 30, p.muted),
   ];
@@ -444,7 +442,7 @@ export function renderHallOfFameClassic(
   theme: ClassicTheme = "dark"
 ): string {
   const p = PALETTES[theme];
-  const results = evaluateHallOfFame(data.stats);
+  const results = evaluateCoreTracks(data.stats);
   const earned = medalCount(results);
   const parts: string[] = [];
   const right = WIDTH - PAD;
@@ -476,23 +474,21 @@ export function renderHallOfFameClassic(
     data.rank !== null
       ? `RANK #${fmt(data.rank)}${data.total ? ` / ${fmt(data.total)}` : ""}`
       : null,
-    `${earned}/${MAX_MEDALS} TIERS`,
+    `${earned}/${maxMedals(results)} TIERS`,
   ].filter(Boolean) as string[];
   parts.push(eyebrow(facts.join(" · "), right - 4, PAD + 44, p.muted, "end"));
 
   // ── Achievement panels ────────────────────────────────────────────────
   let y = PAD + 72;
-  results.forEach((r, i) => {
-    parts.push(
-      cell(
-        r,
-        PAD + (i % COLS) * (CELL_W + GAP),
-        y + Math.floor(i / COLS) * (CELL_H + GAP),
-        p
-      )
-    );
-  });
-  y += Math.ceil(results.length / COLS) * (CELL_H + GAP);
+  // Two rows that each fill the card, also when the member hides some tracks.
+  const firstRow = Math.ceil(results.length / 2);
+  for (const row of [results.slice(0, firstRow), results.slice(firstRow)]) {
+    const width = (GRID_W - GAP * (row.length - 1)) / row.length;
+    row.forEach((r, i) => {
+      parts.push(cell(r, PAD + i * (width + GAP), y, width, p));
+    });
+    y += CELL_H + GAP;
+  }
 
   // ── Open source: one chip per project owner contributed to ──────────
   const orgs = data.showOpenSource === false ? [] : data.orgs;
@@ -568,7 +564,7 @@ export function renderHallOfFameClassic(
     .filter((r) => r.tier)
     .map((r) => `${r.track.title}: ${TIER_NAME[r.tier as Tier]}`);
   const title =
-    `DevTrack Hall of Fame for @${data.login}: ${earned} of ${MAX_MEDALS} tiers` +
+    `DevTrack Hall of Fame for @${data.login}: ${earned} of ${maxMedals(results)} tiers` +
     (earnedList.length ? `. ${earnedList.join(", ")}` : "") +
     (orgs.length
       ? `. Contributed to 1k+ star projects: ${orgs.map((o) => o.owner).join(", ")}.`

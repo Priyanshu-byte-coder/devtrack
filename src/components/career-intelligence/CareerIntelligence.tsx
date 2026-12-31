@@ -2,19 +2,22 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { FolderOpen, RefreshCw, ScanSearch, Sparkles } from "lucide-react";
+import { FolderOpen, RefreshCw, ScanSearch } from "lucide-react";
 import ConfirmModal from "@/components/ConfirmModal";
 import PageHeader from "@/components/shell/PageHeader";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { WidgetMessage } from "@/components/dashboard/Widget";
 import { parseResumeExport } from "@/lib/cv/cv-import";
 import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 
 import RoleSelector from "./RoleSelector";
 import ContributionAnalysisPanel from "./ContributionAnalysisPanel";
 import ContributionStats from "./ContributionStats";
 import ResumePreview from "./ResumePreview";
 import ExportPanel from "./ExportPanel";
+import Printer from "./Printer";
+import "@/components/dashboard/parts.css";
+import "./career.css";
 
 import type {
   CVFlowStep,
@@ -23,6 +26,7 @@ import type {
   ResumeContent,
   ExportFormat,
 } from "@/types/cv-types";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 type ResumeDraft = {
   content: ResumeContent;
@@ -40,7 +44,8 @@ const ANALYSIS_STEP_KEYS = [
 async function readError(
   res: Response,
   fallback: string,
-  t: (key: string) => string
+  t: (key: string) => string,
+  locale: string
 ): Promise<string> {
   const text = await res.text().catch(() => "");
   let parsed: { error?: unknown; message?: unknown } | null = null;
@@ -56,13 +61,7 @@ async function readError(
   if (parsed?.error === "token_expired" || res.status === 401) {
     return t("errors.sessionExpired");
   }
-  if (typeof parsed?.error === "string") {
-    return parsed.error;
-  }
-  if (typeof parsed?.message === "string") {
-    return parsed.message;
-  }
-  return fallback;
+  return serverMessage(locale, parsed?.error ?? parsed?.message, fallback);
 }
 
 function filenameFrom(res: Response, fallback: string): string {
@@ -73,25 +72,18 @@ function filenameFrom(res: Response, fallback: string): string {
 
 function StepHeading({
   n,
+  id,
   title,
   done,
 }: {
   n: number;
+  id: string;
   title: string;
   done?: boolean;
 }) {
   return (
-    <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
-      <span
-        className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
-          done
-            ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
-            : "border border-[var(--border)] text-[var(--muted-foreground)]"
-        }`}
-        aria-hidden="true"
-      >
-        {n}
-      </span>
+    <h2 id={id} className="cv-step" data-done={done || undefined}>
+      <span aria-hidden="true">{n}</span>
       {title}
     </h2>
   );
@@ -210,7 +202,9 @@ export default function CareerIntelligence() {
         ...(forceRefresh ? { cache: "no-store" as const } : {}),
       });
       if (!res.ok) {
-        throw new Error(await readError(res, t("errors.analyzeFailed"), t));
+        throw new ShownError(
+          await readError(res, t("errors.analyzeFailed"), t, locale)
+        );
       }
       const data = (await res.json()) as {
         analysis: ContributionClassification;
@@ -232,7 +226,7 @@ export default function CareerIntelligence() {
     } catch (err) {
       stopProgress();
       setStep(hadAnalysis || selectedDraft ? previousStep : "idle");
-      const message = err instanceof Error ? err.message : String(err);
+      const message = shownMessage(err, t("errors.analyzeFailed"));
       setError(message);
       toast.error(message);
     }
@@ -264,7 +258,9 @@ export default function CareerIntelligence() {
         body: JSON.stringify({ role: targetRole, regenerate, analysis }),
       });
       if (!res.ok) {
-        throw new Error(await readError(res, t("errors.generateFailed"), t));
+        throw new ShownError(
+          await readError(res, t("errors.generateFailed"), t, locale)
+        );
       }
       const data = (await res.json()) as { content: ResumeContent };
       setDraftsByRole((prev) =>
@@ -278,7 +274,7 @@ export default function CareerIntelligence() {
       );
     } catch (err) {
       setStep(draftsByRole.has(targetRole) ? "generated" : "analyzed");
-      const message = err instanceof Error ? err.message : String(err);
+      const message = shownMessage(err, t("errors.generateFailed"));
       setError(message);
       toast.error(message);
     }
@@ -324,7 +320,9 @@ export default function CareerIntelligence() {
         body: JSON.stringify({ format, content: resumeContent }),
       });
       if (!res.ok) {
-        throw new Error(await readError(res, t("errors.exportFailed"), t));
+        throw new ShownError(
+          await readError(res, t("errors.exportFailed"), t, locale)
+        );
       }
 
       const blob = await res.blob();
@@ -340,9 +338,7 @@ export default function CareerIntelligence() {
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : t("errors.downloadFailed")
-      );
+      toast.error(shownMessage(err, t("errors.downloadFailed")));
     } finally {
       setStep("generated");
     }
@@ -357,10 +353,9 @@ export default function CareerIntelligence() {
     step === "exporting";
 
   return (
-    <div className="max-w-5xl">
+    <>
       <PageHeader
         title={t("header.title")}
-        description={t("header.description")}
         actions={
           <>
             <input
@@ -370,173 +365,159 @@ export default function CareerIntelligence() {
               hidden
               onChange={handleImport}
             />
-            <Button
-              variant="outline"
-              size="sm"
+            <button
+              type="button"
+              className="nd-line nd-chip !min-h-11"
               disabled={restoring || busy}
               onClick={() => resumeFileInput.current?.click()}
             >
-              <FolderOpen aria-hidden="true" />
+              <FolderOpen aria-hidden="true" className="h-5 w-5" />
               {t("openSavedResume.button")}
-            </Button>
+            </button>
             {analysis && !busy && (
-              <Button
-                variant="ghost"
-                size="sm"
+              <button
+                type="button"
+                className="nd-line nd-chip !min-h-11"
                 onClick={() => handleAnalyze(true)}
                 title={t("header.reScanTooltip")}
               >
-                <ScanSearch aria-hidden="true" />
+                <ScanSearch aria-hidden="true" className="h-5 w-5" />
                 {t("header.reScan")}
-              </Button>
+              </button>
             )}
           </>
         }
       />
 
-      {error && (
-        <p
-          role="alert"
-          className="mb-6 rounded-lg border border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] px-3 py-2 text-sm text-[var(--destructive)]"
-        >
-          {error}
-        </p>
-      )}
+      <div className="cv-page">
+        {error && (
+          <div role="alert" className="cv-wide">
+            <WidgetMessage error>{error}</WidgetMessage>
+          </div>
+        )}
 
-      <div className="space-y-8">
-        {/* 1. Analysis */}
-        <section aria-labelledby="resume-step-1">
-          <div id="resume-step-1">
+        <div className="cv-steps">
+          {/* 1. Analysis */}
+          <section aria-labelledby="resume-step-1">
             <StepHeading
               n={1}
+              id="resume-step-1"
               title={t("steps.footprint")}
               done={Boolean(analysis)}
             />
-          </div>
-
-          {restoring ? (
-            <div
-              className="h-28 animate-pulse rounded-xl bg-[var(--card-muted)]"
-              aria-busy="true"
-            />
-          ) : step === "analyzing" ? (
-            <div className="px-frame bg-[var(--card)] p-5" aria-live="polite">
-              <div className="mb-2 flex justify-between text-sm">
-                <span className="text-[var(--foreground)]">
-                  {t(`analysis.${progressKey}`)}
-                </span>
-                <span className="tabular-nums text-[var(--muted-foreground)]">
-                  {new Intl.NumberFormat(locale).format(progressValue)}%
-                </span>
-              </div>
-              <Progress value={progressValue} />
-              <p className="mt-3 text-xs text-[var(--muted-foreground)]">
-                {t("analysis.durationHint")}
-              </p>
-            </div>
-          ) : analysis ? (
-            <div className="space-y-4">
-              <ContributionStats
-                scores={analysis.contributionScores}
-                domains={analysis.domains}
-              />
-              <ContributionAnalysisPanel analysis={analysis} />
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-4 px-frame bg-[var(--card)] p-5">
-              <div className="max-w-xl">
-                <p className="text-sm font-medium text-[var(--foreground)]">
-                  {t("analysis.promptTitle")}
+            {restoring ? (
+              <div className="dash-wait h-44" aria-busy="true" />
+            ) : step === "analyzing" ? (
+              <div aria-live="polite">
+                <p className="cv-domain">
+                  <strong>{t(`analysis.${progressKey}`)}</strong>
+                  <b>{new Intl.NumberFormat(locale).format(progressValue)}%</b>
                 </p>
-                <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                  {t("analysis.promptDescription")}
-                </p>
+                <div
+                  className="dash-meter"
+                  role="progressbar"
+                  aria-valuenow={progressValue}
+                  aria-label={t("steps.footprint")}
+                >
+                  <span style={{ width: `${progressValue}%` }} />
+                </div>
+                <p className="mt-4">{t("analysis.durationHint")}</p>
               </div>
-              <Button onClick={() => handleAnalyze(false)} disabled={busy}>
-                <ScanSearch aria-hidden="true" />
-                {t("analysis.analyzeButton")}
-              </Button>
-            </div>
-          )}
-        </section>
+            ) : analysis ? (
+              <ContributionStats scores={analysis.contributionScores} />
+            ) : (
+              <>
+                <p className="cv-lead">{t("analysis.promptTitle")}</p>
+                <button
+                  type="button"
+                  className="nd-btn my-6"
+                  onClick={() => handleAnalyze(false)}
+                  disabled={busy}
+                >
+                  <ScanSearch aria-hidden="true" className="h-5 w-5" />
+                  {t("analysis.analyzeButton")}
+                </button>
+                <p>{t("analysis.promptDescription")}</p>
+              </>
+            )}
+          </section>
 
-        {/* 2. Role + generate */}
-        {analysis && step !== "analyzing" && (
-          <section aria-labelledby="resume-step-2">
-            <div id="resume-step-2">
+          {/* 2. Role + generate */}
+          {analysis && step !== "analyzing" && (
+            <section aria-labelledby="resume-step-2">
               <StepHeading
                 n={2}
+                id="resume-step-2"
                 title={t("steps.targetRole")}
                 done={hasResume}
               />
-            </div>
-            <div className="px-frame bg-[var(--card)] p-5">
-              <p className="mb-4 text-sm text-[var(--muted-foreground)]">
-                {t("roles.subtitle")}
-              </p>
               <RoleSelector
                 selectedRole={selectedRole}
                 onRoleSelect={handleRoleSelect}
                 disabled={busy}
               />
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                <Button
+              <div className="nd-row mt-7">
+                <button
+                  type="button"
+                  className={hasResume ? "nd-btn nd-btn-alt" : "nd-btn"}
                   disabled={!selectedRole || busy}
                   onClick={() => handleGenerate(false)}
                 >
-                  <Sparkles aria-hidden="true" />
                   {step === "generating"
                     ? t("roles.writingResume")
                     : t("roles.generateResume")}
-                </Button>
+                </button>
                 {hasResume && resumeContent?.role === selectedRole && (
-                  <Button
-                    variant="outline"
+                  <button
+                    type="button"
+                    className="nd-btn nd-btn-alt"
                     disabled={busy}
                     onClick={() => handleGenerate(true)}
                   >
-                    <RefreshCw aria-hidden="true" />
+                    <RefreshCw aria-hidden="true" className="h-5 w-5" />
                     {t("roles.regenerate")}
-                  </Button>
-                )}
-                {step === "generating" && (
-                  <span
-                    className="text-xs text-[var(--muted-foreground)]"
-                    aria-live="polite"
-                  >
-                    {t("roles.generatingDraftHint")}
-                  </span>
+                  </button>
                 )}
               </div>
-            </div>
-          </section>
-        )}
+              <p className="mt-4" aria-live="polite">
+                {step === "generating"
+                  ? t("roles.generatingDraftHint")
+                  : t("roles.subtitle")}
+              </p>
+            </section>
+          )}
+        </div>
 
         {/* 3. Preview + export */}
-        {hasResume && resumeContent && (
+        {hasResume && resumeContent ? (
           <section
             aria-labelledby="resume-step-3"
             id="resume-preview"
-            className="scroll-mt-20"
+            className="min-w-0 scroll-mt-20"
           >
-            <div
+            <StepHeading
+              n={3}
               id="resume-step-3"
-              className="flex flex-wrap items-center justify-between gap-3"
-            >
-              <StepHeading n={3} title={t("steps.reviewAndDownload")} />
-            </div>
-            <div className="mb-4">
-              <ExportPanel
-                content={resumeContent}
-                onExport={handleExport}
-                disabled={busy}
-              />
-            </div>
+              title={t("steps.reviewAndDownload")}
+            />
+            <ExportPanel
+              content={resumeContent}
+              onExport={handleExport}
+              disabled={busy}
+            />
             <ResumePreview
               content={resumeContent}
               onContentChange={handleResumeContentChange}
             />
           </section>
+        ) : (
+          <Printer printing={step === "generating"} />
+        )}
+
+        {analysis && step !== "analyzing" && (
+          <div className="cv-wide">
+            <ContributionAnalysisPanel analysis={analysis} />
+          </div>
         )}
       </div>
 
@@ -568,6 +549,6 @@ export default function CareerIntelligence() {
         }}
         onCancel={() => setRegenerateOnConfirm(null)}
       />
-    </div>
+    </>
   );
 }

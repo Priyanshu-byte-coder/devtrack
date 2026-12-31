@@ -22,7 +22,8 @@ const GITHUB_API = "https://api.github.com";
 
 export interface TopRepo {
   name: string;
-  commits: number;
+  /** Missing when the member hides their contributions. */
+  commits?: number;
   url: string;
 }
 
@@ -95,8 +96,18 @@ export function filterPublicProfileData(
     // "100-Day Streak" and its date would still give the hidden streak away.
     delete visibleProfile.contributionMilestones;
   }
-  if (!publicWidgets.includes("contributions"))
+  if (!publicWidgets.includes("contributions")) {
     delete visibleProfile.contributions;
+    // Commits per repository would add up to the hidden total.
+    visibleProfile.repos = profile.repos?.map(({ name, url }) => ({
+      name,
+      url,
+    }));
+    visibleProfile.spotlightRepos = profile.spotlightRepos?.map((repo) => ({
+      ...repo,
+      sparkline: [],
+    }));
+  }
   if (!publicWidgets.includes("languages")) delete visibleProfile.topLanguages;
   if (!publicWidgets.includes("prs")) delete visibleProfile.pullRequests;
 
@@ -140,7 +151,7 @@ export async function fetchPublicTopRepos(
   username: string,
   token?: string,
   days = 30
-): Promise<TopRepo[]> {
+): Promise<Required<TopRepo>[]> {
   const since = new Date();
   since.setDate(since.getDate() - days);
   const sinceStr = since.toISOString().slice(0, 10);

@@ -26,6 +26,13 @@ test("a language page ranks developers and links to their profiles", async ({
   ).toHaveAttribute("href", "/compare?vs=playwright-user");
 });
 
+test("readers can look themselves up from the list", async ({ page }) => {
+  await page.goto("/top/rust");
+  await page.getByLabel("And you?").fill("octocat");
+  await page.getByRole("button", { name: "See my tier" }).click();
+  await expect(page).toHaveURL(/\/u\/octocat$/);
+});
+
 test("unknown languages are not found", async ({ page }) => {
   const res = await page.goto("/top/not-a-language");
   expect(res?.status()).toBe(404);

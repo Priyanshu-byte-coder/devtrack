@@ -11,6 +11,7 @@ import {
   canonicalRedirectUrl,
   lowercaseProfilePath,
 } from "@/lib/canonical-host";
+import { signInHref } from "@/lib/sign-in-href";
 import { isProbePath } from "@/lib/probe-paths";
 import { localeCookieName } from "@/i18n/config";
 import {
@@ -356,11 +357,15 @@ export async function proxy(req: NextRequest) {
   // page and API call was CPU spent on every request.
   const token = isProtectedRoute || isAdminRoute ? await readToken() : null;
 
-  if ((isProtectedRoute || isAdminRoute) && !token) {
-    const url = req.nextUrl.clone();
-    url.pathname = "/";
-    url.search = "";
-    return NextResponse.redirect(url);
+  if (isProtectedRoute && !token) {
+    // Sign in, then on to the page they asked for.
+    return NextResponse.redirect(
+      new URL(signInHref(pathname + req.nextUrl.search), req.url)
+    );
+  }
+
+  if (isAdminRoute && !token) {
+    return NextResponse.redirect(new URL("/", req.url));
   }
 
   if (isProtectedRoute) {
@@ -388,10 +393,16 @@ export async function proxy(req: NextRequest) {
 
       const acceptHeader = req.headers.get("accept") ?? "";
       if (acceptHeader.includes("text/html")) {
-        const url = req.nextUrl.clone();
-        url.pathname = "/auth/signin";
-        url.search = "?error=RateLimit";
-        return NextResponse.redirect(url, {
+        // On the way back from GitHub, only NextAuth's cookie still knows
+        // where the visitor was going.
+        const returnTo = req.cookies.get(
+          `${isProduction ? "__Secure-" : ""}next-auth.callback-url`
+        )?.value;
+        const href = signInHref(returnTo, {
+          error: "RateLimit",
+          origin: process.env.NEXTAUTH_URL ?? req.url,
+        });
+        return NextResponse.redirect(new URL(href, req.url), {
           status: 307,
           headers,
         });
