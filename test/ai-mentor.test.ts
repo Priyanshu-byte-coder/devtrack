@@ -75,6 +75,26 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "low-consistency")).toBe(false);
     });
 
+    it("counts repeated dates once for active-day insights", () => {
+      const metrics = createBaseMetrics();
+      metrics.commits = [
+        { date: "2026-05-30", count: 10 },
+        { date: "2026-05-30", count: 10 },
+      ];
+
+      const insights = analyzePatterns(
+        metrics,
+        new Date("2026-05-30T12:00:00Z")
+      );
+
+      expect(
+        insights.find((i) => i.id === "large-commits")?.description
+      ).toBe("On days you commit, you average 20.0 commits.");
+      expect(
+        insights.find((i) => i.id === "low-consistency")?.params
+      ).toEqual({ activeDays: 1 });
+    });
+
     it("counts consistency days in the user's local calendar", () => {
       const metrics = createBaseMetrics();
       metrics.commits = [
