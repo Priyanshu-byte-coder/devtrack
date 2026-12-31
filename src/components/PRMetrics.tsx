@@ -404,16 +404,28 @@ export default function PRMetrics() {
                       : `${Math.round(s.mergeRate * 100)}%`,
                   color: "var(--c-gold)",
                   note: t("stats.mergeRateHint"),
+                  tooltip: {
+                    label: t("stats.mergeRateInfoLabel"),
+                    body: t("stats.mergeRateTooltip"),
+                  },
                 },
                 {
                   label: t("stats.timeToMerge"),
                   value: formatDuration(s.medianHoursToMerge, locale),
                   note: t("stats.median"),
+                  tooltip: {
+                    label: t("stats.timeToMergeInfoLabel"),
+                    body: t("stats.timeToMergeTooltip"),
+                  },
                 },
                 {
                   label: t("stats.firstReview"),
                   value: formatDuration(s.medianHoursToFirstReview, locale),
                   note: t("stats.medianByOthers"),
+                  tooltip: {
+                    label: t("stats.firstReviewInfoLabel"),
+                    body: t("stats.firstReviewTooltip"),
+                  },
                 },
                 {
                   label: t("stats.lines"),

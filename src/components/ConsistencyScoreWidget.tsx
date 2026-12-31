@@ -20,6 +20,7 @@ import {
 } from "@/components/dashboard/chart";
 import Facts from "@/components/dashboard/Facts";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import { InfoTip } from "@/components/ui/info-tip";
 import { useAccount } from "@/components/AccountContext";
 import {
   isRecentlyActiveFromScore,
@@ -142,13 +143,18 @@ export default function ConsistencyScoreWidget() {
     <Widget title={t("title")} tone="var(--c-gold)">
       <div className="dash-split">
         <div>
-          <p className="dash-big">
-            <b className="dash-ink" style={{ ["--ink" as string]: color }}>
-              {data.score}
-            </b>
-            <span>/ 100</span>
-            <strong style={{ background: color }}>{data.grade}</strong>
-          </p>
+          <div className="relative flex flex-wrap items-center gap-4">
+            <p className="dash-big">
+              <b className="dash-ink" style={{ ["--ink" as string]: color }}>
+                {data.score}
+              </b>
+              <span>/ 100</span>
+              <strong style={{ background: color }}>{data.grade}</strong>
+            </p>
+            <InfoTip label={t("infoLabel")}>
+              <span>{t("tooltip")}</span>
+            </InfoTip>
+          </div>
           <p className="my-8 text-lg text-[var(--foreground)]">
             {t(`tips.${data.improvementTip}`)}
           </p>
@@ -157,20 +163,36 @@ export default function ConsistencyScoreWidget() {
               {
                 label: t("weeklyConsistency"),
                 value: `${data.weeklyConsistency}%`,
+                tooltip: {
+                  label: t("weeklyConsistencyInfoLabel"),
+                  body: t("weeklyConsistencyTooltip"),
+                },
               },
               {
                 label: t("streakQuality"),
                 value: `${Math.round(data.streakQuality * 100)}%`,
+                tooltip: {
+                  label: t("streakQualityInfoLabel"),
+                  body: t("streakQualityTooltip"),
+                },
               },
               {
                 label: t("longestGap"),
                 value: t("days", { count: data.longestGap }),
+                tooltip: {
+                  label: t("longestGapInfoLabel"),
+                  body: t("longestGapTooltip"),
+                },
               },
               {
                 label: t("recentActivity"),
                 value: isRecentlyActiveFromScore(data)
                   ? t("active")
                   : t("inactive"),
+                tooltip: {
+                  label: t("recentActivityInfoLabel"),
+                  body: t("recentActivityTooltip"),
+                },
               },
             ]}
           />

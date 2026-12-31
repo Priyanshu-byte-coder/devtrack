@@ -98,4 +98,42 @@ describe("InfoTip", () => {
 
     expect(button).toHaveAttribute("aria-expanded", "true");
   });
+
+  it("exposes role=tooltip and shifts horizontally when overflowing the right viewport edge", () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      value: 390,
+      configurable: true,
+    });
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({
+        left: 200,
+        right: 450,
+        top: 0,
+        bottom: 100,
+        width: 250,
+        height: 100,
+        x: 200,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+    try {
+      const { button, panel } = renderTip();
+      expect(panel).toHaveAttribute("role", "tooltip");
+      expect(panel).toHaveAttribute("aria-hidden", "true");
+
+      fireEvent.click(button);
+      expect(panel).toHaveAttribute("aria-hidden", "false");
+      // 390 - 16 - 450 = -76px
+      expect(panel.style.getPropertyValue("--tip-shift-x")).toBe("-76px");
+    } finally {
+      rectSpy.mockRestore();
+      Object.defineProperty(window, "innerWidth", {
+        value: originalInnerWidth,
+        configurable: true,
+      });
+    }
+  });
 });

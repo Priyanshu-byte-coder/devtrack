@@ -35,9 +35,10 @@ html[data-theme="light"]
   left: 0;
   z-index: 30;
   display: block;
-  width: min(420px, calc(100vw - 48px));
+  width: min(420px, calc(100vw - 32px));
   /* Bridges the gap to the button, so the mouse can cross it. */
   padding-bottom: 12px;
+  transform: translateX(var(--tip-shift-x, 0px));
   transition:
     opacity 0.15s steps(3),
     transform 0.15s steps(3);
@@ -45,7 +46,7 @@ html[data-theme="light"]
 
 .info-tip__panel.invisible {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateX(var(--tip-shift-x, 0px)) translateY(8px);
   pointer-events: none;
 }
 

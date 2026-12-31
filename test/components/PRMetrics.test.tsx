@@ -292,4 +292,37 @@ describe("PRMetrics review participation", () => {
     expect(screen.queryByText("Small PR merge time")).not.toBeInTheDocument();
     expect(screen.queryByText("Large PR merge time")).not.toBeInTheDocument();
   });
+
+  it("renders interactive tooltips for Merge rate, Time to merge, and First review", async () => {
+    fetchMock.mockReturnValue(reply({ summary: summary() }));
+    renderWithIntl(<PRMetrics />);
+
+    const mergeRateBtn = await screen.findByRole("button", {
+      name: "About Merge rate",
+    });
+    const cycleBtn = screen.getByRole("button", {
+      name: "About Time to merge",
+    });
+    const reviewBtn = screen.getByRole("button", {
+      name: "About First review",
+    });
+
+    fireEvent.click(mergeRateBtn);
+    expect(mergeRateBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText(/Percentage of decided pull requests/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(cycleBtn);
+    expect(cycleBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText(/Median cycle time from opening a pull request/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(reviewBtn);
+    expect(reviewBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText(/receiving the first review from another contributor/i)
+    ).toBeInTheDocument();
+  });
 });

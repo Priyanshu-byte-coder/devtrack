@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import "./info-tip.css";
 
 /** A pixel "i", drawn rather than typed so it stays crisp in the pixel font's place. */
@@ -40,8 +47,11 @@ export function InfoTip({
 }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [shiftX, setShiftX] = useState(0);
+  const shiftXRef = useRef(0);
   const rootRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLSpanElement>(null);
   const panelId = useId();
   // Leaving the button for the panel crosses a gap; a short grace period
   // keeps the panel open on the way.
@@ -50,6 +60,35 @@ export function InfoTip({
   );
 
   useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      shiftXRef.current = 0;
+      setShiftX(0);
+      return;
+    }
+    const updatePosition = () => {
+      const panel = panelRef.current;
+      if (!panel || typeof window === "undefined") return;
+      const rect = panel.getBoundingClientRect();
+      if (rect.width === 0) return;
+      const margin = 16;
+      const baseLeft = rect.left - shiftXRef.current;
+      const baseRight = rect.right - shiftXRef.current;
+      let nextShift = 0;
+      if (baseRight > window.innerWidth - margin) {
+        nextShift = window.innerWidth - margin - baseRight;
+      }
+      if (baseLeft + nextShift < margin) {
+        nextShift = margin - baseLeft;
+      }
+      shiftXRef.current = nextShift;
+      setShiftX((prev) => (prev === nextShift ? prev : nextShift));
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    return () => window.removeEventListener("resize", updatePosition);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -108,7 +147,15 @@ export function InfoTip({
         <PixelI />
       </button>
       <span
+        ref={panelRef}
         id={panelId}
+        role="tooltip"
+        aria-hidden={!open}
+        style={
+          shiftX !== 0
+            ? { ["--tip-shift-x" as string]: `${shiftX}px` }
+            : undefined
+        }
         className={`info-tip__panel${open ? "" : " invisible"}`}
       >
         <span className="info-tip__plate">{children}</span>

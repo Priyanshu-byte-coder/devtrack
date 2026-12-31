@@ -11,6 +11,7 @@ import Facts from "@/components/dashboard/Facts";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import StreakMilestoneBanner from "@/components/StreakMilestoneBanner";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
+import { InfoTip } from "@/components/ui/info-tip";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 
 const DATA_WINDOW_DAYS = 90;
@@ -354,12 +355,15 @@ export default function StreakTracker() {
 
               {freeze && (
                 <div className="mt-9">
-                  <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <p className="relative mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
                     <span className="nd-h3">
                       {freeze.hasFreeze
                         ? t("streakTracker.freezeActiveToday")
                         : t("streakTracker.streakFreezeTitle")}
                     </span>
+                    <InfoTip label={t("streakTracker.streakFreezeInfoLabel")}>
+                      <span>{t("streakTracker.streakFreezeHelpTooltip")}</span>
+                    </InfoTip>
                     {!freeze.hasFreeze && (
                       <span>
                         {t("streakTracker.freezesAvailable", {
@@ -367,9 +371,6 @@ export default function StreakTracker() {
                         })}
                       </span>
                     )}
-                  </p>
-                  <p className="mb-4 mt-2">
-                    {t("streakTracker.streakFreezeHelpTooltip")}
                   </p>
                   <div className="nd-row">
                     {!freeze.hasFreeze ? (

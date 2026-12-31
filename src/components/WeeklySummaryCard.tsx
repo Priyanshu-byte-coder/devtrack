@@ -541,6 +541,10 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                       label: t("productivityScore"),
                       value: summary.productivityScore.current,
                       note: `${scoreDelta >= 0 ? "+" : ""}${scoreDelta} ${t("vsLastWeek")}`,
+                      tooltip: {
+                        label: t("productivityScoreInfoLabel"),
+                        body: t("productivityScoreTooltip"),
+                      },
                     },
                   ]
                 : []),

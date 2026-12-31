@@ -226,6 +226,15 @@ describe("WeeklySummaryCard", () => {
     expect(screen.getByText("cool-repo")).toBeInTheDocument();
     expect(screen.getByText("Productivity Score")).toBeInTheDocument();
     expect(screen.getByText("82")).toBeInTheDocument();
+
+    const scoreTipBtn = screen.getByRole("button", {
+      name: "About Productivity Score",
+    });
+    fireEvent.click(scoreTipBtn);
+    expect(scoreTipBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText(/Overall indicator of your weekly coding activity/i)
+    ).toBeInTheDocument();
   });
 
   it("renders zero-value metrics gracefully when API returns no-data response", async () => {

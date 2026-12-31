@@ -787,6 +787,10 @@ html[data-theme="light"] .dash-wait {
   gap: 28px clamp(20px, 3vw, 44px);
 }
 
+.dash-facts > li {
+  position: relative;
+}
+
 @media (min-width: 640px) {
   .dash-facts:has(> :nth-child(6):last-child) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -803,6 +807,13 @@ html[data-theme="light"] .dash-wait {
 .nd .dash-facts strong {
   display: block;
   font-weight: 600;
+}
+
+.nd .dash-facts__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ── Two halves of a wide widget ── */

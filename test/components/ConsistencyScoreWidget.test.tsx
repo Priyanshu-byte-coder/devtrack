@@ -230,4 +230,30 @@ describe("ConsistencyScoreWidget", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("renders interactive tooltips for Consistency Score and its breakdown metrics", async () => {
+    renderWidget();
+
+    const scoreTipBtn = await screen.findByRole("button", {
+      name: "About Consistency Score",
+    });
+    expect(
+      screen.getByRole("button", { name: "About Weekly Consistency" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "About Streak Quality" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "About Longest Gap" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "About Recent Activity" })
+    ).toBeInTheDocument();
+
+    fireEvent.click(scoreTipBtn);
+    expect(scoreTipBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText(/0–100 score \(graded S through D\)/i)
+    ).toBeInTheDocument();
+  });
 });

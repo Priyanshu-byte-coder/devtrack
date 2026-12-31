@@ -148,4 +148,21 @@ describe("StreakTracker freeze cooldown UI", () => {
     );
     expect(screen.getByTestId("streak-freeze-cooldown")).toBeInTheDocument();
   });
+
+  it("renders an accessible InfoTip for Streak Freeze", async () => {
+    stubFetch({
+      hasFreeze: false,
+      usedThisWeek: false,
+      nextAvailableDate: null,
+    });
+    renderTracker("en");
+
+    const freezeTipBtn = await screen.findByRole("button", {
+      name: "About Streak Freeze",
+    });
+    expect(freezeTipBtn).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(freezeTipBtn);
+    expect(freezeTipBtn).toHaveAttribute("aria-expanded", "true");
+  });
 });
