@@ -1,6 +1,5 @@
 import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
 import { startOfWeek } from "date-fns/startOfWeek";
-import { subWeeks } from "date-fns/subWeeks";
 
 // ─── Formatting ──────────────────────────────────────────────────────────────
 
@@ -185,8 +184,8 @@ export function getThisWeekRange(): { start: string; end: string } {
  */
 export function getLastWeekRange(): { start: string; end: string } {
   const thisWeekStart = getUtcWeekStart(new Date());
-  const lastWeekStart = subWeeks(thisWeekStart, 1);
-  lastWeekStart.setUTCHours(0, 0, 0, 0);
+  const lastWeekStart = new Date(thisWeekStart);
+  lastWeekStart.setUTCDate(lastWeekStart.getUTCDate() - 7);
   const lastWeekEnd = new Date(thisWeekStart);
   lastWeekEnd.setUTCDate(lastWeekEnd.getUTCDate() - 1);
   lastWeekEnd.setUTCHours(23, 59, 59, 0);
