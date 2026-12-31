@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "@/components/Link";
 import PageHero from "@/components/nd/PageHero";
 import ProfileNotice from "@/components/profile/ProfileNotice";
@@ -55,13 +56,17 @@ export default async function PublicGoalPage({
 
   const { data: user, error: userError } = await supabaseAdmin
     .from("users")
-    .select("id,github_login")
-    .ilike("github_login", username)
+    .select("id,github_login,is_public")
+    // Escaped so `%` and `_` from the URL match literally, not as wildcards.
+    .ilike("github_login", username.replace(/[\\%_]/g, "\\$&"))
     .single();
 
   if (userError || !user) {
     return <GoalUnavailable username={username} />;
   }
+
+  // Same rule as the profile page: a private account shows nothing.
+  if (!user.is_public) notFound();
 
   const { data: goal, error: goalError } = await supabaseAdmin
     .from("goals")

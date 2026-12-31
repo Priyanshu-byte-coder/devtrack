@@ -2,11 +2,11 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  PUBLIC_CACHE_PARAM,
   PUBLIC_CDN_CACHE_CONTROL,
   cdnCacheControlFor,
   isCacheablePath,
   isPublicCacheable,
+  publicPageSource,
   type PublicCacheRequest,
 } from "@/lib/public-page-cache";
 
@@ -14,7 +14,7 @@ function req(overrides: Partial<PublicCacheRequest> = {}): PublicCacheRequest {
   return {
     method: "GET",
     pathname: "/u/octocat",
-    searchParams: new URLSearchParams(),
+    internalRender: false,
     cookieNames: [],
     localeCookie: undefined,
     headers: new Headers(),
@@ -109,12 +109,29 @@ describe("isPublicCacheable", () => {
     ).toBe(false);
   });
 
-  it("doesn't rewrite a request that already carries the marker", () => {
-    expect(
-      isPublicCacheable(
-        req({ searchParams: new URLSearchParams(`${PUBLIC_CACHE_PARAM}=1`) })
-      )
-    ).toBe(false);
+  it("doesn't rewrite the handler's own render request", () => {
+    expect(isPublicCacheable(req({ internalRender: true }))).toBe(false);
+  });
+});
+
+describe("publicPageSource", () => {
+  const source = (pathname: string, query: string) =>
+    publicPageSource(pathname, new URLSearchParams(query));
+
+  it("drops parameters the page doesn't read", () => {
+    for (const pathname of ["/", "/u/octocat", "/top/python", "/guides"])
+      expect(source(pathname, "zz=1&_pub=1&utm_source=x")).toBe(pathname);
+  });
+
+  it("keeps the ones it does, in one order", () => {
+    expect(source("/leaderboard", "period=week&zz=1&lang=Go")).toBe(
+      "/leaderboard?lang=Go&period=week"
+    );
+    expect(source("/u/octocat", "scorePeriod=30d&card=x")).toBe(
+      "/u/octocat?card=x&scorePeriod=30d"
+    );
+    expect(source("/compare", "vs=octocat")).toBe("/compare?vs=octocat");
+    expect(source("/wrapped", "year=2025")).toBe("/wrapped?year=2025");
   });
 });
 

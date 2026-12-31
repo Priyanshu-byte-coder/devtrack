@@ -50,6 +50,17 @@ vi.mock("@/lib/pinned-repos", () => ({
   fetchPinnedRepoDetails: mocks.fetchPinnedRepoDetails,
 }));
 
+// React cache() only exists in the server build.
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  cache: (fn: unknown) => fn,
+}));
+// unstable_cache needs a Next server; here it just runs the loader.
+vi.mock("next/cache", () => ({
+  unstable_cache: (load: () => unknown) => load,
+  revalidateTag: vi.fn(),
+}));
+
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: mocks.getUpstashConfig,
   upstashRateLimitFixedWindow: vi.fn(),
@@ -219,6 +230,16 @@ describe("GET /api/public/[username] — response schema (regression for #1749)"
     });
     const body = await res.text();
     expect(body).not.toContain(APP_UUID);
+  });
+
+  it("lets the CDN cache the response", async () => {
+    const res = await GET(
+      new NextRequest("http://localhost/api/public/alice"),
+      {
+        params: Promise.resolve({ username: "alice" }),
+      }
+    );
+    expect(res.headers.get("Cache-Control")).toContain("s-maxage=300");
   });
 
   it("responds 404 when the profile is not found", async () => {

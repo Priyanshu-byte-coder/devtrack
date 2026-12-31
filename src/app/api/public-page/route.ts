@@ -20,6 +20,10 @@ import {
   cdnCacheControlFor,
   isCacheablePath,
 } from "@/lib/public-page-cache";
+import {
+  INTERNAL_RENDER_HEADER,
+  internalRenderToken,
+} from "@/lib/public-page-render-auth";
 import { parseDuelSlug } from "@/lib/duel";
 import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
@@ -120,7 +124,7 @@ export async function GET(req: NextRequest) {
   // Only this site's own public pages: never a fetch the caller steers.
   if (target.origin !== ORIGIN || !isCacheablePath(target.pathname))
     return notFound();
-  // The marker keeps the proxy from sending this request back here.
+  // The marker and header keep the proxy from sending this request back here.
   target.searchParams.set(PUBLIC_CACHE_PARAM, "1");
   let pageUrl: string;
   try {
@@ -130,13 +134,20 @@ export async function GET(req: NextRequest) {
     return notFound();
   }
 
+  const renderHeaders: Record<string, string> = {
+    accept: "text/html",
+    "accept-language": "en",
+  };
+  const token = internalRenderToken();
+  if (token) renderHeaders[INTERNAL_RENDER_HEADER] = token;
+
   let page: Response;
   let body: string;
   try {
     page = await fetch(pageUrl, {
       redirect: "manual",
       cache: "no-store",
-      headers: { accept: "text/html", "accept-language": "en" },
+      headers: renderHeaders,
     });
     // Read the body here too: the render can drop the connection halfway
     // ("TypeError: terminated"), which must be a 502, not a crash.

@@ -2,6 +2,7 @@
 
 import Link from "@/components/Link";
 import { DISCORD_INVITE_URL } from "@/lib/community-links";
+import { CONTACT_EMAIL, LINKEDIN_URL, REPO_URL } from "@/lib/seo/json-ld";
 import { signInHref } from "@/lib/sign-in-href";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -11,7 +12,7 @@ import {
   Github,
   Linkedin,
   Mail,
-  ExternalLink,
+  MessageCircle,
 } from "lucide-react";
 import "./footer.css";
 
@@ -55,30 +56,31 @@ const LEGAL_LINKS = [
   { label: "Documentation", href: "/api-docs" },
 ];
 
+// Project links only: nothing personal goes on the site.
 const SOCIAL_LINKS = [
   {
     label: "GitHub",
     color: "var(--c-purple)",
-    href: "https://github.com/Priyanshu-byte-coder",
+    href: REPO_URL,
     icon: Github,
   },
   {
     label: "LinkedIn",
     color: "var(--c-blue)",
-    href: "https://www.linkedin.com/in/priyanshu-doshi-21a54230a/",
+    href: LINKEDIN_URL,
     icon: Linkedin,
+  },
+  {
+    label: "Discord",
+    color: "var(--c-cyan)",
+    href: DISCORD_INVITE_URL,
+    icon: MessageCircle,
   },
   {
     label: "Email",
     color: "var(--c-gold)",
-    href: "mailto:doshipriyanshu3@gmail.com",
+    href: `mailto:${CONTACT_EMAIL}`,
     icon: Mail,
-  },
-  {
-    label: "Portfolio",
-    color: "var(--c-cyan)",
-    href: "https://portfolio-eta-gilt-84.vercel.app/",
-    icon: ExternalLink,
   },
 ];
 

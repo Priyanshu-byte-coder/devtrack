@@ -6,6 +6,8 @@
  * rules and any future badge endpoints can reuse them.
  */
 
+import "server-only";
+
 import { createClient } from "@supabase/supabase-js";
 import { DOWN, messageBadge } from "@/lib/gamification/pixel-badge";
 import { NextResponse } from "next/server";

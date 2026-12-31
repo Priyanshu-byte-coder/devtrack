@@ -8,6 +8,7 @@ describe("GET /api/wrapped/og", () => {
     expect(res.headers.get("location")).toBe("/wrapped/opengraph-image");
     // Netlify keys its cache on the path alone otherwise, and served one
     // user's card to everyone (2026-12-13).
-    expect(res.headers.get("netlify-vary")).toBe("query");
+    // The redirect is the same for any query.
+    expect(res.headers.get("netlify-vary")).toBeNull();
   });
 });

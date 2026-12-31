@@ -146,6 +146,7 @@ export default function ContactForm() {
             <input
               id={nameId}
               name="name"
+              maxLength={100}
               type="text"
               autoComplete="name"
               required
@@ -169,6 +170,7 @@ export default function ContactForm() {
             <input
               id={emailId}
               name="email"
+              maxLength={254}
               type="email"
               autoComplete="email"
               required
@@ -192,6 +194,7 @@ export default function ContactForm() {
             <textarea
               id={messageId}
               name="message"
+              maxLength={5000}
               required
               rows={6}
               value={values.message}

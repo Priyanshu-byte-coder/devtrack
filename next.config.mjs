@@ -123,14 +123,6 @@ const nextConfig = {
         protocol: "https",
         hostname: "github.githubassets.com",
       },
-      {
-        protocol: "https",
-        hostname: "via.placeholder.com",
-      },
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
-      },
     ],
   },
   // Signed-in tools moved under /dashboard so they share the app shell.
