@@ -25,7 +25,7 @@ export function formatDate(
   // Date-only strings represent calendar dates, not instants. Keep them on
   // their UTC calendar day, while real timestamps use the viewer's timezone.
   const isDateOnly =
-    typeof date === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(date);
+    typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
   const resolvedOptions =
     isDateOnly && options.timeZone === undefined
       ? { ...options, timeZone: "UTC" }
