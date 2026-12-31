@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 
+import { Bell, X } from "lucide-react";
 import { useNotifications } from "@/hooks/useNotifications";
 import { toast } from "sonner";
 
 const EMPTY_NOTIFICATIONS: any[] = [];
-const PANEL_WIDTH_PX = 320;
+const PANEL_WIDTH_PX = 400;
 const EDGE_GAP_PX = 8;
 
 export default function NotificationBell() {
@@ -212,29 +213,14 @@ export default function NotificationBell() {
         ref={triggerRef}
         type="button"
         onClick={handleOpen}
-        className="relative rounded-lg p-2 text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--card-foreground)] transition-[background-color,color,opacity,transform] hover:opacity-90 active:scale-95"
+        className="nd-line dash-key ![--line:#ffbe2e]"
         aria-label={t("bellAria")}
         title={t("bellTitle")}
         suppressHydrationWarning
       >
-        {/* icon */}
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-        </svg>
-
-        {/* badge */}
+        <Bell aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-bold text-[var(--accent-foreground)]">
+          <span className="dash-badge">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
@@ -253,54 +239,36 @@ export default function NotificationBell() {
               zIndex: 9999,
               width: dropdownPos?.width ?? PANEL_WIDTH_PX,
             }}
-            className="rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl"
+            className="nd-panel dash-bell ![--line:#ffbe2e]"
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
-              <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
-                {t("title")}
-              </h3>
-              <div className="flex items-center gap-2">
-                {unreadCount === 0 && (
-                  <span className="text-xs text-[var(--muted-foreground)]">
-                    {t("allCaughtUp")}
-                  </span>
-                )}
-                {notifications.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleClearAll}
-                    disabled={clearing}
-                    className="text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--card-foreground)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    aria-label={t("clearAllAria")}
-                    title={t("clearAllAria")}
-                  >
-                    {clearing ? t("clearing") : t("clearAll")}
-                  </button>
-                )}
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="nd-h3">{t("title")}</h3>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="dash-close"
+                aria-label={t("closeAria")}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex min-h-7 items-center justify-between gap-3">
+              {unreadCount === 0 && <span>{t("allCaughtUp")}</span>}
+              {notifications.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
-                  className="rounded-md p-1 text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--card-foreground)] transition-colors"
-                  aria-label={t("closeAria")}
+                  onClick={handleClearAll}
+                  disabled={clearing}
+                  className="nd-link ml-auto disabled:opacity-60"
+                  aria-label={t("clearAllAria")}
+                  title={t("clearAllAria")}
                 >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M18 6 6 18" />
-                    <path d="m6 6 12 12" />
-                  </svg>
+                  {clearing ? t("clearing") : t("clearAll")}
                 </button>
-              </div>
+              )}
             </div>
 
-            <div className="p-3 border-b border-[var(--border)] relative">
+            <div className="nd-field my-4">
               <input
                 ref={searchInputRef}
                 type="text"
@@ -308,56 +276,46 @@ export default function NotificationBell() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t("searchPlaceholder")}
                 aria-label={t("searchAria")}
-                className="w-full pl-3 pr-8 py-1.5 text-sm bg-[var(--control)] text-[var(--card-foreground)] placeholder:text-[var(--muted-foreground)] border border-[var(--border)] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] transition-shadow"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--card-foreground)] text-lg leading-none p-1"
+                  className="dash-close"
                   aria-label={t("clearSearchAria")}
                 >
-                  ×
+                  <X aria-hidden="true" />
                 </button>
               )}
             </div>
 
-            <ul className="max-h-72 overflow-y-auto divide-y divide-[var(--border)] scrollbar-thin">
+            <ul className="max-h-[55vh] overflow-y-auto">
               {loading ? (
-                <li className="px-4 py-6 text-center text-sm text-[var(--muted-foreground)]">
-                  {t("loading")}
-                </li>
+                <li className="py-6">{t("loading")}</li>
               ) : error ? (
-                <li className="px-4 py-6 text-center">
-                  <p className="text-sm text-[var(--destructive)]">
+                <li className="py-6">
+                  <p className="text-[var(--destructive)]">
                     {t("failedToLoad")}
-                  </p>
-
-                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                    {error.message}
                   </p>
 
                   <button
                     type="button"
                     onClick={() => void refetch()}
-                    className="mt-2 text-xs underline"
+                    className="nd-link mt-2"
                   >
                     {t("retry")}
                   </button>
                 </li>
               ) : filteredNotifications.length === 0 ? (
-                <li className="px-4 py-6 text-center text-sm text-[var(--muted-foreground)]">
+                <li className="py-6">
                   {debouncedSearchQuery
                     ? t("noResults", { query: debouncedSearchQuery })
                     : t("noNotificationsYet")}
                 </li>
               ) : (
                 filteredNotifications.map((n) => (
-                  <li
-                    key={n.id}
-                    className={`px-4 py-3 ${!n.read ? "bg-accent/5" : ""}`}
-                  >
-                    <p className="text-sm text-[var(--card-foreground)]">
+                  <li key={n.id} data-unread={!n.read || undefined}>
+                    <p className="text-[var(--foreground)]">
                       {debouncedSearchQuery
                         ? (() => {
                             const escapedQuery = debouncedSearchQuery.replace(
@@ -371,7 +329,7 @@ export default function NotificationBell() {
                                 debouncedSearchQuery.toLowerCase() ? (
                                   <mark
                                     key={i}
-                                    className="bg-accent/20 text-inherit rounded-sm px-0.5"
+                                    className="bg-[var(--c-gold)] text-[#05070f]"
                                   >
                                     {part}
                                   </mark>
@@ -382,9 +340,7 @@ export default function NotificationBell() {
                           })()
                         : n.message}
                     </p>
-                    <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                      {timeAgo(n.created_at)}
-                    </p>
+                    <p className="text-[15px]">{timeAgo(n.created_at)}</p>
                   </li>
                 ))
               )}

@@ -2,9 +2,10 @@
 
 import Link from "@/components/Link";
 import { DISCORD_INVITE_URL } from "@/lib/community-links";
+import { signInHref } from "@/lib/sign-in-href";
 import { usePathname } from "next/navigation";
-import { useSession, signIn } from "next-auth/react";
-import { useId, useState } from "react";
+import { useSession } from "next-auth/react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ChevronDown,
   Github,
@@ -12,6 +13,7 @@ import {
   Mail,
   ExternalLink,
 } from "lucide-react";
+import "./footer.css";
 
 const year = new Date().getFullYear();
 
@@ -56,77 +58,60 @@ const LEGAL_LINKS = [
 const SOCIAL_LINKS = [
   {
     label: "GitHub",
+    color: "var(--c-purple)",
     href: "https://github.com/Priyanshu-byte-coder",
     icon: Github,
   },
   {
     label: "LinkedIn",
+    color: "var(--c-blue)",
     href: "https://www.linkedin.com/in/priyanshu-doshi-21a54230a/",
     icon: Linkedin,
   },
   {
     label: "Email",
+    color: "var(--c-gold)",
     href: "mailto:doshipriyanshu3@gmail.com",
     icon: Mail,
   },
   {
     label: "Portfolio",
+    color: "var(--c-cyan)",
     href: "https://portfolio-eta-gilt-84.vercel.app/",
     icon: ExternalLink,
   },
 ];
 
-function FooterLink({
-  href,
-  children,
-  external = false,
-  onClick,
-}: {
-  href?: string;
-  children: React.ReactNode;
-  external?: boolean;
-  onClick?: () => void;
-}) {
-  const baseClass =
-    "group relative w-fit text-[14px] text-[var(--muted-foreground)] max-sm:w-full max-sm:py-2.5 transition-colors duration-200 hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 text-left";
+/** The name's letters, up through the tiers and back. */
+const NAME: Array<[string, string]> = [
+  ["D", "#ff7a2b"],
+  ["E", "#ffbe2e"],
+  ["V", "#2fdc6c"],
+  ["T", "#2fe0cd"],
+  ["R", "#22d8ff"],
+  ["A", "#4b86ff"],
+  ["C", "#b061ff"],
+  ["K", "#ff4f6d"],
+];
 
-  const underline = (
-    <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-[var(--accent)] transition-[width] duration-300 group-hover:w-full" />
-  );
+const line = (color: string) => ({ "--line": color }) as CSSProperties;
 
-  if (onClick) {
-    return (
-      <button onClick={onClick} className={baseClass}>
-        {children}
-        {underline}
-      </button>
-    );
-  }
-
-  if (external && href) {
-    return (
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={baseClass}
-      >
-        {children}
-        {underline}
-      </a>
-    );
-  }
-
-  return (
-    <Link href={href || "#"} className={baseClass}>
+function FooterLink({ href, children }: { href: string; children: ReactNode }) {
+  return href.startsWith("http") ? (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="ft-link"
+    >
       {children}
-      {underline}
+    </a>
+  ) : (
+    <Link href={href} className="ft-link">
+      {children}
     </Link>
   );
 }
-
-const heading =
-  "font-pixel text-[11px] uppercase tracking-[0.16em] text-[var(--foreground)]";
 
 /**
  * One column of footer links. On phones it folds behind a tappable heading,
@@ -135,35 +120,29 @@ const heading =
 function FooterGroup({
   title,
   label,
+  color,
   children,
 }: {
   title: string;
   label: string;
-  children: React.ReactNode;
+  color: string;
+  children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <div className="border-b-2 border-dashed border-[var(--border)] sm:border-0">
-      <h3 className={`${heading} hidden sm:block`}>{title}</h3>
+    <div className="ft-group" style={line(color)}>
+      <h3>{title}</h3>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-controls={id}
-        className="flex min-h-12 w-full items-center justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] sm:hidden"
       >
-        <span className={heading}>{title}</span>
-        <ChevronDown
-          aria-hidden="true"
-          className={`h-4 w-4 text-[var(--muted-foreground)] transition-transform ${open ? "rotate-180" : ""}`}
-        />
+        {title}
+        <ChevronDown aria-hidden="true" />
       </button>
-      <nav
-        id={id}
-        aria-label={label}
-        className={`${open ? "flex" : "hidden"} flex-col pb-3 sm:mt-6 sm:flex sm:gap-3 sm:pb-0`}
-      >
+      <nav id={id} aria-label={label}>
         {children}
       </nav>
     </div>
@@ -172,125 +151,88 @@ function FooterGroup({
 
 export default function Footer() {
   const pathname = usePathname();
-  const isLanding = pathname === "/";
   const { status } = useSession();
-  const isAuthenticated = status === "authenticated";
 
   if (pathname === "/wrapped" || pathname.startsWith("/dashboard")) return null;
 
   return (
-    <footer
-      className={`site-footer relative mt-auto overflow-hidden border-t-4 ${
-        isLanding
-          ? "border-[var(--border)] bg-transparent"
-          : "border-[var(--border)] bg-[var(--background)]"
-      }`}
-      aria-label="Site footer"
-    >
-      {/* Large faded pixel branding */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 select-none whitespace-nowrap font-pixel text-[clamp(4rem,12vw,10rem)] uppercase leading-none text-[var(--foreground)] opacity-[0.03]"
-      >
-        DEVTRACK
+    <footer className="site-footer" aria-label="Site footer">
+      <h2 className="sr-only">DevTrack</h2>
+      <div className="ft-name" aria-hidden="true">
+        {NAME.map(([letter, color]) => (
+          <span key={letter} style={{ color }}>
+            {letter}
+          </span>
+        ))}
       </div>
 
-      <div className="relative mx-auto w-full max-w-7xl px-6 py-12 sm:px-8 lg:px-12">
-        <div className="grid sm:grid-cols-2 sm:gap-10 lg:grid-cols-[1.8fr_1fr_1fr_1fr]">
-          {/* Brand column */}
-          <div className="mb-6 sm:mb-0">
-            <p className="font-pixel text-[10px] uppercase tracking-[0.18em] text-[var(--accent)]">
-              Open source · MIT licensed
-            </p>
-            <h2 className="mt-4 font-pixel text-2xl uppercase leading-tight text-[var(--foreground)] sm:text-3xl">
-              Your code has
-              <br />a high score.
-            </h2>
-            <p className="mt-4 max-w-sm text-[14px] leading-relaxed text-[var(--muted-foreground)]">
-              Streaks, XP, tiers and a global leaderboard, built from the GitHub
-              activity you already have.
-            </p>
-
-            {/* Social icons */}
-            <div className="mt-6 flex items-center gap-2">
-              {SOCIAL_LINKS.map(({ label, href, icon: Icon }) => (
-                <a
-                  key={label}
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={label}
-                  className="flex h-9 w-9 items-center justify-center border-2 border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] transition-colors duration-200 hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
-                >
-                  <Icon className="h-4 w-4" />
-                </a>
-              ))}
-            </div>
-          </div>
-
-          <FooterGroup title="Play" label="Product links">
-            {PRODUCT_LINKS.map(({ label, href }) => {
-              if (label === "Dashboard" && !isAuthenticated) {
-                return (
-                  <FooterLink
-                    key={label}
-                    onClick={() =>
-                      signIn("github", { callbackUrl: "/dashboard" })
-                    }
-                  >
-                    {label}
-                  </FooterLink>
-                );
+      <div className="ft-cols">
+        <FooterGroup title="Play" label="Product links" color="var(--c-green)">
+          {PRODUCT_LINKS.map(({ label, href }) => (
+            <FooterLink
+              key={label}
+              href={
+                href === "/dashboard" && status !== "authenticated"
+                  ? signInHref(href)
+                  : href
               }
-              return (
-                <FooterLink key={label} href={href}>
-                  {label}
-                </FooterLink>
-              );
-            })}
-          </FooterGroup>
+            >
+              {label}
+            </FooterLink>
+          ))}
+        </FooterGroup>
 
-          <FooterGroup title="Community" label="Community links">
-            {COMMUNITY_LINKS.map(({ label, href }) => (
-              <FooterLink
-                key={label}
-                href={href}
-                external={href.startsWith("http")}
-              >
-                {label}
-              </FooterLink>
-            ))}
-          </FooterGroup>
+        <FooterGroup
+          title="Community"
+          label="Community links"
+          color="var(--c-gold)"
+        >
+          {COMMUNITY_LINKS.map(({ label, href }) => (
+            <FooterLink key={label} href={href}>
+              {label}
+            </FooterLink>
+          ))}
+        </FooterGroup>
 
-          <FooterGroup title="Legal" label="Legal links">
-            {LEGAL_LINKS.map(({ label, href }) => (
-              <FooterLink key={label} href={href}>
-                {label}
-              </FooterLink>
-            ))}
-          </FooterGroup>
+        <FooterGroup title="Legal" label="Legal links" color="var(--c-cyan)">
+          {LEGAL_LINKS.map(({ label, href }) => (
+            <FooterLink key={label} href={href}>
+              {label}
+            </FooterLink>
+          ))}
+        </FooterGroup>
+
+        <div className="ft-social">
+          {SOCIAL_LINKS.map(({ label, href, color, icon: Icon }) => (
+            <a
+              key={label}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={label}
+              className="nd-line"
+              style={line(color)}
+            >
+              <Icon aria-hidden="true" />
+            </a>
+          ))}
         </div>
+      </div>
 
-        <div className="mt-12 border-t-4 border-dotted border-[var(--border)]" />
-
-        <div className="mt-6 flex flex-col gap-3 font-mono text-[12px] text-[var(--muted-foreground)] sm:flex-row sm:items-center sm:justify-between">
-          <p>© {year} DevTrack. Built for open-source contributors.</p>
-          <p>
-            MIT License · Self-hostable
-            {process.env.NEXT_PUBLIC_HOSTED_ON === "netlify" && (
-              <>
-                {" · "}
-                <a
-                  href="https://www.netlify.com"
-                  className="underline underline-offset-2 hover:text-[var(--foreground)]"
-                >
-                  This site is powered by Netlify
-                </a>
-              </>
-            )}
-          </p>
-        </div>
-        <p className="mt-3 text-[11px] leading-5 text-[var(--muted-foreground)]">
+      <div className="ft-small">
+        <p>
+          © {year} DevTrack. Open source, MIT License, self-hostable.
+          {process.env.NEXT_PUBLIC_HOSTED_ON === "netlify" && (
+            <>
+              {" "}
+              <a href="https://www.netlify.com">
+                This site is powered by Netlify
+              </a>
+              .
+            </>
+          )}
+        </p>
+        <p>
           DevTrack is an independent open-source project and is not affiliated
           with, endorsed by or sponsored by GitHub, Inc. Stats are built from
           GitHub&apos;s public API; sign-in happens on github.com.

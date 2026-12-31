@@ -17,6 +17,14 @@ describe("ThrottleBanner", () => {
   const originalFetch = window.fetch;
 
   beforeEach(() => {
+    // Not in jsdom.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
     window.fetch = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 429 }));
@@ -25,6 +33,7 @@ describe("ThrottleBanner", () => {
   afterEach(() => {
     cleanup();
     window.fetch = originalFetch;
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 

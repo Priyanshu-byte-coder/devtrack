@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import ApiDocsClient from "@/components/ApiDocsClient";
+import { DocFrame } from "@/components/doc/DocPage";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 
 const DESCRIPTION =
@@ -20,16 +21,27 @@ export const metadata: Metadata = {
 
 export default function ApiDocsPage() {
   return (
-    <main className="min-h-screen bg-[var(--background)]">
-      <div className="max-w-6xl mx-auto py-8 px-4">
-        <h1 className="text-3xl font-bold mb-2 text-[var(--foreground)]">
-          DevTrack API Docs
-        </h1>
-        <p className="text-[var(--muted-foreground)] mb-6">
-          Interactive documentation for all DevTrack API endpoints.
-        </p>
-        <ApiDocsClient />
-      </div>
-    </main>
+    <DocFrame
+      title="DevTrack API Docs"
+      color="var(--c-blue)"
+      art={[
+        "...####......####...",
+        "..######....######..",
+        "..###..........###..",
+        "..###..........###..",
+        "..###..........###..",
+        "..###..........###..",
+        "#####..oo..oo..#####",
+        "####...oo..oo...####",
+        "#####..........#####",
+        "..###..oo..oo..###..",
+        "..###...oooo...###..",
+        "..###..........###..",
+        "..######....######..",
+        "...####......####...",
+      ]}
+    >
+      <ApiDocsClient />
+    </DocFrame>
   );
 }

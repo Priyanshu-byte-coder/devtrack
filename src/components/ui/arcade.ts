@@ -18,7 +18,7 @@ export function arcadeTabClass(active: boolean, className?: string) {
   return cn(
     "inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 font-pixel text-xs uppercase tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
     active
-      ? "px-frame px-frame-accent bg-[var(--card)] text-[var(--accent)]"
+      ? "px-frame px-frame-accent bg-[var(--card)] text-[var(--accent-ink)]"
       : "m-1 text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--foreground)]",
     className
   );

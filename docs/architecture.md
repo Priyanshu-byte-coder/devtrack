@@ -33,7 +33,7 @@ flowchart LR
     publicApi["/api/public/[username]\npublic profile JSON"]
     leaderboardApi["/api/leaderboard/*\n/api/score-preview"]
     badges["/api/badge/*\nREADME badges"]
-    ogRoutes["/api/og/user, /api/wrapped/og\nshare images"]
+    ogRoutes["/api/og/user, /api/wrapped/og\nold image links, redirect"]
     aiRoutes["/api/personality, /api/ai/*,\n/api/ai-insights, /api/project-tutor"]
     cvRoutes["/api/cv/*"]
     webhooks["/api/webhooks/*\nGitHub and custom webhooks"]
@@ -142,28 +142,30 @@ Scheduled jobs run from `.github/workflows/hourly-jobs.yml`, which calls the job
 
 DevTrack uses the Next.js App Router under `src/app`.
 
-| Area                | Files                                                                                  | Purpose                                                      |
-| ------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Landing             | `src/app/page.tsx`, `src/components/landing/arcade/*`                                  | Arcade landing: score attack, hi-scores, power-ups, FAQ      |
-| Auth                | `src/app/auth/signin/page.tsx`, `src/app/auth/layout.tsx`                              | GitHub sign-in UI                                            |
-| Dashboard           | `src/app/dashboard/page.tsx`, `src/app/dashboard/layout.tsx`                           | Signed-in HQ                                                 |
-| Dashboard pages     | `src/app/dashboard/{activity,pull-requests,repositories,goals}/page.tsx`               | Activity, pull requests, repositories, goals                 |
-| Settings            | `src/app/dashboard/settings/page.tsx`                                                  | Profile visibility, leaderboard, Discord, webhooks, language |
-| Public profile      | `src/app/u/[username]/(profile)/page.tsx`                                              | Player card for members and any GitHub user                  |
-| Repo views          | `src/app/dashboard/repo-health/page.tsx`, `src/app/dashboard/repo-comparison/page.tsx` | Repository health and comparison                             |
-| AI Personality      | `src/app/dashboard/personality/page.tsx`                                               | AI Code Personality Report                                   |
-| Career Intelligence | `src/app/dashboard/career-intelligence/page.tsx`                                       | Contribution analysis and CV generation                      |
-| Project Tutor       | `src/app/dashboard/project-tutor/page.tsx`                                             | AI tutor for a repository                                    |
-| Leaderboard         | `src/app/leaderboard/page.tsx`                                                         | Public leaderboard: podium, seasons, climbers, sponsor slot  |
-| Year in Code        | `src/app/wrapped/page.tsx`                                                             | Year-in-review as a run of levels, with a share card         |
-| Duels               | `src/app/compare/page.tsx`, `src/app/compare/[users]/page.tsx`                         | Any two GitHub users, round by round, with a share card      |
-| Top developers      | `src/app/top/*`                                                                        | Most-followed developers by language and by country          |
-| Guides              | `src/app/guides/*`, `src/content/guides.tsx`                                           | SEO/AEO guides with FAQ structured data                      |
-| API docs            | `src/app/api-docs/page.tsx`                                                            | Swagger UI for `public/openapi.yaml`                         |
+| Area                | Files                                                                                  | Purpose                                                        |
+| ------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Landing             | `src/app/page.tsx`, `src/components/landing/arcade/*`                                  | 3D arcade landing: score lookup, tiers, duel, leaderboard, FAQ |
+| Auth                | `src/app/auth/signin/page.tsx`, `src/app/auth/layout.tsx`                              | GitHub sign-in UI                                              |
+| Dashboard           | `src/app/dashboard/page.tsx`, `src/app/dashboard/layout.tsx`                           | Signed-in HQ                                                   |
+| Dashboard pages     | `src/app/dashboard/{activity,pull-requests,repositories,goals}/page.tsx`               | Activity, pull requests, repositories, goals                   |
+| Settings            | `src/app/dashboard/settings/page.tsx`                                                  | Profile visibility, leaderboard, Discord, webhooks, language   |
+| Public profile      | `src/app/u/[username]/(profile)/page.tsx`                                              | Player card for members and any GitHub user                    |
+| Repo views          | `src/app/dashboard/repo-health/page.tsx`, `src/app/dashboard/repo-comparison/page.tsx` | Repository health and comparison                               |
+| AI Personality      | `src/app/dashboard/personality/page.tsx`                                               | AI Code Personality Report                                     |
+| Career Intelligence | `src/app/dashboard/career-intelligence/page.tsx`                                       | Contribution analysis and CV generation                        |
+| Project Tutor       | `src/app/dashboard/project-tutor/page.tsx`                                             | AI tutor for a repository                                      |
+| Leaderboard         | `src/app/leaderboard/page.tsx`                                                         | Public leaderboard: podium, seasons, climbers, sponsor slot    |
+| Year in Code        | `src/app/wrapped/page.tsx`                                                             | Year-in-review as a run of levels, with a share card           |
+| Duels               | `src/app/compare/page.tsx`, `src/app/compare/[users]/page.tsx`                         | Any two GitHub users, round by round, with a share card        |
+| Top developers      | `src/app/top/*`                                                                        | Most-followed developers by language and by country            |
+| Guides              | `src/app/guides/*`, `src/content/guides.tsx`                                           | SEO/AEO guides with FAQ structured data                        |
+| API docs            | `src/app/api-docs/page.tsx`                                                            | Swagger UI for `public/openapi.yaml`                           |
 
 The dashboard pages are composed from widgets registered in `src/components/dashboard/widgets.tsx` (`slot()` adds the error boundary, lazy loading and accessible region). Widgets call focused API routes rather than sharing a large client-side data store. The menu lives in `src/components/shell/nav.ts`.
 
-UI text is translated into `en`, `es`, `hi` and `pt-BR` (`messages/*.json`, `src/i18n/`). There are four themes: arcade, daylight, terminal and synthwave.
+Share images (`opengraph-image` routes, `/og/site.png`) are drawn by `src/lib/og/card-response.tsx` from the layouts in `src/lib/gamification/share-card.tsx`, `duel-card.tsx` and `src/lib/og/site-card.tsx`. Cards members put together themselves (`src/components/profile/CardStudio.tsx`) come from `/api/badge/card/<login>/<spec>`; `src/lib/gamification/card-spec.ts` gives each one a single address. The studio's Download button uses `/api/user/card/<spec>`, which draws the signed-in member's card without a cache, so the file matches the preview. The studio draws its preview with the same `share-card.tsx`. The block pictures behind them are files in `public/og/art/`; `node scripts/generate-share-art.mjs [names]` redraws them, `--thumbs` redraws the studio's small pictures and `--guest-card` redraws `public/og/whats-this-devs-score.png`. The pictures in the weekly email, on the unsubscribe page and in Discord messages are in `public/email/` and come from `node scripts/generate-email-art.mjs [names]`; sent emails point at those files, so a new look gets new names. The renderer only reads TrueType, so `public/fonts/jersey-10.ttf` and `chakra-petch-600.ttf` are the site's own woff2 fonts converted with fontTools.
+
+UI text is translated into `en`, `es`, `hi` and `pt-BR` (`messages/*.json`, `src/i18n/`). The site is dark only.
 
 ## Request pipeline (`src/proxy.ts`)
 
@@ -189,8 +191,8 @@ Route handlers live in `src/app/api`. There are about 100 routes; [api.md](./api
 | `/api/notifications/*`                                                                              | Notification feed, weekly webhook summaries, Discord reminders                          |
 | `/api/public/[username]`, `/api/users/*`                                                            | Public profile data, user search, open-source contributions                             |
 | `/api/leaderboard/*`, `/api/score-preview`                                                          | Leaderboard, rebuild endpoints, "where would I rank" preview                            |
-| `/api/badge/*`                                                                                      | README badges: rank, streak, commits, open source                                       |
-| `/api/og/user`, `/api/wrapped/og`                                                                   | Open Graph share images                                                                 |
+| `/api/badge/*`                                                                                      | README badges: rank, streak, commits, open source, Hall of Fame, share cards            |
+| `/api/og/user`, `/api/wrapped/og`                                                                   | Old share image links; redirect to the live `opengraph-image` cards                     |
 | `/api/wrapped`                                                                                      | Year in Code data                                                                       |
 | `/api/personality`, `/api/ai-insights`                                                              | AI Code Personality Report and AI mentor insights (Groq, with deterministic fallbacks)  |
 | `/api/ai/roast`, `/api/ai/weekly-summary`                                                           | AI roast/hype (Gemini) and AI weekly summary (Anthropic)                                |
@@ -316,25 +318,25 @@ The diagram is simplified. Tables for AI insights, CV analyses, Jira credentials
 
 Components in `src/components/` are organized by feature:
 
-| Directory                             | Contents                                                                                                              |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `src/components/dashboard/`           | `widgets.tsx` registry, `StatStrip` HUD, `BoardWelcome`, `WrappedSpotlight`, `WidgetRegion`                           |
-| `src/components/shell/`               | `AppShell` (sidebar menu, player chip, lookup), `MobileTabBar`, `nav.ts`, `PageHeader`                                |
-| `src/components/gamification/`        | `RankCard`, `TierBadge`, `XpBar`, `LevelChip`, `LevelUpCelebration`, `NextTierQuest`, `ScoreHistoryCard`              |
-| `src/components/buddy/`               | Bit the mascot (`Buddy`, `PixelSprite`, `sprites.ts`) and `PixelLoader`                                               |
-| `src/components/pixel/`               | `PixelArt` icons                                                                                                      |
-| `src/components/profile/`             | `PlayerCard`, `GuestProfileView`, `ClaimProfileButton`                                                                |
-| `src/components/compare/`             | `DuelRounds`, `RematchForm`                                                                                           |
-| `src/components/top/`                 | `TopBoardView`                                                                                                        |
-| `src/components/leaderboard/`         | `LeaderboardFilters`, `Podium`                                                                                        |
-| `src/components/career-intelligence/` | `CareerIntelligence`, `ContributionAnalysisPanel`, `ResumePreview`, `RoleSelector`, `ExportPanel`                     |
-| `src/components/personality/`         | `PersonalityReport`                                                                                                   |
-| `src/components/repo-health/`         | `RepoHealthCard`, `RepoHealthGauge`, `RepoHealthRadar`, `RepoHealthInsights`, `RepoHealthExplorer`                    |
-| `src/components/repo-analytics/`      | `RepoAnalyticsExplorer`, `RepoAnalyticsSheet`, `RepoCard`, `RepoCarousel`, `ContributorStats`                         |
-| `src/components/landing/arcade/`      | `ArcadeLanding`, `Hero`, `ScoreAttack`, `BootIntro`, `FallingBlocks`, `Flex` (power-ups), `HiScoreBoard`, `Community` |
-| `src/components/webhook/`             | `WebhookManager`                                                                                                      |
-| `src/components/ui/`                  | Primitives: `button`, `card`, `badge`, `progress`, `select`, `tabs`, `skeleton`, `textarea`, `copy-feedback`          |
-| `src/components/*.tsx`                | Shared widget components used on the dashboard and public profile                                                     |
+| Directory                             | Contents                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/components/dashboard/`           | `widgets.tsx` registry, `StatStrip` HUD, `BoardWelcome`, `WrappedSpotlight`, `WidgetRegion`                                                                              |
+| `src/components/shell/`               | `AppShell` (sidebar menu, player chip, lookup), `MobileTabBar`, `nav.ts`, `PageHeader`                                                                                   |
+| `src/components/gamification/`        | `RankCard`, `TierBadge`, `XpBar`, `LevelChip`, `LevelUpCelebration`, `NextTierQuest`, `ScoreHistoryCard`                                                                 |
+| `src/components/buddy/`               | Bit the mascot (`Buddy`, `PixelSprite`, `sprites.ts`) and `PixelLoader`                                                                                                  |
+| `src/components/pixel/`               | `PixelArt` icons                                                                                                                                                         |
+| `src/components/profile/`             | `PlayerCard`, `CardStudio`, `GuestProfileView`, `ClaimProfileButton`                                                                                                     |
+| `src/components/compare/`             | `DuelRounds`, `RematchForm`                                                                                                                                              |
+| `src/components/top/`                 | `TopBoardView`                                                                                                                                                           |
+| `src/components/leaderboard/`         | `LeaderboardFilters`, `Podium`                                                                                                                                           |
+| `src/components/career-intelligence/` | `CareerIntelligence`, `ContributionAnalysisPanel`, `ResumePreview`, `RoleSelector`, `ExportPanel`                                                                        |
+| `src/components/personality/`         | `PersonalityReport`                                                                                                                                                      |
+| `src/components/repo-health/`         | `RepoHealthCard`, `RepoHealthGauge`, `RepoHealthRadar`, `RepoHealthInsights`, `RepoHealthExplorer`                                                                       |
+| `src/components/repo-analytics/`      | `RepoAnalyticsExplorer`, `RepoAnalyticsSheet`, `RepoCard`, `RepoCarousel`, `ContributorStats`                                                                            |
+| `src/components/landing/arcade/`      | `ArcadeLanding` (sections), `LandingStage` and `stage/` (three.js scene behind them), `Hero`, `ScoreAttack`, `Gameplay`, `HiScoreBoard`, `Flex` (power-ups), `Community` |
+| `src/components/webhook/`             | `WebhookManager`                                                                                                                                                         |
+| `src/components/ui/`                  | Primitives: `button`, `card`, `badge`, `progress`, `select`, `tabs`, `skeleton`, `textarea`, `copy-feedback`                                                             |
+| `src/components/*.tsx`                | Shared widget components used on the dashboard and public profile                                                                                                        |
 
 Key shared components include `AIMentorWidget`, `ContributionGraph`, `ContributionHeatmap`, `StreakTracker`, `PRMetrics`, `GoalTracker`, `MilestonePlanner`, `WeeklySummaryCard`, `PersonalRecords`, `ConsistencyScoreWidget`, `ProductiveHoursWidget`, `InactiveRepositoriesCard`, `NotificationBell` and `DailyNoteWidget`.
 
