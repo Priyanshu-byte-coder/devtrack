@@ -89,9 +89,7 @@ import LeaderboardRows, {
   type LeaderboardTableRow,
 } from "@/components/leaderboard/LeaderboardRows";
 import type { Stat } from "@/components/leaderboard/Stats";
-import StagePlayers, {
-  type StagePlayer,
-} from "@/components/leaderboard/stagePlayers";
+import StagePlayers from "@/components/leaderboard/stagePlayers";
 import TierBoard from "@/components/leaderboard/TierBoard";
 import TierSteps from "@/components/leaderboard/TierSteps";
 import { leaderboardMembership } from "@/lib/leaderboard-membership";
@@ -482,18 +480,19 @@ async function LeaderboardTable({
     if (tier) tierCounts[tier] = (tierCounts[tier] ?? 0) + 1;
   }
 
-  // For the pyramid: the top three, the best of every tier, and the viewer.
+  // Use the visible board's players and keep their original rank positions.
   const perTier: Partial<Record<Tier, number>> = {};
-  const stagePlayers: StagePlayer[] = rows.flatMap((entry, index) => {
+  const stagePlayers = listRows.flatMap((entry) => {
     const you = isYou(entry);
+    const isCrowd = entry.rank > 3;
     const seen = entry.tier ? (perTier[entry.tier] ?? 0) : CROWD_PER_TIER;
-    if (index > 2 && !you && seen >= CROWD_PER_TIER) return [];
-    if (index > 2 && !you && entry.tier) perTier[entry.tier] = seen + 1;
+    if (isCrowd && !you && seen >= CROWD_PER_TIER) return [];
+    if (isCrowd && !you && entry.tier) perTier[entry.tier] = seen + 1;
     return {
       username: entry.username,
       avatarUrl: podiumAvatar(entry.avatarUrl),
       tier: entry.tier ?? null,
-      rank: index + 1,
+      rank: entry.rank,
       value: fmt.format(getMetricValue(entry, activeTab)),
       isYou: you,
     };
@@ -502,8 +501,8 @@ async function LeaderboardTable({
   return (
     <>
       <StagePlayers
-        top={stagePlayers.slice(0, 3)}
-        crowd={stagePlayers.slice(3)}
+        top={stagePlayers.filter((player) => player.rank <= 3)}
+        crowd={stagePlayers.filter((player) => player.rank > 3)}
       />
       {!hasFilters && rows.length > 0 && (
         <JsonLd data={leaderboardJsonLd(rows.slice(0, 50))} />

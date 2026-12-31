@@ -17,8 +17,8 @@ export interface StagePlayer {
 
 /** Who stands on the pyramid. */
 export interface StageCast {
-  /** Ranks 1 to 3. */
-  top: StagePlayer[];
+  /** Players in ranks 1 to 3. A filtered board may have empty places. */
+  top: Array<StagePlayer & { rank: number }>;
   /** The best of every tier, further down. */
   crowd: StagePlayer[];
   /** Whoever the visitor looked up last. */

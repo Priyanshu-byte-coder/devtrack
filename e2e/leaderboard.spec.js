@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { chromium, expect, test } from "@playwright/test";
 
 test("the podium shows the top three in rank order", async ({ page }) => {
   await page.goto("/leaderboard");
@@ -166,6 +166,44 @@ async function signInAs(page, baseURL, login, id) {
     },
   ]);
 }
+
+test("following filters the pyramid and keeps global podium places", async ({
+  baseURL,
+}) => {
+  // The app normally disables the 3D stage in automated browsers.
+  const browser = await chromium.launch({
+    args: [
+      "--disable-blink-features=AutomationControlled",
+      "--enable-unsafe-swiftshader",
+      "--use-angle=swiftshader",
+    ],
+  });
+  try {
+    const page = await browser.newPage({ baseURL, serviceWorkers: "block" });
+    await signInAs(page, baseURL, "dev-four", "99004");
+    await page.goto("/leaderboard");
+
+    const signs = page.locator(".lb-sign");
+    await expect(signs).toHaveCount(5, { timeout: 30_000 });
+
+    await page.getByRole("link", { name: "People I follow" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Following" })
+    ).toBeVisible();
+    await expect(signs).toHaveCount(2);
+    const octocat = page.locator('.lb-sign[href="/u/octocat"]');
+    await expect(octocat).toHaveAttribute("data-kind", "2");
+    await expect(octocat.locator("b")).toHaveText("2");
+    await expect(page.locator('.lb-sign[href="/u/dev-four"] b')).toHaveText(
+      "5"
+    );
+
+    await page.getByRole("link", { name: "Everyone", exact: true }).click();
+    await expect(signs).toHaveCount(5);
+  } finally {
+    await browser.close();
+  }
+});
 
 // The open board's name is the page heading, and the trail above it leads
 // back up: World › India › Gujarat above "Ahmedabad".

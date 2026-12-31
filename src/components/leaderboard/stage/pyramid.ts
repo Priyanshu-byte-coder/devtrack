@@ -8,7 +8,11 @@ import {
 } from "@/components/landing/arcade/stage/tape";
 import { FLOOR } from "@/components/landing/arcade/stage/world";
 import { bringBuddyHome, getTrip } from "@/components/buddy/flight";
-import { getStageCast, type StagePlayer } from "../stagePlayers";
+import {
+  getStageCast,
+  type StageCast,
+  type StagePlayer,
+} from "../stagePlayers";
 import { createDawn } from "./dawn";
 import { createFaceMaterial } from "./face";
 import { createFan } from "./fan";
@@ -264,11 +268,13 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
     root.add(mesh);
   });
   const tags = createTags(canvas);
-  let players: Array<ReturnType<typeof createPlayer> & { tag: Tag }> = [];
+  let players: Array<
+    ReturnType<typeof createPlayer> & { tag: Tag; slot: number }
+  > = [];
   let fans: Fan[] = [];
   let guest: Fan | null = null;
   let ticker: Tape | null = null;
-  let cast = getStageCast();
+  let cast: StageCast = { top: [], crowd: [], guest: null };
   let arrived = 0;
 
   /**
@@ -362,10 +368,14 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
   };
   const seat = () => {
     clear();
-    players = cast.top.map((player, i) => {
-      const figure = createPlayer(player, i + 1);
+    players = cast.top.map((player) => {
+      const figure = createPlayer(player, player.rank);
       object.add(figure.root);
-      return { ...figure, tag: tags.add(player, String(i + 1)) };
+      return {
+        ...figure,
+        tag: tags.add(player, String(player.rank)),
+        slot: player.rank - 1,
+      };
     });
     const free = new Map([...seats].map(([tier, spots]) => [tier, [...spots]]));
     fans = cast.crowd.flatMap((player) => {
@@ -500,8 +510,8 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
       const facing = -object.rotation.y - (wide ? 0.24 : 0);
 
       const next = getStageCast();
-      if (next !== cast || (cast.top.length && !players.length)) {
-        const sameBoard = next.top === cast.top && players.length > 0;
+      if (next !== cast) {
+        const sameBoard = next.top === cast.top && next.crowd === cast.crowd;
         const dropped = next.guest !== cast.guest || !sameBoard;
         cast = next;
         if (!sameBoard) {
@@ -519,11 +529,12 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
         }
       }
       const scale = wide ? 1 : 1.25;
-      players.forEach((player, i) => {
-        const landed = easeOut(clamp01((age - arrived - i * 0.25) / 0.6));
-        const [x, z] = SPOTS[i];
+      players.forEach((player) => {
+        const { slot } = player;
+        const landed = easeOut(clamp01((age - arrived - slot * 0.25) / 0.6));
+        const [x, z] = SPOTS[slot];
         player.root.visible = landed > 0;
-        player.root.scale.setScalar(scale * (i ? 0.92 : 1.12));
+        player.root.scale.setScalar(scale * (slot === 0 ? 1.12 : 0.92));
         player.root.position.set(x, topOf(x, z) + (1 - landed) * 14, z);
         player.update(t, facing, cheer);
       });
