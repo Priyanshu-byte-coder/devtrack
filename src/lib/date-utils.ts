@@ -1,6 +1,7 @@
 import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
 import { startOfWeek } from "date-fns/startOfWeek";
 import { subWeeks } from "date-fns/subWeeks";
+import { defaultLocale } from "@/i18n/config";
 
 // ─── Formatting ──────────────────────────────────────────────────────────────
 
@@ -8,57 +9,65 @@ import { subWeeks } from "date-fns/subWeeks";
  * Formats a date as "MMM D, YYYY" (e.g. "May 15, 2026").
  * @throws {Error} If the date is invalid.
  */
-export function formatDate(date: Date | string | number): string {
+export function formatDate(
+  date: Date | string | number,
+  locale: string = defaultLocale,
+  options: Intl.DateTimeFormatOptions = {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }
+): string {
   const d = new Date(date);
   if (isNaN(d.getTime())) {
     throw new Error("Invalid date");
   }
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(d);
-}
-
-/** "today", "5 days ago", or the date once it is a month old, in any language. */
-function relativeDateIn(locale: string, d: Date, diffDays: number): string {
-  if (diffDays < 0 || diffDays >= 30) {
-    return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(d);
-  }
-  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
-    -diffDays,
-    "day"
-  );
+  // Date-only strings represent calendar dates, not instants. Keep them on
+  // their UTC calendar day, while real timestamps use the viewer's timezone.
+  const isDateOnly =
+    typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const resolvedOptions =
+    isDateOnly && options.timeZone === undefined
+      ? { ...options, timeZone: "UTC" }
+      : options;
+  return new Intl.DateTimeFormat(locale, resolvedOptions).format(d);
 }
 
 /**
  * Returns a relative time string ("Today", "Yesterday", "5 days ago")
  * or the absolute formatted date for future calendar dates or dates 30+ days ago.
- * Pass `locale` to get it in another language than English.
  * @throws {Error} If the date is invalid.
  */
+function relativeDateIn(locale: string, d: Date, diffDays: number): string {
+  if (diffDays < 0 || diffDays >= 30) return formatDate(d, locale);
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-diffDays, "day");
+}
+
 export function formatRelativeDate(
   date: Date | string | number,
-  locale = "en"
+  locale: string = defaultLocale
 ): string {
   const d = new Date(date);
   if (isNaN(d.getTime())) {
     throw new Error("Invalid date");
   }
   const diffDays = differenceInCalendarDays(new Date(), d);
-
   if (locale !== "en") return relativeDateIn(locale, d, diffDays);
-  if (diffDays < 0) return formatDate(d);
+  if (diffDays < 0) return formatDate(date, locale);
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 30) return `${diffDays} days ago`;
-
-  return formatDate(d);
+  return formatDate(date, locale);
 }
 
-/** Locale-formatted date string via toLocaleDateString(). */
-export function formatDisplayDate(date: string | Date): string {
-  return new Date(date).toLocaleDateString();
+/**
+ * Formats a date using the selected application locale and the viewer's timezone.
+ */
+export function formatDisplayDate(
+  date: string | Date,
+  locale: string = defaultLocale
+): string {
+  return formatDate(date, locale);
 }
 
 // ─── Arithmetic ──────────────────────────────────────────────────────────────
@@ -246,4 +255,51 @@ export function areConsecutiveDays(
   const d2 = new Date(date2 + "T12:00:00Z");
   const diffMs = Math.abs(d2.getTime() - d1.getTime());
   return Math.round(diffMs / (1000 * 60 * 60 * 24)) === 1;
+}
+
+/**
+ * Calculates streak length from a sorted list of contribution dates (most recent first).
+ *
+ * @param dates - Array of YYYY-MM-DD strings, most recent first
+ * @param userTimezone - IANA timezone string
+ */
+export function calculateStreak(
+  dates: string[],
+  userTimezone: string = "UTC"
+): number {
+  if (!dates || dates.length === 0) return 0;
+
+  const today = getLocalDateString(userTimezone);
+  // Compute yesterday properly to preserve the one-day grace period for streaks.
+  // Calling getLocalDateString twice returns the same string; subtract one calendar
+  // day using UTC arithmetic to avoid DST edge cases.
+  const yesterday = (() => {
+    const [year, month, day] = today.split("-").map(Number);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
+      return today;
+    }
+    const prev = new Date(Date.UTC(year, month - 1, day));
+    prev.setUTCDate(prev.getUTCDate() - 1);
+    const yyyy = prev.getUTCFullYear();
+    const mm = String(prev.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(prev.getUTCDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  })();
+
+  const uniqueDates = [...new Set(dates)].sort().reverse();
+
+  if (uniqueDates[0] !== today && uniqueDates[0] !== yesterday) {
+    return 0;
+  }
+
+  let streak = 1;
+  for (let i = 1; i < uniqueDates.length; i++) {
+    if (areConsecutiveDays(uniqueDates[i], uniqueDates[i - 1], userTimezone)) {
+      streak++;
+    } else {
+      break;
+    }
+  }
+
+  return streak;
 }

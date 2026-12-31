@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { getLocale } from "next-intl/server";
+import { formatDate } from "@/lib/date-utils";
 import {
   LEADERBOARD_LANGUAGES,
   parseLeaderboardLanguage,
@@ -293,6 +295,7 @@ async function LeaderboardTable({
   viewer: Viewer;
   viewerPlace: PlaceFilter | null;
 }) {
+  const locale = await getLocale();
   const placed = hasPlaceFilter(filters.place);
   const hasFilters =
     Boolean(filters.lang) || filters.period !== "all" || placed;
@@ -386,7 +389,7 @@ async function LeaderboardTable({
     ).catch((): Record<string, Progress> => ({})),
   ]);
   const baselineLabel = baseline.date
-    ? new Date(`${baseline.date}T00:00:00Z`).toLocaleDateString("en-US", {
+    ? formatDate(`${baseline.date}T00:00:00Z`, locale, {
         month: "short",
         day: "numeric",
         timeZone: "UTC",
@@ -626,7 +629,7 @@ async function LeaderboardTable({
             )}
             <span>
               Updated{" "}
-              {new Date(leaderboard.generatedAt).toLocaleString("en-US", {
+              {formatDate(leaderboard.generatedAt, locale, {
                 timeZone: "UTC",
                 dateStyle: "medium",
                 timeStyle: "short",
@@ -747,6 +750,7 @@ export default async function LeaderboardPage({
     by?: string;
   }>;
 }) {
+  const locale = await getLocale();
   const resolvedSearchParams = await searchParams;
   const activeTab = tabs.some((tab) => tab.id === resolvedSearchParams.tab)
     ? (resolvedSearchParams.tab as LeaderboardTab)
@@ -811,7 +815,7 @@ export default async function LeaderboardPage({
     college: ranked(places.colleges),
   };
   const daysLeft = seasonDaysLeft();
-  const seasonName = new Date().toLocaleDateString("en-US", {
+  const seasonName = formatDate(new Date(), locale, {
     month: "short",
     year: "numeric",
     timeZone: "UTC",

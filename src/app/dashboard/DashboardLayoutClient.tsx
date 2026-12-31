@@ -1,13 +1,14 @@
 "use client";
 
 import { useSession, signOut } from "next-auth/react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ReactNode } from "react";
 import AppShell from "@/components/shell/AppShell";
 import { signInHref } from "@/lib/sign-in-href";
+import { formatDate } from "@/lib/date-utils";
 
 /** Sign in again, then back to the page that was open. */
 function signInAgainHref() {
@@ -65,6 +66,7 @@ export default function DashboardLayoutClient({
 }) {
   const router = useRouter();
   const t = useTranslations("dashboard.layoutBanners");
+  const locale = useLocale();
   // The dashboard page redirects signed-out visitors on the server. Client-side
   // "unauthenticated" can also mean a session request failed under load, so it
   // is not treated as a sign-out here; confirmed expiry is handled on 401 below.
@@ -109,7 +111,7 @@ export default function DashboardLayoutClient({
 
           if (data?.error === "GITHUB_RATE_LIMITED") {
             const resetAt = data.rateLimit?.resetAt
-              ? new Date(data.rateLimit.resetAt).toLocaleString(undefined, {
+              ? formatDate(data.rateLimit.resetAt, locale, {
                   day: "numeric",
                   month: "short",
                   hour: "numeric",
@@ -150,7 +152,7 @@ export default function DashboardLayoutClient({
     return () => {
       window.fetch = originalFetch;
     };
-  }, [signInAgain, t]);
+  }, [locale, signInAgain, t]);
 
   const handleReauthenticate = async () => {
     setShowTokenBanner(false);

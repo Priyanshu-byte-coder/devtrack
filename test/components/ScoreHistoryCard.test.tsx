@@ -25,7 +25,14 @@ describe("ScoreHistoryCard", () => {
       }
     );
 
-    render(<ScoreHistoryCard login="DevUser" period="month" points={points} />);
+    render(
+      <ScoreHistoryCard
+        login="DevUser"
+        period="month"
+        points={points}
+        locale="en"
+      />
+    );
 
     expect(
       screen.getByRole("heading", { name: "Score history" })
@@ -52,7 +59,12 @@ describe("ScoreHistoryCard", () => {
 
   it("shows an honest state when there are too few snapshots to chart", () => {
     render(
-      <ScoreHistoryCard login="DevUser" period="all" points={[points[0]]} />
+      <ScoreHistoryCard
+        login="DevUser"
+        period="all"
+        points={[points[0]]}
+        locale="en"
+      />
     );
 
     expect(screen.getByRole("status")).toHaveTextContent(

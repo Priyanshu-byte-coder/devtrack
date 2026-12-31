@@ -13,6 +13,7 @@ import {
   medalCount,
 } from "@/lib/gamification/achievements";
 import { SHARE_CARD_SIZE, ShareCard } from "@/lib/gamification/share-card";
+import { formatDate } from "@/lib/date-utils";
 import type {
   GuestProfile,
   GuestScoreEstimate,
@@ -27,6 +28,7 @@ interface GuestProfileViewProps {
   profileUrl: string;
   /** Signed-in viewer's login, if any. */
   viewerLogin: string | null;
+  locale?: string;
 }
 
 /**
@@ -39,11 +41,13 @@ export default function GuestProfileView({
   estimate,
   profileUrl,
   viewerLogin,
+  locale = "en",
 }: GuestProfileViewProps) {
-  const githubSince = new Date(profile.githubSince).toLocaleDateString(
-    "en-US",
-    { month: "long", year: "numeric", timeZone: "UTC" }
-  );
+  const githubSince = formatDate(profile.githubSince, locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const claimHref = `/claim?login=${encodeURIComponent(profile.login.toLowerCase())}`;
   const compareHref = viewerLogin
     ? `/compare/${encodeURIComponent(viewerLogin)}-vs-${encodeURIComponent(profile.login)}`

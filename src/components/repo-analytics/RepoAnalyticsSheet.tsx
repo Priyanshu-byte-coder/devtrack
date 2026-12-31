@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Link from "@/components/Link";
 import { ExternalLink, HeartPulse, X } from "lucide-react";
 import ContributorStats from "./ContributorStats";
@@ -85,6 +85,7 @@ export default function RepoAnalyticsSheet({
   onClose,
 }: RepoAnalyticsSheetProps) {
   const t = useTranslations("repositories");
+  const locale = useLocale();
   const [data, setData] = useState<RepoAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -218,12 +219,12 @@ export default function RepoAnalyticsSheet({
                 </span>
                 <span>
                   {t("analyticsSheet.created", {
-                    date: formatDisplayDate(overview.createdAt),
+                    date: formatDisplayDate(overview.createdAt, locale),
                   })}
                 </span>
                 <span>
                   {t("analyticsSheet.updated", {
-                    date: formatDisplayDate(overview.updatedAt),
+                    date: formatDisplayDate(overview.updatedAt, locale),
                   })}
                 </span>
               </div>

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
 import { Metadata } from "next";
+import { getLocale } from "next-intl/server";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
 import GitHubAchievements from "@/components/GitHubAchievements";
@@ -31,6 +32,7 @@ import { getRankRow } from "@/lib/gamification/live-rank";
 import { leaderboardMembership } from "@/lib/leaderboard-membership";
 import RankWatcher from "@/components/gamification/RankWatcher";
 import ScoreHistoryCard from "@/components/gamification/ScoreHistoryCard";
+import { formatDate } from "@/lib/date-utils";
 import Activity from "@/components/profile/Activity";
 import Languages from "@/components/profile/Languages";
 import { fillDays } from "@/components/profile/days";
@@ -208,6 +210,7 @@ async function guestEstimate(
 }
 
 async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
+  const locale = await getLocale();
   const canonical = guest.login.toLowerCase();
   const [estimate, viewerLogin] = await Promise.all([
     guestEstimate(guest),
@@ -235,6 +238,7 @@ async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
         />
       )}
       <GuestProfileView
+        locale={locale}
         profile={guest}
         estimate={estimate}
         profileUrl={getProfileUrl(canonical)}
@@ -256,6 +260,7 @@ export default async function PublicProfilePage({
   searchParams: Promise<{ scorePeriod?: string | string[] }>;
 }) {
   const [{ username }, query] = await Promise.all([params, searchParams]);
+  const locale = await getLocale();
   const scorePeriod = isScoreHistoryPeriod(query.scorePeriod)
     ? query.scorePeriod
     : "all";
@@ -355,9 +360,10 @@ export default async function PublicProfilePage({
   const showLevel = isStatPublic("level", widgets);
 
   const memberSinceFormatted = profile.memberSince
-    ? new Date(profile.memberSince).toLocaleDateString("en-US", {
+    ? formatDate(profile.memberSince, locale, {
         month: "long",
         year: "numeric",
+        timeZone: "UTC",
       })
     : null;
 
@@ -524,8 +530,7 @@ export default async function PublicProfilePage({
               {
                 label: "Last active",
                 value: profile.streak.lastCommitDate
-                  ? new Date(profile.streak.lastCommitDate).toLocaleDateString(
-                      "en-US",
+                  ? formatDate(profile.streak.lastCommitDate, locale,
                       { month: "short", day: "numeric" }
                     )
                   : "–",
@@ -553,6 +558,7 @@ export default async function PublicProfilePage({
             login={profile.username}
             period={scorePeriod}
             points={scoreHistory}
+            locale={locale}
           />
         )}
 
