@@ -33,7 +33,6 @@ function CommitTimeline({
   timeline: RepoAnalyticsResponse["timeline"];
 }) {
   const t = useTranslations("repositories");
-  const locale = useLocale();
   const peak = Math.max(1, ...timeline.map((t) => t.events));
   const total = timeline.reduce((sum, t) => sum + t.events, 0);
   if (total === 0) return <p>{t("analyticsSheet.noCommits")}</p>;
@@ -86,6 +85,7 @@ export default function RepoAnalyticsSheet({
   onClose,
 }: RepoAnalyticsSheetProps) {
   const t = useTranslations("repositories");
+  const locale = useLocale();
   const [data, setData] = useState<RepoAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
