@@ -112,16 +112,16 @@ describe("BadgeSection", () => {
     renderWithIntl("Alice");
     const origin = window.location.origin;
 
-    const globalBtn = screen.getByRole("button", { name: "Global" });
-    const seasonBtn = screen.getByRole("button", { name: "Season" });
-    const weekBtn = screen.getByRole("button", { name: "This week" });
+    const globalOption = screen.getByRole("radio", { name: "Global" });
+    const seasonOption = screen.getByRole("radio", { name: "Season" });
+    const weekOption = screen.getByRole("radio", { name: "This week" });
 
-    expect(globalBtn).toHaveAttribute("aria-pressed", "true");
-    expect(seasonBtn).toHaveAttribute("aria-pressed", "false");
+    expect(globalOption).toBeChecked();
+    expect(seasonOption).not.toBeChecked();
 
-    fireEvent.click(seasonBtn);
-    expect(seasonBtn).toHaveAttribute("aria-pressed", "true");
-    expect(globalBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(seasonOption);
+    expect(seasonOption).toBeChecked();
+    expect(globalOption).not.toBeChecked();
     expect(screen.getAllByAltText("Your DevTrack rank badge")[0]).toHaveAttribute(
       "src",
       "/api/badge/rank?user=Alice&board=month"
@@ -132,8 +132,8 @@ describe("BadgeSection", () => {
       )
     ).toBeInTheDocument();
 
-    fireEvent.click(weekBtn);
-    expect(weekBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(weekOption);
+    expect(weekOption).toBeChecked();
     expect(screen.getAllByAltText("Your DevTrack rank badge")[0]).toHaveAttribute(
       "src",
       "/api/badge/rank?user=Alice&board=week"
@@ -206,8 +206,8 @@ describe("BadgeSection", () => {
   it("renders translated badge labels and accessible names in Spanish", () => {
     renderWithIntl("Alice", "es", esMessages);
     expect(screen.getByRole("heading", { name: "Muéstralo en GitHub" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Clasificación que muestra la insignia" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Temporada" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Clasificación que muestra la insignia" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Temporada" })).toBeInTheDocument();
     expect(screen.getAllByAltText("Insignia de clasificación de DevTrack")).toHaveLength(2);
   });
 });
