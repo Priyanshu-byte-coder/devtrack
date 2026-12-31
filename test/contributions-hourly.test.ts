@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   metricsCacheKey: vi.fn(() => "test-cache-key"),
   withMetricsCache: vi.fn(),
   fetch: vi.fn(),
+  collectAuthorCommits: vi.fn(),
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -19,6 +20,10 @@ vi.mock("@/lib/metrics-cache", () => ({
   METRICS_CACHE_TTL_SECONDS: { contributions: 3600 },
   metricsCacheKey: mocks.metricsCacheKey,
   withMetricsCache: mocks.withMetricsCache,
+}));
+vi.mock("@/lib/github-search", () => ({
+  collectAuthorCommits: mocks.collectAuthorCommits,
+  requireUnthrottled: (result: unknown) => result,
 }));
 
 vi.stubGlobal("fetch", mocks.fetch);
@@ -46,9 +51,10 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
     vi.clearAllMocks();
     authedSession();
     mocks.withMetricsCache.mockImplementation(async (_opts, fn) => fn());
-    mocks.fetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({ items: [], total_count: 0 }),
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: [],
+      total: 0,
+      complete: true,
     });
   });
 
@@ -63,7 +69,12 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ days: expectedDays });
-    expect(mocks.fetch).toHaveBeenCalled();
+    expect(mocks.collectAuthorCommits).toHaveBeenCalledWith(
+      "alice",
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      "gh-token",
+      { fresh: false }
+    );
   });
 
   it("defaults to 30 days when the parameter is missing", async () => {
@@ -91,15 +102,13 @@ describe("GET /api/metrics/contributions/hourly — time zone", () => {
     vi.clearAllMocks();
     authedSession();
     mocks.withMetricsCache.mockImplementation(async (_opts, fn) => fn());
-    mocks.fetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        total_count: 2,
-        items: [
-          { commit: { author: { date: "2026-11-30T23:30:00.000Z" } } },
-          { commit: { author: { date: "2026-11-30T14:10:00.000Z" } } },
-        ],
-      }),
+    mocks.collectAuthorCommits.mockResolvedValue({
+      total: 2,
+      complete: true,
+      items: [
+        { commit: { author: { date: "2026-11-30T23:30:00.000Z" } } },
+        { commit: { author: { date: "2026-11-30T14:10:00.000Z" } } },
+      ],
     });
   });
 
