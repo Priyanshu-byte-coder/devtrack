@@ -10,6 +10,7 @@ import { formatDisplayDate } from "@/lib/date-utils";
 import { safeExternalHref } from "@/lib/safe-url";
 import Facts from "@/components/dashboard/Facts";
 import { WidgetMessage } from "@/components/dashboard/Widget";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 interface RepoAnalyticsSheetProps {
   repoFullName: string | null;
@@ -99,12 +100,14 @@ export default function RepoAnalyticsSheet({
     )
       .then((res) => {
         if (res.status === 429)
-          throw new Error(t("analyticsSheet.rateLimitError"));
-        if (!res.ok) throw new Error(t("analyticsSheet.loadError"));
+          throw new ShownError(t("analyticsSheet.rateLimitError"));
+        if (!res.ok) throw new Error();
         return res.json();
       })
       .then((json: RepoAnalyticsResponse) => setData(json))
-      .catch((e: Error) => setError(e.message))
+      .catch((e: unknown) =>
+        setError(shownMessage(e, t("analyticsSheet.loadError")))
+      )
       .finally(() => setLoading(false));
   }, [open, repoFullName, t]);
 

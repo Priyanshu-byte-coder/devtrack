@@ -17,6 +17,7 @@ import {
 import PersonalityCard from "@/components/PersonalityCard";
 import PersonalityRadar from "@/components/PersonalityRadar";
 import type { PersonalityReport as PersonalityReportData } from "@/lib/personality-analysis";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 import "@/components/dashboard/parts.css";
 import "@/components/dashboard/mind/mind.css";
 
@@ -59,7 +60,7 @@ export default function PersonalityReport() {
 
       if (res.status === 429) {
         const retryAfter = res.headers.get("Retry-After");
-        throw new Error(
+        throw new ShownError(
           retryAfter
             ? t("errors.rateLimitWithRetry", {
                 minutes: Math.ceil(Number(retryAfter) / 60),
@@ -70,7 +71,7 @@ export default function PersonalityReport() {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(
+        throw new ShownError(
           serverMessage(locale, body.error, t("errors.generateFailed"))
         );
       }
@@ -88,7 +89,7 @@ export default function PersonalityReport() {
       setStep("ready");
       toast.success(t("ready.successToast"));
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = shownMessage(err, t("errors.generateFailed"));
       setError(message);
       if (!hasExistingReport) {
         setStep("idle");

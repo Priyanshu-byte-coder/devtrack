@@ -19,6 +19,7 @@ import RepoHealthInsights from "@/components/repo-health/RepoHealthInsights";
 import { GRADE_COLOR } from "@/components/repo-health/grade-tone";
 import { BigHeart } from "@/components/repo-health/Heart";
 import { WidgetMessage } from "@/components/dashboard/Widget";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 import "@/components/dashboard/parts.css";
 import "@/components/repo-health/repo-health.css";
 
@@ -129,9 +130,6 @@ type HealthSnapshot = {
 
 const EMPTY_SCORES: RepoHealthScore[] = [];
 
-/** An error whose message is already translated for the reader. */
-class ShownError extends Error {}
-
 export default function RepoHealthExplorer() {
   const t = useTranslations("repoHealth");
   const locale = useLocale();
@@ -213,9 +211,7 @@ export default function RepoHealthExplorer() {
         // translated rate-limit message, or else the generic error.
         if (!isCurrent()) return;
         restartSelection.current = false;
-        setError(
-          err instanceof ShownError ? err.message : t("explorer.loadError")
-        );
+        setError(shownMessage(err, t("explorer.loadError")));
       })
       .finally(() => {
         if (isCurrent()) setLoading(false);

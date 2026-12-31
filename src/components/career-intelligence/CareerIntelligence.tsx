@@ -26,6 +26,7 @@ import type {
   ResumeContent,
   ExportFormat,
 } from "@/types/cv-types";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 type ResumeDraft = {
   content: ResumeContent;
@@ -201,7 +202,7 @@ export default function CareerIntelligence() {
         ...(forceRefresh ? { cache: "no-store" as const } : {}),
       });
       if (!res.ok) {
-        throw new Error(
+        throw new ShownError(
           await readError(res, t("errors.analyzeFailed"), t, locale)
         );
       }
@@ -225,7 +226,7 @@ export default function CareerIntelligence() {
     } catch (err) {
       stopProgress();
       setStep(hadAnalysis || selectedDraft ? previousStep : "idle");
-      const message = err instanceof Error ? err.message : String(err);
+      const message = shownMessage(err, t("errors.analyzeFailed"));
       setError(message);
       toast.error(message);
     }
@@ -257,7 +258,7 @@ export default function CareerIntelligence() {
         body: JSON.stringify({ role: targetRole, regenerate, analysis }),
       });
       if (!res.ok) {
-        throw new Error(
+        throw new ShownError(
           await readError(res, t("errors.generateFailed"), t, locale)
         );
       }
@@ -273,7 +274,7 @@ export default function CareerIntelligence() {
       );
     } catch (err) {
       setStep(draftsByRole.has(targetRole) ? "generated" : "analyzed");
-      const message = err instanceof Error ? err.message : String(err);
+      const message = shownMessage(err, t("errors.generateFailed"));
       setError(message);
       toast.error(message);
     }
@@ -319,7 +320,7 @@ export default function CareerIntelligence() {
         body: JSON.stringify({ format, content: resumeContent }),
       });
       if (!res.ok) {
-        throw new Error(
+        throw new ShownError(
           await readError(res, t("errors.exportFailed"), t, locale)
         );
       }
@@ -337,9 +338,7 @@ export default function CareerIntelligence() {
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : t("errors.downloadFailed")
-      );
+      toast.error(shownMessage(err, t("errors.downloadFailed")));
     } finally {
       setStep("generated");
     }

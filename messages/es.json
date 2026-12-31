@@ -766,6 +766,7 @@
       "label": "Cargando comparación de repositorios"
     },
     "error": {
+      "description": "Tus repositorios están bien. Inténtalo de nuevo en un momento.",
       "heading": "Algo salió mal",
       "tryAgain": "Intentar de nuevo"
     }

@@ -6,6 +6,7 @@ import { ExplorerRepoCardData } from "@/lib/repo-analytics-types";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import { repoScene } from "@/components/dashboard/repos/repoScene";
 import { useAccount } from "@/components/AccountContext";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 export default function RepoAnalyticsExplorer() {
   const t = useTranslations("repositories");
@@ -25,14 +26,14 @@ export default function RepoAnalyticsExplorer() {
     const query = params.toString();
     fetch(`/api/metrics/repo-explorer${query ? `?${query}` : ""}`)
       .then((res) => {
-        if (res.status === 429) throw new Error(hq("rateLimited"));
-        if (!res.ok) throw new Error(hq("loadFailed"));
+        if (res.status === 429) throw new ShownError(hq("rateLimited"));
+        if (!res.ok) throw new Error();
         return res.json();
       })
       .then((json: { repos?: ExplorerRepoCardData[] }) =>
         setRepos(json.repos ?? [])
       )
-      .catch((err: Error) => setError(err.message))
+      .catch((err: unknown) => setError(shownMessage(err, hq("loadFailed"))))
       .finally(() => setLoading(false));
   }, [selectedAccount, hq]);
 

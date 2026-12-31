@@ -1,8 +1,10 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { setSent, setText } from "@/components/contact/said";
+import { serverMessage } from "@/i18n/server-message";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 type FormValues = {
   name: string;
@@ -45,6 +47,7 @@ function validate(values: FormValues, t: (key: string) => string): FieldErrors {
 
 export default function ContactForm() {
   const t = useTranslations("contact.form");
+  const locale = useLocale();
   const nameId = useId();
   const emailId = useId();
   const messageId = useId();
@@ -82,7 +85,9 @@ export default function ContactForm() {
       };
 
       if (!response.ok) {
-        throw new Error(data.error || t("errorFallback"));
+        throw new ShownError(
+          serverMessage(locale, data.error, t("errorFallback"))
+        );
       }
 
       setStatus("success");
@@ -91,9 +96,7 @@ export default function ContactForm() {
       setSent();
     } catch (error) {
       setStatus("error");
-      setFeedback(
-        error instanceof Error ? error.message : t("errorRetryFallback")
-      );
+      setFeedback(shownMessage(error, t("errorRetryFallback")));
     }
   }
 

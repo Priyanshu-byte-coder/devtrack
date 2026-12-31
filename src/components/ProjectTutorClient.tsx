@@ -13,6 +13,7 @@ import {
   toTutorHistory,
   type TutorChatEntry,
 } from "@/lib/project-tutor-history";
+import { ShownError } from "@/lib/shown-error";
 import "@/components/project-tutor/tutor.css";
 
 interface Questions {
@@ -49,7 +50,7 @@ async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(
+    throw new ShownError(
       typeof data.error === "string"
         ? data.error
         : "The tutor is unavailable right now."
@@ -158,7 +159,7 @@ export default function ProjectTutorClient() {
       setAnalyzedRepo(url);
     } catch (err) {
       setError(
-        err instanceof Error
+        err instanceof ShownError
           ? getTranslatedError(err.message, "analyzeFailed")
           : t("errors.analyzeFailed")
       );
@@ -190,7 +191,7 @@ export default function ProjectTutorClient() {
       setQuestionState({
         status: "error",
         message:
-          err instanceof Error
+          err instanceof ShownError
             ? getTranslatedError(err.message, "questionsFailed")
             : t("errors.questionsFailed"),
       });
@@ -227,7 +228,7 @@ export default function ProjectTutorClient() {
         {
           role: "ai",
           text:
-            err instanceof Error
+            err instanceof ShownError
               ? getTranslatedError(err.message, "chatFailed")
               : t("errors.chatFailed"),
           isError: true,

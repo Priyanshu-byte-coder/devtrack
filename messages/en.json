@@ -766,6 +766,7 @@
       "label": "Loading repo comparison"
     },
     "error": {
+      "description": "Your repositories are fine. Try again in a moment.",
       "heading": "Something went wrong",
       "tryAgain": "Try again"
     }
