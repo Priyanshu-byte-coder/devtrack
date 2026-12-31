@@ -111,7 +111,6 @@ export async function generateMetadata({
   searchParams: Promise<{ card?: string | string[] }>;
 }): Promise<Metadata> {
   const [{ username }, query] = await Promise.all([params, searchParams]);
-  const locale = await getLocale();
   const canonicalPath = `/u/${username.toLowerCase()}`;
 
   let lookup: Awaited<ReturnType<typeof getProfileForPage>>;
@@ -261,6 +260,7 @@ export default async function PublicProfilePage({
   searchParams: Promise<{ scorePeriod?: string | string[] }>;
 }) {
   const [{ username }, query] = await Promise.all([params, searchParams]);
+  const locale = await getLocale();
   const scorePeriod = isScoreHistoryPeriod(query.scorePeriod)
     ? query.scorePeriod
     : "all";
