@@ -266,10 +266,14 @@ test("the badge strip shows the three closest badges", async ({ page }) => {
 
   for (const width of [360, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
+    // Polled: right after a resize the browser can still report the old width.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        )
+      )
+      .toBeLessThanOrEqual(0);
   }
 });
 
