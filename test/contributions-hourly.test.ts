@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   isMetricsCacheBypassed: vi.fn(() => false),
   metricsCacheKey: vi.fn(() => "test-cache-key"),
   withMetricsCache: vi.fn(),
-  fetch: vi.fn(),
+  collectAuthorCommits: vi.fn(),
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -20,8 +20,10 @@ vi.mock("@/lib/metrics-cache", () => ({
   metricsCacheKey: mocks.metricsCacheKey,
   withMetricsCache: mocks.withMetricsCache,
 }));
-
-vi.stubGlobal("fetch", mocks.fetch);
+vi.mock("@/lib/github-search", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/github-search")>()),
+  collectAuthorCommits: mocks.collectAuthorCommits,
+}));
 
 function makeRequest(days?: string, timeZone?: string): NextRequest {
   const params = new URLSearchParams();
@@ -46,9 +48,10 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
     vi.clearAllMocks();
     authedSession();
     mocks.withMetricsCache.mockImplementation(async (_opts, fn) => fn());
-    mocks.fetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({ items: [], total_count: 0 }),
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: [],
+      total: 0,
+      complete: true,
     });
   });
 
@@ -63,7 +66,7 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ days: expectedDays });
-    expect(mocks.fetch).toHaveBeenCalled();
+    expect(mocks.collectAuthorCommits).toHaveBeenCalled();
   });
 
   it("defaults to 30 days when the parameter is missing", async () => {
@@ -73,16 +76,17 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
     expect(await res.json()).toMatchObject({ days: 30 });
   });
 
-  it("uses a valid author-date in the GitHub search URL for unbounded input", async () => {
+  it("passes a valid lower date bound to the commit collector for unbounded input", async () => {
     const res = await GET(makeRequest("Infinity"));
 
     expect(res.status).toBe(200);
-    const fetchUrl = decodeURIComponent(
-      String(mocks.fetch.mock.calls[0]?.[0] ?? "")
-    );
-    const match = fetchUrl.match(/author-date:>=(\d{4}-\d{2}-\d{2})/);
-    expect(match).not.toBeNull();
-    expect(new Date(match![1]).toString()).not.toBe("Invalid Date");
+    const [login, since, token, options] =
+      mocks.collectAuthorCommits.mock.calls[0];
+    expect(login).toBe("alice");
+    expect(since).toMatch(/^\\d{4}-\\d{2}-\\d{2}$/);
+    expect(new Date(since).toString()).not.toBe("Invalid Date");
+    expect(token).toBe("gh-token");
+    expect(options).toEqual({ fresh: false });
   });
 });
 
@@ -91,15 +95,13 @@ describe("GET /api/metrics/contributions/hourly — time zone", () => {
     vi.clearAllMocks();
     authedSession();
     mocks.withMetricsCache.mockImplementation(async (_opts, fn) => fn());
-    mocks.fetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        total_count: 2,
-        items: [
-          { commit: { author: { date: "2026-11-30T23:30:00.000Z" } } },
-          { commit: { author: { date: "2026-11-30T14:10:00.000Z" } } },
-        ],
-      }),
+    mocks.collectAuthorCommits.mockResolvedValue({
+      total: 2,
+      complete: true,
+      items: [
+        { commit: { author: { date: "2026-11-30T23:30:00.000Z" } } },
+        { commit: { author: { date: "2026-11-30T14:10:00.000Z" } } },
+      ],
     });
   });
 
@@ -117,8 +119,8 @@ describe("GET /api/metrics/contributions/hourly — time zone", () => {
     const body = await res.json();
 
     expect(body.timeZone).toBe("Asia/Kolkata");
-    expect(body.hours[5].commits).toBe(1); // 23:30 UTC → 05:00 IST
-    expect(body.hours[19].commits).toBe(1); // 14:10 UTC → 19:40 IST
+    expect(body.hours[5].commits).toBe(1);
+    expect(body.hours[19].commits).toBe(1);
     expect(body.hours[23].commits).toBe(0);
   });
 
