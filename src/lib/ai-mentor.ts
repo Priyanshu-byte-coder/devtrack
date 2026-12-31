@@ -41,9 +41,11 @@ export function analyzePatterns(
   const insights: Insight[] = [];
 
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-  const daysWithCommits = metrics.commits.filter(
-    ({ count }) => count > 0
-  ).length;
+  // Count distinct dates: merged sources can repeat a day, and counting
+  // entries would inflate active-day figures past the calendar window.
+  const daysWithCommits = new Set(
+    metrics.commits.filter(({ count }) => count > 0).map(({ date }) => date)
+  ).size;
   const avgCommitsPerActiveDay = totalCommits / Math.max(daysWithCommits, 1);
 
   if (avgCommitsPerActiveDay > 8) {
@@ -63,9 +65,11 @@ export function analyzePatterns(
   // taking the last 30 entries (which can stretch back the whole 90-day window).
   const today = utcToLocalDate(now, timeZone);
   const windowStart = toDateStr(new Date(Date.parse(today) - 29 * DAY_MS));
-  const activeDaysLast30 = metrics.commits.filter(
-    (d) => d.count > 0 && d.date >= windowStart && d.date <= today
-  ).length;
+  const activeDaysLast30 = new Set(
+    metrics.commits
+      .filter((d) => d.count > 0 && d.date >= windowStart && d.date <= today)
+      .map((d) => d.date)
+  ).size;
 
   if (activeDaysLast30 >= 20) {
     insights.push({
