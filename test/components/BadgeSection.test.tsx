@@ -78,7 +78,7 @@ describe("BadgeSection", () => {
       "/api/badge/opensource?user=OctoCat"
     );
 
-    const expectedRankMd = `[![Your DevTrack rank badge](${origin}/api/badge/rank?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`;
+    const expectedRankMd = `[![DevTrack rank](${origin}/api/badge/rank?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`;
     const expectedStreakMd = `[![DevTrack Streak](${origin}/api/badge/streak-shield?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=streak-badge)`;
     const expectedCommitsMd = `[![DevTrack Commits](${origin}/api/badge/commits?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=commits-badge)`;
     const expectedHallOfFameMd = `[![DevTrack Hall of Fame](${origin}/api/badge/hall-of-fame?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=hall-of-fame)`;
@@ -128,7 +128,7 @@ describe("BadgeSection", () => {
     );
     expect(
       screen.getByText(
-        `[![Your DevTrack rank badge](${origin}/api/badge/rank?user=Alice&board=month)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`
+        `[![DevTrack rank](${origin}/api/badge/rank?user=Alice&board=month)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`
       )
     ).toBeInTheDocument();
 
@@ -172,7 +172,7 @@ describe("BadgeSection", () => {
     const origin = window.location.origin;
 
     const expectedMarkdown = [
-      `[![Your DevTrack rank badge](${origin}/api/badge/rank?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`,
+      `[![DevTrack rank](${origin}/api/badge/rank?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`,
       `[![DevTrack Streak](${origin}/api/badge/streak-shield?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=streak-badge)`,
       `[![DevTrack Commits](${origin}/api/badge/commits?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=commits-badge)`,
       `[![DevTrack Hall of Fame](${origin}/api/badge/hall-of-fame?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=hall-of-fame)`,
