@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { Button } from "@/components/ui/button";
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -9,7 +8,7 @@ interface ConfirmModalProps {
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  confirmVariant?: React.ComponentProps<typeof Button>["variant"];
+  confirmVariant?: "default" | "destructive";
   onConfirm: () => void;
   onCancel: () => void;
   disabled?: boolean;
@@ -27,6 +26,14 @@ export default function ConfirmModal({
   disabled = false,
 }: ConfirmModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
+
+  // Focus goes into the dialog, and back to the button that opened it.
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement as HTMLElement | null;
+    modalRef.current?.focus();
+    return () => opener?.focus?.();
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -59,6 +66,7 @@ export default function ConfirmModal({
       <div
         ref={modalRef}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
         className="nd-panel w-full max-w-lg transition-[opacity,transform] animate-in fade-in zoom-in duration-200 ![--line:var(--c-gold)]"

@@ -1333,11 +1333,6 @@
 
 .nd .lb-sponsor {
   margin-top: clamp(48px, 7vw, 90px);
-  padding: 0;
-  border: 0;
-}
-
-.nd .lb-sponsor p {
   font-size: 18px;
 }
 

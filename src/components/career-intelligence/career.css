@@ -244,10 +244,6 @@
   color: #05070f;
 }
 
-.cv-tabs button > span {
-  display: none;
-}
-
 /* ── The printer ── */
 .cv-printer {
   min-width: 0;

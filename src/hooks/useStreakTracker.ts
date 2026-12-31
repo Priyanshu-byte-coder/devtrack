@@ -3,32 +3,14 @@ import {
   registerDashboardRefresh,
   waitForRefreshes,
 } from "@/lib/dashboard-sync";
-import SectionHeader from "@/components/SectionHeader";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useAccount } from "@/components/AccountContext";
-import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
 import { useCountUp } from "@/hooks/useCountUp";
-import StreakMilestoneBanner from "@/components/StreakMilestoneBanner";
-import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { toast } from "sonner";
-import {
-  Flame,
-  Trophy,
-  Calendar,
-  Zap,
-  Copy,
-  CheckCircle,
-  Medal,
-  Star,
-  Sparkles,
-} from "lucide-react";
-import ConfirmModal from "@/components/ConfirmModal";
-import { SkeletonBlock } from "@/components/WidgetSkeleton";
 import { dateDiffDays } from "@/lib/date-utils";
 
 const DATA_WINDOW_DAYS = 90;
-const dataWindowLabel = `Last ${DATA_WINDOW_DAYS} days`;
 
 function getBrowserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";

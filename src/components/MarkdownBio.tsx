@@ -6,7 +6,13 @@ import rehypeSanitize from "rehype-sanitize";
 
 const plainTextClassName = "whitespace-pre-wrap break-words";
 
-function PlainBio({ bio, className = "" }: { bio: string; className?: string }) {
+function PlainBio({
+  bio,
+  className = "",
+}: {
+  bio: string;
+  className?: string;
+}) {
   return <p className={`${plainTextClassName} ${className}`}>{bio}</p>;
 }
 
@@ -48,7 +54,9 @@ export default function MarkdownBio({
 
   return (
     <MarkdownErrorBoundary bio={value} className={className}>
-      <div className={`whitespace-pre-wrap break-words text-sm leading-6 ${className}`}>
+      <div
+        className={`whitespace-pre-wrap break-words text-[17px] leading-relaxed ${className}`}
+      >
         <ReactMarkdown
           rehypePlugins={[rehypeSanitize]}
           allowedElements={["p", "strong", "em", "a", "code", "br"]}
@@ -66,7 +74,7 @@ export default function MarkdownBio({
               </a>
             ),
             code: ({ children }) => (
-              <code className="rounded border border-[var(--border)] bg-[var(--control)] px-1.5 py-0.5 font-mono text-[0.9em] text-[var(--card-foreground)]">
+              <code className="bg-[var(--control)] px-1.5 py-0.5 font-mono text-[0.9em] text-[var(--card-foreground)]">
                 {children}
               </code>
             ),

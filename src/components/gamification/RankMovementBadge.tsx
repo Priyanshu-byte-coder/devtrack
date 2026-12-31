@@ -14,7 +14,6 @@ export default function RankMovementBadge({
         <span
           title={t("up", { places: movement.places })}
           aria-label={t("up", { places: movement.places })}
-          className="font-mono text-[10px] font-bold leading-none tabular-nums text-[var(--success)]"
         >
           ▲{movement.places}
         </span>
@@ -24,18 +23,13 @@ export default function RankMovementBadge({
         <span
           title={t("down", { places: movement.places })}
           aria-label={t("down", { places: movement.places })}
-          className="font-mono text-[10px] font-bold leading-none tabular-nums text-[var(--destructive)]"
         >
           ▼{movement.places}
         </span>
       );
     case "new":
       return (
-        <span
-          title={t("newOnBoard")}
-          aria-label={t("newOnBoard")}
-          className="font-mono text-[10px] font-bold uppercase leading-none tracking-wide text-[var(--accent)]"
-        >
+        <span title={t("newOnBoard")} aria-label={t("newOnBoard")}>
           {t("new")}
         </span>
       );
@@ -46,7 +40,6 @@ export default function RankMovementBadge({
           data-movement="same"
           title={t("same")}
           aria-label={t("same")}
-          className="font-mono text-[10px] leading-none text-[var(--muted-foreground)]"
         >
           –
         </span>

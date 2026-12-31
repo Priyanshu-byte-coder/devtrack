@@ -254,10 +254,7 @@ export default function ProfileSection({
 
         {showBioPreview &&
           (bioDraft.trim() ? (
-            <MarkdownBio
-              bio={bioDraft}
-              className="bg-[var(--card)] p-5 !text-[17px]"
-            />
+            <MarkdownBio bio={bioDraft} className="bg-[var(--card)] p-5" />
           ) : (
             <p className="nd-note">{t("bioEmpty")}</p>
           ))}
