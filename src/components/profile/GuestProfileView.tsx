@@ -7,7 +7,7 @@ import { levelFromXp } from "@/lib/gamification/scoring";
 import { formatDate } from "@/lib/date-utils";
 import type {
   GuestProfile,
-  GuestRankEstimate,
+  GuestScoreEstimate,
 } from "@/lib/guest-profile-model";
 
 const CARD = "px-frame bg-[var(--card)] p-5 sm:p-6";
@@ -16,7 +16,8 @@ const fmt = new Intl.NumberFormat("en-US");
 
 interface GuestProfileViewProps {
   profile: GuestProfile;
-  estimate: GuestRankEstimate | null;
+  /** Score, tier and XP. No rank: that unlocks when they sign up. */
+  estimate: GuestScoreEstimate | null;
   profileUrl: string;
   /** Signed-in viewer's login, if any. */
   viewerLogin: string | null;
@@ -25,7 +26,8 @@ interface GuestProfileViewProps {
 
 /**
  * Profile for a GitHub user who hasn't joined DevTrack: their public GitHub
- * activity, where they would rank, and an invitation to claim the page.
+ * activity and an invitation to claim the page. Their rank stays locked until
+ * they sign up.
  */
 export default function GuestProfileView({
   profile,
@@ -61,9 +63,7 @@ export default function GuestProfileView({
   ];
 
   const hud: HudStat[] = [
-    estimate
-      ? { label: "Est. rank", value: estimate.rank, prefix: "~#" }
-      : { label: "Est. rank", value: "—" },
+    { label: "Rank", value: "Locked" },
     { label: "Streak", value: profile.streak.current, suffix: "D" },
     {
       label: "Level",
@@ -138,7 +138,7 @@ export default function GuestProfileView({
         or by GitHub, and DevTrack never asks for a GitHub password.
       </p>
 
-      {/* Claim: the estimate is the hook */}
+      {/* Claim: the locked rank is the hook */}
       <section
         aria-labelledby="claim-heading"
         className="px-frame px-frame-accent mb-8 bg-[var(--card)] p-5 sm:p-6"
@@ -152,20 +152,17 @@ export default function GuestProfileView({
               id="claim-heading"
               className="mt-2 font-pixel text-2xl uppercase leading-tight text-[var(--card-foreground)] sm:text-3xl"
             >
-              {estimate ? (
-                <>
-                  Would rank #{estimate.rank}{" "}
-                  <span className="text-[var(--muted-foreground)]">
-                    of {fmt.format(estimate.total)} globally
-                  </span>
-                </>
-              ) : (
-                "Climb the DevTrack leaderboard"
-              )}
+              Rank locked{" "}
+              <span className="text-[var(--muted-foreground)]">
+                {estimate
+                  ? `among ${fmt.format(estimate.total)} players`
+                  : "until sign-up"}
+              </span>
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--muted-foreground)]">
               If you are @{profile.login}, sign in with GitHub as @
-              {profile.login} to claim it: join the leaderboard, keep your
+              {profile.login} to see your rank and claim the page: join the
+              leaderboard, keep your
               {estimate ? ` ${fmt.format(estimate.xp)} XP` : " XP"} and tier,
               count private contributions, and get README badges. Only the owner
               of the GitHub account can claim it.
@@ -173,7 +170,7 @@ export default function GuestProfileView({
           </div>
           <div className="-m-1 flex shrink-0 flex-wrap gap-2 md:flex-col">
             <Link href={claimHref} rel="nofollow" className="px-btn">
-              Is this you? Sign in to claim
+              Is this you? Sign in to see your rank
             </Link>
             <Link href="/leaderboard" className="px-btn px-btn-ghost">
               See the leaderboard
