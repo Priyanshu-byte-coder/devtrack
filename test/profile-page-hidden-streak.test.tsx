@@ -2,6 +2,10 @@ import { isValidElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next-intl/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next-intl/server")>()),
+  getLocale: vi.fn(async () => "en"),
+}));
 vi.mock("@/lib/server-session", () => ({
   getServerSession: vi.fn(async () => null),
 }));
