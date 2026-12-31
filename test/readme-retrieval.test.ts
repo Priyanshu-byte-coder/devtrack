@@ -996,4 +996,10 @@ describe("follow-up questions", () => {
       expect(excerpt.text.length).toBeLessThanOrEqual(budget);
     }
   });
+
+  it("splits acronym-prefixed identifiers before camelCase boundaries", () => {
+    expect(tokenize("AIMentorWidget")).toEqual(["ai", "mentor", "widget"]);
+    expect(tokenize("CIAnalytics")).toEqual(["ci", "analytic"]);
+    expect(tokenize("PRMetrics")).toEqual(["pr", "metric"]);
+  });
 });

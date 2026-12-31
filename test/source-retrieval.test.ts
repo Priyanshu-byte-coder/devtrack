@@ -15,6 +15,9 @@ describe("selectQuestionFiles", () => {
     "src/lib/log.ts",
     "src/lib/rateLimit.ts",
     "src/components/UploadForm.tsx",
+    "src/components/AIMentorWidget.tsx",
+    "src/components/CIAnalytics.tsx",
+    "src/components/PRMetrics.tsx",
     "server/error_handler.py",
   ];
 
@@ -28,6 +31,9 @@ describe("selectQuestionFiles", () => {
     ["How do you handle errors?", "server/error_handler.py"],
     ["Which db did you choose?", "src/lib/db.ts"],
     ["Where is the config?", "src/lib/configuration.ts"],
+    ["How does AI Mentor work?", "src/components/AIMentorWidget.tsx"],
+    ["Where is CI Analytics implemented?", "src/components/CIAnalytics.tsx"],
+    ["How are PR Metrics calculated?", "src/components/PRMetrics.tsx"],
   ])("finds the file for %s", (question, path) => {
     expect(selectQuestionFiles(paths, question)).toEqual([path]);
   });
