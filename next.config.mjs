@@ -19,6 +19,9 @@ const withPWA = withPWAInit({
   publicExcludes: [
     "!noprecache/**/*",
     "!assets/**/*",
+    // Pictures for share cards and mails, drawn on the server.
+    "!og/**/*",
+    "!email/**/*",
     "!openapi.yaml",
     "!*.txt",
   ],

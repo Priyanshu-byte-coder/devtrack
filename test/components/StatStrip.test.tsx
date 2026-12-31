@@ -45,6 +45,22 @@ describe("StatStrip", () => {
     vi.unstubAllGlobals();
   });
 
+  it("says it is loading instead of showing zeros", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {}))
+    );
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <StatStrip />
+      </NextIntlClientProvider>
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    expect(container.querySelectorAll(".num-wait")).toHaveLength(4);
+    expect(container.textContent).not.toMatch(/\d/);
+  });
+
   it("compares complete totals with last week", async () => {
     renderWith({ ...summary, complete: true });
 

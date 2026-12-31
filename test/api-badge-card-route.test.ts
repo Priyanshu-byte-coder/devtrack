@@ -70,6 +70,7 @@ vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
 );
 
 const ROW = {
+  login: "octocat",
   rank: 3,
   total: 50,
   tier: "gold",

@@ -7,6 +7,7 @@ import {
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
+import NumberWait from "@/components/shell/NumberWait";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 
 interface StreakData {
@@ -337,7 +338,7 @@ export default function PersonalRecords() {
           {records.map(({ label, color, value, unit, subtext, href }) => (
             <li key={label}>
               <b className="dash-ink" style={{ ["--ink" as string]: color }}>
-                {loading ? <span className="hq-wait">00</span> : value}
+                {loading ? <NumberWait /> : value}
               </b>
               <strong>{label}</strong>
               {!loading && (

@@ -4,10 +4,10 @@ info:
   description: REST API for DevTrack - an open-source developer productivity dashboard
   version: 1.0.0
 servers:
-  - url: http://localhost:3000
-    description: Local development server
   - url: https://devtrack.live
     description: Production server
+  - url: http://localhost:3000
+    description: Local development server
 security:
   - cookieAuth: []
 components:
@@ -87,7 +87,7 @@ paths:
       operationId: delete_api_accounts_githubLogin_
       summary: DELETE /api/accounts/{githubLogin}
       tags:
-        - accounts
+        - Accounts
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -105,7 +105,7 @@ paths:
       operationId: post_api_accounts_link
       summary: POST /api/accounts/link
       tags:
-        - accounts
+        - Accounts
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -117,7 +117,7 @@ paths:
       operationId: get_api_accounts
       summary: GET /api/accounts
       tags:
-        - accounts
+        - Accounts
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -129,7 +129,7 @@ paths:
       operationId: get_api_ai_insights
       summary: GET /api/ai-insights
       tags:
-        - ai-insights
+        - AI
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -195,7 +195,7 @@ paths:
       operationId: get_api_auth_nextauth_
       summary: GET /api/auth/{nextauth}
       tags:
-        - auth
+        - Auth
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -213,7 +213,7 @@ paths:
       operationId: post_api_auth_nextauth_
       summary: POST /api/auth/{nextauth}
       tags:
-        - auth
+        - Auth
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -277,7 +277,7 @@ paths:
         rocket, arcade. Accents: tier, cyan, green, orange, pink. Stats: one to four of score, streak,
         commits, prs, reviews, level, opensource, badges, in this order, joined by dots.
       tags:
-        - badge
+        - Badges
       parameters:
         - name: login
           in: path
@@ -330,7 +330,7 @@ paths:
       operationId: get_api_badge_hall_of_fame
       summary: Hall of Fame README card (SVG)
       tags:
-        - badge
+        - Badges
       parameters:
         - name: user
           in: query
@@ -380,7 +380,7 @@ paths:
       operationId: get_api_badge_opensource
       summary: Open source README badge (SVG)
       tags:
-        - badge
+        - Badges
       parameters:
         - name: user
           in: query
@@ -405,7 +405,7 @@ paths:
       operationId: get_api_badge_rank
       summary: GET /api/badge/rank
       tags:
-        - badge
+        - Badges
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -439,7 +439,7 @@ paths:
       operationId: post_api_contact
       summary: POST /api/contact
       tags:
-        - contact
+        - Contact
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -450,7 +450,7 @@ paths:
       operationId: get_api_cron_gamification
       summary: GET /api/cron/gamification
       tags:
-        - cron
+        - Cron
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -462,7 +462,7 @@ paths:
       operationId: get_api_cron_goals_sync
       summary: GET /api/cron/goals-sync
       tags:
-        - cron
+        - Cron
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -474,7 +474,7 @@ paths:
       operationId: get_api_cron_leaderboard_refresh
       summary: GET /api/cron/leaderboard-refresh
       tags:
-        - cron
+        - Cron
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -486,7 +486,7 @@ paths:
       operationId: get_api_cron_open_source
       summary: GET /api/cron/open-source
       tags:
-        - cron
+        - Cron
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -498,7 +498,7 @@ paths:
       operationId: get_api_cron_sync
       summary: GET /api/cron/sync
       tags:
-        - cron
+        - Cron
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -509,7 +509,7 @@ paths:
       operationId: post_api_cron_sync
       summary: POST /api/cron/sync
       tags:
-        - cron
+        - Cron
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -521,7 +521,7 @@ paths:
       operationId: get_api_cron_weekly_digest
       summary: GET /api/cron/weekly-digest
       tags:
-        - cron
+        - Cron
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -533,7 +533,7 @@ paths:
       operationId: get_api_cv_analyze
       summary: GET /api/cv/analyze
       tags:
-        - cv
+        - CV
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -544,7 +544,7 @@ paths:
       operationId: post_api_cv_analyze
       summary: POST /api/cv/analyze
       tags:
-        - cv
+        - CV
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -556,7 +556,7 @@ paths:
       operationId: post_api_cv_export
       summary: POST /api/cv/export
       tags:
-        - cv
+        - CV
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -568,7 +568,7 @@ paths:
       operationId: post_api_cv_generate
       summary: POST /api/cv/generate
       tags:
-        - cv
+        - CV
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -580,7 +580,7 @@ paths:
       operationId: delete_api_daily_focus
       summary: DELETE /api/daily-focus
       tags:
-        - daily-focus
+        - Daily focus
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -591,7 +591,7 @@ paths:
       operationId: get_api_daily_focus
       summary: GET /api/daily-focus
       tags:
-        - daily-focus
+        - Daily focus
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -602,7 +602,7 @@ paths:
       operationId: post_api_daily_focus
       summary: POST /api/daily-focus
       tags:
-        - daily-focus
+        - Daily focus
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -614,7 +614,7 @@ paths:
       operationId: delete_api_daily_note
       summary: Clear a saved daily note
       tags:
-        - daily-note
+        - Daily note
       security:
         - cookieAuth: []
       parameters:
@@ -638,7 +638,7 @@ paths:
       operationId: get_api_daily_note
       summary: GET /api/daily-note
       tags:
-        - daily-note
+        - Daily note
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -649,7 +649,7 @@ paths:
       operationId: post_api_daily_note
       summary: POST /api/daily-note
       tags:
-        - daily-note
+        - Daily note
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -661,7 +661,7 @@ paths:
       operationId: get_api_debug_health
       summary: GET /api/debug/health
       tags:
-        - debug
+        - Debug
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -727,7 +727,7 @@ paths:
       operationId: get_api_goals_history
       summary: GET /api/goals/history
       tags:
-        - goals
+        - Goals
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -788,7 +788,7 @@ paths:
       operationId: post_api_goals_sync
       summary: POST /api/goals/sync
       tags:
-        - goals
+        - Goals
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -800,7 +800,7 @@ paths:
       operationId: delete_api_integrations_jira_credentials
       summary: DELETE /api/integrations/jira/credentials
       tags:
-        - integrations
+        - Integrations
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -811,7 +811,7 @@ paths:
       operationId: get_api_integrations_jira_credentials
       summary: GET /api/integrations/jira/credentials
       tags:
-        - integrations
+        - Integrations
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -822,7 +822,7 @@ paths:
       operationId: post_api_integrations_jira_credentials
       summary: POST /api/integrations/jira/credentials
       tags:
-        - integrations
+        - Integrations
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -834,7 +834,7 @@ paths:
       operationId: get_api_integrations_jira
       summary: GET /api/integrations/jira
       tags:
-        - integrations
+        - Integrations
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -846,7 +846,7 @@ paths:
       operationId: get_api_leaderboard_me
       summary: GET /api/leaderboard/me
       tags:
-        - leaderboard
+        - Leaderboard
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -878,7 +878,7 @@ paths:
       operationId: get_api_leaderboard_refresh
       summary: GET /api/leaderboard/refresh
       tags:
-        - leaderboard
+        - Leaderboard
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -903,9 +903,10 @@ paths:
           schema:
             type: string
             enum:
-              - week
+              - all
               - month
-              - year
+              - week
+            default: all
           description: Filter by time period
       responses:
         '200':
@@ -923,7 +924,7 @@ paths:
       operationId: get_api_metrics_achievement_progress
       summary: GET /api/metrics/achievement-progress
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -942,10 +943,12 @@ paths:
       operationId: get_api_metrics_achievements
       summary: GET /api/metrics/achievements
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
+        '401':
+          description: Unauthorized
         '429':
           description: GitHub or application rate limit. Retry after the cooldown.
           headers:
@@ -954,16 +957,19 @@ paths:
                 type: integer
               description: Seconds before retrying.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/metrics/activity:
     get:
       operationId: get_api_metrics_activity
       summary: GET /api/metrics/activity
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
+        '401':
+          description: Unauthorized
         '429':
           description: GitHub or application rate limit. Retry after the cooldown.
           headers:
@@ -972,16 +978,19 @@ paths:
                 type: integer
               description: Seconds before retrying.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/metrics/ci:
     get:
       operationId: get_api_metrics_ci
       summary: GET /api/metrics/ci
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
+        '401':
+          description: Unauthorized
         '429':
           description: GitHub or application rate limit. Retry after the cooldown.
           headers:
@@ -990,16 +999,19 @@ paths:
                 type: integer
               description: Seconds before retrying.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/metrics/coding-activity-insights:
     get:
       operationId: get_api_metrics_coding_activity_insights
       summary: GET /api/metrics/coding-activity-insights
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
+        '401':
+          description: Unauthorized
         '429':
           description: GitHub or application rate limit. Retry after the cooldown.
           headers:
@@ -1008,13 +1020,14 @@ paths:
                 type: integer
               description: Seconds before retrying.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/metrics/commit-times:
     get:
       operationId: get_api_metrics_commit_times
       summary: GET /api/metrics/commit-times
       tags:
-        - metrics
+        - Metrics
       parameters:
         - name: timeZone
           in: query
@@ -1043,7 +1056,7 @@ paths:
       operationId: get_api_metrics_community_engagement
       summary: GET /api/metrics/community-engagement
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1093,7 +1106,7 @@ paths:
       operationId: get_api_metrics_consistency_score
       summary: GET /api/metrics/consistency-score
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1112,10 +1125,12 @@ paths:
       operationId: get_api_metrics_contributions_daily
       summary: GET /api/metrics/contributions/daily
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
+        '401':
+          description: Unauthorized
         '429':
           description: GitHub or application rate limit. Retry after the cooldown.
           headers:
@@ -1124,13 +1139,14 @@ paths:
                 type: integer
               description: Seconds before retrying.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/metrics/contributions/hourly:
     get:
       operationId: get_api_metrics_contributions_hourly
       summary: GET /api/metrics/contributions/hourly
       tags:
-        - metrics
+        - Metrics
       parameters:
         - name: days
           in: query
@@ -1210,7 +1226,7 @@ paths:
       operationId: get_api_metrics_devtrack_badges
       summary: GET /api/metrics/devtrack-badges
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1284,7 +1300,7 @@ paths:
       operationId: get_api_metrics_discussions
       summary: GET /api/metrics/discussions
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1303,10 +1319,12 @@ paths:
       operationId: get_api_metrics_inactive_repos
       summary: GET /api/metrics/inactive-repos
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
+        '401':
+          description: Unauthorized
         '429':
           description: GitHub or application rate limit. Retry after the cooldown.
           headers:
@@ -1315,7 +1333,8 @@ paths:
                 type: integer
               description: Seconds before retrying.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/metrics/issues:
     get:
       tags:
@@ -1395,7 +1414,7 @@ paths:
       operationId: get_api_metrics_productive_hours
       summary: GET /api/metrics/productive-hours
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1438,7 +1457,7 @@ paths:
       operationId: get_api_metrics_repo_analytics
       summary: GET /api/metrics/repo-analytics
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1457,10 +1476,12 @@ paths:
       operationId: get_api_metrics_repo_explorer
       summary: GET /api/metrics/repo-explorer
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
+        '401':
+          description: Unauthorized
         '429':
           description: GitHub or application rate limit. Retry after the cooldown.
           headers:
@@ -1469,7 +1490,8 @@ paths:
                 type: integer
               description: Seconds before retrying.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/metrics/repo-health:
     get:
       tags:
@@ -1499,7 +1521,7 @@ paths:
       operationId: get_api_metrics_repos_owner_name_commits
       summary: GET /api/metrics/repos/{owner}/{name}/commits
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1555,7 +1577,7 @@ paths:
       operationId: get_api_metrics_sponsors
       summary: GET /api/metrics/sponsors
       tags:
-        - metrics
+        - Metrics
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1622,7 +1644,7 @@ paths:
       operationId: delete_api_milestones_id_
       summary: DELETE /api/milestones/{id}
       tags:
-        - milestones
+        - Milestones
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1639,7 +1661,7 @@ paths:
       operationId: patch_api_milestones_id_
       summary: PATCH /api/milestones/{id}
       tags:
-        - milestones
+        - Milestones
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1657,7 +1679,7 @@ paths:
       operationId: get_api_milestones
       summary: GET /api/milestones
       tags:
-        - milestones
+        - Milestones
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1668,7 +1690,7 @@ paths:
       operationId: post_api_milestones
       summary: POST /api/milestones
       tags:
-        - milestones
+        - Milestones
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1680,7 +1702,7 @@ paths:
       operationId: delete_api_notifications_id_
       summary: DELETE /api/notifications/{id}
       tags:
-        - notifications
+        - Notifications
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1718,7 +1740,7 @@ paths:
       operationId: get_api_notifications_discord_sync
       summary: GET /api/notifications/discord-sync
       tags:
-        - notifications
+        - Notifications
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1730,7 +1752,7 @@ paths:
       operationId: delete_api_notifications
       summary: DELETE /api/notifications
       tags:
-        - notifications
+        - Notifications
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1789,7 +1811,7 @@ paths:
       operationId: get_api_notifications_weekly
       summary: GET /api/notifications/weekly
       tags:
-        - notifications
+        - Notifications
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1800,7 +1822,7 @@ paths:
       operationId: post_api_notifications_weekly
       summary: POST /api/notifications/weekly
       tags:
-        - notifications
+        - Notifications
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1812,7 +1834,7 @@ paths:
       operationId: get_api_og_user
       summary: Old profile image link
       tags:
-        - og
+        - Share images
       parameters:
         - name: username
           in: query
@@ -1829,7 +1851,7 @@ paths:
       operationId: get_api_personality
       summary: GET /api/personality
       tags:
-        - personality
+        - Personality
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1841,7 +1863,7 @@ paths:
       operationId: post_api_project_tutor
       summary: POST /api/project-tutor
       tags:
-        - project-tutor
+        - Project tutor
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1853,7 +1875,7 @@ paths:
       operationId: get_api_public_page_key_
       summary: GET /api/public-page/{key}
       tags:
-        - public-page
+        - Public profile
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1869,7 +1891,7 @@ paths:
       operationId: head_api_public_page_key_
       summary: HEAD /api/public-page/{key}
       tags:
-        - public-page
+        - Public profile
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1886,7 +1908,7 @@ paths:
       operationId: get_api_public_page
       summary: GET /api/public-page
       tags:
-        - public-page
+        - Public profile
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1896,7 +1918,7 @@ paths:
       operationId: head_api_public_page
       summary: HEAD /api/public-page
       tags:
-        - public-page
+        - Public profile
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1905,7 +1927,7 @@ paths:
   /api/public/{username}:
     get:
       tags:
-        - Public
+        - Public profile
       summary: Get public profile data for a user
       parameters:
         - name: username
@@ -1927,36 +1949,41 @@ paths:
   /api/public/privacy:
     get:
       tags:
-        - Public
-      summary: Get current user's privacy settings
+        - Public profile
+      summary: Privacy policy endpoint
       security: []
       responses:
         '200':
-          description: Privacy settings
+          description: A short message
           content:
             application/json:
               schema:
                 type: object
-        '401':
-          description: Unauthorized
       operationId: get_api_public_privacy
   /api/score-preview:
     get:
       operationId: get_api_score_preview
       summary: GET /api/score-preview
       tags:
-        - score-preview
+        - Score preview
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security: []
+      parameters:
+        - name: user
+          in: query
+          required: true
+          schema:
+            type: string
+          description: GitHub username
   /api/sponsors/sync:
     get:
       operationId: get_api_sponsors_sync
       summary: GET /api/sponsors/sync
       tags:
-        - sponsors
+        - Sponsors
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1968,7 +1995,7 @@ paths:
       operationId: delete_api_streak_freeze
       summary: DELETE /api/streak/freeze
       tags:
-        - streak
+        - Streak
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -1979,7 +2006,7 @@ paths:
       operationId: get_api_streak_freeze
       summary: GET /api/streak/freeze
       tags:
-        - streak
+        - Streak
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2009,7 +2036,7 @@ paths:
       operationId: get_api_unsubscribe
       summary: GET /api/unsubscribe
       tags:
-        - unsubscribe
+        - Unsubscribe
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2019,7 +2046,7 @@ paths:
       operationId: post_api_unsubscribe
       summary: POST /api/unsubscribe
       tags:
-        - unsubscribe
+        - Unsubscribe
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2031,7 +2058,7 @@ paths:
       summary: Your own share card, drawn now (PNG)
       description: The signed-in member's card without a cache. spec is the same as for /api/badge/card.
       tags:
-        - user
+        - User
       parameters:
         - name: spec
           in: path
@@ -2061,7 +2088,7 @@ paths:
       operationId: delete_api_user_data_export
       summary: DELETE /api/user/data-export
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2072,7 +2099,7 @@ paths:
       operationId: get_api_user_data_export
       summary: GET /api/user/data-export
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2084,7 +2111,7 @@ paths:
       operationId: get_api_user_export
       summary: GET /api/user/export
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2136,7 +2163,7 @@ paths:
       operationId: get_api_user_github_orgs
       summary: GET /api/user/github-orgs
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2147,7 +2174,7 @@ paths:
       operationId: patch_api_user_github_orgs
       summary: PATCH /api/user/github-orgs
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2159,7 +2186,7 @@ paths:
       operationId: get_api_user_orgs
       summary: GET /api/user/orgs
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2170,7 +2197,7 @@ paths:
       operationId: post_api_user_orgs
       summary: POST /api/user/orgs
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2182,7 +2209,7 @@ paths:
       operationId: get_api_user_pinned_repos_details
       summary: GET /api/user/pinned-repos/details
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2194,7 +2221,7 @@ paths:
       operationId: get_api_user_place
       summary: GET /api/user/place
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2205,7 +2232,7 @@ paths:
       operationId: put_api_user_place
       summary: PUT /api/user/place
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2217,7 +2244,7 @@ paths:
       operationId: post_api_user_settings_discord_test
       summary: POST /api/user/settings/discord-test
       tags:
-        - user
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2264,7 +2291,7 @@ paths:
       operationId: get_api_users_login_open_source
       summary: GET /api/users/{login}/open-source
       tags:
-        - users
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2281,18 +2308,21 @@ paths:
       operationId: get_api_users_search
       summary: GET /api/users/search
       tags:
-        - users
+        - User
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
+        '401':
+          description: Unauthorized
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/webhooks/activity-alerts:
     get:
       operationId: get_api_webhooks_activity_alerts
       summary: GET /api/webhooks/activity-alerts
       tags:
-        - webhooks
+        - Webhooks
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2303,7 +2333,7 @@ paths:
       operationId: post_api_webhooks_activity_alerts
       summary: POST /api/webhooks/activity-alerts
       tags:
-        - webhooks
+        - Webhooks
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2315,7 +2345,7 @@ paths:
       operationId: post_api_webhooks_custom_id_deliveries_deliveryId_retry
       summary: POST /api/webhooks/custom/{id}/deliveries/{deliveryId}/retry
       tags:
-        - webhooks
+        - Webhooks
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2338,7 +2368,7 @@ paths:
       operationId: post_api_webhooks_custom_id_rotate_secret
       summary: POST /api/webhooks/custom/{id}/rotate-secret
       tags:
-        - webhooks
+        - Webhooks
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2423,7 +2453,7 @@ paths:
       operationId: post_api_webhooks_custom_id_test
       summary: POST /api/webhooks/custom/{id}/test
       tags:
-        - webhooks
+        - Webhooks
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2490,7 +2520,7 @@ paths:
       operationId: post_api_webhooks_dispatch_metrics
       summary: POST /api/webhooks/dispatch/metrics
       tags:
-        - webhooks
+        - Webhooks
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2501,7 +2531,7 @@ paths:
       operationId: post_api_webhooks_dispatch
       summary: POST /api/webhooks/dispatch
       tags:
-        - webhooks
+        - Webhooks
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -2546,7 +2576,7 @@ paths:
       operationId: get_api_wrapped_og
       summary: Old Year in Code image link
       tags:
-        - wrapped
+        - Wrapped
       responses:
         '308':
           description: Redirect to the live Year in Code share image
@@ -2556,7 +2586,7 @@ paths:
       operationId: get_api_wrapped
       summary: GET /api/wrapped
       tags:
-        - wrapped
+        - Wrapped
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.

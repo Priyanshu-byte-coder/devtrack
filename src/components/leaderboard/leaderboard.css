@@ -910,7 +910,8 @@ html[data-theme="light"] .lb-slab[data-medal="2"] {
 
 .lb-row .lb-stats {
   display: grid;
-  grid-template-columns: repeat(3, 122px);
+  grid-template-columns: repeat(3, minmax(122px, max-content));
+  white-space: nowrap;
 }
 
 .lb-score {

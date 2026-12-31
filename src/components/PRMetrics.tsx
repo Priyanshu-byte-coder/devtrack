@@ -308,7 +308,7 @@ export default function PRMetrics() {
     s && s.reviews.participationRate !== null
       ? roundRatio(s.reviews.participationRate)
       : null;
-  pullScene.useShare(s);
+  pullScene.useShare(s, loading);
   const repoPeak = s ? Math.max(1, ...s.repos.map((r) => r.opened)) : 1;
 
   return (

@@ -13,7 +13,11 @@ import { downloadImage } from "@/lib/download-image";
 import { buildShareText, type ShareRank } from "@/lib/gamification/share-text";
 import "@/components/profile/studio.css";
 
-const Waiting = () => <div className="cs-wait" />;
+const Waiting = () => (
+  <div className="cs-wait">
+    <div className="dash-wait h-72" />
+  </div>
+);
 // Each is fetched when it is first shown, so visitors don't pay for the studio
 // and nobody pays for the QR code library until they ask for a code.
 const CardStudio = dynamic(() => import("@/components/profile/CardStudio"), {

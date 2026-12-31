@@ -46,7 +46,7 @@ export const getPublicProfileForPage = cache(
       },
       // v3: profiles cached with the commit counts of members who hide their
       // contributions must not outlive the deploy (the data cache does).
-      ["public-profile-page-v3", key],
+      ["public-profile-page-v4", key],
       { revalidate: PROFILE_TTL_SECONDS, tags: [publicProfileTag(key)] }
     )();
   }

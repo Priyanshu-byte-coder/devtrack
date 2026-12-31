@@ -6,6 +6,11 @@ const db = vi.hoisted(() => ({
   from: vi.fn(),
 }));
 
+// Only the server build of React has cache().
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  cache: (fn: unknown) => fn,
+}));
 vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: {
     from: (table: string) => {

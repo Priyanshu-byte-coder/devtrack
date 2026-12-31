@@ -69,6 +69,7 @@ export default function TopBoardView({
       style={
         {
           "--c": colors[i % colors.length],
+          "--len": dev.login.length + 1,
           "--share": dev.followers / first.followers,
         } as CSSProperties
       }

@@ -1,7 +1,10 @@
 import Link from "@/components/Link";
 import DevLookup from "@/components/landing/arcade/DevLookup";
 import RunScreen from "@/components/run/RunScreen";
+import type { Metadata } from "next";
 import "./not-found.css";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (

@@ -37,6 +37,9 @@ const jetbrains = JetBrains_Mono({
   weight: ["400", "500", "600", "700"],
   display: "optional",
   preload: false,
+  // Next's own fallback is a resized Arial: code would lose its columns.
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "Menlo", "Consolas", "monospace"],
 });
 
 // The site's two faces (new-design.css): Jersey 10 for anything big,
@@ -156,6 +159,12 @@ export default async function RootLayout({
       // Night, until the script below finds that this visitor chose day.
       data-theme="dark"
       className="dark"
+      // For the loading tags drawn in CSS (.dash-wait).
+      style={{
+        ["--wait-word" as string]: JSON.stringify(
+          t("loading").replace(/[.…\s]+$/, "")
+        ),
+      }}
       suppressHydrationWarning
     >
       <head>

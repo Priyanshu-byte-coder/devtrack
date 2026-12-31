@@ -2620,6 +2620,8 @@
     "saving": "Guardando…",
     "loading": "Cargando hitos…",
     "empty": "Todavía no hay hitos. Fija un objetivo y sigue tu progreso.",
+    "loadError": "No pudimos cargar tus hitos.",
+    "retry": "Reintentar",
     "createError": "No se pudo crear el hito.",
     "updateError": "No se pudo actualizar el hito. Inténtalo de nuevo.",
     "deleteError": "No se pudo eliminar el hito. Inténtalo de nuevo.",

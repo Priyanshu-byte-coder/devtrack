@@ -31,6 +31,13 @@ import { isValidGitHubUsername } from "@/lib/validate-github-username";
 export const dynamic = "force-dynamic";
 
 /**
+ * What React streams in place of a part whose render threw. The status was
+ * sent before that, so it still says 200. Next's own signals (not found,
+ * client-only parts) use words here; an error has a number.
+ */
+const FAILED_RENDER = /data-dgst="\d+(?:@E\d+)?"/;
+
+/**
  * The site this renders from. Never taken from the request alone: the fetch
  * below may only go to devtrack.live, or to a host named in configuration.
  * PUBLIC_PAGE_RENDER_HOST lets a second production copy (e.g. the Netlify
@@ -176,9 +183,10 @@ export async function GET(req: NextRequest) {
   // Errors aren't cached, so a failed render can't stick for everyone, and a
   // "GitHub is busy" page is kept only briefly.
   const cacheable =
-    page.status === 200 ||
-    page.status === 404 ||
-    (page.status >= 301 && page.status <= 308);
+    (page.status === 200 ||
+      page.status === 404 ||
+      (page.status >= 301 && page.status <= 308)) &&
+    !FAILED_RENDER.test(body);
   const cacheControl = !cacheable
     ? "no-store"
     : body.includes(GITHUB_BUSY_MARKER)

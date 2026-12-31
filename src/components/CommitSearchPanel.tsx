@@ -93,7 +93,7 @@ export default function CommitSearchPanel({
   }, []);
 
   if (loading) {
-    return <div className="mt-6 h-[50px] animate-pulse bg-[var(--control)]" />;
+    return <div className="dash-wait mt-6 h-[50px]" />;
   }
 
   if (commits.length === 0) {

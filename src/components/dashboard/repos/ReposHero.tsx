@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { GitCompare, HeartPulse } from "lucide-react";
 import Link from "@/components/Link";
+import StatsWait from "@/components/dashboard/StatsWait";
 import PageHero from "@/components/nd/PageHero";
 import PortStage from "./PortStage";
 import { repoScene } from "./repoScene";
@@ -13,6 +14,7 @@ import "./repos.css";
 export default function ReposHero() {
   const t = useTranslations("repositories");
   const repos = repoScene.use();
+  const waiting = repoScene.useWaiting();
   const format = new Intl.NumberFormat(useLocale());
 
   return (
@@ -21,6 +23,15 @@ export default function ReposHero() {
       stage={<PortStage />}
       className="dash-scene repos-hero"
     >
+      {waiting && (
+        <StatsWait
+          stats={[
+            { label: t("carousel.statRepositories") },
+            { label: t("carousel.statActiveThisWeek"), ink: "var(--c-green)" },
+            { label: t("carousel.statCommits30d"), ink: "var(--c-gold)" },
+          ]}
+        />
+      )}
       {repos && (
         <ul className="nd-stats">
           <li>

@@ -504,6 +504,7 @@ html.stage-on .lp-board {
 }
 
 .lp-scores {
+  container-type: inline-size;
   font: 400 clamp(32px, 3.2vw, 46px) / 1 var(--font-game);
   font-variant-numeric: tabular-nums;
 }
@@ -521,6 +522,11 @@ html.stage-on .lp-board {
 }
 
 .lp-scores__row > :nth-child(2) {
+  /* A long name gets smaller letters before it's cut off. */
+  font-size: max(
+    0.6em,
+    min(1em, (100cqw - 4.2em - 72px) / var(--len, 1) / 0.44)
+  );
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

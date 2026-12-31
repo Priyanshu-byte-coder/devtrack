@@ -72,7 +72,7 @@ describe("CommitSearchPanel", () => {
     const { container } = renderWithIntl(
       <CommitSearchPanel commits={[]} loading={true} />
     );
-    expect(container.querySelector(".animate-pulse")).not.toBeNull();
+    expect(container.querySelector(".dash-wait")).not.toBeNull();
     expect(screen.queryByRole("search")).toBeNull();
   });
 

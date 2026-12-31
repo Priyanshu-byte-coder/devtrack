@@ -126,8 +126,8 @@ const SECTIONS: DocSection[] = [
     title: "10. Changes and contact",
     body: (
       <>
-        We may update these terms; the date below shows the latest version, and
-        continued use after a change means you accept it. Questions?{" "}
+        We may update these terms; the date at the top shows the latest version,
+        and continued use after a change means you accept it. Questions?{" "}
         <Link href="/contact">Contact us</Link>.
       </>
     ),

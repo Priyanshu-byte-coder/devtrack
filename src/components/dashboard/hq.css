@@ -51,10 +51,6 @@
   }
 }
 
-.hq-wait {
-  color: var(--control-hover);
-}
-
 /* ── Season strip: solid tier colour across the page ── */
 .nd .hq-rank {
   --card-foreground: #05070f;
@@ -77,7 +73,12 @@
 }
 
 .nd .hq-rank[data-wait] {
-  background: var(--control);
+  background: none;
+}
+
+.hq-rank[data-wait] > .dash-wait {
+  grid-column: 1 / -1;
+  height: 154px;
 }
 
 @media (min-width: 900px) {

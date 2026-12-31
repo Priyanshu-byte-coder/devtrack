@@ -253,6 +253,8 @@ export const getPublicWidgetsForLogin = (login: string) =>
 export type BadgeBoardPeriod = "all" | "month" | "week";
 
 export interface RankBadgeRow {
+  /** The member's name as they write it. */
+  login: string;
   rank: number;
   total: number;
   tier: Tier;
@@ -346,6 +348,7 @@ export const getRankBadgeRow = (login: string, board: BadgeBoardPeriod) =>
       if (isPlaywright()) {
         return login.toLowerCase() === "playwright-user"
           ? {
+              login: "playwright-user",
               rank: 1,
               total: 5,
               tier: "legend",
@@ -364,7 +367,7 @@ export const getRankBadgeRow = (login: string, board: BadgeBoardPeriod) =>
 
       const { data: user, error: userError } = await supabaseAdmin
         .from("users")
-        .select("id")
+        .select("id, github_login")
         .ilike("github_login", login)
         .eq("is_public", true)
         .eq("leaderboard_opt_in", true)
@@ -400,6 +403,7 @@ export const getRankBadgeRow = (login: string, board: BadgeBoardPeriod) =>
       if (progress.error) throw progress.error;
 
       return {
+        login: user.github_login,
         rank: current.rank,
         total: count ?? current.rank,
         tier: current.tier as Tier,
@@ -413,7 +417,7 @@ export const getRankBadgeRow = (login: string, board: BadgeBoardPeriod) =>
         prs: current.prs,
       };
     },
-    ["gamification-rank-badge", login.toLowerCase(), board],
+    ["gamification-rank-badge-v2", login.toLowerCase(), board],
     {
       revalidate: TTL_SECONDS,
       tags: [GAMIFICATION_CACHE_TAG, `public-profile:${login.toLowerCase()}`],

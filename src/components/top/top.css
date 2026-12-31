@@ -191,7 +191,7 @@
   }
 
   .tp-flags[data-small] {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .tp-flags[data-small] span {
@@ -409,6 +409,7 @@ html[data-theme="light"] .nd .tp-hero nav [aria-current] {
 
 /* The first three: whole slabs of the list's colour. */
 .tp-dev[data-top] {
+  container-type: inline-size;
   grid-column: auto;
   grid-template-columns: auto 128px minmax(0, 1fr);
   grid-template-areas: "rank face who" "rank face fans" "rank face duel";
@@ -446,7 +447,12 @@ html[data-theme="light"] .nd .tp-hero nav [aria-current] {
 }
 
 .tp-dev[data-top] .tp-dev__who a {
-  font: 400 clamp(36px, 3.4vw, 52px) / 0.85 var(--font-game);
+  --size: clamp(36px, 3.4vw, 52px);
+  /* The card's width without the rank, the face and the gaps. */
+  --room: calc(100cqw - 245px);
+  /* A long name gets smaller letters instead of a break in the middle. */
+  font: 400 min(var(--size), max(26px, var(--room) / var(--len) / 0.44)) / 0.85
+    var(--font-game);
 }
 
 .tp-dev[data-top] .tp-dev__fans {
@@ -492,7 +498,8 @@ html[data-theme="light"] .nd .tp-hero nav [aria-current] {
 }
 
 .tp-dev[data-top="1"] .tp-dev__who a {
-  font-size: clamp(48px, 6.6vw, 104px);
+  --size: clamp(48px, 6.6vw, 104px);
+  --room: calc(100cqw - 660px);
 }
 
 .tp-dev[data-top="1"] .tp-duel {
@@ -519,6 +526,10 @@ html[data-theme="light"] .nd .tp-hero nav [aria-current] {
 
   .tp-dev[data-top="1"] .tp-dev__rank {
     font-size: 210px;
+  }
+
+  .tp-dev[data-top="1"] .tp-dev__who a {
+    --room: calc(100cqw - 300px);
   }
 
   .tp-dev[data-top="1"] img {
