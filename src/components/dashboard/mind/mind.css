@@ -38,7 +38,7 @@
 
 .nd .mind-traits b {
   min-width: 38px;
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font: 400 38px / 0.85 var(--font-game);
 }
 
@@ -123,7 +123,7 @@
   align-items: center;
   gap: 10px;
   margin-top: 2px;
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font: 400 32px / 1 var(--font-game);
 }
 

@@ -118,7 +118,7 @@
 }
 
 .nd .race-list [data-first] b {
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font-size: 48px;
 }
 

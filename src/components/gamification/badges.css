@@ -94,7 +94,7 @@
 }
 
 .badge-strip__value {
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
   font: 400 clamp(44px, 4vw, 60px) / 0.9 var(--font-game);
 }
 

@@ -273,7 +273,7 @@
 }
 
 .nd .cmp-fighter__meta b {
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
 }
 
 @media (max-width: 899px) {
@@ -333,7 +333,7 @@
 
 .cmp-verdict__extra {
   margin-top: 0.3em;
-  color: var(--c-gold);
+  color: oklch(from var(--c-gold) min(l, var(--text-l)) c h);
   font-size: 0.42em;
 }
 
@@ -424,7 +424,7 @@
   align-items: center;
   height: clamp(84px, 8.4vw, 124px);
   padding: 0 clamp(18px, 2vw, 32px) 6px;
-  background: #0a0c14;
+  background: var(--plate);
   color: var(--foreground);
   font: 400 clamp(56px, 7vw, 104px) / 0.8 var(--font-game);
   font-variant-numeric: tabular-nums;
@@ -481,7 +481,7 @@
 }
 
 .cmp-round__label i {
-  color: var(--c-gold);
+  color: oklch(from var(--c-gold) min(l, var(--text-l)) c h);
   font-style: normal;
 }
 
@@ -673,7 +673,7 @@
 
 .nd .cmp-rules li b {
   min-width: 0.6em;
-  color: var(--c-cyan);
+  color: oklch(from var(--c-cyan) min(l, var(--text-l)) c h);
   font: 400 68px / 0.95 var(--font-game);
 }
 

@@ -94,7 +94,7 @@ const COMPONENTS: Components = {
       href={href}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="text-[var(--accent)] underline underline-offset-2"
+      className="text-[var(--accent-ink)] underline underline-offset-2"
     >
       {children}
     </a>

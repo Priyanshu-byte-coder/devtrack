@@ -10,6 +10,7 @@ import {
 } from "@/components/landing/arcade/stage/world";
 import { compileScene } from "./compileScene";
 import { createComposer } from "./composer";
+import { createDaylight } from "./daylight";
 import { createRoomLight } from "./roomLight";
 import type { OpenStage } from "./openStage";
 import { releaseRenderer } from "./releaseRenderer";
@@ -133,6 +134,14 @@ export function mountProp<D>(
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(grade);
+  const daylight = createDaylight({
+    canvas: renderer.domElement,
+    scene,
+    key,
+    rims: [rimCyan, rimOrange],
+    bloom,
+    shaders: [backdrop.uniforms, floor.uniforms, grade.uniforms],
+  });
 
   const click: Array<(x: number, y: number) => void> = [];
   const prop = create(
@@ -248,6 +257,7 @@ export function mountProp<D>(
       camera.lookAt(0, 0, 0);
     }
     grade.uniforms.time.value = t % 10;
+    daylight(dt);
     composer.render(dt);
   };
 

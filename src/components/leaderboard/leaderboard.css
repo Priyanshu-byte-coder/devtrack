@@ -347,7 +347,7 @@
 
 .lb-select option,
 .lb-switch option {
-  background: #0a0c14;
+  background: var(--plate);
   color: var(--foreground);
 }
 
@@ -716,7 +716,7 @@
 }
 
 .lb-invite .lb-slab__num {
-  color: var(--c-green);
+  color: oklch(from var(--c-green) min(l, var(--text-l)) c h);
   font-size: 110px;
 }
 
@@ -849,7 +849,7 @@
 }
 
 .nd .lb-who p b {
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
 }
 
 .lb-who [data-move] {
@@ -919,7 +919,7 @@
   align-items: center;
   gap: 18px;
   padding: 26px 0 8px;
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
   font-size: 18px;
 }
 

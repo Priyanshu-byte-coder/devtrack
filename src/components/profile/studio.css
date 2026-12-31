@@ -9,7 +9,7 @@
   width: 100%;
   aspect-ratio: var(--ratio);
   overflow: hidden;
-  background: #020204;
+  background: var(--background);
 }
 
 .cs-frame > div {
@@ -161,7 +161,7 @@ body[data-studio] .back-to-top {
 
 .cs-options output {
   margin-left: 6px;
-  color: var(--cs);
+  color: oklch(from var(--cs) min(l, var(--text-l)) c h);
 }
 
 .cs-options > .nd-link {
@@ -237,7 +237,7 @@ body[data-studio] .back-to-top {
 .cs-scenes img {
   width: 100%;
   height: auto;
-  background: #020204;
+  background: var(--background);
   transition: transform 0.16s steps(3);
 }
 

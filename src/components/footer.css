@@ -31,7 +31,7 @@
 
 .ft-group > button,
 .ft-group h3 {
-  color: var(--line);
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
   font: 400 30px / 1 var(--font-game);
   text-transform: uppercase;
 }
@@ -77,7 +77,7 @@
 }
 
 .ft-link:hover {
-  color: var(--line);
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
 }
 
 .ft-social {

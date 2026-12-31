@@ -40,7 +40,7 @@ export default function Breadcrumbs({
                 {current ? (
                   <span
                     aria-current="page"
-                    className="py-2.5 text-[var(--accent)]"
+                    className="py-2.5 text-[var(--accent-ink)]"
                   >
                     {crumb.name}
                   </span>

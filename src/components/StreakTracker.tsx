@@ -809,7 +809,7 @@ export function calculateMonthlyTrend(
 
   if (lastMonth === 0) {
     text = t ? t("streakTracker.firstMonthTracked") : "First month tracked!";
-    colorClass = "text-[var(--accent)] font-medium";
+    colorClass = "text-[var(--accent-ink)] font-medium";
   } else {
     const deltaCalc = ((thisMonth - lastMonth) / lastMonth) * 100;
     const formatted = new Intl.NumberFormat(locale, {

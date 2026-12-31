@@ -645,7 +645,7 @@
 }
 
 .dash-select option {
-  background: #0a0c14;
+  background: var(--plate);
   color: #f1f4ff;
 }
 
@@ -966,7 +966,7 @@
 .nd .dash-versus b {
   display: block;
   margin-bottom: 8px;
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font: 400 clamp(56px, 5vw, 76px) / 0.8 var(--font-game);
 }
 
@@ -1018,7 +1018,7 @@
   padding: 26px 24px;
   overflow-y: auto;
   border-left: 8px solid var(--tone, var(--nav-c));
-  background: #0a0c14;
+  background: var(--plate);
   font-size: 17px;
 }
 

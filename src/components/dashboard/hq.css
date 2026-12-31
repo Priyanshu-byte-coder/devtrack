@@ -18,7 +18,7 @@
 }
 
 .nd .hq-streak b {
-  color: var(--c-orange);
+  color: oklch(from var(--c-orange) min(l, var(--text-l)) c h);
   font: 400 clamp(170px, 19vw, 290px) / 0.68 var(--font-game);
 }
 

@@ -17,6 +17,7 @@ import {
 import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import ThemeSwitch from "@/components/theme/ThemeSwitch";
 import StripMenu from "@/components/StripMenu";
 import { useTranslations } from "next-intl";
 import { safeCallbackPath } from "@/lib/safe-callback-url";
@@ -230,7 +231,7 @@ export default function AppNavbar() {
                     "px-3 py-1.5 transition-colors",
                     "text-base",
                     active
-                      ? "text-[var(--accent)]"
+                      ? "text-[var(--accent-ink)]"
                       : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   )}
                 >
@@ -240,7 +241,8 @@ export default function AppNavbar() {
             })}
           </nav>
 
-          <div className="hidden shrink-0 items-center gap-2 md:flex">
+          <div className="hidden shrink-0 items-center gap-3 md:flex">
+            <ThemeSwitch />
             {primaryAction}
           </div>
 
@@ -254,6 +256,7 @@ export default function AppNavbar() {
                 {t("signInShort")}
               </Link>
             )}
+            <ThemeSwitch />
             <button
               ref={toggleRef}
               type="button"
@@ -264,11 +267,11 @@ export default function AppNavbar() {
               aria-label={mobileOpen ? t("closeMenu") : t("openMenu")}
             >
               {mobileOpen ? (
-                <X className="h-4 w-4" aria-hidden="true" />
+                <X className="h-5 w-5" aria-hidden="true" />
               ) : (
-                <Menu className="h-4 w-4" aria-hidden="true" />
+                <Menu className="h-5 w-5" aria-hidden="true" />
               )}
-              <span aria-hidden="true">
+              <span aria-hidden="true" className="max-[479px]:hidden">
                 {mobileOpen
                   ? t("mobileMenu.closeButton")
                   : t("mobileMenu.menuButton")}

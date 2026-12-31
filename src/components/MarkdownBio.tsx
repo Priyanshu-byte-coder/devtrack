@@ -68,7 +68,7 @@ export default function MarkdownBio({
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[var(--accent)] underline underline-offset-2 hover:opacity-80"
+                className="text-[var(--accent-ink)] underline underline-offset-2 hover:opacity-80"
               >
                 {children}
               </a>

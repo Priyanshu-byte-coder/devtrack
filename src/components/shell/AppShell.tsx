@@ -14,6 +14,7 @@ import OnboardingTour from "@/components/OnboardingTour";
 import BoardWelcome from "@/components/dashboard/BoardWelcome";
 import PlacePrompt from "@/components/dashboard/PlacePrompt";
 import SyncDataButton from "@/components/SyncDataButton";
+import ThemeSwitch from "@/components/theme/ThemeSwitch";
 import AccountMenu from "@/components/shell/AccountMenu";
 import Brand from "@/components/shell/Brand";
 import MobileTabBar from "@/components/shell/MobileTabBar";
@@ -59,6 +60,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <div className="hidden sm:block">
               <KeyboardShortcuts />
             </div>
+            <ThemeSwitch />
             <NotificationBell />
             <AccountMenu publicLogin={publicLogin} />
           </div>

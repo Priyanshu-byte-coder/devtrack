@@ -209,6 +209,10 @@
           "description": "Sube en la clasificación, luce tus insignias en tu README y desafía a tus amigos a duelos."
         }
       }
+    },
+    "theme": {
+      "toLight": "Cambiar a modo día",
+      "toDark": "Cambiar a modo noche"
     }
   },
   "dashboard": {

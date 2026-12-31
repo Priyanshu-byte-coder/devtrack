@@ -209,6 +209,10 @@
           "description": "Suba no ranking, mostre seus emblemas no README e desafie amigos para duelos."
         }
       }
+    },
+    "theme": {
+      "toLight": "Mudar para o modo dia",
+      "toDark": "Mudar para o modo noite"
     }
   },
   "dashboard": {

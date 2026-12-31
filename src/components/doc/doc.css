@@ -52,7 +52,7 @@
 }
 
 .doc-body h2 {
-  color: var(--line);
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
   font: 400 clamp(36px, 3.4vw, 50px) / 0.88 var(--font-game);
   text-transform: uppercase;
   text-wrap: balance;
@@ -75,7 +75,7 @@
 }
 
 .doc-body p a:hover {
-  color: var(--line);
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
 }
 
 .doc-menu ul {

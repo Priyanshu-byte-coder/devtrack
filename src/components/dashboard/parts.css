@@ -71,7 +71,7 @@
 }
 
 .dash-form option {
-  background: #0a0c14;
+  background: var(--plate);
   color: #f1f4ff;
 }
 

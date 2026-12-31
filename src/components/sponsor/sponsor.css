@@ -69,7 +69,7 @@
 }
 
 .sp-stats dd {
-  color: var(--line);
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
   font: 400 clamp(56px, 7.4vw, 116px) / 0.75 var(--font-game);
 }
 

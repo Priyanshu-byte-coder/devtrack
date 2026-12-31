@@ -209,6 +209,10 @@
           "description": "Climb the leaderboard, flex your badges in your README, and challenge friends to duels."
         }
       }
+    },
+    "theme": {
+      "toLight": "Switch to day",
+      "toDark": "Switch to night"
     }
   },
   "dashboard": {

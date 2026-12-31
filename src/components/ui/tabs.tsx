@@ -108,7 +108,7 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
           "relative inline-flex items-center justify-center whitespace-nowrap min-h-[44px] px-3 py-2 text-base font-semibold transition-colors",
           "disabled:pointer-events-none disabled:opacity-50",
           isActive
-            ? "text-[var(--accent)]"
+            ? "text-[var(--accent-ink)]"
             : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]",
           className
         )}

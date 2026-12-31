@@ -145,7 +145,7 @@
 }
 
 .si-how li::before {
-  color: var(--c-cyan);
+  color: oklch(from var(--c-cyan) min(l, var(--text-l)) c h);
   font: 400 60px / 0.7 var(--font-game);
   content: counter(step);
 }

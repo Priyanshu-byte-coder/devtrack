@@ -369,7 +369,7 @@ html.stage-on .lp-tiers .lp-pin {
 
 .lp-ladder b {
   display: block;
-  color: var(--c);
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
   font: 400 clamp(22px, 2.3vw, 34px) / 0.9 var(--font-game);
   text-transform: uppercase;
 }
@@ -646,11 +646,11 @@ html.stage-on .lp-faq .lp-pin {
   content: ">";
   position: absolute;
   left: 0.2em;
-  color: var(--accent);
+  color: oklch(from var(--accent) min(l, var(--text-l)) c h);
 }
 
 .lp-faq summary:hover {
-  color: var(--accent);
+  color: oklch(from var(--accent) min(l, var(--text-l)) c h);
 }
 
 .lp-faq details[open] summary {

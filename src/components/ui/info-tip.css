@@ -74,7 +74,7 @@
 }
 
 .info-tip__title {
-  color: var(--line);
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
   font: 400 32px / 0.9 var(--font-game);
   text-transform: uppercase;
 }

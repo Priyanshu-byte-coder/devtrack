@@ -18,6 +18,7 @@ import {
 import { createTapeMaker, type Tape, type TapeOptions } from "./tape";
 import { createTokens } from "./tokens";
 import { compileScene } from "@/components/nd/stage/compileScene";
+import { createDaylight } from "@/components/nd/stage/daylight";
 import type { OpenStage } from "@/components/nd/stage/openStage";
 import { createComposer } from "@/components/nd/stage/composer";
 import { createRoomLight } from "@/components/nd/stage/roomLight";
@@ -195,6 +196,14 @@ export function mountStage({
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(grade);
+  const daylight = createDaylight({
+    canvas: renderer.domElement,
+    scene,
+    key,
+    rims: [rimCyan, rimOrange],
+    bloom,
+    shaders: [backdrop.uniforms, floor.uniforms, grade.uniforms],
+  });
 
   const formation = createFormations(random);
   const units: Block[] = Array.from({ length: BLOCKS }, (_, index) => ({
@@ -1009,6 +1018,7 @@ export function mountStage({
     camera.lookAt(0, 0, 0);
     grade.uniforms.time.value = t % 10;
     grade.uniforms.speed.value = Math.min(1, Math.abs(velocity) * 0.5);
+    daylight(dt);
     composer.render(dt);
   };
 

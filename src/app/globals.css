@@ -21,8 +21,6 @@
   --duration-base: 280ms;
   --duration-slow: 450ms;
   --duration-slower: 700ms;
-
-  color-scheme: dark;
 }
 
 html {
@@ -79,26 +77,34 @@ html:lang(hi)
   letter-spacing: 0;
 }
 
-/* Slim dark scrollbar */
-.dark {
-  scrollbar-width: thin;
-  scrollbar-color: #222 transparent;
+/* Slim scrollbar */
+html {
+  --thumb: #a9bbdc;
 }
 
-.dark::-webkit-scrollbar {
+html.dark {
+  --thumb: #222;
+}
+
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--thumb) transparent;
+}
+
+html::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-.dark::-webkit-scrollbar-track {
+html::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.dark::-webkit-scrollbar-thumb {
-  background: #222;
+html::-webkit-scrollbar-thumb {
+  background: var(--thumb);
 }
 
-.dark::-webkit-scrollbar-thumb:hover {
+html::-webkit-scrollbar-thumb:hover {
   background: #9ca3af;
 }
 

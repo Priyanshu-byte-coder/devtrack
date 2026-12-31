@@ -142,7 +142,7 @@
   align-items: center;
   gap: 16px;
   margin: 22px 0;
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
 }
 
 .nd .health-grade b {
@@ -182,7 +182,7 @@
 }
 
 .nd .health-row b {
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font: 400 36px / 0.8 var(--font-game);
 }
 
@@ -237,7 +237,7 @@
 }
 
 .nd .health-signals b {
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font: 400 40px / 0.8 var(--font-game);
 }
 
@@ -262,7 +262,7 @@
   align-items: center;
   gap: 10px;
   margin-bottom: 4px;
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font-size: 19px;
   line-height: 1.3;
 }

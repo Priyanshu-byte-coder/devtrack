@@ -131,7 +131,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#020204",
-  colorScheme: "dark",
+  colorScheme: "dark light",
 };
 
 export default async function RootLayout({
@@ -152,10 +152,9 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={getLocaleDirection(locale)}
-      // Dark only.
-      data-theme="arcade"
+      // Night, until the script below finds that this visitor chose day.
+      data-theme="dark"
       className="dark"
-      style={{ colorScheme: "dark" }}
       suppressHydrationWarning
     >
       <head>
@@ -172,6 +171,19 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
+                var root = document.documentElement;
+                try {
+                  // The last two are what the light themes used to be called.
+                  if (/^(light|daylight|modern-light-blue)$/.test(localStorage.getItem('theme'))) {
+                    root.dataset.theme = 'light';
+                    root.classList.remove('dark');
+                    addEventListener('DOMContentLoaded', function() {
+                      var meta = document.querySelector('meta[name="theme-color"]');
+                      if (meta) meta.content = '#eaf4ff';
+                    });
+                  }
+                } catch (e) {}
+
                 // Whether pages get their 3D stage (LandingStage, PropStage).
                 // Decided here, before first paint, because the page is laid
                 // out differently without it.
@@ -180,7 +192,7 @@ export default async function RootLayout({
                   !(navigator.connection && navigator.connection.saveData) &&
                   window.WebGL2RenderingContext
                 ) {
-                  document.documentElement.classList.add('stage-on');
+                  root.classList.add('stage-on');
                 }
               })();
             `,

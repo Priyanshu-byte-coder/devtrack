@@ -46,7 +46,7 @@ function Delta({
   );
 
   return (
-    <span className={up ? "text-[var(--accent)]" : undefined}>
+    <span className={up ? "text-[var(--accent-ink)]" : undefined}>
       <span aria-hidden="true">{up ? "▲" : "▼"}</span>
       <span className="sr-only">{up ? t("up") : t("down")}</span>{" "}
       {t("vsLastWeek", { count: formattedDiff })}

@@ -103,7 +103,7 @@
 }
 
 .nd .pulls-list a > b {
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font: 400 40px / 1 var(--font-game);
   white-space: nowrap;
 }

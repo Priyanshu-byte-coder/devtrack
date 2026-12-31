@@ -301,7 +301,7 @@
 
 .nd .tutor-level h2 {
   margin: 8px 0 14px;
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font: 400 34px / 1 var(--font-game);
   text-transform: uppercase;
 }
@@ -319,7 +319,7 @@
 }
 
 .tutor-level li::before {
-  color: var(--tone);
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font: 400 30px / 0.9 var(--font-game);
   content: counter(question);
 }

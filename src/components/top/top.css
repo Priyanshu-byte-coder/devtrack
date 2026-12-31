@@ -275,11 +275,11 @@
 
 /* ── A list ── */
 .nd .tp-hero nav [aria-current] {
-  color: var(--c);
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
 }
 
 .tp-hero h1 {
-  color: var(--c);
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
 }
 
 .nd .tp-hero .nd-btn-alt {

@@ -120,7 +120,7 @@
   max-width: 100%;
   border: 2px solid #41507e;
   border-radius: 0;
-  background-color: #0a0c14;
+  background-color: var(--plate);
   box-shadow: none;
   color: var(--foreground);
   font: 500 16px / 1.4 var(--font-body);
@@ -136,7 +136,7 @@
   min-height: 44px;
   border: 2px solid var(--c-cyan);
   border-radius: 0;
-  background: #0a0c14;
+  background: var(--plate);
   box-shadow: none;
   color: var(--foreground);
   font: 600 16px / 1 var(--font-body);
@@ -266,7 +266,7 @@
 }
 
 .nd .api .swagger-ui .response-control-media-type__accept-message {
-  color: var(--c-green);
+  color: oklch(from var(--c-green) min(l, var(--text-l)) c h);
 }
 
 /* ── Models ── */
@@ -300,7 +300,7 @@
 .nd .api .swagger-ui .dialog-ux .modal-ux {
   border: 3px solid var(--line);
   border-radius: 0;
-  background: #0a0c14;
+  background: var(--plate);
 }
 
 .nd .api .swagger-ui .dialog-ux :is(.modal-ux-header, .auth-container) {

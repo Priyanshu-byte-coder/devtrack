@@ -55,7 +55,7 @@
 
 .nd .pf-title p > b {
   margin-right: 4px;
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
   font: 400 clamp(40px, 4.6vw, 68px) / 0.7 var(--font-game);
 }
 
@@ -192,7 +192,7 @@
 }
 
 .pf-stats > :first-child dd {
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
 }
 
 .pf-move {
@@ -352,7 +352,7 @@ li[data-tier="none"] .pf-shelf__plaque {
 
 .pf-shelf__value {
   margin-top: 6px;
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
   font: 400 clamp(40px, 4vw, 60px) / 0.85 var(--font-game);
 }
 
@@ -545,7 +545,7 @@ li[data-tier="none"] .pf-shelf__value {
 }
 
 .pf-numbers li:first-child b {
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
 }
 
 /* A column per day, ten blocks tall; the dark ones are what's left. */
@@ -735,14 +735,14 @@ li[data-tier="none"] .pf-shelf__value {
   gap: 4px 22px;
   min-height: 84px;
   padding: 12px 24px 24px 0;
-  background: #0a0c14;
+  background: var(--plate);
   font-size: 16px;
   line-height: 1.4;
 }
 
 .pf-repos > li::before {
   content: counter(place);
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
   font: 400 46px / 0.8 var(--font-game);
   text-align: center;
 }
@@ -772,7 +772,7 @@ li[data-tier="none"] .pf-shelf__value {
 }
 
 .pf-repos a:hover {
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
 }
 
 .nd .pf-repos a:focus-visible {
@@ -886,7 +886,7 @@ li[data-tier="none"] .pf-shelf__value {
   display: flex;
   align-items: center;
   gap: 0.22em;
-  color: var(--c-gold);
+  color: oklch(from var(--c-gold) min(l, var(--text-l)) c h);
   font-size: clamp(50px, 5.6vw, 88px);
 }
 
@@ -903,7 +903,7 @@ li[data-tier="none"] .pf-shelf__value {
 
 .nd .pf-claim__start b {
   margin-inline: 4px;
-  color: var(--c-gold);
+  color: oklch(from var(--c-gold) min(l, var(--text-l)) c h);
   font: 400 44px / 0.7 var(--font-game);
 }
 
@@ -1046,7 +1046,7 @@ li[data-tier="none"] .pf-shelf__value {
 
 .pf-snippets pre,
 .pf-code code {
-  background: #0a0c14;
+  background: var(--plate);
   color: var(--foreground);
   font-family: var(--font-jetbrains), monospace;
   font-size: 15px;
@@ -1132,7 +1132,7 @@ li[data-tier="none"] .pf-shelf__value {
 }
 
 .nd-hero__copy > .pf-goal__percent {
-  color: var(--tier);
+  color: oklch(from var(--tier) min(l, var(--text-l)) c h);
   font: 400 clamp(110px, 14vw, 210px) / 0.66 var(--font-game);
 }
 

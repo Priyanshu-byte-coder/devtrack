@@ -56,6 +56,28 @@ const ICONS = {
     "...XXX...",
     "...XXX...",
   ],
+  sun: [
+    "....X....",
+    ".X.....X.",
+    "...XXX...",
+    "..XXXXX..",
+    "X.XXXXX.X",
+    "..XXXXX..",
+    "...XXX...",
+    ".X.....X.",
+    "....X....",
+  ],
+  moon: [
+    "...XXX...",
+    "..XXX....",
+    ".XXX.....",
+    ".XXX.....",
+    ".XXX.....",
+    ".XXXX...X",
+    "..XXXXXX.",
+    "...XXXXX.",
+    ".....X...",
+  ],
 } as const;
 
 const PATHS = Object.fromEntries(

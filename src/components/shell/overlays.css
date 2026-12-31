@@ -210,7 +210,7 @@
   inset: 3px;
   display: grid;
   place-items: center;
-  background: #0a0c14;
+  background: var(--plate);
   clip-path: var(--step);
 }
 
@@ -373,7 +373,7 @@ html:lang(hi) .nd .devtrack-tour .driver-popover-title {
   position: absolute;
   inset: 2px;
   z-index: -1;
-  background: #0a0c14;
+  background: var(--plate);
   clip-path: var(--step);
 }
 

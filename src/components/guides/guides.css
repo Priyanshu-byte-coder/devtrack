@@ -137,7 +137,7 @@
 
 .gd-row .gd-row__read {
   margin-top: 10px;
-  color: var(--c);
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
   font: 400 27px / 1 var(--font-game);
   text-transform: uppercase;
 }
@@ -273,12 +273,12 @@
 }
 
 .nd .gd-head nav [aria-current] {
-  color: var(--c);
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
 }
 
 .gd-head h1 {
   margin-block: 14px 24px;
-  color: var(--c);
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
   font: 400 clamp(46px, 6.1vw, 98px) / 0.84 var(--font-game);
   text-transform: uppercase;
   text-wrap: balance;
@@ -419,7 +419,7 @@
 }
 
 .gd-text h2 {
-  color: var(--c);
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
   font: 400 clamp(38px, 3.4vw, 50px) / 0.9 var(--font-game);
   text-wrap: balance;
   scroll-margin-top: 104px;
@@ -532,7 +532,7 @@
 }
 
 .gd-text th {
-  color: var(--c);
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
 }
 
 .nd .gd-copy {
@@ -547,7 +547,7 @@
 }
 
 .gd-you label {
-  color: var(--c);
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
   font: 400 34px / 0.9 var(--font-game);
   text-transform: uppercase;
 }
