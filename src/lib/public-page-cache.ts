@@ -51,6 +51,47 @@ export function publicPageRewritePath(source: string): string {
   return `${PUBLIC_PAGE_ROUTE}/${publicPageKey(source)}`;
 }
 
+/** The query parameters each cacheable page reads. Others show nothing new. */
+const PAGE_PARAMS: Array<[RegExp, string[]]> = [
+  [/^\/u\/[^/]+$/, ["card", "scorePeriod"]],
+  [
+    /^\/leaderboard(?:\/places)?$/,
+    [
+      "tab",
+      "lang",
+      "period",
+      "view",
+      "country",
+      "region",
+      "city",
+      "college",
+      "scope",
+      "board",
+      "by",
+    ],
+  ],
+  [/^\/compare$/, ["vs"]],
+  [/^\/wrapped$/, ["year"]],
+];
+
+/**
+ * The page a request is cached as: its path and only the parameters that page
+ * reads, in a fixed order, so junk parameters can't force a fresh render.
+ * A page that starts reading a new parameter must list it above.
+ */
+export function publicPageSource(
+  pathname: string,
+  searchParams: URLSearchParams
+): string {
+  const names = PAGE_PARAMS.find(([path]) => path.test(pathname))?.[1] ?? [];
+  const query = new URLSearchParams();
+  for (const name of names) {
+    const value = searchParams.get(name);
+    if (value !== null) query.set(name, value);
+  }
+  return query.size ? `${pathname}?${query}` : pathname;
+}
+
 /**
  * The CDN keeps a page an hour, then serves it stale once while it
  * refreshes. The stats on these pages change about daily, and every render
@@ -133,7 +174,8 @@ const SESSION_COOKIE = /^(?:__Secure-)?next-auth\.session-token(?:\.\d+)?$/;
 export interface PublicCacheRequest {
   method: string;
   pathname: string;
-  searchParams: URLSearchParams;
+  /** The cache handler's own render request (lib/public-page-render-auth). */
+  internalRender: boolean;
   cookieNames: string[];
   localeCookie: string | undefined;
   headers: Headers;
@@ -159,8 +201,8 @@ export function isCacheablePath(pathname: string): boolean {
 export function isPublicCacheable(req: PublicCacheRequest): boolean {
   if (req.method !== "GET" && req.method !== "HEAD") return false;
   if (!isCacheablePath(req.pathname)) return false;
-  // Already marked: a direct request for the cached variant, served as-is.
-  if (req.searchParams.has(PUBLIC_CACHE_PARAM)) return false;
+  // The handler's render request: sending it back would loop.
+  if (req.internalRender) return false;
   // Client navigations fetch RSC payloads keyed on router state; leave them.
   // Next takes its own headers off before the proxy runs, so what gives them
   // away is that a script asks, not the address bar. Answered with the cached

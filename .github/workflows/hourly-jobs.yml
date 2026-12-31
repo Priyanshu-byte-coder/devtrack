@@ -149,7 +149,10 @@ jobs:
               retried=true
               sleep 100
             done
-            head -c 500 response.json; echo
+            # The log is public and responses can name members, so print only
+            # the counts and flags, never strings or lists.
+            jq -c 'with_entries(select(.value | type == "number" or type == "boolean"))' \
+              response.json 2>/dev/null || true
             test "$status" -lt 400
             # Long jobs stream their result with status 200 (see
             # src/lib/cron-keepalive.ts), so a failure shows up as "error".

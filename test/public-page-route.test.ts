@@ -7,6 +7,7 @@ import {
   invalidatePublicProfile,
   publicProfileTag,
 } from "@/lib/public-profile-tags";
+import { isInternalRender } from "@/lib/public-page-render-auth";
 
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 
@@ -92,6 +93,8 @@ describe("public page cache route", () => {
     expect(url.searchParams.get("tab")).toBe("x");
     expect(url.searchParams.get("_pub")).toBe("1");
     expect(new Headers(init?.headers).has("cookie")).toBe(false);
+    // What lets the proxy trust the marker.
+    expect(isInternalRender(new Headers(init?.headers))).toBe(true);
 
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("<html>profile</html>");
