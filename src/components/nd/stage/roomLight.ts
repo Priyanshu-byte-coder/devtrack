@@ -8,28 +8,36 @@ export interface RoomLight {
   dispose(): void;
 }
 
+/** Edge of the room's picture, in pixels, and of its smallest, blurriest copy. */
+const SIZE = 256;
+const SMALLEST = 8;
+
 /**
  * Gives the scene its room light in two steps. An empty stand-in comes first,
  * so the scene's shaders can be built while the room itself is drawn: they
  * only depend on there being such a light.
  */
 export function createRoomLight(scene: THREE.Scene): RoomLight {
-  let target = new THREE.WebGLCubeRenderTarget(1, {
-    type: THREE.HalfFloatType,
-    generateMipmaps: false,
-  });
+  let target = new THREE.WebGLCubeRenderTarget(SIZE);
+  // The size and number of copies are written into the shaders, so they must
+  // match what PMREMGenerator makes (test/room-light.test.ts).
+  for (let size = SIZE; size >= SMALLEST; size /= 2)
+    target.texture.mipmaps.push({ width: size, height: size } as never);
   target.texture.isPMREMTexture = true;
   scene.environment = target.texture;
   scene.environmentIntensity = 0.2;
+  let built = false;
   return {
     build(renderer) {
+      if (built) return;
+      built = true;
       const pmrem = new THREE.PMREMGenerator(renderer);
       const room = new RoomEnvironment();
-      const built = pmrem.fromScene(room, 0.04);
+      const drawn = pmrem.fromScene(room, 0.04, 0.1, 100, { size: SIZE });
       room.dispose();
       pmrem.dispose();
       target.dispose();
-      target = built;
+      target = drawn;
       scene.environment = target.texture;
     },
     dispose: () => target.dispose(),

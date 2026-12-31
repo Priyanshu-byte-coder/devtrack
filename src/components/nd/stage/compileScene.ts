@@ -42,9 +42,12 @@ export async function compileScene(
     if (signal.aborted) return;
     room.build(renderer);
     await Promise.all(jobs);
-  } catch {
+  } catch (error) {
+    if (process.env.NODE_ENV !== "production") console.warn(error);
     // Then the first frame builds them, as it would have anyway.
   } finally {
+    // Without its light the scene can't be drawn at all.
+    if (!signal.aborted) room.build(renderer);
     quad.dispose();
   }
 }
