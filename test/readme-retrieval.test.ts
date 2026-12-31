@@ -1001,5 +1001,6 @@ describe("follow-up questions", () => {
     expect(tokenize("AIMentorWidget")).toEqual(["ai", "mentor", "widget"]);
     expect(tokenize("CIAnalytics")).toEqual(["ci", "analytic"]);
     expect(tokenize("PRMetrics")).toEqual(["pr", "metric"]);
+    expect(tokenize("OAuth APIs URLs")).toEqual(["oauth", "api", "url"]);
   });
 });
