@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useBitOnStage } from "@/components/buddy/useBitOnStage";
 import PropStage from "@/components/nd/PropStage";
+import { early } from "@/components/nd/stage/early";
 import type { Tier } from "@/lib/gamification/scoring";
 import { bestDay, dayLevel, formatDay, type ActiveDay } from "./days";
 import type { WheelData } from "./stage/wheel";
 import { gemArt, TIER_HEX, WHEEL_ROWS, WHEEL_WEEKS } from "./wheelArt";
 
-const load = () => import("./stage/wheel").then((m) => m.createWheel);
+const load = early(() => import("./stage/wheel").then((m) => m.createWheel));
 const BLOCKS = WHEEL_ROWS * WHEEL_WEEKS;
 /** Columns per day when there's less than a year to show. */
 const WIDE = 2;

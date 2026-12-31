@@ -2,13 +2,20 @@
 
 import { useEffect, useRef } from "react";
 import type { CreateProp } from "./stage/mountProp";
+import { early } from "./stage/early";
 import { takeTurn } from "./stage/turn";
+
+const loadStage = early(() =>
+  Promise.all([import("./stage/mountProp"), import("./stage/openStage")])
+);
 
 /**
  * A page's 3D object, drawn behind its hero (<PageHero stage>). Each page has
  * a small client component that names its object:
  *
- *   const load = () => import("./pyramid").then((m) => m.createPyramid);
+ *   const load = early(() =>
+ *     import("./pyramid").then((m) => m.createPyramid)
+ *   );
  *   export default function Pyramid({ data }) {
  *     return <PropStage load={load} data={data} />;
  *   }
@@ -36,15 +43,17 @@ export default function PropStage<D = undefined>({
 
     const start = async () => {
       try {
-        const [{ mountProp }, { openStage }, create] = await Promise.all([
-          import("./stage/mountProp"),
-          import("./stage/openStage"),
+        const [[{ mountProp }, { openStage }], create] = await Promise.all([
+          loadStage(),
           latest.current.load(),
         ]);
         if (cancelled || !canvas.current) return;
-        const stage = await openStage(canvas.current);
-        if (cancelled) return stage.close();
-        dispose = mountProp(stage, create, latest.current.data as D, done);
+        dispose = mountProp(
+          openStage(canvas.current),
+          create,
+          latest.current.data as D,
+          done
+        );
       } catch {
         // No WebGL after all, or the chunk didn't load: the page works without.
         done();

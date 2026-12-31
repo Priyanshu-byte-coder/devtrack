@@ -196,5 +196,12 @@ export default withSentryConfig(withNextIntl(withPWA(nextConfig)), {
   // Source maps upload only when SENTRY_AUTH_TOKEN is set (production builds).
   authToken: process.env.SENTRY_AUTH_TOKEN,
   widenClientFileUpload: true,
+  // Sentry's own debug messages, and replay of shadow DOM and iframes, which
+  // DevTrack's pages don't record.
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeReplayIframe: true,
+    excludeReplayShadowDom: true,
+  },
   silent: !process.env.CI,
 });

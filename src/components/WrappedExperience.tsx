@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useBitOnStage } from "@/components/buddy/useBitOnStage";
 import PropStage from "@/components/nd/PropStage";
+import { early } from "@/components/nd/stage/early";
 import { nativeSelectClass } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { Chiptune } from "@/components/wrapped/chiptune";
@@ -47,8 +48,9 @@ const HOLD_MS = 180;
 const START_ROW = 92;
 const GOLD = "#ffbe2e";
 
-const loadShow = () =>
-  import("@/components/wrapped/show/stage").then((m) => m.createShow);
+const loadShow = early(() =>
+  import("@/components/wrapped/show/stage").then((m) => m.createShow)
+);
 
 const KNOWN_PERSONAS = new Set([
   "weekend_warrior",

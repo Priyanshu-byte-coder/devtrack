@@ -2,8 +2,11 @@
 
 import { useBitOnStage } from "@/components/buddy/useBitOnStage";
 import PropStage from "@/components/nd/PropStage";
+import { early } from "@/components/nd/stage/early";
 
-const load = () => import("./stage/pyramid").then((m) => m.createPyramid);
+const load = early(() =>
+  import("./stage/pyramid").then((m) => m.createPyramid)
+);
 
 /** The leaderboard's 3D object, for <PageHero stage>. */
 export default function PyramidStage() {

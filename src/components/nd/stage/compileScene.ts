@@ -3,6 +3,10 @@ import type { EffectComposer } from "three/examples/jsm/postprocessing/EffectCom
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import type { RoomLight } from "./roomLight";
+
+/** Lets clicks, scrolling and painting go first. */
+const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
 
 /**
  * Builds a scene's shaders, and those of the effects on top of it, in the
@@ -13,7 +17,9 @@ export async function compileScene(
   renderer: THREE.WebGLRenderer,
   composer: EffectComposer,
   scene: THREE.Scene,
-  camera: THREE.Camera
+  camera: THREE.Camera,
+  room: RoomLight,
+  signal: AbortSignal
 ): Promise<void> {
   const effects = passMaterials(renderer, composer);
   const screen = effects.pop();
@@ -31,6 +37,10 @@ export async function compileScene(
     renderer.setRenderTarget(null);
     if (screen) compile(screen);
     renderer.setRenderTarget(target);
+    // Meanwhile this thread has time for the light.
+    await breathe();
+    if (signal.aborted) return;
+    room.build(renderer);
     await Promise.all(jobs);
   } catch {
     // Then the first frame builds them, as it would have anyway.

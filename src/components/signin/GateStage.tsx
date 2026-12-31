@@ -3,9 +3,10 @@
 import { useEffect } from "react";
 import { useBitOnStage } from "@/components/buddy/useBitOnStage";
 import PropStage from "@/components/nd/PropStage";
+import { early } from "@/components/nd/stage/early";
 import { setDoor } from "./door";
 
-const load = () => import("./gate").then((m) => m.createGate);
+const load = early(() => import("./gate").then((m) => m.createGate));
 
 /** The gate into the game, for <PageHero stage>. */
 export default function GateStage() {

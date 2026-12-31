@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { early } from "@/components/nd/stage/early";
 import { takeTurn } from "@/components/nd/stage/turn";
+
+const loadStage = early(() =>
+  Promise.all([
+    import("./stage/stage"),
+    import("@/components/nd/stage/openStage"),
+  ])
+);
 
 /**
  * Loads the 3D stage as soon as the page answers. The root layout's head
@@ -25,18 +33,15 @@ export default function LandingStage() {
       if (!root) return;
       try {
         const font = getComputedStyle(root).getPropertyValue("--font-game");
-        const [{ mountStage }, { openStage }] = await Promise.all([
-          import("./stage/stage"),
-          import("@/components/nd/stage/openStage"),
+        const [[{ mountStage }, { openStage }]] = await Promise.all([
+          loadStage(),
           // The tapes are drawn with this font, so it has to be there first.
           document.fonts.load(`40px ${font}`),
         ]);
         if (cancelled || !canvas.current) return;
-        const stage = await openStage(canvas.current);
-        if (cancelled || !bitButton.current || !bubble.current)
-          return stage.close();
+        if (!bitButton.current || !bubble.current) return;
         dispose = mountStage({
-          stage,
+          stage: openStage(canvas.current),
           root,
           bitButton: bitButton.current,
           bubble: bubble.current,

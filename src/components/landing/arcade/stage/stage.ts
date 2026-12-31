@@ -20,6 +20,7 @@ import { createTokens } from "./tokens";
 import { compileScene } from "@/components/nd/stage/compileScene";
 import type { OpenStage } from "@/components/nd/stage/openStage";
 import { createComposer } from "@/components/nd/stage/composer";
+import { createRoomLight } from "@/components/nd/stage/roomLight";
 import { releaseRenderer } from "@/components/nd/stage/releaseRenderer";
 import {
   FLOOR,
@@ -128,7 +129,7 @@ interface Block {
  * plain server-rendered HTML; this only draws behind it. Returns a cleanup.
  */
 export function mountStage({
-  stage: { renderer, environment, light },
+  stage: { renderer, light },
   root,
   bubble,
   bitButton,
@@ -148,8 +149,7 @@ export function mountStage({
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 160);
-  scene.environment = environment.texture;
-  scene.environmentIntensity = 0.2;
+  const room = createRoomLight(scene);
 
   const key = new THREE.DirectionalLight("#fff4e6", 2.5);
   key.position.set(-5, 8, 11);
@@ -1048,13 +1048,15 @@ export function mountStage({
     last = performance.now() / 1000;
     frameId = requestAnimationFrame(frame);
   };
-  void compileScene(renderer, composer, scene, camera).then(() => {
-    if (disposed) return;
-    ready = true;
-    renderer.domElement.dataset.ready = "";
-    onReady();
-    run();
-  });
+  void compileScene(renderer, composer, scene, camera, room, abort.signal).then(
+    () => {
+      if (disposed) return;
+      ready = true;
+      renderer.domElement.dataset.ready = "";
+      onReady();
+      run();
+    }
+  );
   const visibility = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     run();
@@ -1069,7 +1071,7 @@ export function mountStage({
     layout.disconnect();
     visibility.disconnect();
     tapeMaker.dispose();
-    environment.dispose();
+    room.dispose();
     floor.mesh.dispose();
     scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;

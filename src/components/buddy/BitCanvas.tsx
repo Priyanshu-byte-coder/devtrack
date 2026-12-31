@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { early } from "@/components/nd/stage/early";
 import { pageStageSettled } from "@/components/nd/stage/turn";
 import type { BitStage, BuddyPose } from "./bitStage";
+
+const loadBit = early(() => import("./bitStage"));
 
 /** Bit in 3D. Calls `onReady(false)` when this browser can't draw him. */
 export default function BitCanvas({
@@ -27,7 +30,7 @@ export default function BitCanvas({
   useEffect(() => {
     let cancelled = false;
     // Downloaded right away, but the page's own scene is built first.
-    Promise.all([import("./bitStage"), pageStageSettled()])
+    Promise.all([loadBit(), pageStageSettled()])
       .then(([{ mountBit }]) => {
         if (cancelled || !canvas.current) return;
         stage.current = mountBit(

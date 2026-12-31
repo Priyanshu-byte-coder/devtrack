@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import PropStage from "@/components/nd/PropStage";
+import { early } from "@/components/nd/stage/early";
 import type { WheelData } from "./stage/wheel";
 import { questionArt, targetArt, WHEEL_ROWS, WHEEL_WEEKS } from "./wheelArt";
 
-const load = () => import("./stage/wheel").then((m) => m.createWheel);
+const load = early(() => import("./stage/wheel").then((m) => m.createWheel));
 
 /** Fills the rim clockwise from the top, like a gauge. */
 function gauge(fraction: number) {

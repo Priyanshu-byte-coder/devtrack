@@ -10,6 +10,7 @@ import {
 } from "@/components/landing/arcade/stage/world";
 import { compileScene } from "./compileScene";
 import { createComposer } from "./composer";
+import { createRoomLight } from "./roomLight";
 import type { OpenStage } from "./openStage";
 import { releaseRenderer } from "./releaseRenderer";
 
@@ -83,7 +84,7 @@ function seededRandom(seed: number) {
  * Takes the stage over, and returns a cleanup.
  */
 export function mountProp<D>(
-  { renderer, environment, light }: OpenStage,
+  { renderer, light }: OpenStage,
   create: CreateProp<D>,
   data: D,
   onReady?: () => void
@@ -98,8 +99,7 @@ export function mountProp<D>(
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 160);
-  scene.environment = environment.texture;
-  scene.environmentIntensity = 0.2;
+  const room = createRoomLight(scene);
 
   const key = new THREE.DirectionalLight("#fff4e6", 2.5);
   key.position.set(-5, 8, 11);
@@ -264,13 +264,15 @@ export function mountProp<D>(
     last = 0;
     if (ready && visible) frameId = requestAnimationFrame(frame);
   };
-  void compileScene(renderer, composer, scene, camera).then(() => {
-    if (disposed) return;
-    ready = true;
-    canvas.dataset.ready = "";
-    onReady?.();
-    run();
-  });
+  void compileScene(renderer, composer, scene, camera, room, abort.signal).then(
+    () => {
+      if (disposed) return;
+      ready = true;
+      canvas.dataset.ready = "";
+      onReady?.();
+      run();
+    }
+  );
   const visibility = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     run();
@@ -284,7 +286,7 @@ export function mountProp<D>(
     sizes.disconnect();
     visibility.disconnect();
     prop.dispose?.();
-    environment.dispose();
+    room.dispose();
     floor.mesh.dispose();
     scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
