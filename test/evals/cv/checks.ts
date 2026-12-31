@@ -22,7 +22,7 @@ import type {
 const MARKDOWN_OR_PREAMBLE = /^```|\*\*|^\s*([-*•#]|\d+\.)\s/m;
 const PREAMBLE_RE = /^(?:sure[,!.]?\s*)?here(?:'s| is)\b/i;
 const PERSON_PRONOUN_RE =
-  /(?:\bI(?:'[a-z]+)?\b|\b(?:he|she|they|his|her|their)\b)/;
+  /(?:\bI(?:'[a-z]+)?\b|\b(?:he|she|they|his|her|their)\b)/i;
 
 function knownTechSet(classification: ContributionClassification): Set<string> {
   return new Set([
