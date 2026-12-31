@@ -1398,6 +1398,7 @@
       "analyzeFailed": "Falha ao analisar o repositório. Tente novamente.",
       "chatFailed": "Falha ao obter uma resposta. Tente novamente.",
       "tutorUnavailable": "O tutor está indisponível no momento.",
+      "tutorTimedOut": "O serviço de IA demorou muito para responder. Tente novamente.",
       "unauthorized": "Você saiu da conta. Entre e tente de novo.",
       "rateLimitExceeded": "Você perguntou muito em pouco tempo. Tente de novo mais tarde.",
       "githubRateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",
@@ -2651,6 +2652,8 @@
     }
   },
   "aiMentorWidget": {
+    "retry": "Tentar novamente",
+    "retryIn": "Tentar novamente em {seconds}s",
     "title": "Mentor de IA",
     "loading": "Carregando informações do mentor de IA",
     "unavailable": "As informações da IA não estão disponíveis agora. Tente novamente mais tarde.",

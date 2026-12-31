@@ -35,8 +35,9 @@ overrides:
   glob: "^14.0.6"
   # GHSA-6jpm-p5cq-9q44: input sourcemap sourcesContent leak, fixed in 5.51.3.
   terser: "^5.51.3"
-  # GHSA-3924-r96c-gp9w: shared matcher cache proto-key bypass, fixed in 11.0.10.
-  minimatch: "^11.0.10"
+  # GHSA-3924-r96c-gp9w (proto-key bypass, 11.0.10) and GHSA-p9q2-3w37-w9wr
+  # (mergeRows compile-time DoS, 2026-12-30), fixed in 11.0.25.
+  minimatch: "^11.0.25"
   zod: "^4.6.6"
   # brace-expansion ships three parallel majors; a single range would let the
   # vulnerable 2.x satisfy a "^1.1.18" constraint, so bound each line separately.

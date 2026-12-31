@@ -648,6 +648,140 @@ describe("selectReadmeExcerpt", () => {
   });
 });
 
+describe("single-section and headingless READMEs", () => {
+  const padding = "This is background documentation. ".repeat(100);
+  const lateLine = "To rotate the credentials, run: pnpm rotate-secret.";
+  const singleHeadingReadme = `# Example\n\n${padding}\n${lateLine}\n`;
+  const headinglessReadme = `${padding}\n${lateLine}\n`;
+
+  it.each([
+    ["single ATX heading", singleHeadingReadme],
+    ["no headings", headinglessReadme],
+    ["single setext heading", `Example\n=======\n\n${padding}\n${lateLine}\n`],
+    ["single HTML heading", `<h1>Example</h1>\n\n${padding}\n${lateLine}\n`],
+  ])("retrieves a late passage from a long README with %s", (_, readme) => {
+    expect(readme.indexOf(lateLine)).toBeGreaterThan(2000);
+    const result = selectReadmeExcerpt(
+      readme,
+      "How do I rotate credentials?",
+      2000
+    );
+
+    expect(result.strategy).toBe("ranked");
+    expect(result.sectionIndexes).toEqual([0]);
+    expect(result.text).toContain(SECTION_GAP.trim());
+    expect(result.text).toContain("pnpm rotate-secret");
+    expect(result.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it.each([
+    ["single heading", singleHeadingReadme],
+    ["no headings", headinglessReadme],
+  ])("falls back to the opening when nothing matches (%s)", (_, readme) => {
+    const result = selectReadmeExcerpt(readme, "kubernetes helm chart", 2000);
+    expect(result).toEqual({
+      text: readme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it("falls back to the opening when only the single heading matches", () => {
+    const result = selectReadmeExcerpt(
+      singleHeadingReadme,
+      "What is Example?",
+      2000
+    );
+    expect(result).toEqual({
+      text: singleHeadingReadme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it("keeps the opening when matching terms are already in the opening", () => {
+    const readme = `# Example\n\nRun pnpm rotate-secret to rotate credentials.\n\n${padding}`;
+    const result = selectReadmeExcerpt(
+      readme,
+      "How do I rotate credentials?",
+      2000
+    );
+    expect(result).toEqual({
+      text: readme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it("falls back to the opening for a whitespace-only README", () => {
+    const readme = " \n".repeat(1500);
+    const result = selectReadmeExcerpt(readme, "How do I install it?", 2000);
+    expect(result).toEqual({
+      text: readme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it.each([
+    ["single heading", "# Tiny\n\nSmall single-section README."],
+    ["no headings", "Small headingless README without sections."],
+  ])("keeps a README already within budget unchanged (%s)", (_, readme) => {
+    const result = selectReadmeExcerpt(readme, "single-section README", 2000);
+    expect(result).toEqual({
+      text: readme,
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it.each([
+    ["single heading", singleHeadingReadme],
+    ["no headings", headinglessReadme],
+  ])("uses earlier questions for follow-ups (%s)", (_, readme) => {
+    const alone = selectReadmeExcerpt(readme, "How do I undo it?", 2000);
+    expect(alone.strategy).toBe("start");
+    expect(alone.text).not.toContain("pnpm rotate-secret");
+
+    const followUp = selectReadmeExcerpt(readme, "How do I undo it?", 2000, [
+      "How do I rotate credentials?",
+    ]);
+    expect(followUp.strategy).toBe("ranked");
+    expect(followUp.sectionIndexes).toEqual([0]);
+    expect(followUp.text).toContain("pnpm rotate-secret");
+    expect(followUp.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("keeps the opening when a follow-up shifts to terms in the opening", () => {
+    const followUp = selectReadmeExcerpt(
+      singleHeadingReadme,
+      "What is this background documentation?",
+      2000,
+      ["How do I rotate credentials?"]
+    );
+    expect(followUp).toEqual({
+      text: singleHeadingReadme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it.each([
+    ["single heading", singleHeadingReadme],
+    ["no headings", headinglessReadme],
+  ])("enforces the maximum character budget (%s)", (_, readme) => {
+    for (const budget of [10, 50, 100, 200, 333, 800, 1999]) {
+      const result = selectReadmeExcerpt(
+        readme,
+        "How do I rotate credentials?",
+        budget
+      );
+      expect(result.text.length).toBeGreaterThan(0);
+      expect(result.text.length).toBeLessThanOrEqual(budget);
+    }
+  });
+});
+
 describe("selectReadmeOverview", () => {
   const parts = {
     title: "# Shelfie",

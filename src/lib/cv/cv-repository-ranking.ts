@@ -21,6 +21,13 @@ const technologyAliases = new Map([
   ["reactjs", "react"],
   ["react js", "react"],
   ["nodejs", "node js"],
+  ["nextjs", "next js"],
+  ["vuejs", "vue"],
+  ["vue js", "vue"],
+  ["angularjs", "angular"],
+  ["angular js", "angular"],
+  ["tailwindcss", "tailwind"],
+  ["tailwind css", "tailwind"],
 ]);
 
 function canonicalTechnology(label: string): string {

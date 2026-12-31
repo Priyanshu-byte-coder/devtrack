@@ -78,6 +78,36 @@ export default function ProjectTutorClient() {
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("analysis");
 
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function handleTabKeyDown(
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) {
+    const count = TAB_CONFIG.length;
+    let next: number;
+    switch (event.key) {
+      case "ArrowRight":
+        next = (index + 1) % count;
+        break;
+      case "ArrowLeft":
+        next = (index + count - 1) % count;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = count - 1;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    setActiveTab(TAB_CONFIG[next].id);
+    tabRefs.current[next]?.focus();
+  }
+
   useEffect(
     () => () => {
       questionsRequest.current?.abort();
@@ -109,6 +139,8 @@ export default function ProjectTutorClient() {
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":
         return t("errors.tutorUnavailable");
+      case "The AI service took too long to respond. Please try again.":
+        return t("errors.tutorTimedOut");
       default:
         return serverMessage(locale, message, t(`errors.${fallbackKey}`));
     }
@@ -302,12 +334,17 @@ export default function ProjectTutorClient() {
               aria-label={t("tabs.ariaLabel")}
               className="tutor-tabs"
             >
-              {TAB_CONFIG.map(({ id, icon: Icon }) => (
+              {TAB_CONFIG.map(({ id, icon: Icon }, index) => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
+                  ref={(button) => {
+                    tabRefs.current[index] = button;
+                  }}
                   aria-selected={activeTab === id}
+                  tabIndex={activeTab === id ? 0 : -1}
+                  onKeyDown={(event) => handleTabKeyDown(event, index)}
                   onClick={() => setActiveTab(id)}
                 >
                   <Icon aria-hidden="true" />
