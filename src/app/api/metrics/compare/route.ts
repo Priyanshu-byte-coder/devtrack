@@ -18,6 +18,47 @@ export const dynamic = "force-dynamic";
 
 const GITHUB_API = "https://api.github.com";
 
+const COMMITS_PER_PAGE = 100;
+/** The commit search API stops after 1,000 results, so ten pages is the ceiling. */
+const MAX_COMMIT_PAGES = 10;
+
+/**
+ * Every commit the search returns, newest first, across pages.
+ *
+ * GitHub serves commit search results 100 at a time, and a busy developer has
+ * more than one page in 90 days: reading only the first page capped the duel's
+ * commit count and cut the streak short at the oldest commit on that page.
+ * Returns null when a page fails, so the caller keeps its 502.
+ */
+async function fetchAllCommits(
+  url: URL,
+  token: string
+): Promise<Array<{ commit: { author: { date: string } } }> | null> {
+  const items: Array<{ commit: { author: { date: string } } }> = [];
+
+  for (let page = 1; page <= MAX_COMMIT_PAGES; page += 1) {
+    url.searchParams.set("page", String(page));
+    const res = await githubRequest(url.toString(), {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+      },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const pageItems: Array<{ commit: { author: { date: string } } }> =
+      Array.isArray(data?.items) ? data.items : [];
+    items.push(...pageItems);
+
+    const total = typeof data?.total_count === "number" ? data.total_count : 0;
+    if (pageItems.length < COMMITS_PER_PAGE || items.length >= total) break;
+  }
+
+  return items;
+}
+
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.accessToken || !session.githubLogin) {
@@ -92,19 +133,12 @@ export async function GET(req: NextRequest) {
       "q",
       `author:${normalizedUsername} author-date:>=${since90Str}`
     );
-    commitsUrl.searchParams.set("per_page", "100");
+    commitsUrl.searchParams.set("per_page", String(COMMITS_PER_PAGE));
     commitsUrl.searchParams.set("sort", "author-date");
     commitsUrl.searchParams.set("order", "desc");
 
-    const commitsRes = await githubRequest(commitsUrl.toString(), {
-      headers: {
-        Authorization: `Bearer ${session.accessToken}`,
-        Accept: "application/vnd.github+json",
-      },
-      cache: "no-store",
-    });
-
-    if (!commitsRes.ok) {
+    const items = await fetchAllCommits(commitsUrl, session.accessToken);
+    if (!items) {
       return Response.json({ error: "GitHub API error" }, { status: 502 });
     }
 
@@ -112,10 +146,6 @@ export async function GET(req: NextRequest) {
     let commits30d = 0;
     let topLanguage = "Unknown";
     const weeklyMap: Record<string, number> = {};
-
-    const commitsData = await commitsRes.json();
-    const items: Array<{ commit: { author: { date: string } } }> =
-      commitsData.items || [];
 
     const daySet: Record<string, true> = {};
     for (const item of items) {

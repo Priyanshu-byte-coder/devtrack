@@ -118,3 +118,53 @@ describe("GET /api/metrics/compare commit dates", () => {
     expect(body.streak).toBe(1);
   });
 });
+
+describe("GET /api/metrics/compare commit search pagination", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-17T05:00:00Z"));
+    mocks.getServerSession.mockResolvedValue({
+      accessToken: "token",
+      githubLogin: "viewer",
+      githubId: "1",
+    });
+    mocks.isMetricsCacheBypassed.mockReturnValue(true);
+    mocks.metricsCacheKey.mockReturnValue("compare-cache-key");
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("counts commits past the first page of the 90-day search", async () => {
+    // 150 commits, all inside the last 30 days: GitHub returns them one
+    // 100-item page at a time.
+    const page1 = Array.from({ length: 100 }, () => ({
+      commit: { author: { date: "2026-06-16T10:00:00Z" } },
+    }));
+    const page2 = Array.from({ length: 50 }, () => ({
+      commit: { author: { date: "2026-06-15T10:00:00Z" } },
+    }));
+
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/search/commits")) {
+        const page = Number(new URL(url).searchParams.get("page") ?? "1");
+        return githubResponse(200, {
+          total_count: 150,
+          items: page === 1 ? page1 : page === 2 ? page2 : [],
+        });
+      }
+      if (url.includes("/search/issues"))
+        return githubResponse(200, { total_count: 0 });
+      if (url.includes("/repos")) return githubResponse(200, []);
+      return githubResponse(200, { login: "octocat" });
+    });
+
+    const response = await GET(request());
+    if (!response) throw new Error("Compare route did not return a response");
+    const body = await response.json();
+
+    expect(body.commits30d).toBe(150);
+  });
+});
