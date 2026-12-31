@@ -52,6 +52,10 @@ html[data-theme="light"] .pf[data-tier="silver"] {
   --line: var(--c-purple);
 }
 
+.nd .pf .pf-line-green {
+  --line: var(--c-green);
+}
+
 .nd .pf .pf-line-red {
   --line: var(--c-red);
 }
@@ -192,6 +196,12 @@ html[data-theme="light"] .pf[data-tier="silver"] {
 
 .pf-blocks-big i {
   height: 56px;
+}
+
+/* Set in a dark groove by day, or pale lit blocks would fade into the sky. */
+html[data-theme="light"] :is(.pf-level .pf-blocks, .pf-meter) {
+  background: #1b2447;
+  box-shadow: 0 0 0 3px #1b2447;
 }
 
 /* These stand on the page, not in the sky: the ones left are pale. */

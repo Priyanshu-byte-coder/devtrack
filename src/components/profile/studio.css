@@ -104,6 +104,10 @@ body[data-studio] .back-to-top {
   max-width: var(--preview);
 }
 
+.cs-stage[data-shape="story"] .cs-screen {
+  max-width: calc(var(--preview) * 9 / 16);
+}
+
 .cs-stage[data-shape="readme"] .cs-screen {
   max-width: calc(var(--preview) * 3);
 }
@@ -178,7 +182,7 @@ body[data-studio] .back-to-top {
 
 .cs-sizes {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
 
@@ -377,7 +381,8 @@ html[data-theme="light"] .nd .cs-stats .nd-chip:has(input:disabled) {
     font-size: 42px;
   }
 
-  .cs-stats {
+  .cs-stats,
+  .cs-sizes {
     grid-template-columns: repeat(4, 1fr);
   }
 

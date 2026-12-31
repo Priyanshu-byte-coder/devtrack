@@ -867,6 +867,7 @@
       "shareOnXAria": "Compartir el perfil de {username} en X",
       "post": "Publicar",
       "shareOnLinkedInAria": "Compartir el perfil de {username} en LinkedIn",
+      "shareOnWhatsAppAria": "Compartir el perfil de {username} en WhatsApp",
       "linkedIn": "LinkedIn",
       "downloadCard": "Descargar tarjeta",
       "preparing": "Preparando…",
@@ -2910,6 +2911,7 @@
     "sizes": {
       "wide": "Enlace",
       "square": "Cuadrada",
+      "story": "Historia",
       "readme": "README"
     },
     "previewAlt": "Vista previa de la tarjeta de DevTrack de {username}",

@@ -867,6 +867,7 @@
       "shareOnXAria": "X पर {username} की प्रोफ़ाइल साझा करें",
       "post": "पोस्ट करें",
       "shareOnLinkedInAria": "LinkedIn पर {username} की प्रोफ़ाइल साझा करें",
+      "shareOnWhatsAppAria": "WhatsApp पर {username} की प्रोफ़ाइल साझा करें",
       "linkedIn": "LinkedIn",
       "downloadCard": "कार्ड डाउनलोड करें",
       "preparing": "तैयार हो रहा है…",
@@ -2910,6 +2911,7 @@
     "sizes": {
       "wide": "लिंक",
       "square": "चौकोर",
+      "story": "स्टोरी",
       "readme": "README"
     },
     "previewAlt": "{username} के DevTrack कार्ड का प्रीव्यू",

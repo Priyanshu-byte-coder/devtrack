@@ -15,6 +15,8 @@ import { isStatPublic } from "./stat-visibility";
 export const CARD_SIZES = {
   wide: { width: 1200, height: 630 },
   square: { width: 1080, height: 1080 },
+  /** Instagram stories and WhatsApp statuses. */
+  story: { width: 1080, height: 1920 },
   readme: { width: 1200, height: 400 },
 } as const satisfies Record<string, CardSize>;
 export type CardShape = keyof typeof CARD_SIZES;

@@ -64,7 +64,7 @@ function saved(): CardSpec | null {
 /** Outline of a card shape, in its real proportions. */
 function ShapeIcon({ shape }: { shape: CardShape }) {
   const { width, height } = CARD_SIZES[shape];
-  const w = shape === "square" ? 34 : 62;
+  const w = shape === "story" ? 22 : shape === "square" ? 34 : 62;
   const h = Math.round((w * height) / width);
   return (
     <svg width={w} height={h} aria-hidden="true" className="cs-shape">

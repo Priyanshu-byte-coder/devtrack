@@ -154,6 +154,11 @@ html[data-theme="light"] .nd [data-side] {
   font-weight: 600;
 }
 
+/* On the sky. */
+html[data-theme="light"] .nd .cmp-hero .nd-note[data-error] {
+  color: #8c0a28;
+}
+
 @media (max-width: 699px) {
   .cmp-form {
     grid-template-columns: minmax(0, 1fr);
@@ -380,6 +385,10 @@ html[data-theme="light"] .nd [data-side] {
   --line: #ff7a2b;
 }
 
+.nd .cmp-whatsapp {
+  --line: var(--c-green);
+}
+
 .nd .cmp-other {
   --line: var(--c-purple);
 }
@@ -436,6 +445,10 @@ html[data-theme="light"] .nd [data-side] {
   color: var(--foreground);
   font: 400 clamp(56px, 7vw, 104px) / 0.8 var(--font-game);
   font-variant-numeric: tabular-nums;
+}
+
+:where(html[data-theme="light"]) .cmp-round__side {
+  background: color-mix(in srgb, var(--side) 18%, var(--plate));
 }
 
 .cmp-round__side[data-side="left"] {
@@ -541,9 +554,18 @@ html[data-theme="light"] .nd [data-side] {
   background: #fff;
 }
 
+/* White on pale paper would make the block disappear. */
+html[data-theme="light"] .cmp-unlock:hover {
+  background: var(--accent-secondary);
+}
+
 .cmp-unlock:focus-visible {
   outline: 4px solid #fff;
   outline-offset: -8px;
+}
+
+html[data-theme="light"] .cmp-unlock:focus-visible {
+  outline-color: #04060d;
 }
 
 .cmp-unlock svg {

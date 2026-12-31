@@ -30,7 +30,7 @@ describe("card spec", () => {
             expect(parseCardSpec(name)).toEqual(spec);
             names.add(name);
           }
-    expect(names.size).toBe(3 * 4 * 5 * 162);
+    expect(names.size).toBe(4 * 4 * 5 * 162);
   });
 
   it("writes the numbers in one order, however they were picked", () => {

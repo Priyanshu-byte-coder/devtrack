@@ -96,6 +96,7 @@ export default async function DuelPage({
   const url = `${BASE_URL}${canonical}`;
   const shareText = duelShareText(left, right, result);
   const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(`${url}?utm_source=x&utm_medium=social&utm_campaign=duel`)}`;
+  const whatsAppHref = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${url}?utm_source=whatsapp&utm_medium=social&utm_campaign=duel`)}`;
   const winner = result.winner
     ? result.winner === "left"
       ? left
@@ -165,6 +166,14 @@ export default async function DuelPage({
             className="nd-btn"
           >
             Post on X
+          </a>
+          <a
+            href={whatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="nd-btn nd-btn-alt cmp-whatsapp"
+          >
+            WhatsApp
           </a>
           <CopyLinkButton url={url} className="nd-btn nd-btn-alt" />
           <a href="#rematch" className="nd-btn nd-btn-alt cmp-rematch">

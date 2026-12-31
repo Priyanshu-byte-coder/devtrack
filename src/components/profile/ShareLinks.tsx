@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { shareUrl } from "@/lib/gamification/share-text";
 
-/** Ways to post a profile link: the phone's share sheet, X and LinkedIn. */
+/** Ways to post a profile link: the phone's share sheet, X, LinkedIn and WhatsApp. */
 export default function ShareLinks({
   username,
   text,
@@ -70,6 +70,15 @@ export default function ShareLinks({
       >
         <span aria-hidden="true">in</span>
         {t("linkedIn")}
+      </a>
+      <a
+        href={`https://wa.me/?text=${encodeURIComponent(`${text} ${shareUrl(url, "whatsapp")}`)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={t("shareOnWhatsAppAria", { username })}
+        className="nd-line nd-chip pf-line-green"
+      >
+        WhatsApp
       </a>
     </>
   );

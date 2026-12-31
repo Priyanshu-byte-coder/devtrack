@@ -867,6 +867,7 @@
       "shareOnXAria": "Share {username}'s profile on X",
       "post": "Post",
       "shareOnLinkedInAria": "Share {username}'s profile on LinkedIn",
+      "shareOnWhatsAppAria": "Share {username}'s profile on WhatsApp",
       "linkedIn": "LinkedIn",
       "downloadCard": "Download card",
       "preparing": "Preparing…",
@@ -2910,6 +2911,7 @@
     "sizes": {
       "wide": "Link",
       "square": "Square",
+      "story": "Story",
       "readme": "README"
     },
     "previewAlt": "Preview of {username}'s DevTrack card",

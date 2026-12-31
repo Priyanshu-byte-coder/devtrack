@@ -245,6 +245,44 @@ export function Art({
 export const barHeight = ({ height }: CardSize) =>
   Math.round(68 + (height - 400) * 0.048);
 
+const isStory = ({ width, height }: CardSize) => height > width * 1.5;
+
+/**
+ * Instagram and WhatsApp lay their own buttons over the top and the bottom of
+ * a story, so a tall card keeps its words between these two.
+ */
+const storyTop = ({ height }: CardSize) => Math.round(height * 0.125);
+const floorHeight = (size: CardSize) =>
+  isStory(size) ? Math.round(size.height * 0.13) : 0;
+
+/** Rows of blocks under a story's bar, fewer lit the further down. */
+function Floor({ width, height }: CardSize) {
+  const [cols, rows] = [12, 3];
+  const [w, h] = [width / cols, height / rows];
+  const lit = [
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1],
+    [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+  ];
+  const d = lit
+    .flatMap((row, y) =>
+      row.map((on, x) =>
+        on ? `M${x * w + 5} ${y * h + 10}h${w - 10}v${h - 10}h${10 - w}z` : ""
+      )
+    )
+    .join("");
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      style={{ position: "absolute", left: 0, bottom: 0 }}
+    >
+      <path d={d} fill="#0f5a31" />
+    </svg>
+  );
+}
+
 /**
  * The card itself: near-black ground, pictures behind, a lit pixel outline,
  * and the green bar that says what to do next and where.
@@ -266,6 +304,7 @@ export function Card({
   children: ReactNode;
 }) {
   const bar = barHeight({ width, height });
+  const floor = floorHeight({ width, height });
   const [w, h, s] = [width, height, 8];
   const tile = Math.round(bar * 0.72);
   const text = Math.min(
@@ -298,17 +337,18 @@ export function Card({
           top: 0,
           left: 0,
           width,
-          height: height - bar,
+          height: height - bar - floor,
         }}
       >
         {children}
       </div>
+      {floor > 0 && <Floor width={width} height={floor} />}
       <div
         style={{
           display: "flex",
           position: "absolute",
           left: 0,
-          bottom: 0,
+          bottom: floor,
           width,
           height: bar,
           padding: `0 ${s * 5}px`,
@@ -504,11 +544,45 @@ interface Layout {
   stat: number;
 }
 
-/** One layout per shape: link preview, square post, README banner. */
+/** One layout per shape: link preview, square post, story, README banner. */
 function layoutFor(size: CardSize, state: ShareCardData["state"]): Layout {
   const { width, height } = size;
-  const room = height - barHeight(size);
+  const room = height - barHeight(size) - floorHeight(size);
   const ratio = width / height;
+  if (isStory(size)) {
+    // Face and name, then the picture, then the words.
+    const left = Math.round(width * 0.07);
+    const top = storyTop(size);
+    const face = Math.round(width * 0.16);
+    const artTop = top + face + 10;
+    const words = room - Math.round(height * 0.255);
+    const art = words - artTop - 24;
+    const inner = width - left * 2;
+    return {
+      who: {
+        left,
+        top,
+        width: inner,
+        height: face,
+        avatar: face,
+        name: Math.round(width * 0.12),
+      },
+      words: {
+        left,
+        top: words,
+        width: inner,
+        height: room - words - Math.round(height * 0.025),
+      },
+      art: {
+        left: Math.round((width - art * ART_RATIO) / 2),
+        top: artTop,
+        height: art,
+      },
+      title: Math.round(width * 0.27),
+      rank: Math.round(width * 0.14),
+      stat: Math.round(width * 0.09),
+    };
+  }
   if (ratio < 1.3) {
     // The picture on top, the words under it. With nobody to name, the
     // picture has the top to itself.

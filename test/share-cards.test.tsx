@@ -86,6 +86,7 @@ describe("share card", () => {
   it.each([
     [1200, 630],
     [1080, 1080],
+    [1080, 1920],
     [1200, 400],
   ])("draws the same facts at %ix%i", (width, height) => {
     const card = <ShareCard data={ranked} width={width} height={height} />;
@@ -162,6 +163,7 @@ const LONG = "a-very-long-username-with-39-characters";
 const SIZES = [
   { width: 1200, height: 630 },
   { width: 1080, height: 1080 },
+  { width: 1080, height: 1920 },
   { width: 1200, height: 400 },
 ];
 /** The widest numbers and name a card can get. */
