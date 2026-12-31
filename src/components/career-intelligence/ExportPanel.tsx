@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import { Braces, FileCode, FileDown } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import type { ResumeContent, ExportFormat } from "@/types/cv-types";
@@ -56,6 +55,7 @@ export default function ExportPanel({
   disabled = false,
 }: ExportPanelProps) {
   const t = useTranslations("careerIntelligence");
+  const hq = useTranslations("hq");
   const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(
     null
   );
@@ -79,35 +79,50 @@ export default function ExportPanel({
   const busy = disabled || exportingFormat !== null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button onClick={() => handleExport("pdf")} disabled={busy}>
-        <FileDown aria-hidden="true" />
+    <div className="cv-export">
+      <button
+        type="button"
+        className="nd-btn"
+        onClick={() => handleExport("pdf")}
+        disabled={busy}
+      >
+        <FileDown aria-hidden="true" className="h-5 w-5" />
         {exportingFormat === "pdf"
           ? t("export.preparingPdf")
           : t("export.downloadPdf")}
-      </Button>
-      <Button
-        variant="outline"
+      </button>
+      <button
+        type="button"
+        className="nd-line nd-chip"
         onClick={() => handleExport("markdown")}
         disabled={busy}
       >
-        <FileCode aria-hidden="true" />
+        <FileCode aria-hidden="true" className="h-5 w-5" />
         {t("export.markdown")}
-      </Button>
-      <Button
-        variant="outline"
+      </button>
+      <button
+        type="button"
+        className="nd-line nd-chip"
         onClick={() => handleExport("json")}
         disabled={busy}
       >
-        <Braces aria-hidden="true" />
+        <Braces aria-hidden="true" className="h-5 w-5" />
         {t("export.json")}
-      </Button>
-      <Button variant="ghost" onClick={copyToClipboard}>
-        <CopyFeedback copied={isCopied()} label={t("export.copyAsText")} />
-      </Button>
-      <span className="text-xs text-[var(--muted-foreground)]">
-        {t("export.note")}
-      </span>
+      </button>
+      <button
+        type="button"
+        className="nd-line nd-chip"
+        onClick={copyToClipboard}
+      >
+        <CopyFeedback
+          copied={isCopied()}
+          copiedLabel={hq("copied")}
+          copiedClassName=""
+          iconClassName="h-5 w-5"
+          label={t("export.copyAsText")}
+        />
+      </button>
+      <p>{t("export.note")}</p>
     </div>
   );
 }

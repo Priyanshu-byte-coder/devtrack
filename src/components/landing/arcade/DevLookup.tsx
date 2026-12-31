@@ -28,45 +28,33 @@ export default function DevLookup({ className = "" }: { className?: string }) {
 
   return (
     <form onSubmit={submit} className={className} role="search">
-      <label
-        htmlFor={inputId}
-        className="font-pixel text-xs uppercase tracking-[0.12em] text-[var(--muted-foreground)]"
-      >
+      <label htmlFor={inputId} className="nd-h3">
         Look up any developer
       </label>
-      <div className="mt-2 flex items-stretch">
-        <div className="px-frame flex min-w-0 flex-1 items-center bg-[var(--card)]">
-          <span
-            aria-hidden="true"
-            className="pl-3 font-pixel text-sm text-[var(--accent)]"
-          >
-            @
-          </span>
-          <input
-            id={inputId}
-            name="login"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="github-username"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-describedby={hintId}
-            aria-invalid={error ? true : undefined}
-            className="w-0 min-w-0 flex-1 bg-transparent px-2 py-3 font-mono text-sm text-[var(--card-foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none"
-          />
-        </div>
-        <button type="submit" className="px-btn ml-2 shrink-0">
+      <div className="nd-field mt-3.5">
+        <input
+          id={inputId}
+          name="login"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="GitHub username"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-describedby={hintId}
+          aria-invalid={error ? true : undefined}
+        />
+        <button type="submit" className="nd-btn nd-btn-cyan">
           Go
         </button>
       </div>
       <p
         id={hintId}
         role={error ? "alert" : undefined}
-        className={`mt-2 text-xs ${error ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"}`}
+        data-error={error ? "" : undefined}
+        className="nd-note mt-2.5"
       >
-        {error ??
-          "No sign-up needed: see anyone's streak, stats and where they'd rank."}
+        {error ?? "No sign-up needed: see their streak, tier and level."}
       </p>
     </form>
   );

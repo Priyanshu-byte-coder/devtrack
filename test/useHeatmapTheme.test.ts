@@ -10,33 +10,25 @@ import {
 describe("useHeatmapTheme - getHeatmapThemeConfig", () => {
   it('returns default config for "default" theme', () => {
     const config = getHeatmapThemeConfig("default");
-    expect(config.accent).toBe("rgba(33, 110, 57, 1)");
-    expect(config.levelOne).toBe("rgba(155, 233, 168, 0.85)");
+    expect(config.accent).toBe("#2fdc6c");
+    expect(config.levelOne).toBe("light-dark(#b4f2c8, #12512c)");
   });
 
   it("returns colour-blind-friendly config for that theme", () => {
     const config = getHeatmapThemeConfig("colour-blind-friendly");
-    expect(config.accent).toBe("rgba(8, 81, 156, 1)");
-    expect(config.levelOne).toBe("rgba(207, 232, 255, 0.9)");
+    expect(config.accent).toBe("#5aa9f0");
+    expect(config.levelOne).toBe("light-dark(#aad4ff, #143f72)");
   });
 
   it('returns theme config for "theme" palette', () => {
     const config = getHeatmapThemeConfig("theme");
-    expect(config.accent).toBe("var(--accent)");
+    expect(config.accent).toBe("#b061ff");
     expect(config.missed).toBe("var(--card-muted)");
     expect(config.border).toBe("var(--border)");
-    expect(config.levelOne).toBe(
-      "color-mix(in srgb, var(--accent) 25%, var(--card))"
-    );
-    expect(config.levelTwo).toBe(
-      "color-mix(in srgb, var(--accent) 50%, var(--card))"
-    );
-    expect(config.levelThree).toBe(
-      "color-mix(in srgb, var(--accent) 75%, var(--card))"
-    );
-    expect(config.levelFour).toBe(
-      "color-mix(in srgb, var(--accent) 100%, var(--card))"
-    );
+    expect(config.levelOne).toBe("light-dark(#dfc6ff, #3f1f6b)");
+    expect(config.levelTwo).toBe("light-dark(#c99bff, #9457ea)");
+    expect(config.levelThree).toBe("light-dark(#b06bff, #b884ff)");
+    expect(config.levelFour).toBe("light-dark(#9550f0, #e6d2ff)");
   });
 
   it("uses var(--card-muted) and var(--border) across all palettes", () => {
@@ -69,33 +61,33 @@ describe("useHeatmapTheme - getHeatmapCellStyle", () => {
   it("returns levelOne style for 1 <= count < 3", () => {
     const config = getHeatmapThemeConfig("default");
     const style = getHeatmapCellStyle(1, config);
-    expect(style.backgroundColor).toBe("rgba(155, 233, 168, 0.85)");
+    expect(style.backgroundColor).toBe("light-dark(#b4f2c8, #12512c)");
     const style2 = getHeatmapCellStyle(2, config);
-    expect(style2.backgroundColor).toBe("rgba(155, 233, 168, 0.85)");
+    expect(style2.backgroundColor).toBe("light-dark(#b4f2c8, #12512c)");
   });
 
   it("returns levelTwo style for 3 <= count < 6", () => {
     const config = getHeatmapThemeConfig("default");
     const style = getHeatmapCellStyle(3, config);
-    expect(style.backgroundColor).toBe("rgba(64, 196, 99, 0.9)");
+    expect(style.backgroundColor).toBe("light-dark(#72e298, #1f8f4a)");
     const style2 = getHeatmapCellStyle(5, config);
-    expect(style2.backgroundColor).toBe("rgba(64, 196, 99, 0.9)");
+    expect(style2.backgroundColor).toBe("light-dark(#72e298, #1f8f4a)");
   });
 
   it("returns levelThree style for 6 <= count < 10", () => {
     const config = getHeatmapThemeConfig("default");
     const style = getHeatmapCellStyle(6, config);
-    expect(style.backgroundColor).toBe("rgba(48, 161, 78, 0.95)");
+    expect(style.backgroundColor).toBe("light-dark(#2fc765, #2fdc6c)");
     const style2 = getHeatmapCellStyle(9, config);
-    expect(style2.backgroundColor).toBe("rgba(48, 161, 78, 0.95)");
+    expect(style2.backgroundColor).toBe("light-dark(#2fc765, #2fdc6c)");
   });
 
   it("returns levelFour style for count >= 10", () => {
     const config = getHeatmapThemeConfig("default");
     const style = getHeatmapCellStyle(10, config);
-    expect(style.backgroundColor).toBe("rgba(33, 110, 57, 1)");
+    expect(style.backgroundColor).toBe("light-dark(#159a48, #a5ffc6)");
     const style2 = getHeatmapCellStyle(100, config);
-    expect(style2.backgroundColor).toBe("rgba(33, 110, 57, 1)");
+    expect(style2.backgroundColor).toBe("light-dark(#159a48, #a5ffc6)");
   });
 
   it("all styles include borderColor", () => {

@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 
 /**
  * auth.spec.ts
- * Covers: landing page loads, "Sign in with GitHub" button present,
- * OAuth redirect fires, and unauthenticated dashboard protection.
+ * Covers: landing page loads, "Sign up with GitHub" button present,
+ * GitHub sign-in starts, and unauthenticated dashboard protection.
  */
 
 test("[Auth E2E] landing page loads with H1 heading", async ({ page }) => {
@@ -12,59 +12,77 @@ test("[Auth E2E] landing page loads with H1 heading", async ({ page }) => {
   await expect(page).toHaveTitle(/DevTrack/i);
 });
 
-test("[Auth E2E] Sign in with GitHub button is visible on landing", async ({
+test("[Auth E2E] Sign up with GitHub button is visible on landing", async ({
   page,
 }) => {
   await page.goto("/");
   const signInBtn = page
-    .getByRole("link", { name: /sign in with github/i })
+    .getByRole("link", { name: /sign up with github/i })
     .first();
   await expect(signInBtn).toBeVisible();
 });
 
-test("[Auth E2E] Sign in with GitHub button points to NextAuth GitHub provider", async ({
+test("[Auth E2E] Sign up with GitHub button points to the sign-in page", async ({
   page,
 }) => {
   await page.goto("/");
   const signInBtn = page
-    .getByRole("link", { name: /sign in with github/i })
+    .getByRole("link", { name: /sign up with github/i })
     .first();
   await expect(signInBtn).toHaveAttribute(
     "href",
-    /\/api\/auth\/signin\/github/
+    "/auth/signin?callbackUrl=%2Fdashboard"
   );
 });
 
-test("[Auth E2E] OAuth redirect fires when Sign in link is clicked", async ({
+test("[Auth E2E] GitHub sign-in starts from the landing page", async ({
   page,
 }) => {
-  // Mock the GitHub OAuth endpoint so we don't need real credentials.
+  // Stand in for NextAuth's answer, which would send the browser to GitHub.
   await page.route("**/api/auth/signin/github**", async (route) => {
-    await route.fulfill({
-      status: 302,
-      headers: { Location: "https://github.com/login/oauth/authorize?mock=1" },
-    });
+    await route.fulfill({ json: { url: "/terms?mock-github=1" } });
   });
 
   await page.goto("/");
   const signInBtn = page
-    .getByRole("link", { name: /sign in with github/i })
+    .getByRole("link", { name: /sign up with github/i })
     .first();
 
-  const [response] = await Promise.all([
-    page.waitForResponse("**/api/auth/signin/github**"),
-    signInBtn.click(),
+  await signInBtn.click();
+  await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=%2Fdashboard$/);
+
+  const [request] = await Promise.all([
+    page.waitForRequest("**/api/auth/signin/github**"),
+    page.getByRole("button", { name: "Sign in with GitHub" }).click(),
   ]);
 
-  // The mock returns 302 — confirm the redirect was triggered.
-  expect([200, 302]).toContain(response.status());
+  expect(request.method()).toBe("POST");
+  expect(new URLSearchParams(request.postData() ?? "").get("callbackUrl")).toBe(
+    "/dashboard"
+  );
+  await expect(page).toHaveURL(/mock-github=1/);
 });
 
-test("[Auth E2E] /dashboard redirects unauthenticated users to landing page", async ({
+test("[Auth E2E] /dashboard sends unauthenticated users to sign in and back", async ({
   page,
 }) => {
   await page.goto("/dashboard", { waitUntil: "load" });
-  await expect(page).toHaveURL(/\/$/, { timeout: 10_000 });
+  await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=%2Fdashboard$/, {
+    timeout: 10_000,
+  });
+});
+
+test("[Auth E2E] the cancelled sign-in message stays once the URL is clean", async ({
+  page,
+}) => {
+  await page.goto("/auth/signin?callbackUrl=%2Fclaim&error=Callback");
+  await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=%2Fclaim$/);
+  // Give the router time to follow the cleaned URL.
+  await page.waitForTimeout(500);
+  await expect(page.getByText("Sign-in didn't finish")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Look around without signing in" })
+  ).toBeVisible();
 });
 
 test("[Auth E2E] landing page shows DevTrack feature section", async ({

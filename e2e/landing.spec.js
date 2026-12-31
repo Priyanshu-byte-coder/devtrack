@@ -6,11 +6,8 @@ test("[Landing E2E] page renders GitHub sign-in entrypoint", async ({
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Sign in with GitHub" }).first()
-  ).toHaveAttribute(
-    "href",
-    /\/api\/auth\/signin\/github\?callbackUrl=\/dashboard/
-  );
+    page.getByRole("link", { name: "Sign up with GitHub" }).first()
+  ).toHaveAttribute("href", "/auth/signin?callbackUrl=%2Fdashboard");
   await expect(
     page.getByRole("link", { name: /star on github/i }).first()
   ).toHaveAttribute("href", "https://github.com/Priyanshu-byte-coder/devtrack");
@@ -20,9 +17,9 @@ test("[Landing E2E] dashboard stays protected for unauthenticated users", async 
   page,
 }) => {
   await page.goto("/dashboard");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=%2Fdashboard$/);
   await expect(
-    page.getByRole("link", { name: "Sign in with GitHub" }).first()
+    page.getByRole("button", { name: "Sign in with GitHub" })
   ).toBeVisible();
 });
 
@@ -32,33 +29,30 @@ test("[Landing E2E] landing has dashboard link", async ({ page }) => {
     name: "Dashboard",
     exact: true,
   });
-  const dashboardButton = page.getByRole("button", {
-    name: "Dashboard",
-    exact: true,
-  });
-  await expect(dashboardLink.or(dashboardButton).first()).toBeVisible();
+  await expect(dashboardLink).toHaveAttribute(
+    "href",
+    "/auth/signin?callbackUrl=%2Fdashboard"
+  );
 });
 
 test("[Landing E2E] hi-score table links to the top players", async ({
   page,
 }) => {
   await page.goto("/");
-  const table = page
-    .getByRole("heading", { name: "Hi-scores" })
-    .locator("..")
-    .locator("..");
+  const table = page.getByRole("region", { name: "Own the board" });
   await expect(
     table.getByRole("link", { name: /playwright-user/ })
   ).toHaveAttribute("href", "/u/playwright-user");
-  await expect(
-    table.getByRole("link", { name: "Full board →" })
-  ).toHaveAttribute("href", "/leaderboard");
+  await expect(table.getByRole("link", { name: "Full board" })).toHaveAttribute(
+    "href",
+    "/leaderboard"
+  );
 });
 
-test("[Landing E2E] looking up a developer opens their profile", async ({
+test("[Leaderboard E2E] looking up a developer opens their profile", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/leaderboard");
   const lookup = page
     .getByRole("search")
     .filter({ has: page.getByLabel("Look up any developer") });
@@ -68,35 +62,36 @@ test("[Landing E2E] looking up a developer opens their profile", async ({
   await expect(page).toHaveURL(/\/u\/playwright-guest$/, { timeout: 15_000 });
 });
 
-test("[Landing E2E] lookup rejects invalid usernames", async ({ page }) => {
-  await page.goto("/");
+test("[Leaderboard E2E] lookup rejects invalid usernames", async ({ page }) => {
+  await page.goto("/leaderboard");
   const lookup = page
     .getByRole("search")
     .filter({ has: page.getByLabel("Look up any developer") });
   await lookup.getByLabel("Look up any developer").fill("not a user!");
   await lookup.getByRole("button", { name: "Go" }).click();
   await expect(lookup.getByRole("alert")).toHaveText(/valid GitHub username/);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/leaderboard$/);
 });
 
-test("[Landing E2E] score attack shows where any developer would rank", async ({
+test("[Landing E2E] score attack locks the rank until sign-up", async ({
   page,
 }) => {
   await page.goto("/");
   const attack = page
     .getByRole("search")
-    .filter({ has: page.getByLabel(/Score attack/) });
-  await attack.getByLabel(/Score attack/).fill("playwright-guest");
-  await attack.getByRole("button", { name: "Play ▶" }).click();
+    .filter({ has: page.getByLabel("GitHub username") });
+  await attack.getByLabel("GitHub username").fill("playwright-guest");
+  await attack.getByRole("button", { name: "See score" }).click();
   const card = page.getByRole("region", { name: "@playwright-guest's score" });
   await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect(card).toContainText("Would rank");
-  await expect(card.getByRole("link", { name: /Claim it/ })).toHaveAttribute(
-    "href",
-    "/claim?login=playwright-guest"
-  );
-  await card.getByRole("button", { name: /Back to hi-scores/ }).click();
-  await expect(page.getByRole("heading", { name: "Hi-scores" })).toBeVisible();
+  await expect(card).toContainText("Locked");
+  await expect(card).not.toContainText(/#\d/);
+  await expect(card).toContainText("Is this you?");
+  await expect(
+    card.getByRole("link", { name: /Sign in to see your rank/ })
+  ).toHaveAttribute("href", "/claim?login=playwright-guest");
+  await card.getByRole("button", { name: "Look up someone else" }).click();
+  await expect(attack).toBeVisible();
 });
 
 test("[Landing E2E] score attack explains unknown players", async ({
@@ -105,9 +100,9 @@ test("[Landing E2E] score attack explains unknown players", async ({
   await page.goto("/");
   const attack = page
     .getByRole("search")
-    .filter({ has: page.getByLabel(/Score attack/) });
-  await attack.getByLabel(/Score attack/).fill("nobody-here-12345");
-  await attack.getByRole("button", { name: "Play ▶" }).click();
+    .filter({ has: page.getByLabel("GitHub username") });
+  await attack.getByLabel("GitHub username").fill("nobody-here-12345");
+  await attack.getByRole("button", { name: "See score" }).click();
   await expect(attack.getByRole("alert")).toContainText(
     "No public GitHub user",
     { timeout: 15_000 }
@@ -119,22 +114,41 @@ test("[Landing E2E] features and FAQ sections are present", async ({
 }) => {
   await page.goto("/");
   await expect(
-    page
-      .locator("#features")
-      .getByRole("heading", { name: /everything in one dashboard/i })
+    page.locator("#features").getByRole("heading", { name: /nine free power/i })
   ).toBeVisible();
   const faq = page.getByRole("heading", {
     name: "How is the DevTrack score calculated?",
   });
   await faq.click();
-  await expect(page.getByText(/blends four signals/)).toBeVisible();
+  await expect(
+    page.getByText(/blends four signals: consistency/)
+  ).toBeVisible();
+});
+
+test("[Landing E2E] phone menu lists the pages and closes on Escape", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
+  const menu = page.getByRole("dialog");
+  await expect(menu.getByRole("link", { name: /Leaderboard/ })).toHaveAttribute(
+    "href",
+    "/leaderboard"
+  );
+  await expect(menu.getByRole("link", { name: /Duel/ })).toHaveAttribute(
+    "href",
+    "/compare"
+  );
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
 });
 
 test("[Landing E2E] landing shows footer", async ({ page }) => {
   await page.goto("/");
   // Check that the global footer is rendered (e.g. looking for the copyright text)
   await expect(
-    page.getByText(/DevTrack. Built for open-source contributors/i)
+    page.getByText(/DevTrack. Open source, MIT License/i)
   ).toBeVisible();
 });
 

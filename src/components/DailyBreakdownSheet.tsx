@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 const EMPTY_REPO_LANGUAGES: Record<string, string[]> = {};
@@ -129,7 +130,7 @@ export default function DailyBreakdownSheet({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/40"
+        className="fixed inset-0 z-40 bg-black/75"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -138,65 +139,42 @@ export default function DailyBreakdownSheet({
         role="dialog"
         aria-modal="true"
         aria-label={t("ariaLabel", { date: formattedDate })}
-        className="fixed right-0 top-0 z-50 flex h-full w-80 flex-col border-l border-[var(--border)] bg-[var(--card)] shadow-xl"
+        className="dash-sheet"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border)] p-4">
+        <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-semibold text-[var(--card-foreground)]">
-              {t("title")}
-            </h2>
-            <p className="text-xs text-[var(--muted-foreground)]">
-              {formattedDate}
-            </p>
+            <h2 className="nd-h3">{t("title")}</h2>
+            <p className="mt-2">{formattedDate}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t("closePanel")}
-            className="rounded p-1 text-[var(--muted-foreground)] hover:text-[var(--card-foreground)]"
+            className="dash-close"
           >
-            ✕
+            <X aria-hidden="true" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-4">
-          {loading ? (
-            <div className="space-y-2">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-14 animate-pulse rounded-lg bg-[var(--card-muted)]"
-                />
-              ))}
-            </div>
-          ) : commits.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <p className="text-sm text-[var(--muted-foreground)]">
-                {t("empty")}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {commits.map((item) => (
-                <a
-                  key={item.repo}
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between rounded-lg border border-[var(--border)] p-3 hover:bg-accent/10"
-                >
-                  <span className="truncate text-sm font-medium text-[var(--card-foreground)]">
-                    {item.repo}
-                  </span>
-                  <span className="ml-2 shrink-0 rounded-full bg-accent/20 px-2 py-0.5 text-xs font-semibold text-[var(--accent-foreground)]">
+        {loading ? (
+          <div className="dash-wait h-40" />
+        ) : commits.length === 0 ? (
+          <p className="text-lg">{t("empty")}</p>
+        ) : (
+          <ul className="dash-lines">
+            {commits.map((item) => (
+              <li key={item.repo}>
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  <b>
                     {item.count === 1
                       ? t("commitCount", { count: item.count })
                       : t("commitsCount", { count: item.count })}
-                  </span>
+                  </b>
+                  <span>{item.repo}</span>
                 </a>
-              ))}
-            </div>
-          )}
-        </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </>
   );

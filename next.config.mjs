@@ -19,6 +19,9 @@ const withPWA = withPWAInit({
   publicExcludes: [
     "!noprecache/**/*",
     "!assets/**/*",
+    // Pictures for share cards and mails, drawn on the server.
+    "!og/**/*",
+    "!email/**/*",
     "!openapi.yaml",
     "!*.txt",
   ],
@@ -107,6 +110,12 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   output: "standalone",
+  // Share cards read their fonts and pictures from disk (lib/og/card-files.ts).
+  outputFileTracingIncludes: {
+    "/**/opengraph-image*": ["./public/fonts/*.ttf", "./public/og/art/*.png"],
+    "/api/badge/card/**": ["./public/fonts/*.ttf", "./public/og/art/*.png"],
+    "/api/user/card/**": ["./public/fonts/*.ttf", "./public/og/art/*.png"],
+  },
   images: {
     remotePatterns: [
       {
@@ -116,14 +125,6 @@ const nextConfig = {
       {
         protocol: "https",
         hostname: "github.githubassets.com",
-      },
-      {
-        protocol: "https",
-        hostname: "via.placeholder.com",
-      },
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
       },
     ],
   },
@@ -190,5 +191,12 @@ export default withSentryConfig(withNextIntl(withPWA(nextConfig)), {
   // Source maps upload only when SENTRY_AUTH_TOKEN is set (production builds).
   authToken: process.env.SENTRY_AUTH_TOKEN,
   widenClientFileUpload: true,
+  // Sentry's own debug messages, and replay of shadow DOM and iframes, which
+  // DevTrack's pages don't record.
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeReplayIframe: true,
+    excludeReplayShadowDom: true,
+  },
   silent: !process.env.CI,
 });

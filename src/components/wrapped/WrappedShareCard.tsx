@@ -10,19 +10,15 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import {
-  Check,
-  Download,
-  Link2,
-  RotateCcw,
-  Share2,
-  Smartphone,
-  Square,
-} from "lucide-react";
+import { Check, Download, Link2, RotateCcw, Share2 } from "lucide-react";
 import type { WrappedStats } from "@/lib/wrapped";
 import { languageColor } from "@/lib/language-colors";
 import PixelSprite from "@/components/buddy/PixelSprite";
-import { ContributionGrid, type StoryHelpers } from "./WrappedStorySlides";
+import {
+  ContributionGrid,
+  personaColor,
+  type StoryHelpers,
+} from "./WrappedStorySlides";
 import { fitXText } from "./x-text";
 import {
   InstagramIcon,
@@ -44,9 +40,7 @@ const SIZES: Record<Format, { width: number; height: number; ratio: number }> =
     post: { width: 360, height: 360, ratio: 3 },
   };
 
-const INK = "#05070f";
-const GOLD = "#f2c14e";
-const PINK = "#f472b6";
+const INK = "#020204";
 
 const MONTHS = [
   "January",
@@ -63,78 +57,20 @@ const MONTHS = [
   "December",
 ];
 
-/**
- * Each class gets its own colour, so two people's cards look different at a
- * glance: the glow, frame, class badge and contribution grid follow it.
- */
-const THEMES: Record<string, { accent: string; rgb: string }> = {
-  weekend_warrior: { accent: "#fb923c", rgb: "251,146,60" },
-  night_architect: { accent: "#a78bfa", rgb: "167,139,250" },
-  sprint_builder: { accent: "#facc15", rgb: "250,204,21" },
-  silent_architect: { accent: "#22d3ee", rgb: "34,211,238" },
-  consistency_monk: { accent: "#34d399", rgb: "52,211,153" },
-};
-const DEFAULT_THEME = { accent: PINK, rgb: "244,114,182" };
-
 interface CardProps {
   stats: WrappedStats;
   helpers: StoryHelpers;
   avatarUrl: string | null;
-  /** GitHub display name, shown above the @handle when it differs. */
+  /** GitHub display name, shown with the @handle when it differs. */
   displayName?: string | null;
   format: Format;
 }
 
-function Tile({
-  label,
-  value,
-  color,
-  compact,
-}: {
-  label: string;
-  value: string;
-  color: string;
-  compact?: boolean;
-}) {
-  return (
-    <div
-      className={`relative min-w-0 border-2 border-white/15 bg-white/[0.05] ${
-        compact ? "px-2 pb-1.5 pt-2.5" : "px-2.5 pb-1.5 pt-2.5"
-      }`}
-    >
-      <span
-        className="absolute inset-x-0 top-0 h-1"
-        style={{ background: color }}
-      />
-      <p
-        className={`truncate font-pixel uppercase tracking-[0.12em] text-white/60 ${
-          compact ? "text-[7px]" : "text-[8px]"
-        }`}
-      >
-        {label}
-      </p>
-      <p
-        className="mt-1 truncate font-pixel leading-tight text-white"
-        // Long values (TypeScript, a repo name) step down instead of cutting off.
-        style={{
-          fontSize: compact
-            ? value.length > 9
-              ? 10
-              : value.length > 7
-                ? 12
-                : 14
-            : value.length > 13
-              ? 13
-              : 16,
-        }}
-      >
-        {value}
-      </p>
-    </div>
-  );
-}
-
-/** The card itself, drawn at its real size and exported with html-to-image. */
+/**
+ * The card itself, drawn at its real size and exported with html-to-image:
+ * the year in huge figures on the colour of the player's class, so two
+ * people's cards look different at a glance.
+ */
 const ShareCard = forwardRef<HTMLDivElement, CardProps>(function ShareCard(
   { stats, helpers, avatarUrl, displayName, format },
   ref
@@ -145,7 +81,7 @@ const ShareCard = forwardRef<HTMLDivElement, CardProps>(function ShareCard(
   const [avatarFailed, setAvatarFailed] = useState(false);
   const size = SIZES[format];
   const story = format === "story";
-  const theme = THEMES[stats.personality?.id ?? ""] ?? DEFAULT_THEME;
+  const color = personaColor(stats.personality?.id);
   const name =
     displayName?.trim() &&
     displayName.trim().toLowerCase() !== stats.username.toLowerCase()
@@ -159,269 +95,133 @@ const ShareCard = forwardRef<HTMLDivElement, CardProps>(function ShareCard(
     ? (repoName.split("/").pop() ?? repoName)
     : repoName;
 
-  const tiles = [
-    {
-      label: c("commits"),
-      value: formatNumber(stats.totalCommits),
-      color: GOLD,
-    },
+  const numbers = [
     {
       label: c("streak"),
       value: c("daysUnit", { days: formatNumber(stats.longestStreak) }),
-      color: "#fb923c",
+      color: "#ff7a2b",
     },
     {
       label: c("days"),
       value: formatNumber(stats.activeDays),
-      color: "#34d399",
+      color: "#2fdc6c",
     },
-    { label: c("prs"), value: formatNumber(stats.prsMerged), color: "#c77dff" },
-    {
-      label: c("topLanguage"),
-      value: topLanguage ?? "—",
-      color: topLanguage ? languageColor(topLanguage) : "#6ba8ff",
-    },
+    { label: c("prs"), value: formatNumber(stats.prsMerged), color: "#c98bff" },
+  ];
+  const facts = [
+    ...(topLanguage ? [{ label: c("topLanguage"), value: topLanguage }] : []),
     {
       label: c("peakHour"),
       value: helpers.formatPeakHour(stats.peakCodingHour),
-      color: "#22d3ee",
     },
-  ];
-  const highlights = [
     ...(monthIndex >= 0 && stats.mostProductiveMonth.commits > 0
-      ? [
-          {
-            label: c("bestMonth"),
-            value: helpers.formatMonth(monthIndex),
-            color: PINK,
-          },
-        ]
+      ? [{ label: c("bestMonth"), value: helpers.formatMonth(monthIndex) }]
       : []),
     ...(repoShort && !rawRepo.startsWith("No ")
-      ? [{ label: c("topRepo"), value: repoShort, color: "#6ba8ff" }]
+      ? [{ label: c("topRepo"), value: repoShort }]
       : []),
   ];
-
-  const avatarSize = story ? 54 : 46;
-  const avatar =
-    avatarUrl && !avatarFailed ? (
-      // eslint-disable-next-line @next/next/no-img-element -- exported to PNG, must be a plain same-origin <img>
-      <img
-        src={avatarUrl}
-        alt=""
-        width={avatarSize}
-        height={avatarSize}
-        crossOrigin="anonymous"
-        onError={() => setAvatarFailed(true)}
-        className="shrink-0 border-2 border-white object-cover shadow-[3px_3px_0_0_#000]"
-        style={{ width: avatarSize, height: avatarSize }}
-      />
-    ) : (
-      <span
-        className="grid shrink-0 place-items-center border-2 border-white bg-[#6ba8ff] shadow-[3px_3px_0_0_#000]"
-        style={{ width: avatarSize, height: avatarSize }}
-      >
-        <PixelSprite frame="idle" scale={story ? 3 : 2} />
-      </span>
-    );
-
-  // GitHub logins run to 39 characters; shrink instead of cutting them off.
-  const handleLength = stats.username.length + 1;
-  const handleSize = (base: number) =>
-    handleLength <= 11 ? base : handleLength <= 17 ? base - 6 : base - 9;
   const languageMix = stats.topLanguages.slice(0, 4);
-  // 53 week columns fill the box: cell plus a 1px gap each.
-  const gridWidth = size.width - (story ? 44 : 36) - 20;
-  const cell = Math.max(3, Math.floor((gridWidth / 53 - 1) * 10) / 10);
-
-  const header = (
-    <div className="flex items-center justify-between gap-2">
-      <span className="font-pixel text-[11px] uppercase tracking-[0.16em] text-white">
-        <span className="text-[#6ba8ff]">▲</span> DevTrack
-      </span>
-      <span className="bg-[#f2c14e] px-2 py-1 font-pixel text-[9px] uppercase tracking-[0.12em] text-[#05070f] shadow-[2px_2px_0_0_#000]">
-        {c("title")} {stats.year}
-      </span>
-    </div>
-  );
-
-  const persona = helpers.persona && (
-    <div
-      className={`border-2 border-black text-[#05070f] shadow-[4px_4px_0_0_#000] ${
-        story ? "px-3 py-2" : "px-2 py-1"
-      }`}
-      style={{ background: theme.accent }}
-    >
-      {story && (
-        <p className="font-pixel text-[8px] uppercase tracking-[0.18em]">
-          {t("stories.slides.persona.eyebrow")}
-        </p>
-      )}
-      <p
-        className={`font-pixel uppercase leading-tight ${
-          story ? "mt-1 text-[17px]" : "text-[10px]"
-        }`}
-      >
-        {stats.personality.icon} {helpers.persona.name}
-      </p>
-      {story && helpers.persona.description && (
-        <p className="mt-1 text-[10px] font-semibold leading-tight text-[#05070f]/80">
-          {helpers.persona.description}
-        </p>
-      )}
-    </div>
-  );
-
-  const grid = stats.dailyLevels && (
-    <div className="flex justify-center border-2 border-white/15 bg-black/30 p-2">
-      <ContributionGrid
-        levels={stats.dailyLevels}
-        year={stats.year}
-        color={theme.accent}
-        animate={false}
-        cell={cell}
-      />
-    </div>
-  );
-
-  const footer = (
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex items-center gap-2">
-        <PixelSprite frame="jump" scale={2} />
-        <span className="font-pixel text-[9px] uppercase tracking-[0.14em] text-white/75">
-          {c("footer")}
-        </span>
-      </div>
-      <span className="border-2 border-black bg-white px-2 py-1 font-pixel text-[8px] uppercase tracking-[0.12em] text-[#05070f] shadow-[2px_2px_0_0_#000]">
-        {c("cta")}
-      </span>
-    </div>
-  );
+  // 53 week columns fill the width: cell plus a 1px gap each.
+  const cell = Math.floor(((size.width - 40) / 54 - 1) * 10) / 10;
 
   return (
     <div
       ref={ref}
-      className="relative overflow-hidden text-white"
-      style={{
-        width: size.width,
-        height: size.height,
-        background: INK,
-      }}
+      className="wr-card"
+      data-format={format}
+      style={
+        {
+          width: size.width,
+          height: size.height,
+          "--class": color,
+        } as CSSProperties
+      }
     >
-      {/* Glow, dots and a frame, behind everything. */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background: `radial-gradient(120% 55% at 100% 0%, rgba(${theme.rgb},0.26), transparent 60%), radial-gradient(90% 45% at 0% 100%, rgba(107,168,255,0.16), transparent 60%)`,
-        }}
-      />
-      {/* The class icon, huge and faint, behind the header. */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute select-none leading-none opacity-[0.12]"
-        style={{
-          right: story ? -26 : -18,
-          top: story ? 36 : 20,
-          fontSize: story ? 170 : 120,
-          transform: "rotate(-12deg)",
-        }}
-      >
-        {stats.personality?.icon}
-      </span>
-      <span
-        aria-hidden="true"
-        className="wrapped-dots pointer-events-none absolute inset-0 opacity-60"
-        style={{ "--story-fg": "#ffffff" } as CSSProperties}
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-[6px] border"
-        style={{ borderColor: `rgba(${theme.rgb},0.35)` }}
-      />
+      <div className="wr-card-top">
+        <div className="wr-card-who">
+          {avatarUrl && !avatarFailed ? (
+            // eslint-disable-next-line @next/next/no-img-element -- exported to PNG, must be a plain same-origin <img>
+            <img
+              src={avatarUrl}
+              alt=""
+              crossOrigin="anonymous"
+              onError={() => setAvatarFailed(true)}
+            />
+          ) : (
+            <span className="wr-card-bit">
+              <PixelSprite frame="idle" scale={2} />
+            </span>
+          )}
+          <p>
+            <b
+              style={{
+                fontSize: (name ?? stats.username).length > 15 ? 19 : 25,
+              }}
+            >
+              {name ?? `@${stats.username}`}
+            </b>
+            <span>{name ? `@${stats.username}` : c("title")}</span>
+          </p>
+        </div>
+        <p className="wr-card-year">{stats.year}</p>
+      </div>
 
-      <div
-        className="relative flex h-full flex-col"
-        style={{ padding: story ? 20 : 18, gap: story ? 8 : 9 }}
-      >
-        {header}
-        <div className="flex items-center gap-3">
-          {avatar}
-          <div className="min-w-0 flex-1">
-            {name ? (
-              <>
-                <p
-                  className="line-clamp-2 font-display font-extrabold leading-tight"
-                  style={{
-                    fontSize:
-                      name.length <= 14 ? (story ? 22 : 18) : story ? 18 : 15,
-                  }}
-                >
-                  {name}
-                </p>
-                <p
-                  className="mt-0.5 truncate font-pixel text-[10px] tracking-[0.06em]"
-                  style={{ color: theme.accent }}
-                >
-                  @{stats.username}
-                </p>
-              </>
-            ) : (
-              <p
-                className="break-all font-display font-extrabold leading-tight"
-                style={{ fontSize: handleSize(story ? 24 : 19) }}
-              >
-                @{stats.username}
-              </p>
-            )}
-            {story ? (
-              !name && (
-                <p className="mt-0.5 font-pixel text-[9px] uppercase tracking-[0.16em] text-white/60">
-                  {c("title")} · {stats.year}
-                </p>
-              )
-            ) : (
-              <div className="mt-1 flex">{persona}</div>
-            )}
-          </div>
-        </div>
-        {story && persona}
-        <div className={`grid gap-2 ${story ? "grid-cols-2" : "grid-cols-3"}`}>
-          {tiles.map((tile) => (
-            <Tile key={tile.label} {...tile} compact={!story} />
-          ))}
-          {story &&
-            highlights.map((tile) => <Tile key={tile.label} {...tile} />)}
-        </div>
-        {grid}
-        {story && languageMix.length > 0 && (
-          <div>
-            <div className="flex h-3 w-full border-2 border-white/15">
-              {languageMix.map((language) => (
-                <span
-                  key={language.name}
-                  className="h-full"
-                  style={{
-                    width: `${language.percentage}%`,
-                    background: languageColor(language.name),
-                  }}
-                />
-              ))}
-            </div>
-            <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5 font-pixel text-[8px] uppercase tracking-[0.1em] text-white/75">
-              {languageMix.map((language) => (
-                <li key={language.name} className="flex items-center gap-1.5">
-                  <span
-                    className="h-2 w-2"
-                    style={{ background: languageColor(language.name) }}
-                  />
-                  {language.name} {formatNumber(language.percentage)}%
-                </li>
-              ))}
-            </ul>
+      <div className="wr-card-body">
+        {helpers.persona && (
+          <div className="wr-card-class">
+            <b>
+              {stats.personality.icon} {helpers.persona.name}
+            </b>
+            {story && <span>{helpers.persona.description}</span>}
           </div>
         )}
-        <div className="mt-auto">{footer}</div>
+        <ul className="wr-card-numbers">
+          <li>
+            <b>{formatNumber(stats.totalCommits)}</b>
+            {c("commits")}
+          </li>
+          {numbers.map((item) => (
+            <li key={item.label}>
+              <b style={{ color: item.color }}>{item.value}</b>
+              {item.label}
+            </li>
+          ))}
+        </ul>
+        {stats.dailyLevels && (
+          <ContributionGrid
+            levels={stats.dailyLevels}
+            year={stats.year}
+            color={color}
+            cell={cell}
+          />
+        )}
+        <dl className="wr-card-facts">
+          {/* The square has room for two. */}
+          {(story ? facts : facts.slice(0, 2)).map((fact) => (
+            <div key={fact.label}>
+              <dt>{fact.label}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+        {story && languageMix.length > 0 && (
+          <div className="wr-card-mix">
+            {languageMix.map((language) => (
+              <span
+                key={language.name}
+                style={{
+                  width: `${language.percentage}%`,
+                  background: languageColor(language.name),
+                }}
+              />
+            ))}
+          </div>
+        )}
+        <p className="wr-card-foot">
+          <PixelSprite frame="jump" scale={2} />
+          <b>{c("footer")}</b>
+        </p>
       </div>
     </div>
   );
@@ -502,26 +302,26 @@ const PLATFORMS: Array<{
   {
     id: "instagram",
     label: "Instagram",
-    color: "#d6249f",
+    color: "#f0439f",
     icon: <InstagramIcon size={26} />,
   },
   {
     id: "whatsapp",
     label: "WhatsApp",
     color: "#25d366",
-    icon: <WhatsAppIcon size={26} className="text-[#25d366]" />,
+    icon: <WhatsAppIcon size={26} />,
   },
   {
     id: "x",
     label: "X",
     color: "#ffffff",
-    icon: <XIcon size={22} className="text-white" />,
+    icon: <XIcon size={22} />,
   },
   {
     id: "linkedin",
     label: "LinkedIn",
-    color: "#0a66c2",
-    icon: <LinkedInIcon size={24} className="text-[#0a66c2]" />,
+    color: "#3f9bff",
+    icon: <LinkedInIcon size={24} />,
   },
 ];
 
@@ -533,7 +333,9 @@ export default function WrappedShareCard({
   captions,
   onReplay,
   displayName,
+  title,
 }: {
+  title: string;
   stats: WrappedStats;
   helpers: StoryHelpers;
   avatarUrl: string | null;
@@ -569,17 +371,13 @@ export default function WrappedShareCard({
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  // Leaves room for the gold offset shadow. Before the first measure (or
-  // where layout isn't measured), fall back to a small preview.
+  // Before the first measure (or where layout isn't measured), fall back to a
+  // small preview.
   const scale =
     box.width > 0 && box.height > 0
       ? Math.max(
           0,
-          Math.min(
-            (box.width - 12) / size.width,
-            (box.height - 12) / size.height,
-            1.3
-          )
+          Math.min(box.width / size.width, box.height / size.height, 1.25)
         )
       : 0.5;
 
@@ -759,99 +557,36 @@ export default function WrappedShareCard({
         : sh(notice.key);
 
   return (
-    <div className="relative flex min-h-0 w-full flex-1 flex-col items-center gap-3">
-      <div
-        role="radiogroup"
-        aria-label={sh("formatAria")}
-        className="flex shrink-0 gap-1 border-2 border-white/20 bg-black/40 p-1"
-      >
-        {(["story", "post"] as const).map((option) => {
-          const Icon = option === "story" ? Smartphone : Square;
-          return (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={format === option}
-              onClick={() => setFormat(option)}
-              className={`flex min-h-8 items-center gap-2 px-3 font-pixel [@media(max-height:720px)]:min-h-7 text-[10px] uppercase tracking-[0.14em] transition-colors ${
-                format === option
-                  ? "bg-[#f2c14e] text-[#05070f]"
-                  : "text-white/65 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <Icon size={13} strokeWidth={2.5} aria-hidden="true" />
-              {sh(option)}
-              <span
-                className={`font-sans text-[10px] normal-case tracking-normal ${
-                  format === option ? "text-[#05070f]/70" : "text-white/40"
-                }`}
-              >
-                {option === "story" ? "9:16" : "1:1"}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div
-        ref={boxRef}
-        className="relative flex min-h-0 w-full flex-1 items-center justify-center"
-      >
-        <Burst />
+    <div className="wr-final">
+      <div ref={boxRef} className="wr-preview">
         {scale > 0 && (
-          <div key={format} className="story-flip">
+          <div
+            key={format}
+            className="wr-pop wr-preview-card"
+            style={{ width: size.width * scale, height: size.height * scale }}
+          >
             <div
-              className="share-float relative overflow-hidden border-2 border-black shadow-[6px_6px_0_0_#f2c14e]"
-              style={{
-                width: size.width * scale,
-                height: size.height * scale,
-              }}
+              style={{ transform: `scale(${scale})`, transformOrigin: "0 0" }}
+              role="img"
+              aria-label={t("stories.card.imageAlt", {
+                year: String(stats.year),
+                username: stats.username,
+              })}
             >
-              <div
-                className="absolute left-0 top-0 origin-top-left"
-                style={{ transform: `scale(${scale})` }}
-                role="img"
-                aria-label={t("stories.card.imageAlt", {
-                  year: String(stats.year),
-                  username: stats.username,
-                })}
-              >
-                <ShareCard
-                  stats={stats}
-                  helpers={helpers}
-                  avatarUrl={avatarUrl}
-                  displayName={displayName}
-                  format={format}
-                />
-              </div>
-              <span
-                aria-hidden="true"
-                className="share-shine pointer-events-none absolute inset-0"
+              <ShareCard
+                stats={stats}
+                helpers={helpers}
+                avatarUrl={avatarUrl}
+                displayName={displayName}
+                format={format}
               />
             </div>
           </div>
         )}
-        <p
-          aria-live="polite"
-          className={`pointer-events-none absolute inset-x-2 bottom-0 z-10 mx-auto max-w-sm border-2 px-3 py-2 text-center text-[12px] leading-snug shadow-[3px_3px_0_0_#000] transition-opacity ${
-            message ? "opacity-100" : "opacity-0"
-          } ${
-            notice?.key === "failed"
-              ? "border-rose-300 bg-[#2a0d14] text-rose-100"
-              : "border-emerald-300 bg-[#04170f] text-emerald-100"
-          }`}
-        >
-          {message}
-        </p>
       </div>
 
       {/* Full-size copies the PNGs are drawn from. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed top-0"
-        style={{ left: -10000 }}
-      >
+      <div aria-hidden="true" className="wr-offscreen">
         <ShareCard
           ref={storyRef}
           stats={stats}
@@ -870,137 +605,97 @@ export default function WrappedShareCard({
         />
       </div>
 
-      <div className="grid w-full max-w-sm shrink-0 grid-cols-4 gap-2.5">
-        {PLATFORMS.map((platform) => (
-          <button
-            key={platform.id}
-            type="button"
-            onClick={() => shareTo(platform.id)}
-            disabled={busy}
-            aria-label={`${platform.label}: ${sh(`hint.${platform.id}`)}`}
-            className="share-btn group flex min-w-0 flex-col items-center text-center outline-none disabled:opacity-60"
-          >
-            <span className="share-tile relative grid h-[52px] w-full [@media(max-height:720px)]:h-11 place-items-center overflow-hidden border-2 border-white/15 bg-black shadow-[4px_4px_0_0_#000] group-hover:border-white/50 group-focus-visible:border-[#f2c14e]">
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-[3px]"
-                style={{ background: platform.color }}
-              />
+      <div className="wr-share">
+        <h2 className="wr-title wr-in">{title}</h2>
+        <div
+          role="radiogroup"
+          aria-label={sh("formatAria")}
+          className="wr-formats"
+        >
+          {(["story", "post"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={format === option}
+              onClick={() => setFormat(option)}
+              className="nd-line"
+            >
+              {sh(option)}
+              <span>{option === "story" ? "9:16" : "1:1"}</span>
+            </button>
+          ))}
+        </div>
+        <div className="wr-places">
+          {PLATFORMS.map((platform) => (
+            <button
+              key={platform.id}
+              type="button"
+              onClick={() => shareTo(platform.id)}
+              disabled={busy}
+              aria-label={`${platform.label}: ${sh(`hint.${platform.id}`)}`}
+              className="nd-line"
+              style={{ "--line": platform.color } as CSSProperties}
+            >
               {platform.icon}
-            </span>
-            <span className="mt-2 block font-pixel text-[8px] uppercase leading-none tracking-[0.06em] text-white">
-              {platform.label}
-            </span>
-            <span className="mt-1 block text-[10px] leading-tight text-white/45 [@media(max-height:720px)]:hidden">
-              {sh(`hint.${platform.id}`)}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="grid w-full max-w-sm shrink-0 grid-cols-[1fr_1fr_1fr_auto] gap-2">
-        <ActionButton
-          onClick={download}
-          disabled={busy}
-          tone="light"
-          icon={<Download size={14} strokeWidth={2.5} aria-hidden="true" />}
-          label={busy ? sh("preparing") : sh("download")}
-        />
-        <ActionButton
-          onClick={copyLink}
-          tone={notice?.key === "copied" ? "done" : "dark"}
-          icon={
-            notice?.key === "copied" ? (
-              <Check size={14} strokeWidth={3} aria-hidden="true" />
-            ) : (
-              <Link2 size={14} strokeWidth={2.5} aria-hidden="true" />
-            )
-          }
-          label={notice?.key === "copied" ? sh("copied") : sh("copyLink")}
-        />
-        <ActionButton
-          onClick={more}
-          disabled={busy}
-          tone="gold"
-          icon={<Share2 size={14} strokeWidth={2.5} aria-hidden="true" />}
-          label={sh("more")}
-        />
-        {onReplay && (
+              <b>{platform.label}</b>
+              <span>{sh(`hint.${platform.id}`)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="wr-actions">
           <button
             type="button"
-            onClick={onReplay}
-            aria-label={sh("replay")}
-            title={sh("replay")}
-            className="grid min-h-10 w-10 place-items-center border-2 border-white/25 text-white/70 shadow-[3px_3px_0_0_#000] transition-transform hover:border-white hover:text-white active:translate-x-[3px] active:translate-y-[3px] active:shadow-none"
+            onClick={download}
+            disabled={busy}
+            className="nd-btn"
           >
-            <RotateCcw size={15} strokeWidth={2.5} aria-hidden="true" />
+            <Download aria-hidden="true" />
+            {busy ? sh("preparing") : sh("download")}
           </button>
-        )}
+          <button
+            type="button"
+            onClick={copyLink}
+            className="nd-btn nd-btn-alt"
+          >
+            {notice?.key === "copied" ? (
+              <Check aria-hidden="true" />
+            ) : (
+              <Link2 aria-hidden="true" />
+            )}
+            {notice?.key === "copied" ? sh("copied") : sh("copyLink")}
+          </button>
+          <button
+            type="button"
+            onClick={more}
+            disabled={busy}
+            className="nd-btn nd-btn-alt"
+            style={{ "--line": "var(--c-gold)" } as CSSProperties}
+          >
+            <Share2 aria-hidden="true" />
+            {sh("more")}
+          </button>
+          {onReplay && (
+            <button
+              type="button"
+              onClick={onReplay}
+              aria-label={sh("replay")}
+              title={sh("replay")}
+              className="nd-btn nd-btn-alt wr-replay"
+              style={{ "--line": "var(--c-purple)" } as CSSProperties}
+            >
+              <RotateCcw aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <p
+          aria-live="polite"
+          className="wr-notice"
+          data-error={notice?.key === "failed" || undefined}
+        >
+          {message}
+        </p>
       </div>
-    </div>
-  );
-}
-
-function ActionButton({
-  onClick,
-  disabled,
-  tone,
-  icon,
-  label,
-}: {
-  onClick: () => void;
-  disabled?: boolean;
-  tone: "light" | "dark" | "gold" | "done";
-  icon: ReactNode;
-  label: string;
-}) {
-  const tones = {
-    light: "border-white bg-white text-[#05070f] hover:bg-white/90",
-    dark: "border-white/30 bg-black/30 text-white hover:border-white",
-    gold: "border-[#f2c14e] bg-[#f2c14e] text-[#05070f] hover:brightness-110",
-    done: "border-emerald-400 bg-emerald-400 text-[#05070f]",
-  };
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`flex min-h-10 min-w-0 items-center justify-center gap-1.5 border-2 px-1.5 font-pixel text-[8px] uppercase tracking-[0.04em] shadow-[3px_3px_0_0_#000] transition-transform active:translate-x-[3px] active:translate-y-[3px] active:shadow-none disabled:opacity-60 ${tones[tone]}`}
-    >
-      {/* Narrow phones keep the words and drop the icon. */}
-      <span className="shrink-0 [@media(max-width:400px)]:hidden">{icon}</span>
-      <span className="truncate">{label}</span>
-    </button>
-  );
-}
-
-const BURST_COLORS = [GOLD, PINK, "#34d399", "#6ba8ff", "#fb923c"];
-
-/** Pixels that fly out from behind the card once, as it lands. */
-function Burst() {
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute left-1/2 top-1/2 z-0"
-    >
-      {Array.from({ length: 18 }, (_, index) => {
-        const angle = (index / 18) * Math.PI * 2;
-        const distance = 140 + (index % 3) * 36;
-        return (
-          <span
-            key={index}
-            className="share-burst absolute block h-2 w-2"
-            style={
-              {
-                background: BURST_COLORS[index % BURST_COLORS.length],
-                "--x": `${Math.round(Math.cos(angle) * distance)}px`,
-                "--y": `${Math.round(Math.sin(angle) * distance)}px`,
-                "--d": `${500 + (index % 4) * 60}ms`,
-              } as CSSProperties
-            }
-          />
-        );
-      })}
     </div>
   );
 }

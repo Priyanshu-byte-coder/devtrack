@@ -15,10 +15,10 @@ from PIL import Image
 
 OUT = Path(__file__).resolve().parent.parent / "public" / "cursors"
 
-OUTLINE = (11, 16, 32, 255)
+OUTLINE = (2, 2, 4, 255)  # --background
 HIGHLIGHT = (255, 255, 255, 255)
-FACE = (226, 235, 255, 255)
-SHADOW = (107, 168, 255, 255)  # --accent
+FACE = (241, 244, 255, 255)  # --foreground
+SHADOW = (47, 220, 108, 255)  # --accent
 DROP = (0, 0, 0, 90)
 
 SPRITES = {
