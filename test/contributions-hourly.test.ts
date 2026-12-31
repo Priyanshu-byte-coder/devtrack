@@ -83,7 +83,7 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
     const [login, since, token, options] =
       mocks.collectAuthorCommits.mock.calls[0];
     expect(login).toBe("alice");
-    expect(since).toMatch(/^\\d{4}-\\d{2}-\\d{2}$/);
+    expect(since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(new Date(since).toString()).not.toBe("Invalid Date");
     expect(token).toBe("gh-token");
     expect(options).toEqual({ fresh: false });
