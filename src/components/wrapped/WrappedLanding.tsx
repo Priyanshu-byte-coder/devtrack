@@ -108,7 +108,7 @@ export default function WrappedLanding({ year }: { year: number }) {
         </a>
       </section>
 
-      <p className="mt-12 text-lg text-[var(--muted-foreground)]">
+      <p className="mb-24 mt-12 text-lg text-[var(--muted-foreground)] md:mb-0">
         Want the year-round view? Your{" "}
         <Link href="/guides/github-streak" className="nd-link">
           GitHub streak
