@@ -2458,10 +2458,10 @@
   },
   "dashboardHomeWidgets": {
     "boardWelcome": {
-      "sectionAria": "Você está no placar",
+      "sectionAria": "Você está no classificação",
       "heading": "Novo desafiante",
-      "description": "Você está no placar público. Sua pontuação, nível, sequência e total de contribuições ficam visíveis para todos; nomes de repositórios privados e código nunca ficam.",
-      "seeBoard": "Ver o placar",
+      "description": "Você está no classificação público. Sua pontuação, nível, sequência e total de contribuições ficam visíveis para todos; nomes de repositórios privados e código nunca ficam.",
+      "seeBoard": "Ver o classificação",
       "hideMe": "Ocultar meu perfil",
       "hiding": "Ocultando…",
       "dismiss": "Dispensar",
