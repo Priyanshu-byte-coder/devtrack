@@ -7,6 +7,7 @@ vi.mock("three", async (importOriginal) => ({
   ...(await importOriginal<typeof import("three")>()),
   WebGLRenderer: class {
     domElement: HTMLCanvasElement;
+    debug = {};
     constructor({ canvas }: { canvas: HTMLCanvasElement }) {
       this.domElement = canvas;
     }
