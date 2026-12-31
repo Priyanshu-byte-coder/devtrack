@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import Widget from "@/components/dashboard/Widget";
+import { readUserItem, TODAY_GOAL_PREFIX } from "@/components/user-storage";
 
 const PROMPT_KEYS = [
   "building",
@@ -12,15 +14,27 @@ const PROMPT_KEYS = [
   "better",
 ] as const;
 
-const STORAGE_PREFIX = "devtrack_today_goal_";
 /** The longest goal /api/daily-focus accepts. */
 const MAX_GOAL_LENGTH = 280;
 
-function getTodayKey(date = new Date()): string {
+function getDateString(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
-  return `${STORAGE_PREFIX}${year}-${month}-${day}`;
+  return `${year}-${month}-${day}`;
+}
+
+function goalKey(userId: string, date: string): string {
+  return `${TODAY_GOAL_PREFIX}${userId}:${date}`;
+}
+
+/** Keeps the local copy in step; an empty goal removes it. */
+function cacheGoal(userId: string | undefined, date: string, goal: string) {
+  if (!userId) return;
+  try {
+    if (goal) window.localStorage.setItem(goalKey(userId, date), goal);
+    else window.localStorage.removeItem(goalKey(userId, date));
+  } catch (e) {}
 }
 
 function getDailyPromptIndex(date = new Date()): number {
@@ -43,7 +57,8 @@ function TodayFocusCard() {
   const [isEditing, setIsEditing] = useState(false);
   const [promptIndex, setPromptIndex] = useState(0);
   const prompt = prompts[promptIndex];
-  const [todayKey, setTodayKey] = useState("");
+  const [today, setToday] = useState("");
+  const userId = useSession().data?.githubId;
   const [isMounted, setIsMounted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
@@ -53,13 +68,19 @@ function TodayFocusCard() {
   useEffect(() => {
     let active = true;
     const now = new Date();
-    const nextKey = getTodayKey(now);
-    setTodayKey(nextKey);
+    const todayStr = getDateString(now);
+    setToday(todayStr);
     setPromptIndex(getDailyPromptIndex(now));
 
     let localGoal = "";
     try {
-      localGoal = window.localStorage.getItem(nextKey)?.trim() ?? "";
+      if (userId) {
+        localGoal =
+          readUserItem(
+            goalKey(userId, todayStr),
+            `${TODAY_GOAL_PREFIX}${todayStr}`
+          )?.trim() ?? "";
+      }
       setGoal(localGoal);
       setInputValue(localGoal);
       setIsEditing(localGoal.length === 0);
@@ -73,11 +94,6 @@ function TodayFocusCard() {
 
     async function fetchGoal() {
       try {
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, "0");
-        const day = String(now.getDate()).padStart(2, "0");
-        const todayStr = `${year}-${month}-${day}`;
-
         const res = await fetch(`/api/daily-focus?date=${todayStr}`);
         if (res.ok) {
           const data = await res.json();
@@ -86,9 +102,7 @@ function TodayFocusCard() {
             setGoal(data.goal);
             setInputValue(data.goal);
             setIsEditing(false);
-            try {
-              window.localStorage.setItem(nextKey, data.goal);
-            } catch (e) {}
+            cacheGoal(userId, todayStr, data.goal);
           }
         }
       } catch (err) {
@@ -100,28 +114,23 @@ function TodayFocusCard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [userId]);
 
   /** Puts back the goal the server still has after a failed save or clear. */
   function restoreGoal(previousGoal: string) {
     setGoal(previousGoal);
-    try {
-      if (previousGoal) window.localStorage.setItem(todayKey, previousGoal);
-      else window.localStorage.removeItem(todayKey);
-    } catch (e) {}
+    cacheGoal(userId, today, previousGoal);
   }
 
   async function handleSave() {
     const trimmedGoal = inputValue.trim();
-    if (!trimmedGoal || !todayKey) return;
+    if (!trimmedGoal || !today) return;
 
     const previousGoal = goal;
     hasLocalChange.current = true;
     setIsSaving(true);
     setError(null);
-    try {
-      window.localStorage.setItem(todayKey, trimmedGoal);
-    } catch (e) {}
+    cacheGoal(userId, today, trimmedGoal);
 
     setGoal(trimmedGoal);
     setInputValue(trimmedGoal);
@@ -129,11 +138,10 @@ function TodayFocusCard() {
 
     let saved = false;
     try {
-      const todayStr = todayKey.replace(STORAGE_PREFIX, "");
       const res = await fetch("/api/daily-focus", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goal_text: trimmedGoal, date: todayStr }),
+        body: JSON.stringify({ goal_text: trimmedGoal, date: today }),
       });
       saved = res.ok;
     } catch (err) {
@@ -152,15 +160,13 @@ function TodayFocusCard() {
   }
 
   async function handleClear() {
-    if (!todayKey) return;
+    if (!today) return;
 
     const previousGoal = goal;
     hasLocalChange.current = true;
     setIsClearing(true);
     setError(null);
-    try {
-      window.localStorage.removeItem(todayKey);
-    } catch (e) {}
+    cacheGoal(userId, today, "");
 
     setGoal("");
     setInputValue("");
@@ -168,8 +174,7 @@ function TodayFocusCard() {
 
     let cleared = false;
     try {
-      const todayStr = todayKey.replace(STORAGE_PREFIX, "");
-      const res = await fetch(`/api/daily-focus?date=${todayStr}`, {
+      const res = await fetch(`/api/daily-focus?date=${today}`, {
         method: "DELETE",
       });
       cleared = res.ok;
@@ -275,13 +280,13 @@ function TodayFocusCard() {
  * checked when the tab becomes visible again.
  */
 export default function TodayFocusHero() {
-  const [dayKey, setDayKey] = useState(() => getTodayKey());
+  const [dayKey, setDayKey] = useState(() => getDateString());
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
 
     function sync() {
-      setDayKey(getTodayKey());
+      setDayKey(getDateString());
       clearTimeout(timer);
       const now = new Date();
       const nextMidnight = new Date(

@@ -10,7 +10,7 @@ describe("GET /api/og/user", () => {
     const res = get("username=OctoCat&streak=9999&name=Someone");
     expect(res.status).toBe(308);
     expect(res.headers.get("location")).toBe("/u/octocat/opengraph-image");
-    expect(res.headers.get("netlify-vary")).toBe("query");
+    expect(res.headers.get("netlify-vary")).toBe("query=username");
   });
 
   it.each(["", "username=", "username=//evil.example", "username=../../x"])(

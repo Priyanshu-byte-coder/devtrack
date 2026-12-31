@@ -1,6 +1,7 @@
 "use client";
 
 import { signOut } from "next-auth/react";
+import { clearUserStorage } from "@/components/user-storage";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { serverMessage } from "@/i18n/server-message";
@@ -126,6 +127,7 @@ export default function PrivacySettings() {
         );
       }
 
+      clearUserStorage({ includeBookmarks: true });
       await signOut({ callbackUrl: "/" });
     } catch (err) {
       setMessage({
