@@ -1,9 +1,13 @@
 import { Suspense, type CSSProperties } from "react";
 import Link from "@/components/Link";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
+import type { Mood } from "./film/faces";
+import PixelFace from "./PixelFace";
 import type { LandingBoard } from "./types";
 
 const TOP = 5;
+/** How it feels up there, first to fifth. */
+const MOODS: Mood[] = ["joy", "smug", "happy", "open", "firm"];
 
 /** Other ways to win, each its own board. */
 const BOARDS = [
@@ -21,25 +25,19 @@ export function Leaders({ board }: { board: Promise<LandingBoard> }) {
     <section
       id="board"
       aria-labelledby="board-heading"
-      className="lp-board"
-      data-scene="trophy"
-      data-line="Someone in your city is one PR ahead of you."
+      className="lp-section lp-board"
     >
-      <div className="lp-pin">
-        <div className="lp-copy" data-copy>
-          <h2 id="board-heading">Own the board</h2>
-          <Suspense fallback={<HiScoreBoardSkeleton />}>
-            <LiveHiScoreBoard board={board} />
-          </Suspense>
-          <nav aria-label="More leaderboards" className="lp-chips">
-            {BOARDS.map((item) => (
-              <Link key={item.label} href={item.href} className="nd-line">
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      </div>
+      <h2 id="board-heading">Own the board</h2>
+      <Suspense fallback={<HiScoreBoardSkeleton />}>
+        <LiveHiScoreBoard board={board} />
+      </Suspense>
+      <nav aria-label="More leaderboards" className="lp-chips">
+        {BOARDS.map((item) => (
+          <Link key={item.label} href={item.href} className="nd-line">
+            {item.label}
+          </Link>
+        ))}
+      </nav>
     </section>
   );
 }
@@ -55,7 +53,7 @@ export function HiScoreBoardSkeleton() {
       <ol className="lp-scores" aria-label="Loading the top five">
         {Array.from({ length: TOP }, (_, i) => (
           <li key={i} className="lp-scores__row">
-            <span>{i + 1}</span>
+            <PixelFace color="var(--control-hover)" mood="shut" />
             <span>---</span>
             <span />
             <span>----</span>
@@ -107,24 +105,21 @@ export default function HiScoreBoard({
           {leaders.map((leader, i) => {
             const tier = TIER_STYLE[leader.tier];
             return (
-              <li key={leader.username}>
+              <li
+                key={leader.username}
+                style={{ ["--c" as string]: tier.accent }}
+              >
                 <Link
                   href={`/u/${leader.username.toLowerCase()}`}
                   className="lp-scores__row"
                 >
-                  <span>{i + 1}</span>
+                  <PixelFace color={tier.accent} mood={MOODS[i]} />
                   <span
                     style={{ "--len": leader.username.length } as CSSProperties}
                   >
                     {leader.username}
                   </span>
-                  <span
-                    style={{
-                      color: `oklch(from ${tier.accent} min(l, var(--text-l)) c h)`,
-                    }}
-                  >
-                    {tier.label}
-                  </span>
+                  <span>{tier.label}</span>
                   <span>{leader.scoreV2}</span>
                 </Link>
               </li>

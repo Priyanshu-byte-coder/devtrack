@@ -1,48 +1,40 @@
-import PixelSprite from "@/components/buddy/PixelSprite";
 import HeroSignInCta from "./HeroSignInCta";
 import HeroStage from "./ScoreAttack";
 import { REPO_URL } from "./types";
 
-const HEADLINE = ["Turn your", "GitHub into a", "high score"];
-
+/** Printed on the first pixel, which fills the screen (film/film.ts). */
 export default function Hero() {
   return (
-    <section
-      aria-labelledby="hero-heading"
-      className="lp-hero"
-      data-scene="dust"
-    >
-      <div className="lp-pin">
-        <div className="lp-copy" data-copy>
-          <HeroStage
-            heading={
-              <h1 id="hero-heading">
-                {HEADLINE.map((line, i) => (
-                  // The space keeps the words apart for screen readers.
-                  <span key={line} style={{ animationDelay: `${i * 0.13}s` }}>
-                    {line}{" "}
-                  </span>
-                ))}
-              </h1>
-            }
-            links={
-              <div className="lp-row">
-                <HeroSignInCta />
-                <a
-                  href={REPO_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="lp-plain"
-                >
-                  Star on GitHub
-                </a>
-              </div>
-            }
-          />
+    <HeroStage
+      heading={
+        <h1 id="hero-heading">
+          {/* The space keeps the words apart for screen readers. */}
+          <span>This is </span>
+          <span>one commit</span>
+        </h1>
+      }
+      links={
+        <div className="lp-pitch">
+          <p>
+            DevTrack turns the commits on your GitHub into streaks, a score and
+            duels with friends. Scroll to follow this one.
+          </p>
+          <div className="lp-row">
+            <HeroSignInCta />
+            <button type="button" data-play className="lp-plain">
+              Play the story
+            </button>
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="lp-plain"
+            >
+              Star on GitHub
+            </a>
+          </div>
         </div>
-        {/* Stands in for the 3D Bit when the stage is off. */}
-        <PixelSprite frame="idle" scale={18} className="lp-flat-bit" />
-      </div>
-    </section>
+      }
+    />
   );
 }

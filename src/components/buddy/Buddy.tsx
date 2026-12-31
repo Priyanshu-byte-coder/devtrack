@@ -322,7 +322,7 @@ export default function Buddy() {
     writeStorage("local", HIDDEN_KEY, null);
   };
 
-  // The landing page has its own, bigger Bit.
+  // The landing page has its own cast.
   if (!enabled || pathname === "/") return null;
 
   if (hidden) {

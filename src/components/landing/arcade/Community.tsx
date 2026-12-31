@@ -1,7 +1,7 @@
 import { Suspense } from "react";
+import PixelSprite from "@/components/buddy/PixelSprite";
 import Link from "@/components/Link";
 import { FAQ } from "@/content/faq";
-import HeroSignInCta from "./HeroSignInCta";
 import { REPO_URL, type RepoStats } from "./types";
 
 const GOOD_FIRST_ISSUES = `${REPO_URL}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22`;
@@ -13,35 +13,29 @@ export function CoOp({ stats }: { stats: Promise<RepoStats> }) {
     <section
       id="coop"
       aria-labelledby="coop-heading"
-      className="lp-coop"
-      data-scene="heart"
-      data-line="Someone fixed my left arm in a PR once."
+      className="lp-section lp-tape lp-coop"
     >
-      <div className="lp-pin">
-        <div className="lp-copy" data-copy>
-          <h2 id="coop-heading">Built by its players</h2>
-          <Suspense fallback={<RepoNumbers />}>
-            <LiveRepoNumbers stats={stats} />
-          </Suspense>
-          <div className="lp-row">
-            <a
-              href={GOOD_FIRST_ISSUES}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="nd-btn"
-            >
-              Good first issues
-            </a>
-            <a
-              href={`${REPO_URL}/blob/main/CONTRIBUTING.md`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="nd-btn nd-btn-alt"
-            >
-              Contributing guide
-            </a>
-          </div>
-        </div>
+      <h2 id="coop-heading">Built by its players</h2>
+      <Suspense fallback={<RepoNumbers />}>
+        <LiveRepoNumbers stats={stats} />
+      </Suspense>
+      <div className="lp-row">
+        <a
+          href={GOOD_FIRST_ISSUES}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="nd-btn"
+        >
+          Good first issues
+        </a>
+        <a
+          href={`${REPO_URL}/blob/main/CONTRIBUTING.md`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="nd-btn nd-btn-alt"
+        >
+          Contributing guide
+        </a>
       </div>
     </section>
   );
@@ -80,10 +74,10 @@ function RepoNumbers({ stats }: { stats?: RepoStats }) {
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
               <img
-                src={`${c.avatar_url}${c.avatar_url.includes("?") ? "&" : "?"}s=96`}
+                src={`${c.avatar_url}${c.avatar_url.includes("?") ? "&" : "?"}s=112`}
                 alt={c.login}
-                width={48}
-                height={48}
+                width={56}
+                height={56}
                 loading="lazy"
               />
             </a>
@@ -106,30 +100,30 @@ export function Faq() {
     <section
       id="faq"
       aria-labelledby="faq-heading"
-      className="lp-faq"
-      data-scene="question"
+      className="lp-section lp-faq"
     >
-      <div className="lp-pin">
-        <div className="lp-copy" data-copy>
-          <h2 id="faq-heading">Ask Bit</h2>
-          <div>
-            {FAQ.map((item, i) => (
-              <details key={item.q} name="faq" open={i === 0}>
-                <summary>
-                  <h3>{item.q}</h3>
-                </summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
-          </div>
-          <nav aria-label="Guides" className="lp-chips">
-            {GUIDES.map((guide) => (
-              <Link key={guide.href} href={guide.href} className="nd-line">
-                {guide.label}
-              </Link>
-            ))}
-          </nav>
+      <div className="lp-faq__bit">
+        <h2 id="faq-heading">Ask Bit</h2>
+        <PixelSprite frame="talk" scale={16} />
+      </div>
+      <div>
+        <div>
+          {FAQ.map((item, i) => (
+            <details key={item.q} name="faq" open={i === 0}>
+              <summary>
+                <h3>{item.q}</h3>
+              </summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
         </div>
+        <nav aria-label="Guides" className="lp-chips">
+          {GUIDES.map((guide) => (
+            <Link key={guide.href} href={guide.href} className="nd-line">
+              {guide.label}
+            </Link>
+          ))}
+        </nav>
       </div>
     </section>
   );
@@ -145,27 +139,4 @@ export function faqJsonLd() {
       acceptedAnswer: { "@type": "Answer", text: item.a },
     })),
   };
-}
-
-export function Continue() {
-  return (
-    <section
-      id="play"
-      aria-labelledby="continue-heading"
-      className="lp-continue"
-      data-scene="orbit"
-    >
-      <div className="lp-pin">
-        <div className="lp-copy" data-copy>
-          <h2 id="continue-heading">Continue?</h2>
-          <div className="lp-row">
-            <HeroSignInCta />
-            <a href="#main-content" className="nd-btn nd-btn-alt">
-              Look someone up
-            </a>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
 }

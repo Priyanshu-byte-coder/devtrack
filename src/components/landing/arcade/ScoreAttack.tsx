@@ -35,7 +35,7 @@ export default function HeroStage({
     }
     setError(null);
     setOpening(login);
-    // Bit hops while the profile loads.
+    // The first pixel cheers while the profile loads.
     window.dispatchEvent(new Event(SCORE_EVENT));
     router.push(`/u/${login.toLowerCase()}`);
   }

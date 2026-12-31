@@ -144,7 +144,7 @@ DevTrack uses the Next.js App Router under `src/app`.
 
 | Area                | Files                                                                                  | Purpose                                                        |
 | ------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Landing             | `src/app/page.tsx`, `src/components/landing/arcade/*`                                  | 3D arcade landing: score lookup, tiers, duel, leaderboard, FAQ |
+| Landing             | `src/app/page.tsx`, `src/components/landing/arcade/*`                                  | Scroll-driven pixel film, score lookup, duel, leaderboard, FAQ |
 | Auth                | `src/app/auth/signin/page.tsx`, `src/app/auth/layout.tsx`                              | GitHub sign-in UI                                              |
 | Dashboard           | `src/app/dashboard/page.tsx`, `src/app/dashboard/layout.tsx`                           | Signed-in HQ                                                   |
 | Dashboard pages     | `src/app/dashboard/{activity,pull-requests,repositories,goals}/page.tsx`               | Activity, pull requests, repositories, goals                   |
@@ -333,7 +333,7 @@ Components in `src/components/` are organized by feature:
 | `src/components/personality/`         | `PersonalityReport`                                                                                                                                                      |
 | `src/components/repo-health/`         | `RepoHealthCard`, `RepoHealthGauge`, `RepoHealthRadar`, `RepoHealthInsights`, `RepoHealthExplorer`                                                                       |
 | `src/components/repo-analytics/`      | `RepoAnalyticsExplorer`, `RepoAnalyticsSheet`, `RepoCard`, `RepoCarousel`, `ContributorStats`                                                                            |
-| `src/components/landing/arcade/`      | `ArcadeLanding` (sections), `LandingStage` and `stage/` (three.js scene behind them), `Hero`, `ScoreAttack`, `Gameplay`, `HiScoreBoard`, `Flex` (power-ups), `Community` |
+| `src/components/landing/arcade/`      | `ArcadeLanding` (sections), `Film` and `film/` (the scroll-driven story), `Reel` (page chapters), `Hero`, `ScoreAttack`, `HiScoreBoard`, `Flex` (power-ups), `Community` |
 | `src/components/webhook/`             | `WebhookManager`                                                                                                                                                         |
 | `src/components/ui/`                  | Primitives: `button`, `card`, `badge`, `progress`, `select`, `tabs`, `skeleton`, `textarea`, `copy-feedback`                                                             |
 | `src/components/*.tsx`                | Shared widget components used on the dashboard and public profile                                                                                                        |

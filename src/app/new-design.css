@@ -303,68 +303,75 @@ html[data-theme="light"] .nd :is(.nd-btn, .nd-line, .nd-btn-alt):focus-visible {
   padding-inline: clamp(18px, 5vw, 84px);
 }
 
-/* The page keeps score: the stage counts it up as you scroll the landing. */
-.nd-score {
-  --c: #d9955c;
-  position: relative;
-  display: none;
-  grid-template-columns: auto auto;
-  align-items: baseline;
-  column-gap: 10px;
+/* The landing's film starts right under the header, edge to edge. */
+.nd .site-navbar[data-over]::before {
+  inset: 0;
+  background: var(--background);
+}
+
+/* The landing's chapters (Reel.tsx): one pixel each, awake while you're in it. */
+.nd-reel {
+  display: flex;
   margin-right: auto;
-  color: oklch(from var(--c) min(l, var(--text-l)) c h);
-  font: 400 34px / 1 var(--font-game);
-  text-transform: uppercase;
 }
 
-html.stage-on .nd-score {
+.nd-reel button {
+  position: relative;
   display: grid;
+  place-items: center;
+  width: 30px;
+  height: 44px;
 }
 
-.nd-score [data-value] {
-  min-width: 2.1em;
-  color: var(--foreground);
+.nd-reel i {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  background: var(--border);
+  transition: scale 0.25s;
 }
 
-.nd-score [data-name] {
-  min-width: 4.2em;
-  font-size: 24px;
+.nd-reel .is-past i {
+  background: color-mix(in srgb, var(--c) 62%, var(--background));
 }
 
-.nd-score::after,
-.nd-score [data-bar] {
+.nd-reel [aria-current] i {
+  background: var(--c);
+  scale: 1.6;
+}
+
+.nd-reel [aria-current] i::before,
+.nd-reel [aria-current] i::after {
   content: "";
   position: absolute;
-  inset: auto 0 -11px;
-  height: 5px;
-  background: var(--border);
+  top: 5px;
+  left: 4px;
+  width: 2px;
+  height: 4px;
+  background: #0a0f22;
 }
 
-.nd-score [data-bar] {
-  z-index: 1;
-  background: var(--c);
-  transform: scaleX(0);
-  transform-origin: 0 0;
+.nd-reel [aria-current] i::after {
+  left: 8px;
 }
 
-.nd-score[data-tier="silver"] {
-  --c: #c3cede;
+.nd-reel span {
+  position: absolute;
+  top: 42px;
+  left: 50%;
+  padding: 3px 8px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  visibility: hidden;
+  translate: -50% 0;
 }
 
-.nd-score[data-tier="gold"] {
-  --c: #ffbe2e;
-}
-
-.nd-score[data-tier="platinum"] {
-  --c: #4fd1c5;
-}
-
-.nd-score[data-tier="diamond"] {
-  --c: #7aa2ff;
-}
-
-.nd-score[data-tier="legend"] {
-  --c: #c77dff;
+.nd-reel button:is(:hover, :focus-visible) span {
+  visibility: visible;
 }
 
 @media (max-width: 1100px) {
@@ -384,43 +391,26 @@ html.stage-on .nd-score {
   }
 }
 
-/* The tier's name goes first when the row gets tight: its colour stays. */
-@media (max-width: 400px), (min-width: 768px) and (max-width: 900px) {
-  .nd-score [data-name] {
-    display: none;
-  }
-}
-
-/* Logo, score, links and buttons all fit on an upright tablet. */
-@media (min-width: 768px) and (max-width: 900px) {
-  .nd .nd-nav-row {
-    gap: 14px;
-    padding-inline: 20px;
-  }
-
-  .nd .nd-nav-row nav a {
-    padding-inline: 7px;
-  }
-}
-
 @media (max-width: 767px) {
   .nd .nd-nav-row {
     height: 64px;
     gap: 16px;
   }
 
-  .nd-nav-menu {
+  .nd .nd-nav-menu {
     top: 64px;
   }
 
-  .nd .nd-nav-row .nd-title,
-  .nd-score {
+  .nd .nd-nav-row .nd-title {
     font-size: 27px;
   }
 
-  .nd-score [data-name] {
-    min-width: 3.9em;
-    font-size: 19px;
+  .nd-reel button {
+    width: 26px;
+  }
+
+  .nd-reel span {
+    display: none;
   }
 }
 
@@ -430,7 +420,13 @@ html.stage-on .nd-score {
   font: 400 25px / 1 var(--font-game);
 }
 
-/* ── Phone menu: each page is a strip of tape (StripMenu.tsx) ── */
+/* ── Menu: each page is a strip of tape (StripMenu.tsx) ── */
+@media (min-width: 768px) {
+  .nd .nd-nav-menu {
+    top: 78px;
+  }
+}
+
 .nd .nd-nav-menu .mobile-menu-panel {
   display: flex;
   flex-direction: column;
@@ -443,6 +439,8 @@ html.stage-on .nd-score {
 
 .nd-strips {
   padding: 26px 0 18px;
+  /* The strips run past both edges; focusing one must not scroll there. */
+  overflow-x: clip;
 }
 
 .nd-strips ul {
@@ -536,13 +534,82 @@ html.stage-on .nd-score {
   }
 }
 
+/* With room for it the strips fill the screen, and the one you point at grows. */
+@media (min-width: 768px) {
+  .nd-nav-menu .nd-strips {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    padding: 40px 0 26px;
+  }
+
+  .nd-nav-menu .nd-strips ul {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    margin-inline: -3vw;
+  }
+
+  .nd-nav-menu .nd-strips li {
+    flex: 1 1 0;
+    min-height: 0;
+    margin-inline: 0;
+    transition: flex-grow 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .nd-nav-menu .nd-strips li:has(:is(:hover, :focus-visible)) {
+    flex-grow: 1.8;
+  }
+
+  .nd-nav-menu .nd-strips a {
+    gap: 28px;
+    height: 100%;
+    padding-inline: calc(clamp(18px, 5vw, 84px) + 3vw);
+  }
+
+  .nd-nav-menu .nd-strips svg {
+    width: clamp(30px, 6vh, 60px);
+    height: auto;
+  }
+
+  .nd .nd-nav-menu .nd-strips b {
+    font-size: clamp(40px, min(8vw, 10.5vh), 116px);
+  }
+
+  .nd-nav-menu .nd-strips span {
+    font-size: 20px;
+  }
+
+  .nd-nav-menu .nd-strips-foot {
+    flex: none;
+    align-items: center;
+    padding: 0 clamp(18px, 5vw, 84px) 22px;
+  }
+
+  .nd-nav-menu .nd-strips-foot > div {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .nd-nav-menu .nd-strips-foot svg {
+    height: 84px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .nd-reel i,
+  .nd-nav-menu .nd-strips li {
+    transition: none;
+  }
+
   .nd-strips li {
     animation: none;
   }
 }
 
-/* ── Footer: covers the landing's fixed stage as it scrolls in ── */
+/* ── Footer ── */
 .nd .site-footer {
   z-index: 3;
   border-color: var(--border);

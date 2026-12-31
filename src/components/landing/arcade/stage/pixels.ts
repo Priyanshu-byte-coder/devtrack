@@ -1,17 +1,10 @@
 /**
- * Pixel art the landing page's 365 blocks build themselves into.
+ * Pixel art for the landing page's power-ups and the 3D scenes.
  * One character is one block; "." is empty. Letters pick a colour from the
  * palette next to the art, and "#" is the main colour.
  */
 export type Palette = Record<string, string>;
 
-export const GLYPHS: Record<string, string[]> = {
-  1: ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
-  V: ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
-  S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
-  "#": [".#.#.", ".#.#.", "#####", ".#.#.", "#####", ".#.#.", ".#.#."],
-  "?": [".###.", "#...#", "....#", "...#.", "..#..", ".....", "..#.."],
-};
 export const TROPHY: string[] = [
   "..#########..",
   "#############",
@@ -27,19 +20,6 @@ export const TROPHY: string[] = [
   "...bbbbbbb...",
   "...bbsssbb...",
   "..bbbbbbbbb..",
-];
-export const HEART: string[] = [
-  "..###...###..",
-  ".#####.#####.",
-  "##oo#########",
-  "##o##########",
-  "#############",
-  ".###########.",
-  "..#########..",
-  "...#######...",
-  "....#####....",
-  ".....###.....",
-  "......#......",
 ];
 /** One per feature, in the order the features are listed. */
 export const ICONS: Array<{ pal: Palette; px: string[] }> = [

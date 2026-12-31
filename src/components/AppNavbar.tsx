@@ -17,6 +17,7 @@ import {
 import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import Reel from "@/components/landing/arcade/Reel";
 import ThemeSwitch from "@/components/theme/ThemeSwitch";
 import StripMenu from "@/components/StripMenu";
 import { keepFocusInside } from "@/components/shell/keepFocusInside";
@@ -27,7 +28,7 @@ import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string };
 
-/** The phone menu's stages: big tiles, each with a one-line pitch. */
+/** The menu's stages: big tiles, each with a one-line pitch. */
 type Stage = {
   href: string;
   /** Key under navigation.mobileMenu.stages for the label and blurb. */
@@ -205,20 +206,14 @@ export default function AppNavbar() {
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- a 4 KB SVG */}
             <img src="/favicon.svg" alt="" width={32} height={32} />
-            DEVTRACK
+            {/* On a phone the landing's chapters need the room. */}
+            <span className={cn(isLanding && "max-sm:sr-only")}>DEVTRACK</span>
           </Link>
 
-          {/* Counted up by the landing's stage (stage.ts) as you scroll. */}
-          {isLanding && (
-            <div id="nd-score" className="nd-score" aria-hidden="true">
-              <span data-value="">0000</span>
-              <span data-name="">bronze</span>
-              <span data-bar="" />
-            </div>
-          )}
+          {isLanding && <Reel />}
 
           <nav
-            className="hidden items-center gap-1 md:flex"
+            className="hidden items-center gap-1 lg:flex"
             aria-label={t("main")}
           >
             {navItems.map((item) => {
@@ -243,17 +238,16 @@ export default function AppNavbar() {
             })}
           </nav>
 
-          <div className="hidden shrink-0 items-center gap-3 md:flex">
-            <ThemeSwitch />
+          <div className="hidden shrink-0 items-center md:flex">
             {primaryAction}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 md:hidden">
+          <div className="flex shrink-0 items-center gap-2">
             {/* The landing's first screen has its own, and so has the menu. */}
             {!isAuthenticated && !isLanding && !mobileOpen && (
               <Link
                 href={signIn}
-                className="nd-btn nd-btn-sm !px-2 !text-[22px] max-[359px]:!hidden"
+                className="nd-btn nd-btn-sm !px-2 !text-[22px] max-[359px]:!hidden md:!hidden"
               >
                 {t("signInShort")}
               </Link>
@@ -263,7 +257,7 @@ export default function AppNavbar() {
               ref={toggleRef}
               type="button"
               onClick={() => setMobileOpen((o) => !o)}
-              className="nd-line nd-menu-btn inline-flex items-center gap-2 uppercase transition-transform active:translate-y-0.5 focus-visible:outline-none md:hidden"
+              className="nd-line nd-menu-btn inline-flex items-center gap-2 uppercase transition-transform active:translate-y-0.5 focus-visible:outline-none"
               aria-expanded={mobileOpen}
               aria-controls="app-mobile-nav"
               aria-label={mobileOpen ? t("closeMenu") : t("openMenu")}
@@ -289,7 +283,7 @@ export default function AppNavbar() {
           role="dialog"
           aria-modal="true"
           aria-label={t("main")}
-          className="nd-nav-menu fixed inset-x-0 bottom-0 top-14 z-50 md:hidden"
+          className="nd-nav-menu fixed inset-x-0 bottom-0 top-14 z-50"
         >
           {/* Tapping outside the panel closes it. */}
           <button

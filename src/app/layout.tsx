@@ -194,7 +194,7 @@ export default async function RootLayout({
                   }
                 } catch (e) {}
 
-                // Whether pages get their 3D stage (LandingStage, PropStage).
+                // Whether pages get their 3D stage (PropStage).
                 // Decided here, before first paint, because the page is laid
                 // out differently without it.
                 if (

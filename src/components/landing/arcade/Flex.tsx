@@ -1,9 +1,12 @@
+import type { CSSProperties } from "react";
+import { frameToPaths } from "@/components/buddy/sprites";
 import Link from "@/components/Link";
 import { renderRankBadge } from "@/lib/gamification/rank-badge";
 import {
   renderCommitsBadge,
   renderStreakBadge,
 } from "@/lib/gamification/stat-badge";
+import { ICONS } from "./stage/pixels";
 
 // Sample data, rendered by the same code as the real badges.
 const SAMPLE_BADGES = [
@@ -54,29 +57,23 @@ export function FlexBadges() {
   return (
     <section
       aria-labelledby="flex-heading"
-      className="lp-flex"
-      data-scene="one"
-      data-line="Subtle? No. Effective? Yes."
+      className="lp-section lp-tape lp-flex"
     >
-      <div className="lp-pin">
-        <div className="lp-copy" data-copy>
-          <h2 id="flex-heading">Flex it in your README</h2>
-          <ul className="lp-badges" aria-label="Sample badges">
-            {BADGES.map((badge) => (
-              <li
-                key={badge.label}
-                // Our own SVG, built from fixed sample data.
-                dangerouslySetInnerHTML={{ __html: badge.svg }}
-              />
-            ))}
-          </ul>
-        </div>
-      </div>
+      <h2 id="flex-heading">Flex it in your README</h2>
+      <ul className="lp-badges" aria-label="Sample badges">
+        {BADGES.map((badge) => (
+          <li
+            key={badge.label}
+            // Our own SVG, built from fixed sample data.
+            dangerouslySetInnerHTML={{ __html: badge.svg }}
+          />
+        ))}
+      </ul>
     </section>
   );
 }
 
-/** In the order of the stage's icons (stage/pixels.ts). */
+/** In the order of their icons (stage/pixels.ts). */
 const POWER_UPS: Array<{ title: string; body: string; href?: string }> = [
   {
     title: "Activity & streaks",
@@ -118,42 +115,51 @@ const POWER_UPS: Array<{ title: string; body: string; href?: string }> = [
   },
 ];
 
+function Icon({ pal, px }: (typeof ICONS)[number]) {
+  return (
+    <svg
+      viewBox={`0 0 ${px[0].length} ${px.length}`}
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {frameToPaths(px, pal).map((path) => (
+        <path key={path.color} d={path.d} fill={path.color} />
+      ))}
+    </svg>
+  );
+}
+
 export function PowerUps() {
   return (
     <section
       id="features"
       aria-labelledby="features-heading"
-      className="lp-features"
-      data-scene="icons"
-      data-line="Nine power-ups. Zero paywalls. I checked."
+      className="lp-section lp-features"
     >
-      <div className="lp-pin">
-        <div className="lp-copy" data-copy>
-          <h2 id="features-heading">Nine free power&#8209;ups</h2>
-          <ul>
-            {POWER_UPS.map((item, i) => (
-              // The stage opens one at a time as you scroll or point; the
-              // server marks the first so one is open from the start.
-              <li key={item.title} data-feature className={i ? "" : "is-on"}>
-                <h3>
-                  <button type="button">{item.title}</button>
-                </h3>
-                <p>
-                  {item.body}
-                  {item.href && (
-                    <>
-                      {" "}
-                      <Link href={item.href} className="lp-plain">
-                        Open {item.title}
-                      </Link>
-                    </>
-                  )}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+      <h2 id="features-heading">Nine free power&#8209;ups</h2>
+      <ul>
+        {POWER_UPS.map((item, i) => (
+          <li
+            key={item.title}
+            style={{ "--c": ICONS[i].pal["#"] } as CSSProperties}
+          >
+            <Icon {...ICONS[i]} />
+            <h3>{item.title}</h3>
+            <p>
+              {item.body}
+              {item.href && (
+                <>
+                  {" "}
+                  <Link href={item.href} className="lp-plain">
+                    Open {item.title}
+                  </Link>
+                </>
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -16,7 +16,7 @@ function readProgress() {
 /** A block that fills up as you scroll down, and takes you back. */
 export default function BackToTopButton() {
   const t = useTranslations("common");
-  // On the landing page this corner is Bit's.
+  // The landing has its chapters for that (Reel).
   const isLanding = usePathname() === "/";
   const [isVisible, setIsVisible] = useState(false);
   const fill = useRef<HTMLSpanElement | null>(null);
