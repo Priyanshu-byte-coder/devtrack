@@ -856,6 +856,11 @@ html[data-theme="light"] .dash-wait {
   position: relative;
 }
 
+/* The empty square has to show on paper. */
+html[data-theme="light"] :is(.dash-cell, .dash-colors) {
+  --card-muted: #d3e0f6;
+}
+
 .dash-cell:is(:hover, :focus-visible) {
   z-index: 20;
   outline: 3px solid var(--foreground);

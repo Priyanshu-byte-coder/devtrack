@@ -288,7 +288,7 @@ export default function MilestonePlanner() {
         <>
           <span>{t("title")}</span>
           {milestones.length > 0 && (
-            <span className="ml-3 text-[var(--c-purple)]">
+            <span className="dash-ink ml-3 [--ink:var(--c-purple)]">
               {format.number(milestones.length)}
             </span>
           )}
@@ -311,7 +311,12 @@ export default function MilestonePlanner() {
         <p className="dash-tags mb-4">
           {Object.entries(statusCounts).map(([status, count]) => (
             <span key={status}>
-              <b style={{ color: STATUS_COLORS[status as MilestoneStatus] }}>
+              <b
+                className="dash-ink"
+                style={{
+                  ["--ink" as string]: STATUS_COLORS[status as MilestoneStatus],
+                }}
+              >
                 {format.number(count)}
               </b>{" "}
               {t(`status.${status}`)}
@@ -462,7 +467,7 @@ export default function MilestonePlanner() {
                 <div className="min-w-0">
                   <p className="dash-name">{m.title}</p>
                   <div className="dash-tags">
-                    <b style={{ color: "var(--tone)" }}>
+                    <b className="dash-ink [--ink:var(--tone)]">
                       {t(`status.${status}`)}
                     </b>
                     <span>

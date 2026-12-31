@@ -537,6 +537,10 @@ html[data-theme="light"]
   animation-delay: 0.1s;
 }
 
+html[data-theme="light"] .lb-slab[data-medal="2"] {
+  --lit: #dce4f4;
+}
+
 .lb-slab[data-medal="3"] {
   --face: #e88a45;
   --lit: #ffb785;
@@ -573,6 +577,12 @@ html[data-theme="light"]
   width: 90px;
   translate: -50%;
   animation: lb-crown 1.6s steps(2) infinite;
+}
+
+/* Pale gold on pale paper: an outline cuts it out. */
+:where(html[data-theme="light"]) .lb-crown {
+  filter: drop-shadow(3px 0 #8a5300) drop-shadow(-3px 0 #8a5300)
+    drop-shadow(0 -3px #8a5300);
 }
 
 .lb-slab__who {

@@ -20,8 +20,8 @@
 html[data-theme="light"] .pf {
   --unlit: #55658f;
   --unlit-bar: #cbd9f0;
-  --unlit-day: #cbd9f0;
-  --dim: #e6effc;
+  --unlit-day: #dbe7fa;
+  --dim: #c6d3ec;
   --day-hover: var(--foreground);
   --chart-line: #c3d1ea;
 }
@@ -192,6 +192,11 @@ html[data-theme="light"] .pf[data-tier="silver"] {
 
 .pf-blocks-big i {
   height: 56px;
+}
+
+/* These stand on the page, not in the sky: the ones left are pale. */
+html[data-theme="light"] .pf-blocks-big i:not([data-on]) {
+  background: var(--unlit-bar);
 }
 
 .pf-stats {

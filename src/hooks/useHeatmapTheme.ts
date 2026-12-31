@@ -29,7 +29,7 @@ const getThemeFromCookie = (): HeatmapTheme | null => {
   return match ? (match[2] as HeatmapTheme) : null;
 };
 
-// From dim to bright, so more commits light up more on the dark site.
+// More commits stand out more: brighter at night, deeper by day.
 const themeConfigs: Record<HeatmapTheme, HeatmapThemeConfig> = {
   default: {
     accent: "#2fdc6c",
@@ -37,10 +37,10 @@ const themeConfigs: Record<HeatmapTheme, HeatmapThemeConfig> = {
     missed: "var(--card-muted)",
     border: "var(--border)",
     text: "var(--card-foreground)",
-    levelOne: "#12512c",
-    levelTwo: "#1f8f4a",
-    levelThree: "#2fdc6c",
-    levelFour: "#a5ffc6",
+    levelOne: "light-dark(#b4f2c8, #12512c)",
+    levelTwo: "light-dark(#72e298, #1f8f4a)",
+    levelThree: "light-dark(#2fc765, #2fdc6c)",
+    levelFour: "light-dark(#159a48, #a5ffc6)",
   },
   "colour-blind-friendly": {
     accent: "#5aa9f0",
@@ -48,10 +48,10 @@ const themeConfigs: Record<HeatmapTheme, HeatmapThemeConfig> = {
     missed: "var(--card-muted)",
     border: "var(--border)",
     text: "var(--card-foreground)",
-    levelOne: "#143f72",
-    levelTwo: "#2f7fd0",
-    levelThree: "#6db8ff",
-    levelFour: "#cfe8ff",
+    levelOne: "light-dark(#aad4ff, #143f72)",
+    levelTwo: "light-dark(#74b9fb, #2f7fd0)",
+    levelThree: "light-dark(#4a9ff2, #6db8ff)",
+    levelFour: "light-dark(#2b7fdc, #cfe8ff)",
   },
   theme: {
     accent: "#b061ff",
@@ -59,10 +59,10 @@ const themeConfigs: Record<HeatmapTheme, HeatmapThemeConfig> = {
     missed: "var(--card-muted)",
     border: "var(--border)",
     text: "var(--card-foreground)",
-    levelOne: "#3f1f6b",
-    levelTwo: "#9457ea",
-    levelThree: "#b884ff",
-    levelFour: "#e6d2ff",
+    levelOne: "light-dark(#dfc6ff, #3f1f6b)",
+    levelTwo: "light-dark(#c99bff, #9457ea)",
+    levelThree: "light-dark(#b06bff, #b884ff)",
+    levelFour: "light-dark(#9550f0, #e6d2ff)",
   },
 };
 

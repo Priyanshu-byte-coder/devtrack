@@ -493,7 +493,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
               )}
               {visibleAiText && (
                 <div className="mb-10">
-                  <h3 className="nd-h3 mb-3 text-[var(--c-purple)]">
+                  <h3 className="dash-ink nd-h3 mb-3 [--ink:var(--c-purple)]">
                     {t("aiSummaryHeading")}
                   </h3>
                   <p className="mb-4 max-w-[70ch] text-xl text-[var(--foreground)]">

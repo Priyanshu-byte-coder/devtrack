@@ -240,7 +240,7 @@ function DiffTrendChartContent({
                 />
                 <Tooltip
                   content={<ChartTooltip locale={locale} t={t} />}
-                  cursor={{ fill: "#161b2c" }}
+                  cursor={{ fill: "var(--chart-cursor)" }}
                 />
                 <Bar
                   dataKey="additions"

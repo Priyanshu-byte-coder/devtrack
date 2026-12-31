@@ -824,7 +824,12 @@ export default function GoalTracker() {
                         </span>
                       )}
                       {goal.category && (
-                        <span style={{ color: CATEGORY_COLORS[goal.category] }}>
+                        <span
+                          className="dash-ink"
+                          style={{
+                            ["--ink" as string]: CATEGORY_COLORS[goal.category],
+                          }}
+                        >
                           {t(`categories.${goal.category}`)}
                         </span>
                       )}

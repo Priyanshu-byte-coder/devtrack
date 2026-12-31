@@ -175,7 +175,7 @@ export default function LeaderboardPlaceSettings() {
     <div className="set-group">
       <h3 className="nd-h3">{t("title")}</h3>
       {suggested && (
-        <p role="status" className="text-[17px] text-[var(--c-gold)]">
+        <p role="status" className="dash-ink text-[17px] [--ink:var(--c-gold)]">
           {t("suggested")}
         </p>
       )}

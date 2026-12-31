@@ -336,7 +336,7 @@ export default function PersonalRecords() {
         <ul className="nd-stats hq-records">
           {records.map(({ label, color, value, unit, subtext, href }) => (
             <li key={label}>
-              <b style={{ color }}>
+              <b className="dash-ink" style={{ ["--ink" as string]: color }}>
                 {loading ? <span className="hq-wait">00</span> : value}
               </b>
               <strong>{label}</strong>

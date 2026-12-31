@@ -143,7 +143,9 @@ export default function ConsistencyScoreWidget() {
       <div className="dash-split">
         <div>
           <p className="dash-big">
-            <b style={{ color }}>{data.score}</b>
+            <b className="dash-ink" style={{ ["--ink" as string]: color }}>
+              {data.score}
+            </b>
             <span>/ 100</span>
             <strong style={{ background: color }}>{data.grade}</strong>
           </p>

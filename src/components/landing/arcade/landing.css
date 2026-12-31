@@ -946,6 +946,12 @@ html.stage-on .lp-continue {
     bottom: 46px;
   }
 
+  /* These stand on their towers. */
+  html[data-theme="light"].stage-on .lp-ladder li:nth-child(odd),
+  html[data-theme="light"].stage-on .lp-ladder li:nth-child(odd) b {
+    color: var(--foreground);
+  }
+
   .lp-chips a {
     padding: 5px 10px;
   }
