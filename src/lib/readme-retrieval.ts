@@ -172,6 +172,9 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
 /** Level of the README's title, a single top-level heading. 0 without one. */
 function titleLevel(sections: ReadmeSection[]): number {
   const top = Math.min(...sections.map((s) => s.level || Infinity));
+  // An H1 can follow badges or a logo. A lower-level heading is a title
+  // only at the start, otherwise a lone "## Quickstart" loses its topic.
+  if (top > 1 && sections[0]?.level !== top) return 0;
   return sections.filter((s) => s.level === top).length === 1 ? top : 0;
 }
 
