@@ -24,6 +24,14 @@ describe("parseGitHubRepoUrl", () => {
     ["github.com/vercel/.github/tree/main/profile", "vercel", ".github"],
     ["https://github.com/suprsvn/_vimrc.git", "suprsvn", "_vimrc"],
     ["https://github.com/acme/x", "acme", "x"],
+    ["git@github.com:a/b.git", "a", "b"],
+    ["git@github.com:vercel/next.js.git", "vercel", "next.js"],
+    ["git@github.com:vercel/next.js", "vercel", "next.js"],
+    ["  git@github.com:a-b/c_d.git  ", "a-b", "c_d"],
+    ["git@GITHUB.COM:vercel/next.js.git", "vercel", "next.js"],
+    ["git@github.com:github/.github.git", "github", ".github"],
+    ["ssh://git@github.com/vercel/next.js.git", "vercel", "next.js"],
+    ["ssh://git@github.com:22/vercel/next.js.git", "vercel", "next.js"],
   ])("parses %s", (input, owner, repo) => {
     expect(parseGitHubRepoUrl(input)).toEqual({ owner, repo });
   });
@@ -44,6 +52,17 @@ describe("parseGitHubRepoUrl", () => {
     "https://github.com/.github/demo",
     "javascript:alert(1)//github.com/acme/demo",
     "ftp://github.com/acme/demo",
+    "git@gitlab.com:acme/demo.git",
+    "git@github.com.evil.example:acme/demo.git",
+    "git@github.com@evil.example:acme/demo.git",
+    "git@github.com:acme",
+    "git@github.com:acme/.git",
+    "git@github.com:../etc",
+    "git@github.com:acme/-bad-",
+    "ssh://git@gitlab.com/acme/demo.git",
+    "ssh://acme@github.com/acme/demo.git",
+    "ssh://git@github.com.evil.example/acme/demo.git",
+    "ssh://git@github.com/acme",
   ])("rejects %s", (input) => {
     expect(parseGitHubRepoUrl(input)).toBeNull();
   });
