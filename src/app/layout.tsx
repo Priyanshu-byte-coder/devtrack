@@ -156,6 +156,12 @@ export default async function RootLayout({
       // Night, until the script below finds that this visitor chose day.
       data-theme="dark"
       className="dark"
+      // For the loading tags drawn in CSS (.dash-wait).
+      style={{
+        ["--wait-word" as string]: JSON.stringify(
+          t("loading").replace(/[.…\s]+$/, "")
+        ),
+      }}
       suppressHydrationWarning
     >
       <head>

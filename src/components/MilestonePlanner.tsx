@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Plus, Trash2, Copy, ChevronDown, ChevronUp } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import Widget from "@/components/dashboard/Widget";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import { Field } from "@/components/settings/SettingsParts";
 import "@/components/settings/settings.css";
 import "@/components/dashboard/parts.css";
@@ -77,6 +77,7 @@ export default function MilestonePlanner() {
   const format = useFormatter();
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -100,13 +101,15 @@ export default function MilestonePlanner() {
   });
 
   const loadMilestones = useCallback(async () => {
+    setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await fetch("/api/milestones");
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Failed to load milestones");
       const data = await res.json();
       setMilestones(data.milestones ?? []);
     } catch {
-      // silently ignore network errors on initial load
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -445,6 +448,21 @@ export default function MilestonePlanner() {
           <span className="sr-only">{t("loading")}</span>
           <div aria-hidden="true" className="dash-wait h-32" />
         </div>
+      ) : loadFailed && milestones.length === 0 ? (
+        <WidgetMessage
+          error
+          action={
+            <button
+              type="button"
+              className="nd-btn nd-btn-alt"
+              onClick={() => void loadMilestones()}
+            >
+              {t("retry")}
+            </button>
+          }
+        >
+          {t("loadError")}
+        </WidgetMessage>
       ) : milestones.length === 0 ? (
         <p className="py-2 text-xl">{t("empty")}</p>
       ) : (

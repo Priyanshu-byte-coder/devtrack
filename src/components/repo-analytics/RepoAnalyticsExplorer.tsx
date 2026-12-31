@@ -56,7 +56,7 @@ export default function RepoAnalyticsExplorer() {
             })),
     [repos, loading, error]
   );
-  repoScene.useShare(port);
+  repoScene.useShare(port, loading);
 
   return (
     <Widget title={t("analytics.title")}>

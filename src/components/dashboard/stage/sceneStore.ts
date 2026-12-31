@@ -6,23 +6,32 @@ import { useEffect, useSyncExternalStore } from "react";
  */
 export function createSceneStore<T>() {
   let value: T | null = null;
+  let waiting = true;
   const listeners = new Set<() => void>();
   const get = () => value;
   const subscribe = (listener: () => void) => {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   };
-  const set = (next: T | null) => {
+  const set = (next: T | null, loading: boolean) => {
     value = next;
+    waiting = loading;
     listeners.forEach((listener) => listener());
   };
   return {
     get,
     /** For the widget: keeps the scene up to date until it unmounts. */
-    useShare(next: T | null) {
-      useEffect(() => set(next), [next]);
-      useEffect(() => () => set(null), []);
+    useShare(next: T | null, loading = false) {
+      useEffect(() => set(next, loading), [next, loading]);
+      useEffect(() => () => set(null, true), []);
     },
+    /** True while there's nothing to show yet, but it's on its way. */
+    useWaiting: () =>
+      useSyncExternalStore(
+        subscribe,
+        () => waiting && value === null,
+        () => true
+      ),
     use: () => useSyncExternalStore(subscribe, get, () => null),
   };
 }
