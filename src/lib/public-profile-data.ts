@@ -1,5 +1,6 @@
 import { collectGitHubSearch } from "@/lib/github-search";
 import { githubRequest } from "@/lib/github-request";
+import { githubFailure } from "@/lib/github-rate-limit";
 import { countPublicStreak } from "@/lib/public-streak";
 import type { GitHubAchievement } from "@/lib/github-achievements";
 import { syncGitHubAchievementsForUser } from "@/lib/github-achievements";
@@ -363,7 +364,7 @@ export async function fetchProfileStatsGraphql(login: string, token: string) {
       },
     }),
   });
-  if (!res.ok) throw new Error(`Public profile stats failed: ${res.status}`);
+  if (!res.ok) throw githubFailure("Public profile stats", res.status);
   const json = (await res.json()) as {
     data?: {
       user: ProfileStatsNode | null;

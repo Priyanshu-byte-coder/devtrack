@@ -9,7 +9,7 @@
  * their streak from here, so they agree with the leaderboard (#5048).
  */
 import { githubRequest } from "@/lib/github-request";
-import { GitHubRateLimitError } from "@/lib/github-rate-limit";
+import { GitHubRateLimitError, githubFailure } from "@/lib/github-rate-limit";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
   profileReadmeCommits,
@@ -91,7 +91,7 @@ async function requestContributionDays(
       },
     }),
   });
-  if (!res.ok) throw new Error(`Contribution days failed: ${res.status}`);
+  if (!res.ok) throw githubFailure("Contribution days", res.status);
   const json = (await res.json()) as {
     data?: { user: ({ year: ContributionYear } & ReadmeWindows) | null } | null;
     errors?: Array<{ type?: string; message?: string }>;

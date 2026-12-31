@@ -62,10 +62,13 @@ async function streakDays(
     } catch {
       // Token expired or out of requests: like the leaderboard, keep the last
       // streak it counted rather than drop to the public days alone.
-      const [dates, saved] = await Promise.all([
-        fetchPublicContributionDays(login),
-        getSavedPlayerStats(login, "all"),
-      ]);
+      const saved = await getSavedPlayerStats(login, "all");
+      const dates = await fetchPublicContributionDays(login).catch((error) => {
+        // Very active members' calendars can time out at GitHub every time.
+        // The board's number then stands alone rather than cost them the page.
+        if (!saved) throw error;
+        return Object.assign(new Set<string>(), { complete: false });
+      });
       return { dates, atLeast: saved?.streak ?? 0 };
     }
   }

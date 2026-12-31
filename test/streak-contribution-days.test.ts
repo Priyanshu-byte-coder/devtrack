@@ -16,6 +16,7 @@ import {
   fetchPublicStreak,
 } from "@/lib/public-profile-data";
 import { GET as streakBadge } from "@/app/api/badge/streak-shield/route";
+import { isGitHubBusyError } from "@/lib/github-busy";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { commitCollections } from "./contribution-collections-shim";
 
@@ -29,6 +30,7 @@ const state = vi.hoisted(() => ({
   /** On the leaderboard, with a token that also sees private work. */
   onBoard: false,
   tokenWorks: true,
+  gitHubDown: false,
   privateDays: {} as Record<string, number>,
   savedStreak: 0,
   graphqlBodies: [] as string[],
@@ -64,6 +66,7 @@ vi.mock("@/lib/github-request", () => ({
     if (!body.includes("query StreakDays"))
       throw new Error("Unexpected GraphQL query");
     const login = variables.login;
+    if (state.gitHubDown) return new Response("", { status: 504 });
     const cal = state.calendars.get(login.toLowerCase());
     const own = JSON.stringify(init?.headers).includes("member-token");
     if (own && !state.tokenWorks)
@@ -198,6 +201,7 @@ beforeEach(() => {
   state.graphqlBodies = [];
   state.onBoard = false;
   state.tokenWorks = true;
+  state.gitHubDown = false;
   state.privateDays = {};
   state.savedStreak = 0;
   state.user = { id: "member-1", timezone: "America/Los_Angeles" };
@@ -288,6 +292,25 @@ describe("one streak on every public surface", () => {
       const expected = { current: 19, longest: 19 };
       expect(await badgeNumbers(login)).toEqual(expected);
       expect((await fetchPublicProfile(login))?.streak).toMatchObject(expected);
+    });
+
+    it("still shows a profile whose calendar GitHub can't answer", async () => {
+      const login = setUp();
+      state.onBoard = true;
+      state.gitHubDown = true;
+      state.savedStreak = 19;
+      expect((await fetchPublicProfile(login))?.streak).toMatchObject({
+        current: 19,
+        longest: 19,
+        complete: false,
+      });
+    });
+
+    it("says GitHub is busy when there is no saved streak either", async () => {
+      const login = setUp();
+      state.gitHubDown = true;
+      const error = await fetchPublicStreak(login).catch((e: unknown) => e);
+      expect(isGitHubBusyError(error)).toBe(true);
     });
 
     it("never counts private work for someone who isn't on it", async () => {
