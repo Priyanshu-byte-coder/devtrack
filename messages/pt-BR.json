@@ -61,7 +61,7 @@
           "blurb": "Você contra um amigo"
         },
         "topDevs": {
-          "label": "Top devs",
+          "label": "Mais seguidos",
           "blurb": "Por linguagem e país"
         },
         "guides": {
@@ -89,7 +89,7 @@
       "leaderboard": "Classificação",
       "places": "Lugares",
       "duel": "Desafiar um amigo",
-      "topDevs": "Top devs",
+      "topDevs": "Mais seguidos",
       "yearInCode": "Ano em código",
       "activity": "Atividade",
       "pullRequests": "Pull requests",

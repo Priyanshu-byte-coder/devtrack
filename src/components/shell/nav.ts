@@ -66,7 +66,7 @@ export const APP_NAV: NavSection[] = [
         key: "duel",
         icon: Swords,
       },
-      { href: "/top", label: "Top devs", key: "topDevs", icon: Crown },
+      { href: "/top", label: "Most followed", key: "topDevs", icon: Crown },
       {
         href: "/wrapped",
         label: "Year in Code",

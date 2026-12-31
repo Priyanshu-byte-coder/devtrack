@@ -15,11 +15,11 @@ const DESCRIPTION =
   "The most-followed GitHub developers for JavaScript, TypeScript, Python, Go, Rust and more, and in India, the US, Germany, Brazil and beyond, with their streaks, contributions and tier.";
 
 export const metadata: Metadata = {
-  title: "Top GitHub developers",
+  title: "Most followed GitHub developers",
   description: DESCRIPTION,
   alternates: { canonical: "/top" },
   openGraph: pageOpenGraph({
-    title: "Top developers on GitHub · DevTrack",
+    title: "Most followed developers on GitHub · DevTrack",
     description: "The most-followed GitHub developers, language by language.",
     url: "/top",
   }),
@@ -31,28 +31,28 @@ export default function TopDevelopersHub() {
       <JsonLd
         data={[
           collectionPageJsonLd({
-            name: "Top GitHub developers by language and country",
+            name: "Most followed GitHub developers by language and country",
             description: DESCRIPTION,
             path: "/top",
             items: [
               ...TOP_LANGUAGES.map((l) => ({
-                name: `Top ${l.name} developers`,
+                name: `Most followed ${l.name} developers`,
                 path: `/top/${l.slug}`,
               })),
               ...TOP_COUNTRIES.map((c) => ({
-                name: `Top developers in ${c.name}`,
+                name: `Most followed developers in ${c.name}`,
                 path: `/top/country/${c.slug}`,
               })),
             ],
           }),
           breadcrumbJsonLd([
             { name: "DevTrack", path: "/" },
-            { name: "Top developers", path: "/top" },
+            { name: "Most followed", path: "/top" },
           ]),
         ]}
       />
       <PageHero
-        title="Top developers"
+        title="Most followed devs"
         className="tp-hub"
         stage={
           <KeyboardStage
@@ -64,6 +64,13 @@ export default function TopDevelopersHub() {
           />
         }
       >
+        <p className="nd-note">
+          Sorted by GitHub followers. For rankings by activity, see the{" "}
+          <Link href="/leaderboard" className="nd-link">
+            Leaderboard
+          </Link>
+          .
+        </p>
         <div className="nd-row">
           <a href="#languages" className="nd-btn">
             Pick a language

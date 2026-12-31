@@ -13,7 +13,7 @@ export const FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "Is there a leaderboard for GitHub developers?",
-    a: "GitHub itself has no leaderboard. DevTrack ranks developers on one global board by a 0 to 1000 score built from their GitHub activity, with weekly and monthly seasons and filters by language. You can also browse the top GitHub developers by language and by country.",
+    a: "GitHub itself has no leaderboard. DevTrack ranks developers on one global board by a 0 to 1000 score built from their GitHub activity, with weekly and monthly seasons and filters by language. You can also browse the most followed GitHub developers by language and by country.",
   },
   {
     q: "How is the DevTrack score calculated?",
