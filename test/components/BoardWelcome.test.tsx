@@ -41,7 +41,7 @@ describe("BoardWelcome", () => {
   it("renders translated labels and accessible names in Spanish", async () => {
     renderWithIntl("es", esMessages);
     expect(await screen.findByRole("region", { name: "Estás en la clasificación" })).toBeInTheDocument();
-    expect(screen.getByText("Nuevo desafío")).toBeInTheDocument();
+    expect(screen.getByText("Nuevo retador")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver la clasificación" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ocultarme" })).toBeInTheDocument();
   });
