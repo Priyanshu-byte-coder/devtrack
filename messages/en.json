@@ -61,7 +61,7 @@
           "blurb": "You vs a friend"
         },
         "topDevs": {
-          "label": "Top devs",
+          "label": "Most followed",
           "blurb": "By language & country"
         },
         "guides": {
@@ -89,7 +89,7 @@
       "leaderboard": "Leaderboard",
       "places": "Places",
       "duel": "Duel a friend",
-      "topDevs": "Top devs",
+      "topDevs": "Most followed",
       "yearInCode": "Year in Code",
       "activity": "Activity",
       "pullRequests": "Pull requests",

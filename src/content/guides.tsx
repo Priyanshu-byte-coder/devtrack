@@ -138,7 +138,7 @@ export const GUIDES: Guide[] = [
             <strong>To compare yourself with other developers</strong>: the{" "}
             <A href="/leaderboard">DevTrack leaderboard</A>, a{" "}
             <A href="/compare">head-to-head comparison</A>, or the{" "}
-            <A href="/top">top developers by language and country</A>.
+            <A href="/top">most followed developers by language and country</A>.
           </li>
           <li>
             <strong>To look back on your year</strong>: DevTrack&apos;s{" "}
@@ -189,9 +189,9 @@ export const GUIDES: Guide[] = [
         <ul>
           <li>
             <strong>By followers</strong>: easy to measure, but it mostly
-            reflects fame. DevTrack&apos;s <A href="/top">top developers</A>{" "}
-            pages use it to list the best-known developers for each language and
-            country.
+            reflects fame. DevTrack&apos;s{" "}
+            <A href="/top">most followed developers</A> pages use it to list the
+            best-known developers for each language and country.
           </li>
           <li>
             <strong>By public contributions</strong>: community lists such as
@@ -730,7 +730,7 @@ export const GUIDES: Guide[] = [
           <li>
             For a wider view, see the{" "}
             <A href="/leaderboard">global leaderboard</A> or the{" "}
-            <A href="/top">top developers by language and country</A>.
+            <A href="/top">most followed developers by language and country</A>.
           </li>
         </ul>
       </>

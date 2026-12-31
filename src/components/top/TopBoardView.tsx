@@ -142,10 +142,17 @@ export default function TopBoardView({
       >
         <Breadcrumbs
           items={[
-            { name: "Top developers", path: "/top" },
+            { name: "Most followed", path: "/top" },
             { name: crumb, path },
           ]}
         />
+        <p className="nd-note">
+          Sorted by GitHub followers. For rankings by activity, see the{" "}
+          <Link href="/leaderboard" className="nd-link">
+            Leaderboard
+          </Link>
+          .
+        </p>
         {first && (
           <div className="nd-row tp-hero__go">
             <a href="#list" className="nd-btn">
