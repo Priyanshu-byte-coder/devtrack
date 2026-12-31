@@ -299,8 +299,6 @@
       "longestStreak": "Maior Sequência",
       "activeDaysWindow": "Dias Ativos ({days}d)",
       "lastCommit": "Último Dia Ativo",
-      "currentStreakTooltip": "Dias consecutivos atuais programando",
-      "longestStreakTooltip": "Sua maior sequência histórica",
       "activeDaysTooltip": "Dias em que você contribuiu no GitHub nos {window}",
       "lastCommitTooltip": "Seu dia mais recente com uma contribuição",
       "dataWindowLabel": "Últimos {days} dias",
@@ -981,7 +979,16 @@
     "loading": "Carregando conquistas do GitHub",
     "loadFailed": "Não foi possível carregar as conquistas do GitHub no momento.",
     "empty": "Nenhuma conquista pública do GitHub disponível ainda.",
-    "badgeAlt": "Emblema de conquista do GitHub: {title}"
+    "badgeAlt": "Emblema de conquista do GitHub: {title}",
+    "about": {
+      "arctic-code-vault-contributor": "Tem código no Arctic Code Vault do GitHub de 2020",
+      "galaxy-brain": "Respondeu em discussões e as respostas foram aceitas",
+      "pair-extraordinaire": "Foi coautor de commits que foram mesclados",
+      "pull-shark": "Abriu pull requests que foram mesclados",
+      "quickdraw": "Fechou uma issue ou um pull request logo depois de abrir",
+      "starstruck": "Criou um repositório que ganhou estrelas",
+      "yolo": "Mesclou um pull request sem revisão"
+    }
   },
   "badges": {
     "title": "Hall da Fama",
@@ -2776,9 +2783,8 @@
     "deleteTitle": "Excluir meta",
     "share": {
       "title": "Compartilhar esta meta",
-      "description": "Torne esta meta visível em uma página pública compartilhada.",
-      "publicLabel": "Pública",
-      "publicAriaLabel": "Tornar \"{title}\" pública",
+      "publicLabel": "Página pública",
+      "publicAriaLabel": "Página pública de \"{title}\"",
       "copyLink": "Copiar link",
       "copied": "Copiado!"
     },

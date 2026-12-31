@@ -915,24 +915,19 @@ export default function GoalTracker() {
                         +1
                       </button>
                     )}
-                    <span title={t("share.description")}>
-                      <Toggle
-                        name="is_public"
-                        checked={Boolean(goal.is_public)}
-                        disabled={sharingGoalId === goal.id}
-                        onChange={(event) =>
-                          toggleGoalSharing(
-                            goal.id,
-                            event.currentTarget.checked
-                          )
-                        }
-                        aria-label={t("share.publicAriaLabel", {
-                          title: goal.title,
-                        })}
-                      >
-                        {t("share.publicLabel")}
-                      </Toggle>
-                    </span>
+                    <Toggle
+                      name="is_public"
+                      checked={Boolean(goal.is_public)}
+                      disabled={sharingGoalId === goal.id}
+                      onChange={(event) =>
+                        toggleGoalSharing(goal.id, event.currentTarget.checked)
+                      }
+                      aria-label={t("share.publicAriaLabel", {
+                        title: goal.title,
+                      })}
+                    >
+                      {t("share.publicLabel")}
+                    </Toggle>
                     {goal.is_public && (
                       <button
                         type="button"

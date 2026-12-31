@@ -258,7 +258,6 @@ export default function RepoContributionDistribution({
               {
                 label: t("statTopRepo"),
                 value: data[0]?.name.split("/").pop(),
-                hint: data[0]?.name,
               },
             ]}
           />

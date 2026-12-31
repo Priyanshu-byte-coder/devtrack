@@ -299,8 +299,6 @@
       "longestStreak": "Longest Streak",
       "activeDaysWindow": "Active Days ({days}d)",
       "lastCommit": "Last Active",
-      "currentStreakTooltip": "Current consecutive coding days",
-      "longestStreakTooltip": "Your longest streak ever",
       "activeDaysTooltip": "Days you contributed on GitHub in the {window}",
       "lastCommitTooltip": "Your most recent day with a contribution",
       "dataWindowLabel": "Last {days} days",
@@ -981,7 +979,16 @@
     "loading": "Loading GitHub achievements",
     "loadFailed": "GitHub achievements could not be loaded right now.",
     "empty": "No public GitHub achievements available yet.",
-    "badgeAlt": "{title} GitHub achievement badge"
+    "badgeAlt": "{title} GitHub achievement badge",
+    "about": {
+      "arctic-code-vault-contributor": "Has code in the 2020 GitHub Arctic Code Vault",
+      "galaxy-brain": "Answered discussions, and the answers were accepted",
+      "pair-extraordinaire": "Co-authored commits that were merged",
+      "pull-shark": "Opened pull requests that were merged",
+      "quickdraw": "Closed an issue or pull request right after opening it",
+      "starstruck": "Created a repository that earned stars",
+      "yolo": "Merged a pull request without a review"
+    }
   },
   "badges": {
     "title": "Hall of Fame",
@@ -2776,9 +2783,8 @@
     "deleteTitle": "Delete goal",
     "share": {
       "title": "Share this goal",
-      "description": "Make this goal visible on a public share page.",
-      "publicLabel": "Public",
-      "publicAriaLabel": "Make \"{title}\" public",
+      "publicLabel": "Public page",
+      "publicAriaLabel": "Public page for \"{title}\"",
       "copyLink": "Copy share link",
       "copied": "Copied!"
     },

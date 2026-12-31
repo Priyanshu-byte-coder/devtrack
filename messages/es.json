@@ -299,8 +299,6 @@
       "longestStreak": "Racha más larga",
       "activeDaysWindow": "Días activos ({days}d)",
       "lastCommit": "Último día activo",
-      "currentStreakTooltip": "Días consecutivos de código actuales",
-      "longestStreakTooltip": "Tu racha más larga de siempre",
       "activeDaysTooltip": "Días en los que contribuiste en GitHub en los {window}",
       "lastCommitTooltip": "Tu día más reciente con una contribución",
       "dataWindowLabel": "Últimos {days} días",
@@ -981,7 +979,16 @@
     "loading": "Cargando logros de GitHub",
     "loadFailed": "Los logros de GitHub no se pudieron cargar en este momento.",
     "empty": "Aún no hay logros públicos de GitHub disponibles.",
-    "badgeAlt": "Insignia del logro de GitHub {title}"
+    "badgeAlt": "Insignia del logro de GitHub {title}",
+    "about": {
+      "arctic-code-vault-contributor": "Tiene código en el Arctic Code Vault de GitHub de 2020",
+      "galaxy-brain": "Respondió en discusiones y sus respuestas fueron aceptadas",
+      "pair-extraordinaire": "Fue coautor de commits que se fusionaron",
+      "pull-shark": "Abrió pull requests que se fusionaron",
+      "quickdraw": "Cerró una issue o un pull request justo después de abrirlo",
+      "starstruck": "Creó un repositorio que ganó estrellas",
+      "yolo": "Fusionó un pull request sin revisión"
+    }
   },
   "badges": {
     "title": "Salón de la fama",
@@ -2776,9 +2783,8 @@
     "deleteTitle": "Eliminar meta",
     "share": {
       "title": "Compartir esta meta",
-      "description": "Haz visible esta meta en una página pública compartida.",
-      "publicLabel": "Pública",
-      "publicAriaLabel": "Hacer pública \"{title}\"",
+      "publicLabel": "Página pública",
+      "publicAriaLabel": "Página pública de \"{title}\"",
       "copyLink": "Copiar enlace",
       "copied": "¡Copiado!"
     },

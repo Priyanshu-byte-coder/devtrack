@@ -299,8 +299,6 @@
       "longestStreak": "सबसे लंबी स्ट्रीक",
       "activeDaysWindow": "सक्रिय दिन ({days} दिन)",
       "lastCommit": "अंतिम सक्रिय दिन",
-      "currentStreakTooltip": "वर्तमान लगातार कोडिंग दिन",
-      "longestStreakTooltip": "आपकी अब तक की सबसे लंबी स्ट्रीक",
       "activeDaysTooltip": "{window} में GitHub पर आपके योगदान वाले दिन",
       "lastCommitTooltip": "आपके सबसे हालिया योगदान का दिन",
       "dataWindowLabel": "पिछले {days} दिन",
@@ -981,7 +979,16 @@
     "loading": "GitHub उपलब्धियां लोड हो रही हैं",
     "loadFailed": "GitHub उपलब्धियां अभी लोड नहीं की जा सकीं।",
     "empty": "अभी तक कोई सार्वजनिक GitHub उपलब्धियां उपलब्ध नहीं हैं।",
-    "badgeAlt": "{title} GitHub उपलब्धि बैज"
+    "badgeAlt": "{title} GitHub उपलब्धि बैज",
+    "about": {
+      "arctic-code-vault-contributor": "2020 के GitHub Arctic Code Vault में कोड मौजूद है",
+      "galaxy-brain": "चर्चाओं में दिए गए जवाब स्वीकार किए गए",
+      "pair-extraordinaire": "साथ मिलकर लिखे कमिट मर्ज हुए",
+      "pull-shark": "खोले गए पुल रिक्वेस्ट मर्ज हुए",
+      "quickdraw": "इश्यू या पुल रिक्वेस्ट खोलते ही बंद किया",
+      "starstruck": "ऐसी रिपॉज़िटरी बनाई जिसे स्टार मिले",
+      "yolo": "बिना समीक्षा के पुल रिक्वेस्ट मर्ज किया"
+    }
   },
   "badges": {
     "title": "हॉल ऑफ फेम",
@@ -2776,9 +2783,8 @@
     "deleteTitle": "लक्ष्य हटाएँ",
     "share": {
       "title": "यह लक्ष्य साझा करें",
-      "description": "इस लक्ष्य को सार्वजनिक साझा पृष्ठ पर दिखाएँ।",
-      "publicLabel": "सार्वजनिक",
-      "publicAriaLabel": "\"{title}\" को सार्वजनिक करें",
+      "publicLabel": "सार्वजनिक पेज",
+      "publicAriaLabel": "\"{title}\" का सार्वजनिक पेज",
       "copyLink": "लिंक कॉपी करें",
       "copied": "कॉपी हो गया!"
     },
