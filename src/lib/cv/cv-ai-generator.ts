@@ -785,6 +785,10 @@ async function generateSkillSummary(
       }
 
       const category = candidate.category.trim();
+      if (!category) {
+        return [];
+      }
+
       const skills = stringArray(candidate.skills).flatMap((rawSkill) => {
         const trimmed = rawSkill.trim();
         const key = trimmed.toLowerCase();
@@ -795,7 +799,7 @@ async function generateSkillSummary(
         return [trimmed];
       });
 
-      return category && skills.length > 0 ? [{ category, skills }] : [];
+      return skills.length > 0 ? [{ category, skills }] : [];
     }
   );
 

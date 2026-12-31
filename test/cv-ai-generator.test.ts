@@ -900,6 +900,32 @@ describe("generateResumeContent with repeated model output", () => {
       { category: "Tooling", skills: ["Docker"] },
     ]);
   });
+
+  it("does not let a blank category consume TypeScript before Languages", async () => {
+    queueModelReplies(
+      "",
+      "",
+      "",
+      JSON.stringify({
+        summary: "TypeScript and React across the stack.",
+        skills: [
+          { category: "   ", skills: ["TypeScript"] },
+          { category: "Languages", skills: ["TypeScript"] },
+          { category: "Frontend", skills: ["React"] },
+        ],
+      })
+    );
+
+    const { skills } = await generateResumeContent(
+      multiRepoClassification,
+      role
+    );
+
+    expect(skills).toEqual([
+      { category: "Languages", skills: ["TypeScript"] },
+      { category: "Frontend", skills: ["React"] },
+    ]);
+  });
 });
 
 const cssNames = Array.from(
