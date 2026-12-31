@@ -24,6 +24,7 @@ vi.mock("next-intl", () => ({
       addBadgesToReadme: "Add badges to your README",
       allBadges: "All badges",
       copyAll: "Copy all",
+      copyFailed: "Couldn't copy it. Try again.",
     };
     return translations[key] ?? key;
   },
@@ -193,9 +194,7 @@ describe("BadgeSection", () => {
       fireEvent.click(copyButtons[0]);
     });
 
-    expect(toastErrorMock).toHaveBeenCalledWith(
-      "Failed to copy badge markdown."
-    );
+    expect(toastErrorMock).toHaveBeenCalledWith("Couldn't copy it. Try again.");
     expect(screen.getByRole("status").firstElementChild).toHaveClass(
       "opacity-0"
     );

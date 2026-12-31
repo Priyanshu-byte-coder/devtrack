@@ -16,7 +16,7 @@ const slug = (title: string) =>
 
 interface FrameProps {
   title: string;
-  intro: ReactNode;
+  intro?: ReactNode;
   color: string;
   /** A pixel picture: "#" is ink, "o" is white. */
   art: string[];
@@ -35,7 +35,7 @@ export function DocFrame({
       <header className="doc-band nd-bleed">
         <div>
           <h1 className="nd-h1">{title}</h1>
-          <p>{intro}</p>
+          {intro && <p>{intro}</p>}
         </div>
         <svg
           viewBox={`0 0 ${art[0].length} ${art.length}`}

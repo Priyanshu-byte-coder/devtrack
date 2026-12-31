@@ -23,7 +23,6 @@ export default function ApiDocsPage() {
   return (
     <DocFrame
       title="DevTrack API Docs"
-      intro="Interactive documentation for all DevTrack API endpoints."
       color="var(--c-blue)"
       art={[
         "...####......####...",
