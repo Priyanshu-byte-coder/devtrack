@@ -1047,7 +1047,7 @@ li[data-tier="none"] .pf-shelf__value {
 .pf-code code {
   background: #0a0c14;
   color: var(--foreground);
-  font-family: var(--font-mono), monospace;
+  font-family: var(--font-jetbrains), monospace;
   font-size: 15px;
   line-height: 1.5;
   white-space: pre-wrap;

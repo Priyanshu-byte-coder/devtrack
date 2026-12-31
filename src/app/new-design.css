@@ -1,6 +1,5 @@
 /*
- * The arcade design: dark only. `.nd` sits on <body>, and its tokens replace
- * the theme ones in globals.css, which shared components still read.
+ * The arcade design: dark only. `.nd` sits on <body> with every colour token.
  *
  * Type: --font-game (Jersey 10) for headings, numbers and buttons, always
  * large; --font-body (Chakra Petch) for everything you read.
@@ -42,6 +41,8 @@
     0 calc(100% - 6px)
   );
 
+  --destructive-foreground: #020204;
+
   color-scheme: dark;
   background: var(--background);
   color: var(--foreground);
@@ -59,23 +60,14 @@
   outline-offset: 3px;
 }
 
-/* Shared components still use the old pixel face for small labels, where the
-   new one is too small to read. */
-.nd .font-pixel {
-  font-family: var(--font-body), system-ui, sans-serif;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
 .nd .nd-title {
   font: 400 34px / 0.9 var(--font-game);
   letter-spacing: 0;
   text-transform: uppercase;
 }
 
-/* ── Buttons (px-btn: the same button on shared components) ── */
-.nd-btn,
-.nd .px-btn {
+/* ── Buttons ── */
+.nd-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -83,7 +75,6 @@
   min-height: 54px;
   padding: 4px 26px 6px;
   background: var(--accent);
-  box-shadow: none;
   color: var(--accent-foreground);
   font: 400 29px / 1 var(--font-game);
   letter-spacing: 0;
@@ -95,15 +86,11 @@
     transform 0.12s steps(2);
 }
 
-.nd-btn:hover,
-.nd .px-btn:hover {
+.nd-btn:hover {
   background: var(--accent-secondary);
-  filter: none;
 }
 
-.nd-btn:active,
-.nd .px-btn:active {
-  box-shadow: none;
+.nd-btn:active {
   transform: translateY(4px);
 }
 
@@ -113,8 +100,7 @@
 }
 
 /* An outline would be clipped away with the corners. */
-.nd .nd-btn:focus-visible,
-.nd .px-btn:focus-visible {
+.nd .nd-btn:focus-visible {
   outline: 0;
   background: var(--focus-ring);
   color: #020204;
@@ -169,8 +155,8 @@
   --line: var(--focus-ring);
 }
 
-.nd .px-btn-sm {
-  min-height: 42px;
+.nd .nd-btn-sm {
+  min-height: 44px;
   padding: 2px 18px 4px;
   font-size: 24px;
 }
@@ -210,12 +196,6 @@
 }
 
 /* ── Header ── */
-.nd .site-navbar {
-  border: 0;
-  background: none;
-  backdrop-filter: none;
-}
-
 .nd .site-navbar::before {
   content: "";
   position: absolute;
@@ -425,7 +405,7 @@ html.stage-on .nd-score {
 
 .nd-strips span {
   margin-left: auto;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.15;
   text-align: right;
