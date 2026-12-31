@@ -21,24 +21,37 @@ export function categorizeStatus(issue: JiraIssue): string {
 }
 
 export function calculateMetrics(issues: JiraIssue[]) {
-  const toDo = issues.filter(
-    (i) => categorizeStatus(i) === "To Do"
-  ).length;
+  const toDo = issues.filter((i) => categorizeStatus(i) === "To Do").length;
   const inProgress = issues.filter(
     (i) => categorizeStatus(i) === "In Progress"
   ).length;
   const done = issues.filter((i) => categorizeStatus(i) === "Done").length;
 
-  const resolvedIssues = issues.filter((i) => i.resolved !== null);
-  let avgTimeToClose: number | null = null;
+  const closeDurationsMs = issues.reduce<number[]>((acc, issue) => {
+    if (
+      typeof issue.resolved !== "string" ||
+      issue.resolved.trim() === "" ||
+      typeof issue.created !== "string" ||
+      issue.created.trim() === ""
+    ) {
+      return acc;
+    }
+    const created = new Date(issue.created).getTime();
+    const resolved = new Date(issue.resolved).getTime();
+    if (
+      Number.isFinite(created) &&
+      Number.isFinite(resolved) &&
+      resolved >= created
+    ) {
+      acc.push(resolved - created);
+    }
+    return acc;
+  }, []);
 
-  if (resolvedIssues.length > 0) {
-    const totalHours = resolvedIssues.reduce((sum, issue) => {
-      const created = new Date(issue.created).getTime();
-      const resolved = new Date(issue.resolved!).getTime();
-      return sum + (resolved - created);
-    }, 0);
-    avgTimeToClose = Math.round(totalHours / resolvedIssues.length / 3600000);
+  let avgTimeToClose: number | null = null;
+  if (closeDurationsMs.length > 0) {
+    const totalMs = closeDurationsMs.reduce((sum, ms) => sum + ms, 0);
+    avgTimeToClose = Math.round(totalMs / closeDurationsMs.length / 3600000);
   }
 
   return {

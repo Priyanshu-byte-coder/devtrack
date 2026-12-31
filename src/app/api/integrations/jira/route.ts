@@ -26,6 +26,22 @@ const JIRA_FIELDS = [
   "priority",
 ] as const;
 
+interface JiraApiIssue {
+  key?: string;
+  fields?: {
+    summary?: string;
+    status?: {
+      name?: string;
+      statusCategory?: { key?: string };
+    };
+    created?: string;
+    updated?: string;
+    resolutiondate?: string | null;
+    assignee?: { displayName?: string } | null;
+    priority?: { name?: string } | null;
+  };
+}
+
 interface JiraCredentials {
   id: string;
   jira_domain: string;
@@ -104,18 +120,19 @@ async function fetchJiraIssues(
     throw new Error(`Jira API error: ${response.status}`);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as { issues?: JiraApiIssue[] } | null;
+  const rawIssues = Array.isArray(data?.issues) ? data.issues : [];
 
-  return (data.issues || []).map((issue: any) => ({
-    key: issue.key,
-    summary: issue.fields.summary,
-    status: issue.fields.status.name,
-    statusCategory: issue.fields.status.statusCategory.key,
-    created: issue.fields.created,
-    updated: issue.fields.updated,
-    resolved: issue.fields.resolutiondate,
-    assignee: issue.fields.assignee?.displayName || null,
-    priority: issue.fields.priority?.name || "Medium",
+  return rawIssues.map((issue) => ({
+    key: issue.key ?? "",
+    summary: issue.fields?.summary ?? "",
+    status: issue.fields?.status?.name ?? "Unknown",
+    statusCategory: issue.fields?.status?.statusCategory?.key ?? "new",
+    created: issue.fields?.created ?? "",
+    updated: issue.fields?.updated ?? "",
+    resolved: issue.fields?.resolutiondate ?? null,
+    assignee: issue.fields?.assignee?.displayName || null,
+    priority: issue.fields?.priority?.name || "Medium",
   }));
 }
 
