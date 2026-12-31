@@ -60,7 +60,7 @@ describe("repoAnalyticsUtils", () => {
     it("formats absolute dates with the requested locale", () => {
       const fortyDaysAgo = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
       expect(formatRelativeDate(fortyDaysAgo, "es")).toBe(
-        new Intl.DateTimeFormat("es", {}).format(fortyDaysAgo)
+        new Intl.DateTimeFormat("es", { month: "short", day: "numeric", year: "numeric" }).format(fortyDaysAgo)
       );
     });
 
