@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/metrics/contributions/hourly/route";
 
@@ -88,6 +88,9 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
 
 describe("GET /api/metrics/contributions/hourly — time zone", () => {
   beforeEach(() => {
+    // Keep both fixture commits inside the rolling 30-day window.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"));
     vi.clearAllMocks();
     authedSession();
     mocks.withMetricsCache.mockImplementation(async (_opts, fn) => fn());
@@ -101,6 +104,10 @@ describe("GET /api/metrics/contributions/hourly — time zone", () => {
         ],
       }),
     });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("buckets hours in UTC when no timeZone is given", async () => {
