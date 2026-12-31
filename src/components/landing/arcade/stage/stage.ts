@@ -467,6 +467,9 @@ export function mountStage({
   addEventListener(
     "pointermove",
     (e) => {
+      // A finger scrolls the page and then lifts without a last position, which
+      // would leave the blocks scattered where it was.
+      if (e.pointerType === "touch") return;
       mouse.set((e.clientX / vw) * 2 - 1, 1 - (e.clientY / vh) * 2);
       cursor.set(mouse.x * halfW, mouse.y * HALF_H);
     },
