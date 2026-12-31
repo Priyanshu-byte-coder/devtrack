@@ -20,6 +20,8 @@ const PERIODS: { value: BadgeBoardPeriod; label: string }[] = [
   { value: "all", label: "All time" },
 ];
 
+const TICK = { fontSize: 16, fill: "var(--muted-foreground)" };
+
 function formatDate(
   date: string,
   locale: string,
@@ -48,34 +50,19 @@ export default function ScoreHistoryCard({
   const chartId = `score-history-${login.toLowerCase()}`;
 
   return (
-    <section
-      className="px-frame mb-8 bg-[var(--card)] p-5 sm:p-6"
-      aria-labelledby={`${chartId}-heading`}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2
-            id={`${chartId}-heading`}
-            className="font-pixel text-sm uppercase text-[var(--card-foreground)]"
-          >
-            Score history
-          </h2>
-          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            Daily DevTrack score and leaderboard rank. Rank can change as the
-            leaderboard changes.
-          </p>
-        </div>
-        <nav aria-label="Score history period" className="flex gap-2">
+    <section className="nd-section" aria-labelledby={`${chartId}-heading`}>
+      <div className="pf-title">
+        <h2 id={`${chartId}-heading`} className="nd-h2">
+          Score history
+        </h2>
+        <nav aria-label="Score history period" className="pf-choice">
           {PERIODS.map(({ value, label }) => (
             <Link
               key={value}
               href={`/u/${encodeURIComponent(login)}?scorePeriod=${value}`}
               aria-current={period === value ? "page" : undefined}
-              className={`border px-3 py-2 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-                period === value
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                  : "border-[var(--border)] bg-[var(--control)] text-[var(--card-foreground)] hover:border-[var(--accent)]"
-              }`}
+              scroll={false}
+              className="nd-line nd-chip pf-line-tier"
             >
               {label}
             </Link>
@@ -84,72 +71,59 @@ export default function ScoreHistoryCard({
       </div>
 
       {!hasHistory ? (
-        <p
-          className="mt-5 border border-[var(--border)] bg-[var(--control)] px-4 py-6 text-center text-sm text-[var(--muted-foreground)]"
-          role="status"
-        >
+        <p className="pf-empty" role="status">
           Score history will appear after more daily snapshots are collected.
         </p>
       ) : (
         <>
-          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--muted-foreground)]">
-            <span className="inline-flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="h-2.5 w-2.5 bg-[var(--accent)]"
-              />
-              Score (0–1000)
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="h-2.5 w-2.5 bg-[var(--success)]"
-              />
-              Rank (lower is better)
-            </span>
-          </div>
+          <p className="pf-legend">
+            <span data-line="score">Score, out of 1000</span>
+            <span data-line="rank">Rank, lower is better</span>
+          </p>
           <div
-            className="mt-3 h-64 w-full"
+            className="pf-chart"
             role="group"
             aria-label={`Score and rank chart for @${login}`}
           >
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={points}
-                margin={{ top: 12, right: 8, left: -12, bottom: 4 }}
+                margin={{ top: 12, right: 0, left: 0, bottom: 4 }}
                 accessibilityLayer
               >
-                <CartesianGrid
-                  stroke="var(--border)"
-                  strokeDasharray="3 3"
-                  vertical={false}
-                />
+                <CartesianGrid stroke="var(--chart-line)" vertical={false} />
                 <XAxis
                   dataKey="capturedOn"
                   tickFormatter={(value: string) => formatDate(value, locale)}
-                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  tick={TICK}
                   axisLine={false}
                   tickLine={false}
-                  minTickGap={24}
+                  minTickGap={36}
+                  tickMargin={14}
+                  height={44}
                 />
                 <YAxis
                   yAxisId="score"
-                  domain={[0, 1000]}
-                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  domain={[
+                    (min: number) => Math.max(0, Math.floor(min / 100) * 100),
+                    (max: number) =>
+                      Math.min(1000, Math.ceil((max + 1) / 100) * 100),
+                  ]}
+                  tick={TICK}
                   axisLine={false}
                   tickLine={false}
-                  width={38}
+                  width={46}
                   allowDecimals={false}
                 />
                 <YAxis
                   yAxisId="rank"
                   orientation="right"
-                  domain={[1, "dataMax"]}
+                  domain={[1, (max: number) => max + 2]}
                   reversed
-                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  tick={TICK}
                   axisLine={false}
                   tickLine={false}
-                  width={38}
+                  width={46}
                   allowDecimals={false}
                 />
                 <Tooltip
@@ -163,30 +137,29 @@ export default function ScoreHistoryCard({
                     name === "rank" ? "Rank" : "Score",
                   ]}
                   contentStyle={{
-                    backgroundColor: "var(--card)",
-                    border: "1px solid var(--border)",
-                    color: "var(--card-foreground)",
+                    background: "var(--plate)",
+                    border: "2px solid var(--tier)",
+                    fontSize: 16,
                   }}
                 />
                 <Line
-                  yAxisId="score"
-                  type="monotone"
-                  dataKey="score"
-                  name="score"
-                  stroke="var(--accent)"
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 4 }}
-                />
-                <Line
                   yAxisId="rank"
-                  type="monotone"
+                  type="stepAfter"
                   dataKey="rank"
                   name="rank"
-                  stroke="var(--success)"
-                  strokeWidth={2}
+                  stroke="oklch(from var(--c-cyan) min(l, var(--edge-l)) c h)"
+                  strokeWidth={4}
+                  strokeDasharray="8 6"
                   dot={false}
-                  activeDot={{ r: 4 }}
+                />
+                <Line
+                  yAxisId="score"
+                  type="stepAfter"
+                  dataKey="score"
+                  name="score"
+                  stroke="oklch(from var(--tier) min(l, var(--edge-l)) c h)"
+                  strokeWidth={8}
+                  dot={false}
                 />
               </LineChart>
             </ResponsiveContainer>

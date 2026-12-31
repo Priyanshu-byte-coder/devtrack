@@ -1,4 +1,3 @@
-import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
 import { startOfWeek } from "date-fns/startOfWeek";
 import { subWeeks } from "date-fns/subWeeks";
 import { defaultLocale } from "@/i18n/config";
@@ -12,57 +11,42 @@ import { defaultLocale } from "@/i18n/config";
 export function formatDate(
   date: Date | string | number,
   locale: string = defaultLocale,
-  options: Intl.DateTimeFormatOptions = {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }
+  options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }
 ): string {
   const d = new Date(date);
   if (isNaN(d.getTime())) {
     throw new Error("Invalid date");
   }
-  // Date-only strings represent calendar dates, not instants. Keep them on
-  // their UTC calendar day, while real timestamps use the viewer's timezone.
-  const isDateOnly =
-    typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
-  const resolvedOptions =
-    isDateOnly && options.timeZone === undefined
-      ? { ...options, timeZone: "UTC" }
-      : options;
+  const isDateOnly = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const resolvedOptions = isDateOnly && options.timeZone === undefined
+    ? { ...options, timeZone: "UTC" }
+    : options;
   return new Intl.DateTimeFormat(locale, resolvedOptions).format(d);
 }
 
 /**
  * Returns a relative time string ("Today", "Yesterday", "5 days ago")
- * or the absolute formatted date for future calendar dates or dates 30+ days ago.
+ * or the absolute formatted date if 30+ days ago.
  * @throws {Error} If the date is invalid.
  */
-export function formatRelativeDate(
-  date: Date | string | number,
-  locale: string = defaultLocale
-): string {
+export function formatRelativeDate(date: Date | string | number): string {
   const d = new Date(date);
   if (isNaN(d.getTime())) {
     throw new Error("Invalid date");
   }
-  const diffDays = differenceInCalendarDays(new Date(), d);
+  const now = new Date();
+  const diffTime = Math.abs(now.getTime() - d.getTime());
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
-  if (diffDays < 0) return formatDate(date, locale);
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 30) return `${diffDays} days ago`;
 
-  return formatDate(date, locale);
+  return formatDate(d);
 }
 
-/**
- * Formats a date using the selected application locale and the viewer's timezone.
- */
-export function formatDisplayDate(
-  date: string | Date,
-  locale: string = defaultLocale
-): string {
+/** Formats a date using the selected application locale and viewer timezone. */
+export function formatDisplayDate(date: string | Date, locale: string = defaultLocale): string {
   return formatDate(date, locale);
 }
 
@@ -75,18 +59,6 @@ export function toDateStr(d: Date): string {
   const year = d.getUTCFullYear();
   const month = String(d.getUTCMonth() + 1).padStart(2, "0");
   const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-/**
- * Formats a Date as YYYY-MM-DD in the runtime's local timezone, e.g. for the
- * `min` of an `<input type="date">`, which compares against the user's own
- * calendar day rather than the UTC one.
- */
-export function toLocalDateStr(d: Date = new Date()): string {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
 

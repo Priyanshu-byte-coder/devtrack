@@ -1,21 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback, type ReactNode } from "react";
-import {
-  Target,
-  Plus,
-  Trash2,
-  Copy,
-  TrendingUp,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
-  ChevronDown,
-  ChevronUp,
-} from "lucide-react";
-
+import { useState, useEffect, useCallback } from "react";
+import { Plus, Trash2, Copy, ChevronDown, ChevronUp } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { nativeSelectClass } from "@/components/ui/select";
+import Widget from "@/components/dashboard/Widget";
+import { Field } from "@/components/settings/SettingsParts";
+import "@/components/settings/settings.css";
+import "@/components/dashboard/parts.css";
+import "@/components/dashboard/goals/goals.css";
 
 interface Milestone {
   id: string;
@@ -32,12 +24,7 @@ interface Milestone {
 type MilestoneStatus = "completed" | "on-track" | "at-risk" | "behind";
 
 // Keep these original values in storage regardless of the display locale.
-const CATEGORY_OPTIONS = [
-  { value: "commits", icon: "📝" },
-  { value: "streak", icon: "🔥" },
-  { value: "projects", icon: "🚀" },
-  { value: "custom", icon: "🎯" },
-] as const;
+const CATEGORY_OPTIONS = ["commits", "streak", "projects", "custom"] as const;
 
 const DEFAULT_UNITS = {
   commits: "Commits",
@@ -78,47 +65,12 @@ function getForecastDate(milestone: Milestone): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-const STATUS_CONFIG: Record<
-  MilestoneStatus,
-  { color: string; icon: ReactNode }
-> = {
-  completed: {
-    color: "#10b981",
-    icon: <CheckCircle2 size={12} />,
-  },
-  "on-track": {
-    color: "#6ba8ff",
-    icon: <TrendingUp size={12} />,
-  },
-  "at-risk": {
-    color: "#f59e0b",
-    icon: <AlertTriangle size={12} />,
-  },
-  behind: { color: "#ef4444", icon: <Clock size={12} /> },
+const STATUS_COLORS: Record<MilestoneStatus, string> = {
+  completed: "var(--c-green)",
+  "on-track": "var(--c-cyan)",
+  "at-risk": "var(--c-gold)",
+  behind: "var(--c-red)",
 };
-
-function StatusBadge({
-  status,
-  count,
-}: {
-  status: MilestoneStatus;
-  count?: number;
-}) {
-  const t = useTranslations("milestonePlanner");
-  const format = useFormatter();
-  const config = STATUS_CONFIG[status];
-  return (
-    <span
-      className="inline-flex items-center gap-1 px-2 py-0.5 font-pixel text-[10px] uppercase tracking-[0.1em]"
-      style={{ background: `${config.color}22`, color: config.color }}
-    >
-      {config.icon} {t(`status.${status}`)}
-      {count !== undefined && (
-        <span className="tabular-nums">× {format.number(count)}</span>
-      )}
-    </span>
-  );
-}
 
 export default function MilestonePlanner() {
   const t = useTranslations("milestonePlanner");
@@ -330,197 +282,173 @@ export default function MilestonePlanner() {
     {} as Record<string, number>
   );
 
-  const fieldClass =
-    "w-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-2 text-sm text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]";
-  const labelClass = "mb-1 block text-xs text-[var(--muted-foreground)]";
-  const iconButton =
-    "inline-flex h-7 min-w-7 items-center justify-center border border-[var(--border)] px-1.5 text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--control)] disabled:cursor-not-allowed disabled:opacity-40";
-
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      {/* Header */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Target className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
-          <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            {t("title")}
-          </h2>
+    <Widget
+      title={
+        <>
+          <span>{t("title")}</span>
           {milestones.length > 0 && (
-            <span className="bg-[var(--control)] px-2 py-0.5 font-pixel text-[10px] text-[var(--accent)]">
+            <span className="dash-ink ml-3 [--ink:var(--c-purple)]">
               {format.number(milestones.length)}
             </span>
           )}
-        </div>
+        </>
+      }
+      tone="var(--c-purple)"
+      controls={
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
           aria-expanded={showForm}
-          className="px-btn px-btn-sm"
+          className="nd-btn nd-btn-alt"
+          style={{ ["--line" as string]: "var(--c-purple)" }}
         >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t("add")}
+          <Plus className="h-5 w-5" aria-hidden="true" /> {t("add")}
         </button>
-      </div>
-
-      {/* Summary chips */}
+      }
+    >
       {milestones.length > 0 && (
-        <div className="mb-4 flex flex-wrap gap-2">
+        <p className="dash-tags mb-4">
           {Object.entries(statusCounts).map(([status, count]) => (
-            <StatusBadge
-              key={status}
-              status={status as MilestoneStatus}
-              count={count}
-            />
+            <span key={status}>
+              <b
+                className="dash-ink"
+                style={{
+                  ["--ink" as string]: STATUS_COLORS[status as MilestoneStatus],
+                }}
+              >
+                {format.number(count)}
+              </b>{" "}
+              {t(`status.${status}`)}
+            </span>
           ))}
-        </div>
+        </p>
       )}
 
-      {/* Error message */}
       {error && (
-        <p role="alert" className="mb-3 text-sm text-[var(--destructive)]">
+        <p role="alert" className="dash-alert">
           {t(error)}
         </p>
       )}
 
-      {/* Add form */}
       {showForm && (
-        <div className="mb-4 border-2 border-dashed border-[var(--border)] p-4">
-          <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label htmlFor="milestone-title" className={labelClass}>
-                {t("name")} *
-              </label>
-              <input
-                id="milestone-title"
-                name="title"
-                type="text"
-                autoComplete="off"
-                value={form.title}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, title: e.target.value }))
-                }
-                placeholder={t("nameExample")}
-                maxLength={100}
-                aria-label={t("name")}
-                className={fieldClass}
-              />
-            </div>
-            <div>
-              <label htmlFor="milestone-category" className={labelClass}>
-                {t("category")}
-              </label>
-              <select
-                id="milestone-category"
-                name="category"
-                aria-label={t("category")}
-                value={form.category}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    category: e.target.value as Milestone["category"],
-                  }))
-                }
-                className={`${nativeSelectClass} w-full px-2.5 py-2 text-sm`}
-              >
-                {CATEGORY_OPTIONS.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.icon} {t(`categories.${c.value}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="milestone-date" className={labelClass}>
-                {t("targetDate")} *
-              </label>
-              <input
-                id="milestone-date"
-                name="targetDate"
-                type="date"
-                autoComplete="off"
-                value={form.targetDate}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, targetDate: e.target.value }))
-                }
-                aria-label={t("targetDate")}
-                className={fieldClass}
-              />
-            </div>
-            <div>
-              <label htmlFor="milestone-target" className={labelClass}>
-                {t("targetValue")} *
-              </label>
-              <input
-                id="milestone-target"
-                name="targetValue"
-                type="number"
-                inputMode="numeric"
-                autoComplete="off"
-                value={form.targetValue}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, targetValue: e.target.value }))
-                }
-                placeholder={format.number(100)}
-                min={1}
-                aria-label={t("targetValue")}
-                className={fieldClass}
-              />
-            </div>
-            <div>
-              <label htmlFor="milestone-current" className={labelClass}>
-                {t("currentValue")}
-              </label>
-              <input
-                id="milestone-current"
-                name="currentValue"
-                type="number"
-                inputMode="numeric"
-                autoComplete="off"
-                value={form.currentValue}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, currentValue: e.target.value }))
-                }
-                placeholder={format.number(0)}
-                min={0}
-                aria-label={t("currentValue")}
-                className={fieldClass}
-              />
-            </div>
-          </div>
-          <div className="-m-1 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="px-btn px-btn-sm px-btn-ghost"
+        <div
+          className="nd-panel dash-form mb-8"
+          style={{ ["--line" as string]: "var(--c-purple)" }}
+        >
+          <Field
+            label={`${t("name")} *`}
+            htmlFor="milestone-title"
+            className="wide"
+          >
+            <input
+              id="milestone-title"
+              name="title"
+              type="text"
+              autoComplete="off"
+              value={form.title}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, title: e.target.value }))
+              }
+              placeholder={t("nameExample")}
+              maxLength={100}
+              aria-label={t("name")}
+            />
+          </Field>
+          <Field label={t("category")} htmlFor="milestone-category">
+            <select
+              id="milestone-category"
+              name="category"
+              aria-label={t("category")}
+              value={form.category}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  category: e.target.value as Milestone["category"],
+                }))
+              }
             >
-              {t("cancel")}
-            </button>
+              {CATEGORY_OPTIONS.map((value) => (
+                <option key={value} value={value}>
+                  {t(`categories.${value}`)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={`${t("targetDate")} *`} htmlFor="milestone-date">
+            <input
+              id="milestone-date"
+              name="targetDate"
+              type="date"
+              autoComplete="off"
+              value={form.targetDate}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, targetDate: e.target.value }))
+              }
+              aria-label={t("targetDate")}
+            />
+          </Field>
+          <Field label={`${t("targetValue")} *`} htmlFor="milestone-target">
+            <input
+              id="milestone-target"
+              name="targetValue"
+              type="number"
+              inputMode="numeric"
+              autoComplete="off"
+              value={form.targetValue}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, targetValue: e.target.value }))
+              }
+              placeholder={format.number(100)}
+              min={1}
+              aria-label={t("targetValue")}
+            />
+          </Field>
+          <Field label={t("currentValue")} htmlFor="milestone-current">
+            <input
+              id="milestone-current"
+              name="currentValue"
+              type="number"
+              inputMode="numeric"
+              autoComplete="off"
+              value={form.currentValue}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, currentValue: e.target.value }))
+              }
+              placeholder={format.number(0)}
+              min={0}
+              aria-label={t("currentValue")}
+            />
+          </Field>
+          <div className="wide nd-row">
             <button
               type="button"
               onClick={handleAdd}
               disabled={saving}
-              className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
+              className="nd-btn"
             >
               {saving ? t("saving") : t("add")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="nd-btn nd-btn-alt"
+            >
+              {t("cancel")}
             </button>
           </div>
         </div>
       )}
 
-      {/* Milestone list */}
       {loading ? (
-        <div className="py-8 text-center text-sm text-[var(--muted-foreground)]">
-          {t("loading")}
+        <div role="status">
+          <span className="sr-only">{t("loading")}</span>
+          <div aria-hidden="true" className="dash-wait h-32" />
         </div>
       ) : milestones.length === 0 ? (
-        <div className="flex flex-col items-center py-8 text-center">
-          <Target
-            className="mb-2 h-8 w-8 text-[var(--muted-foreground)] opacity-40"
-            aria-hidden="true"
-          />
-          <p className="text-sm text-[var(--muted-foreground)]">{t("empty")}</p>
-        </div>
+        <p className="py-2 text-xl">{t("empty")}</p>
       ) : (
-        <ul className="flex flex-col gap-2.5">
+        <ul className="dash-items">
           {milestones.map((m) => {
             const status = getStatus(m);
             const pct = Math.min(
@@ -529,25 +457,20 @@ export default function MilestonePlanner() {
             );
             const forecast = getForecastDate(m);
             const isExpanded = expanded === m.id;
-            const statusColor = STATUS_CONFIG[status].color;
 
             return (
               <li
                 key={m.id}
-                className="border border-[var(--border)] bg-[var(--background)] px-4 py-3.5"
+                className="goal-row"
+                style={{ ["--tone" as string]: STATUS_COLORS[status] }}
               >
-                <div className="mb-2 flex items-center gap-2.5">
-                  <span className="text-lg" aria-hidden="true">
-                    {CATEGORY_OPTIONS.find((c) => c.value === m.category)?.icon}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-[var(--foreground)]">
-                        {m.title}
-                      </span>
-                      <StatusBadge status={status} />
-                    </div>
-                    <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+                <div className="min-w-0">
+                  <p className="dash-name">{m.title}</p>
+                  <div className="dash-tags">
+                    <b className="dash-ink [--ink:var(--tone)]">
+                      {t(`status.${status}`)}
+                    </b>
+                    <span>
                       {t("progress", {
                         current: format.number(m.current_value),
                         target: format.number(m.target_value),
@@ -561,88 +484,81 @@ export default function MilestonePlanner() {
                           timeZone: "UTC",
                         }),
                       })}
-                    </div>
-                  </div>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleIncrement(m.id)}
-                      disabled={status === "completed"}
-                      aria-label={t("incrementLabel", {
-                        title: m.title,
-                        count: format.number(1),
-                      })}
-                      className={`${iconButton} font-pixel`}
-                    >
-                      {format.number(1, { signDisplay: "always" })}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExpanded(isExpanded ? null : m.id)}
-                      aria-expanded={isExpanded}
-                      aria-label={
-                        isExpanded
-                          ? t("hideDetails", { title: m.title })
-                          : t("showDetails", { title: m.title })
-                      }
-                      className={iconButton}
-                    >
-                      {isExpanded ? (
-                        <ChevronUp size={14} />
-                      ) : (
-                        <ChevronDown size={14} />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDuplicate(m.id)}
-                      aria-label={t("duplicateLabel", { title: m.title })}
-                      title={t("duplicate")}
-                      className={iconButton}
-                    >
-                      <Copy size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(m.id)}
-                      aria-label={t("deleteLabel", { title: m.title })}
-                      className={`${iconButton} border-transparent text-[var(--destructive)]`}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Progress bar, segmented like the quest log */}
-                <div
-                  className="relative h-2.5 bg-[var(--control)]"
-                  aria-hidden="true"
-                >
-                  <div
-                    className="h-full transition-[width] duration-500"
-                    style={{ width: `${pct}%`, background: statusColor }}
-                  />
-                  <span className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_10px,var(--background)_10px_12px)]" />
-                </div>
-                <div className="mt-1 flex justify-between text-[11px] text-[var(--muted-foreground)]">
-                  <span>
-                    {t("complete", {
-                      percent: format.number(pct / 100, { style: "percent" }),
-                    })}
-                  </span>
-                  {forecast && status !== "completed" && (
-                    <span>
-                      {t("forecast", {
-                        date: format.dateTime(forecast, dateStyle),
-                      })}
                     </span>
-                  )}
+                    {m.unit !== DEFAULT_UNITS[m.category] && (
+                      <span>{t(`categories.${m.category}`)}</span>
+                    )}
+                    {forecast && status !== "completed" && (
+                      <span>
+                        {t("forecast", {
+                          date: format.dateTime(forecast, dateStyle),
+                        })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <p className="dash-count">
+                  {t("complete", {
+                    percent: format.number(pct / 100, { style: "percent" }),
+                  })}
+                </p>
+                <div className="dash-meter" aria-hidden="true">
+                  <span style={{ width: `${pct}%` }} />
+                </div>
+                <div className="nd-row">
+                  <button
+                    type="button"
+                    onClick={() => handleIncrement(m.id)}
+                    disabled={status === "completed"}
+                    aria-label={t("incrementLabel", {
+                      title: m.title,
+                      count: format.number(1),
+                    })}
+                    className="nd-btn !min-h-11"
+                  >
+                    {format.number(1, { signDisplay: "always" })}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(isExpanded ? null : m.id)}
+                    aria-expanded={isExpanded}
+                    aria-label={
+                      isExpanded
+                        ? t("hideDetails", { title: m.title })
+                        : t("showDetails", { title: m.title })
+                    }
+                    className="nd-line dash-tool"
+                  >
+                    {isExpanded ? <ChevronUp /> : <ChevronDown />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDuplicate(m.id)}
+                    aria-label={t("duplicateLabel", { title: m.title })}
+                    title={t("duplicate")}
+                    className="nd-line dash-tool"
+                    style={{ ["--line" as string]: "var(--c-purple)" }}
+                  >
+                    <Copy />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(m.id)}
+                    aria-label={t("deleteLabel", { title: m.title })}
+                    className="nd-line dash-tool"
+                    style={{ ["--line" as string]: "var(--c-red)" }}
+                  >
+                    <Trash2 />
+                  </button>
                 </div>
 
-                {/* Expanded details */}
                 {isExpanded && (
-                  <div className="mt-3 bg-[var(--control)] p-2.5 text-xs text-[var(--muted-foreground)]">
-                    {m.description && <p className="mb-1.5">{m.description}</p>}
+                  <div className="col-span-full text-[17px]">
+                    {m.description && (
+                      <p className="mb-2 text-[var(--foreground)]">
+                        {m.description}
+                      </p>
+                    )}
                     <p>
                       {t("created", {
                         date: format.dateTime(
@@ -652,7 +568,7 @@ export default function MilestonePlanner() {
                       })}
                     </p>
                     {status === "completed" && (
-                      <p className="mt-1 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--success)]">
+                      <p className="mt-1 text-[var(--success)]">
                         ★ {t("achieved")}
                       </p>
                     )}
@@ -663,6 +579,6 @@ export default function MilestonePlanner() {
           })}
         </ul>
       )}
-    </div>
+    </Widget>
   );
 }

@@ -1,13 +1,11 @@
 "use client";
 
-import type { CSSProperties } from "react";
 import { BarChart3, ExternalLink } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { ExplorerRepoCardData } from "@/lib/repo-analytics-types";
 import { formatRelativeDate } from "@/lib/date-utils";
 import { safeExternalHref } from "@/lib/safe-url";
 import { languageColor } from "@/lib/language-colors";
-import { hudLabelClass } from "@/components/ui/arcade";
 
 interface RepoCardProps {
   repo: ExplorerRepoCardData;
@@ -36,87 +34,69 @@ export default function RepoCard({ repo, onViewAnalytics }: RepoCardProps) {
     ...d,
     label: localizeDay(d.day, locale),
   }));
-  const color = languageColor(repo.primaryLanguage);
-
   return (
     <article
-      className="stat-cell flex h-full flex-col gap-4 p-4"
-      style={{ "--stat-c": color } as CSSProperties}
+      style={{ ["--tone" as string]: languageColor(repo.primaryLanguage) }}
     >
-      <div className="min-w-0">
-        <h3
-          className="truncate text-base font-semibold text-[var(--card-foreground)]"
-          title={repo.fullName}
-        >
-          {repo.name}
-        </h3>
-        <div className="mt-1 flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5" style={{ background: color }} />
-            {repo.primaryLanguage ?? t("card.noLanguage")}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="truncate">
-            {t("card.updated", {
-              when: formatRelativeDate(repo.updatedAt, locale),
-            })}
-          </span>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <div className="bg-[var(--card)] px-3 py-2">
-          <div className={hudLabelClass}>{t("card.commits30d")}</div>
-          <div className="stat-value mt-1 text-lg">{repo.commitCount}</div>
-        </div>
-        <div className="bg-[var(--card)] px-3 py-2">
-          <div className={hudLabelClass}>{t("statActiveThisWeek")}</div>
-          <div className="stat-value mt-1 text-lg">{activeDays}/7</div>
-        </div>
-      </div>
-
-      <div>
-        <div
-          className="flex h-14 items-end gap-1"
-          role="img"
-          aria-label={t("card.activityAria", {
-            days: days.map((d) => `${d.label} ${d.commits}`).join(", "),
+      <h3 className="dash-name" title={repo.fullName}>
+        {repo.name}
+      </h3>
+      <div className="dash-tags">
+        <span className="inline-flex items-center gap-2 text-[var(--foreground)]">
+          <i className="h-3.5 w-3.5 bg-[var(--tone)]" />
+          {repo.primaryLanguage ?? t("card.noLanguage")}
+        </span>
+        <span>
+          {t("card.updated", {
+            when: formatRelativeDate(repo.updatedAt, locale),
           })}
-        >
-          {days.map((d, i) => (
-            <div
-              key={`${d.day}-${i}`}
-              className="flex-1"
-              title={t("card.dayTitle", { day: d.label, count: d.commits })}
+        </span>
+      </div>
+
+      <ul className="nd-stats mt-5">
+        <li>
+          <b>{repo.commitCount}</b>
+          {t("card.commits30d")}
+        </li>
+        <li>
+          <b>{activeDays}/7</b>
+          {t("statActiveThisWeek")}
+        </li>
+      </ul>
+
+      <ol
+        className="repo-days"
+        role="img"
+        aria-label={t("card.activityAria", {
+          days: days.map((d) => `${d.label} ${d.commits}`).join(", "),
+        })}
+      >
+        {days.map((d, i) => (
+          <li
+            key={`${d.day}-${i}`}
+            title={t("card.dayTitle", { day: d.label, count: d.commits })}
+          >
+            <i
+              data-on={d.commits > 0 || undefined}
               style={{
-                height: `${d.commits > 0 ? Math.max(14, (d.commits / peak) * 100) : 6}%`,
-                background:
-                  d.commits > 0
-                    ? color
-                    : "color-mix(in srgb, var(--border) 70%, transparent)",
+                height: d.commits
+                  ? `${Math.max(18, (d.commits / peak) * 100)}%`
+                  : undefined,
               }}
             />
-          ))}
-        </div>
-        <div className="mt-1 flex gap-1">
-          {days.map((d, i) => (
-            <span
-              key={`${d.day}-label-${i}`}
-              className="flex-1 text-center text-[10px] text-[var(--muted-foreground)]"
-            >
-              {d.label.slice(0, 1)}
-            </span>
-          ))}
-        </div>
-      </div>
+            <span>{d.label.slice(0, 1)}</span>
+          </li>
+        ))}
+      </ol>
 
-      <div className="mt-auto flex gap-2">
+      <div className="nd-row">
         <button
           type="button"
           onClick={() => onViewAnalytics(repo)}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 bg-[var(--accent)] px-3 py-2 font-pixel text-[11px] uppercase tracking-[0.08em] text-[var(--accent-foreground)] hover:opacity-90"
+          className="nd-btn nd-btn-alt !min-h-11"
+          style={{ ["--line" as string]: "var(--nav-c)" }}
         >
-          <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+          <BarChart3 className="h-5 w-5" aria-hidden="true" />
           {t("card.analytics")}
         </button>
         <a
@@ -124,9 +104,9 @@ export default function RepoCard({ repo, onViewAnalytics }: RepoCardProps) {
           target="_blank"
           rel="noopener noreferrer"
           aria-label={t("card.openOnGithubAria", { name: repo.fullName })}
-          className="inline-flex items-center justify-center border-2 border-[var(--border)] px-3 py-2 text-[var(--muted-foreground)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          className="nd-line dash-tool"
         >
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <ExternalLink aria-hidden="true" />
         </a>
       </div>
     </article>

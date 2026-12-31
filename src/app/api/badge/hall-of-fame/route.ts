@@ -72,13 +72,13 @@ function cardRenderer(params: URLSearchParams) {
 export async function GET(req: NextRequest) {
   const render = cardRenderer(req.nextUrl.searchParams);
 
-  const rateLimit = checkBadgeRateLimit(getBadgeClientIp(req));
+  const rateLimit = checkBadgeRateLimit(getBadgeClientIp(req), "stored");
   if (!rateLimit.allowed) {
+    // A 200, because GitHub's image proxy shows a broken icon for anything else.
     return svgBadgeResponse(
       render.message("Too many requests, try again soon"),
       req,
       {
-        status: 429,
         cacheControl: "no-store",
         extraHeaders: {
           "Retry-After": String(
