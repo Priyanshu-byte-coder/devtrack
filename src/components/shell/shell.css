@@ -437,6 +437,17 @@ html[data-theme="light"] .dash-lookup button:is(:hover, :focus-visible) {
   justify-items: stretch;
 }
 
+/* The size for svgs there is Bit's. */
+.dash-phone-menu .nd-strips-foot button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.dash-phone-menu .nd-strips-foot .theme-switch svg {
+  width: 27px;
+  height: 27px;
+}
+
 @media (min-width: 1024px) {
   .dash-tabs,
   .dash-phone-menu {
@@ -467,10 +478,21 @@ html[data-theme="light"] .dash-lookup button:is(:hover, :focus-visible) {
   }
 }
 
-@media (max-width: 374px) {
+@media (max-width: 429px) {
   .dash-top .nd-title {
     gap: 6px;
     font-size: 24px;
+  }
+
+  header.dash-top > :last-child {
+    gap: 6px;
+  }
+}
+
+/* Five keys fill the bar: only the logo is seen, the name is still read out. */
+@media (max-width: 385px) {
+  header.dash-top .nd-title {
+    font-size: 0;
   }
 }
 

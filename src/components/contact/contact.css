@@ -93,6 +93,11 @@ html[data-theme="light"] .ct-fields textarea::placeholder {
   font-size: 16px;
 }
 
+/* It stands on the scene's sky, which is darker than the page. */
+html[data-theme="light"] .ct-error {
+  color: oklch(from #ff8a9d 0.4 c h);
+}
+
 .ct-send {
   display: flex;
   flex-wrap: wrap;

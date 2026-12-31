@@ -3,7 +3,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { useEffect, useState } from "react";
 import Run from "@/components/run/Run";
-import { THEME_KEY } from "@/components/theme/theme";
+import { savedTheme } from "@/components/run/savedTheme";
 
 /*
  * Replaces the root layout when that fails, so the site's CSS and fonts may
@@ -24,19 +24,6 @@ html[data-theme="light"] .actions > a:not(:hover) { border-color: #00a5c5; backg
 html[data-theme="light"] .actions > :focus-visible { outline-color: #0a5fd6; }
 `;
 
-/** The layout's head script is gone with the layout. */
-function savedTheme() {
-  try {
-    return /^(light|daylight|modern-light-blue)$/.test(
-      localStorage.getItem(THEME_KEY) ?? ""
-    )
-      ? "light"
-      : "dark";
-  } catch {
-    return "dark";
-  }
-}
-
 export default function GlobalError({
   error,
   reset,
@@ -44,6 +31,7 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // The layout's head script is gone with the layout.
   const [theme] = useState(savedTheme);
 
   useEffect(() => {

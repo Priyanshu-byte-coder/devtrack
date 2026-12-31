@@ -248,6 +248,10 @@ html[data-theme="light"] .nd .back-to-top:focus-visible > span:first-child {
   background: #c9dcff;
 }
 
+html[data-theme="light"] .nd .back-to-top:focus-visible > .back-to-top__fill {
+  color: #f1f4ff;
+}
+
 @media (max-width: 1023px) {
   .nd:has(.mobile-tabbar) .back-to-top {
     right: 1rem;
@@ -413,6 +417,15 @@ html:lang(hi) .nd .devtrack-tour .driver-popover-title {
 
 .nd .devtrack-tour .driver-popover-footer button:focus-visible {
   --line: var(--focus-ring);
+}
+
+/* The focus blue is a dark one by day. */
+html[data-theme="light"]
+  .nd
+  .devtrack-tour
+  .driver-popover-footer
+  button:focus-visible {
+  color: #f1f4ff;
 }
 
 .nd .devtrack-tour .driver-popover-next-btn:hover:not(:focus-visible) {

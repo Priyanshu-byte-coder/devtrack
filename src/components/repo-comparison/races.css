@@ -46,7 +46,7 @@
 }
 
 :where(html[data-theme="light"]) .race-grid {
-  background: var(--card);
+  background: var(--control);
 }
 
 .race-grid li {

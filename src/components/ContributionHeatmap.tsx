@@ -770,6 +770,7 @@ export default function ContributionHeatmap({
                           className="dash-tip"
                           data-below={showTooltipBelow || undefined}
                           data-right={isNearRightEdge || undefined}
+                          data-left={weekIndex < 8 || undefined}
                         >
                           {tooltip}
                         </span>

@@ -218,6 +218,11 @@ html[data-theme="light"]
   margin-top: 12px;
 }
 
+/* On the sky. */
+html[data-theme="light"] .nd .lb-hero .nd-note[data-error] {
+  color: #8c0a28;
+}
+
 /* ── One button per tier, above the ranking ── */
 .lb-steps {
   display: grid;
@@ -835,7 +840,7 @@ html[data-theme="light"] .lb-slab[data-medal="2"] {
 }
 
 :where(html[data-theme="light"]) .lb-row {
-  background: color-mix(in srgb, var(--tier) 14%, var(--card));
+  background: color-mix(in srgb, var(--tier) 20%, var(--card));
 }
 
 .lb-row--place {
@@ -884,6 +889,10 @@ html[data-theme="light"] .lb-slab[data-medal="2"] {
 .lb-who [data-move] {
   color: var(--success);
   font-weight: 700;
+}
+
+:where(html[data-theme="light"]) .lb-who [data-move] {
+  color: #0a6e30;
 }
 
 .lb-who [data-move="down"] {
@@ -1110,6 +1119,10 @@ html[data-theme="light"] .lb-row[data-you] .lb-tag {
 .nd .lb-picked .nd-btn {
   --line: #05070f;
   margin-left: auto;
+}
+
+.nd .lb-picked .nd-btn:is(:hover, :focus-visible) {
+  color: #f1f4ff;
 }
 
 .lb-board[data-pick]
@@ -1339,7 +1352,7 @@ html[data-theme="light"] .lb-row[data-you] .lb-bar > span {
 }
 
 :where(html[data-theme="light"]) .lb-picker a {
-  background: color-mix(in srgb, var(--board) 14%, var(--card));
+  background: color-mix(in srgb, var(--board) 20%, var(--card));
 }
 
 /* How many players, as the length of the coloured edge. */

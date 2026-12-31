@@ -318,7 +318,7 @@ html[data-theme="light"] .nd .tp-hero nav [aria-current] {
 }
 
 :where(html[data-theme="light"]) .tp-dev {
-  background: color-mix(in srgb, var(--c) 14%, var(--card));
+  background: color-mix(in srgb, var(--c) 20%, var(--card));
 }
 
 /* Followers next to the first place's, as the length of the lit edge. */

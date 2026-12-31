@@ -23,6 +23,7 @@ html[data-theme="light"] .lp {
   --bit-name: var(--accent);
   /* Text stands on the sky, which is darker than paper. */
   --muted-foreground: #2a3150;
+  --destructive: #8a0026;
   --text-l: 0.38;
 }
 

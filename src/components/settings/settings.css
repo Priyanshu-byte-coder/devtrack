@@ -326,7 +326,7 @@ html[data-theme="light"] :is(.set-toggle, .set-check) {
   gap: 4px;
   margin-top: 12px;
   padding: 6px;
-  background: #05070f;
+  background: var(--pit);
 }
 
 .set-ramps i {

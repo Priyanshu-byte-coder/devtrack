@@ -19,7 +19,7 @@
 
 .rank-watch__blocks i {
   height: 34px;
-  background: #05070f;
+  background: currentColor;
 }
 
 .rank-watch[data-state="counting"] .rank-watch__blocks i {
@@ -30,7 +30,7 @@
   .rank-watch__blocks
   i:nth-child(n + 8) {
   background: none;
-  box-shadow: inset 0 0 0 4px #05070f;
+  box-shadow: inset 0 0 0 4px currentColor;
 }
 
 @keyframes rank-watch-lit {
@@ -61,4 +61,10 @@
 .nd :is(.rank-watch-band, .lb-you__slab) .rank-watch .nd-btn {
   background: #05070f;
   color: #fff;
+}
+
+/* The leaderboard's slab is dark by day. */
+html[data-theme="light"] .nd .lb-you__slab .rank-watch .nd-btn {
+  background: #f1f4ff;
+  color: #05070f;
 }

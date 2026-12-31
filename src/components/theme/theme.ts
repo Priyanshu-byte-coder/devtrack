@@ -19,7 +19,7 @@ export function subscribeTheme(listener: () => void): () => void {
   // Another tab may switch too.
   const onStorage = (event: StorageEvent) => {
     if (event.key !== THEME_KEY) return;
-    apply(event.newValue === "light" ? "light" : "dark");
+    applyTheme(event.newValue === "light" ? "light" : "dark");
   };
   listeners.add(listener);
   window.addEventListener("storage", onStorage);
@@ -29,7 +29,7 @@ export function subscribeTheme(listener: () => void): () => void {
   };
 }
 
-function apply(theme: Theme) {
+export function applyTheme(theme: Theme) {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.classList.toggle("dark", theme === "dark");
@@ -47,5 +47,5 @@ export function switchTheme(x: number, y: number): void {
   } catch {
     // Storage blocked: the choice lasts until the page is left.
   }
-  reveal(next, x, y, () => apply(next));
+  reveal(next, x, y, () => applyTheme(next));
 }

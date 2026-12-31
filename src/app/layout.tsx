@@ -18,6 +18,7 @@ import "./globals.css";
 import "./new-design.css";
 import "@/components/nd/kit.css";
 import "@/components/shell/overlays.css";
+import RestoreTheme from "@/components/theme/RestoreTheme";
 import Toasts from "@/components/shell/Toasts";
 import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
@@ -204,6 +205,7 @@ export default async function RootLayout({
         className={`nd ${jetbrains.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
         style={locale === "hi" ? HINDI_FONTS : undefined}
       >
+        <RestoreTheme />
         <a href="#main-content" className="skip-link nd-btn">
           {t("skipToContent")}
         </a>
