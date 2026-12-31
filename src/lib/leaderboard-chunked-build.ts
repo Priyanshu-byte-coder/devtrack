@@ -31,7 +31,9 @@ import {
   saveRebuiltLeaderboard,
   savedLeaderboard,
   type LeaderboardEntry,
+  type LeaderboardPayload,
   type LeaderboardPeriod,
+  type LeaderboardWindow,
   type PublicUser,
 } from "@/lib/leaderboard";
 import { revalidateTag } from "next/cache";
@@ -57,6 +59,12 @@ interface BuildMeta {
   /** When the build started; the finished board's generatedAt. */
   startedAt: string;
   players: PublicUser[];
+  /**
+   * Set for a season-archive build: rows are scored over this window and
+   * the finished board is handed back to the caller instead of being
+   * published over the live board.
+   */
+  window?: LeaderboardWindow;
 }
 
 interface BuildPart {
@@ -108,12 +116,14 @@ export async function stalePeriods(): Promise<LeaderboardPeriod[]> {
 }
 
 async function startBuild(
-  period: LeaderboardPeriod
+  period: LeaderboardPeriod,
+  window?: LeaderboardWindow
 ): Promise<{ cursor: BuildCursor; meta: BuildMeta }> {
   const meta: BuildMeta = {
     period,
     startedAt: new Date().toISOString(),
     players: await loadLeaderboardPlayers(),
+    ...(window ? { window } : {}),
   };
   const build = crypto.randomUUID();
   await cacheSet(metaKey(build), meta, BUILD_KEEP_SECONDS);
@@ -138,6 +148,7 @@ async function buildPart(
       deadline,
       // Every part uses the date window from the start of this build.
       asOf: Date.parse(meta.startedAt),
+      window: meta.window,
     });
     rows.push(...done);
     next += done.length;
@@ -153,13 +164,15 @@ async function buildPart(
 }
 
 /**
- * Saves the finished board from the build's parts. False when a part is
- * missing (expired or lost by Redis), so the build has to start over.
+ * Saves the finished board from the build's parts and returns it. Null when
+ * a part is missing (expired or lost by Redis), so the build has to start
+ * over. A season-archive build (meta.window) is returned without being
+ * saved over the live board.
  */
 async function finishBuild(
   cursor: BuildCursor,
   meta: BuildMeta
-): Promise<boolean> {
+): Promise<LeaderboardPayload | null> {
   const parts = await Promise.all(
     Array.from({ length: cursor.part }, (_, i) =>
       cacheGet<BuildPart>(partKey(cursor.build, i))
@@ -167,10 +180,10 @@ async function finishBuild(
   );
   const rows: LeaderboardEntry[] = [];
   for (const part of parts) {
-    if (!part || part.start !== rows.length) return false;
+    if (!part || part.start !== rows.length) return null;
     rows.push(...part.rows);
   }
-  if (rows.length !== meta.players.length) return false;
+  if (rows.length !== meta.players.length) return null;
 
   // Players can join or leave while a build runs. Anyone who left or hid
   // their profile is taken off now; anyone who joined is missing, so the
@@ -181,13 +194,18 @@ async function finishBuild(
   const board = assembleLeaderboard(
     rows.filter((row) => listed.has(row.id)),
     cursor.period,
-    new Date(meta.startedAt)
+    // An archive board is dated by the end of its season, not by whenever
+    // the delayed build happened to run.
+    meta.window
+      ? new Date(`${meta.window.endExclusive}T00:00:00Z`)
+      : new Date(meta.startedAt)
   );
+  if (meta.window) return board;
   if (current.some((player) => !built.has(player.id))) board.outdated = true;
 
   await saveRebuiltLeaderboard(cursor.period, board);
   revalidateTag("leaderboard", { expire: 0 });
-  return true;
+  return board;
 }
 
 /**
@@ -198,13 +216,21 @@ async function finishBuild(
 export async function rebuildLeaderboardStep(
   period: LeaderboardPeriod,
   cursor: string | null,
-  deadline: number
-): Promise<{ nextCursor: string | null }> {
+  deadline: number,
+  window?: LeaderboardWindow
+): Promise<{ nextCursor: string | null; archive?: LeaderboardPayload }> {
   let current = parseBuildCursor(cursor);
   let meta: BuildMeta | null = null;
   if (current?.period === period) {
     meta = await cacheGet<BuildMeta>(metaKey(current.build));
-    if (!meta || meta.period !== period || current.next > meta.players.length) {
+    if (
+      !meta ||
+      meta.period !== period ||
+      // A cursor left by a live build must not resume as a season build,
+      // or the other way round: the rows were scored over another window.
+      meta.window?.cacheScope !== window?.cacheScope ||
+      current.next > meta.players.length
+    ) {
       current = null;
       meta = null;
     }
@@ -212,7 +238,7 @@ export async function rebuildLeaderboardStep(
     current = null;
   }
   if (!current || !meta) {
-    ({ cursor: current, meta } = await startBuild(period));
+    ({ cursor: current, meta } = await startBuild(period, window));
   }
 
   current = await buildPart(current, meta, deadline);
@@ -220,11 +246,15 @@ export async function rebuildLeaderboardStep(
     return { nextCursor: encodeCursor(current) };
   }
 
-  if (await finishBuild(current, meta)) return { nextCursor: null };
+  const board = await finishBuild(current, meta);
+  if (board)
+    return window
+      ? { nextCursor: null, archive: board }
+      : { nextCursor: null };
 
   // A part expired or was lost. Start again on the next invocation, without
   // publishing an incomplete board or claiming the period is done.
-  const restarted = await startBuild(period);
+  const restarted = await startBuild(period, window);
   return { nextCursor: encodeCursor(restarted.cursor) };
 }
 
