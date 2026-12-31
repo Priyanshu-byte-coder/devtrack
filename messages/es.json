@@ -2459,7 +2459,7 @@
   "dashboardHomeWidgets": {
     "boardWelcome": {
       "sectionAria": "Estás en la clasificación",
-      "heading": "Nuevo desafío",
+      "heading": "Nuevo retador",
       "description": "Estás en la clasificación pública. Tu puntuación, nivel, racha y total de contribuciones son visibles para todos; los nombres de repositorios privados y el código nunca lo son.",
       "seeBoard": "Ver la clasificación",
       "hideMe": "Ocultarme",
