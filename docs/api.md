@@ -440,7 +440,7 @@ Error responses use this shape:
 | `/api/leaderboard`                                  | 20 requests/min per IP                                                                                          |
 | `/api/public/{username}`                            | 30 requests/min per IP                                                                                          |
 | `/api/score-preview`                                | 12 requests/min per IP                                                                                          |
-| Streak and commits badges                           | 20 requests/min per IP, shared across the two                                                                   |
+| Streak and commits badges                           | 20 requests/min per IP, shared across the two; answers `200` with a message image                               |
 | Open-source badge, Hall of Fame card and share card | 120 requests/min per IP, shared; answers `200` with a message image (the share card redirects to a general one) |
 | `/api/contact`                                      | 3 submissions per hour per IP                                                                                   |
 | AI and CV routes, data export                       | Per-user limits listed in the tables above                                                                      |

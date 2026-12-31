@@ -25,7 +25,7 @@ A step-by-step version lives at [devtrack.live/guides/github-stats-readme](https
 
 ## Endpoints
 
-All endpoints are public `GET` requests that return `image/svg+xml` (a `429` can be JSON or plain text). Usernames are case-insensitive.
+All endpoints are public `GET` requests that return `image/svg+xml`. Usernames are case-insensitive.
 
 ### Rank badge
 
@@ -59,7 +59,7 @@ Commits so far this month, with a bar for how far through the month we are.
 For both the streak and commits badges:
 
 - The user must have a DevTrack account. Other usernames get a "user not found" badge (status `404`); invalid ones get an "invalid user" badge (status `400`).
-- They call the GitHub API, so they are rate limited per IP (see below). If GitHub's own rate limit is hit, the response is a JSON `429` with `Retry-After` instead of an image.
+- They call the GitHub API, so they are rate limited per IP (see below). If GitHub's own rate limit is hit, you get the last good badge, or a "too many requests" image.
 
 Implementation: `src/app/api/badge/streak-shield/route.ts`, `src/app/api/badge/commits/route.ts`, rendered by `src/lib/gamification/stat-badge.ts` with the shared pixel primitives in `pixel-badge.ts`.
 
@@ -141,7 +141,7 @@ Expect a change to show up within a few minutes on DevTrack, and a little longer
 
 ## Rate limits
 
-The streak and commits badges call GitHub, so they share a limit of **20 requests per minute per IP**, then return `429`. The open-source badge, Hall of Fame card and share card are drawn from stored data and share their own limit of **120 requests per minute per IP**; over it the first two return an uncached "try again" image with status `200`, because GitHub's image proxy shows a broken icon for anything else, and the share card redirects to a general DevTrack card. The rank badge has no per-IP limit. Details, headers and environment variables: [docs/badge-rate-limits.md](./docs/badge-rate-limits.md).
+The streak and commits badges call GitHub, so they share a limit of **20 requests per minute per IP**. The open-source badge, Hall of Fame card and share card are drawn from stored data and share their own limit of **120 requests per minute per IP**; over their limit, all of these badges and the Hall of Fame card return an uncached "try again" image with status `200`, because GitHub's image proxy shows a broken icon for anything else, while the share card redirects to a general DevTrack card. The rank badge has no per-IP limit. Details, headers and environment variables: [docs/badge-rate-limits.md](./docs/badge-rate-limits.md).
 
 ## Self-hosting
 
