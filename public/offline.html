@@ -138,6 +138,9 @@
 
     <script>
       const status = document.getElementById("status");
+      // The game stands still for people who asked for less motion.
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+        status.textContent = "";
 
       document.getElementById("retry").addEventListener("click", () => {
         if (navigator.onLine) location.reload();

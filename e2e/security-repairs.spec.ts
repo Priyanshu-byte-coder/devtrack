@@ -59,7 +59,7 @@ test("production pages hydrate with fresh CSP nonces and worker permission", asy
     document.addEventListener("securitypolicyviolation", (event) =>
       (window as any).cspViolations.push(event.violatedDirective)
     );
-    // Saved when the site still had themes. It is dark only now.
+    // What a light theme used to be called: day now.
     localStorage.setItem("theme", "modern-light-blue");
   });
   const response = await page.goto("/");
@@ -88,7 +88,7 @@ test("production pages hydrate with fresh CSP nonces and worker permission", asy
   expect(inlineNonces.every((value) => value === nonce)).toBeTruthy();
   expect(
     await page.evaluate(() => document.documentElement.dataset.theme)
-  ).toBe("arcade");
+  ).toBe("light");
   expect(
     await page.evaluate(() =>
       (window as any).cspViolations.filter(
@@ -244,6 +244,8 @@ test("worker cleans legacy private caches and never serves an API response offli
   });
   expect(result).not.toContain("private-cache-canary");
   expect(result).not.toContain("private-idb-canary");
+  // The game stands still under the suite's reduced motion.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/dashboard");
   await expect(page).toHaveTitle("DevTrack Offline");
   expect(await page.locator("body").innerText()).not.toContain(

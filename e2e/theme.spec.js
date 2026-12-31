@@ -68,39 +68,57 @@ test.beforeEach(async ({ page }) => {
   await installDashboardApiMocks(page);
 });
 
-/** The site is dark only: a theme saved before that no longer counts. */
-async function expectDark(page) {
+async function expectTheme(page, theme) {
   const html = page.locator("html");
-  await expect(html).toHaveAttribute("data-theme", "arcade");
-  await expect(html).toHaveClass(/\bdark\b/);
-  await expect(page.getByRole("button", { name: /theme/i })).toHaveCount(0);
+  await expect(html).toHaveAttribute("data-theme", theme);
+  if (theme === "dark") await expect(html).toHaveClass(/\bdark\b/);
+  else await expect(html).not.toHaveClass(/\bdark\b/);
 }
 
-test.describe("with a light theme saved in the browser", () => {
-  test.use({ colorScheme: "light" });
+const signOut = async (page) => {
+  await page.context().clearCookies();
+  await page.route("**/api/auth/session**", async (route) => {
+    await route.fulfill({ contentType: "application/json", body: "{}" });
+  });
+};
 
+test("night is the default, whatever the system prefers", async ({ page }) => {
+  await signOut(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/guides", { waitUntil: "load" });
+  await expectTheme(page, "dark");
+});
+
+test("the button switches to day, and it stays on other pages", async ({
+  page,
+}) => {
+  await signOut(page);
+  await page.goto("/guides", { waitUntil: "load" });
+  await page.getByRole("button", { name: "Switch to day" }).click();
+  await expectTheme(page, "light");
+
+  await page.goto("/contact", { waitUntil: "load" });
+  await expectTheme(page, "light");
+  await page.getByRole("button", { name: "Switch to night" }).click();
+  await expectTheme(page, "dark");
+});
+
+test.describe("with an old light theme saved in the browser", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("theme", "daylight"));
   });
 
-  test("the dashboard is dark, and Alt+T changes nothing", async ({ page }) => {
+  test("the dashboard opens by day", async ({ page }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboard-main")).toBeVisible({
       timeout: 30_000,
     });
-    await expectDark(page);
-
-    await page.keyboard.press("Alt+T");
-    await expectDark(page);
+    await expectTheme(page, "light");
   });
 
-  test("public pages are dark for signed-out visitors", async ({ page }) => {
-    await page.context().clearCookies();
-    await page.route("**/api/auth/session**", async (route) => {
-      await route.fulfill({ contentType: "application/json", body: "{}" });
-    });
-
+  test("a missing page opens by day too", async ({ page }) => {
+    await signOut(page);
     await page.goto("/u/no-such-user-for-e2e-test", { waitUntil: "load" });
-    await expectDark(page);
+    await expectTheme(page, "light");
   });
 });

@@ -182,9 +182,9 @@ test.describe("[Streak E2E]", () => {
     const section = page.getByTestId("streak-widget");
 
     // The value reads "21 days", so look inside the fact, not for "21" alone.
-    const longestStreakCard = section.locator(
-      '[aria-label="Your longest streak ever"]'
-    );
+    const longestStreakCard = section
+      .getByRole("listitem")
+      .filter({ hasText: "Longest Streak" });
     await expect(longestStreakCard).toBeVisible({ timeout: 5_000 });
     await expect(longestStreakCard).toContainText("21");
   });
