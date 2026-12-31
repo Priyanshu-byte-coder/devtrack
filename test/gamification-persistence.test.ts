@@ -4,6 +4,11 @@ import type { LeaderboardEntry, LeaderboardPayload } from "@/lib/leaderboard";
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   saved: vi.fn(),
+  rows: vi.fn(),
+  players: vi.fn(),
+  assemble: vi.fn(),
+  archive: vi.fn(),
+  rebuildCalls: [] as unknown[][],
   upserts: [] as Array<{
     table: string;
     rows: Record<string, unknown>[];
@@ -20,12 +25,21 @@ vi.mock("next/cache", () => ({
 }));
 
 vi.mock("@/lib/leaderboard", () => ({
-  MAX_LEADERBOARD_PLAYERS: 1000,
   refreshLeaderboardCache: mocks.refresh,
   savedLeaderboard: mocks.saved,
+  leaderboardPlayerRows: mocks.rows,
+  loadLeaderboardPlayers: mocks.players,
+  assembleLeaderboard: mocks.assemble,
 }));
 vi.mock("@/lib/leaderboard-chunked-build", () => ({
-  rebuildLeaderboardStep: async (period: string) => {
+  rebuildLeaderboardStep: async (
+    period: string,
+    cursor: string | null,
+    deadline: number,
+    window?: unknown
+  ) => {
+    mocks.rebuildCalls.push([period, cursor, deadline, window]);
+    if (window) return { nextCursor: null, archive: mocks.archive() };
     await mocks.refresh({ period });
     return { nextCursor: null };
   },
@@ -161,7 +175,24 @@ describe("captureGamification", () => {
     vi.resetModules();
     mocks.upserts = [];
     mocks.failTable = null;
-    mocks.stored = {};
+    // October is already closed, so November runs archive nothing; the
+    // December and January runs below close November and December.
+    mocks.stored = { season_results: [{ season: "2026-10", user_id: "u1" }] };
+    mocks.rebuildCalls = [];
+    mocks.players.mockReset();
+    mocks.players.mockImplementation(async () => [
+      { id: "u1", github_login: "u1", is_sponsor: false },
+      { id: "u2", github_login: "u2", is_sponsor: false },
+    ]);
+    mocks.rows.mockReset();
+    mocks.rows.mockImplementation(async () => [
+      entry("u1", { scoreV2: 700, tier: "platinum" }),
+      entry("u2", { scoreV2: 400, tier: "gold" }),
+    ]);
+    mocks.assemble.mockReset();
+    mocks.assemble.mockImplementation((rows: LeaderboardEntry[]) =>
+      payload(rows)
+    );
     mocks.refresh.mockImplementation(async ({ period }: { period: string }) =>
       payload([
         entry("u1", {
@@ -212,12 +243,13 @@ describe("captureGamification", () => {
     });
   });
 
-  it("does not close a season mid-month", async () => {
+  it("does not close the current month mid-month", async () => {
     const { captureGamification } =
       await import("@/lib/gamification/persistence");
     const summary = await captureGamification(new Date("2026-11-15T00:15:00Z"));
     expect(summary.seasonClosed).toBeNull();
     expect(tables("season_results")).toHaveLength(0);
+    expect(mocks.rows).not.toHaveBeenCalled();
   });
 
   it("closes the previous month's season on the 1st, without overwriting", async () => {
@@ -236,67 +268,74 @@ describe("captureGamification", () => {
       user_id: "u1",
       rank: 1,
     });
+    // Scored over November's calendar month, not the rolling board.
+    expect(mocks.rows).toHaveBeenCalledWith(expect.anything(), "month", {
+      window: {
+        season: "2026-11",
+        start: "2026-11-01",
+        endExclusive: "2026-12-01",
+        cacheScope: "season:2026-11",
+      },
+    });
   });
 
-  const snapshot = (captured_on: string, user_id: string, rank: number) => ({
-    user_id,
-    period: "month",
-    captured_on,
-    rank,
-    score_v2: 1000 - rank,
-    tier: "gold",
+  it("archives the calendar-month standings, not the rolling month board", async () => {
+    // The rolling board has u1 on top; over November itself u2 scored more.
+    mocks.rows.mockImplementation(async () => [
+      entry("u1", { scoreV2: 100, tier: "bronze" }),
+      entry("u2", { scoreV2: 900, tier: "platinum" }),
+    ]);
+    const { captureGamification } =
+      await import("@/lib/gamification/persistence");
+    await captureGamification(new Date("2026-12-01T00:15:00Z"));
+
+    const [season] = tables("season_results");
+    expect(season.rows).toEqual([
+      {
+        season: "2026-11",
+        user_id: "u2",
+        rank: 1,
+        score_v2: 900,
+        tier: "platinum",
+      },
+      {
+        season: "2026-11",
+        user_id: "u1",
+        rank: 2,
+        score_v2: 100,
+        tier: "bronze",
+      },
+    ]);
   });
 
-  it("closes a season the 1st missed, from the standings stored for its end", async () => {
-    mocks.stored.leaderboard_snapshots = [
-      snapshot("2026-11-29", "u2", 1),
-      snapshot("2026-11-30", "u1", 2),
-      snapshot("2026-11-30", "u9", 1),
-    ];
+  it("closes a season the 1st missed, over the same calendar month", async () => {
     const { captureGamification } =
       await import("@/lib/gamification/persistence");
     const summary = await captureGamification(new Date("2026-12-03T00:15:00Z"));
 
     expect(summary.seasonClosed).toBe("2026-11");
     expect(summary.seasonResults).toBe(2);
+    expect(mocks.rows).toHaveBeenCalledWith(expect.anything(), "month", {
+      window: expect.objectContaining({
+        season: "2026-11",
+        start: "2026-11-01",
+        endExclusive: "2026-12-01",
+      }),
+    });
     const [season] = tables("season_results");
-    expect(season.rows).toEqual([
-      {
-        season: "2026-11",
-        user_id: "u9",
-        rank: 1,
-        score_v2: 999,
-        tier: "gold",
-      },
-      {
-        season: "2026-11",
-        user_id: "u1",
-        rank: 2,
-        score_v2: 998,
-        tier: "gold",
-      },
-    ]);
+    expect(season.rows.map((row) => row.user_id)).toEqual(["u1", "u2"]);
   });
 
   it("leaves a season that is already closed alone", async () => {
     mocks.stored.season_results = [{ season: "2026-11", user_id: "u1" }];
-    mocks.stored.leaderboard_snapshots = [snapshot("2026-11-30", "u1", 1)];
     const { captureGamification } =
       await import("@/lib/gamification/persistence");
     const summary = await captureGamification(new Date("2026-12-03T00:15:00Z"));
 
     expect(summary.seasonClosed).toBeNull();
     expect(tables("season_results")).toHaveLength(0);
-  });
-
-  it("does not pass off mid-month standings as a season", async () => {
-    mocks.stored.leaderboard_snapshots = [snapshot("2026-11-14", "u1", 1)];
-    const { captureGamification } =
-      await import("@/lib/gamification/persistence");
-    const summary = await captureGamification(new Date("2026-12-03T00:15:00Z"));
-
-    expect(summary.seasonClosed).toBeNull();
-    expect(tables("season_results")).toHaveLength(0);
+    // No archive build at all once the season is recorded.
+    expect(mocks.rows).not.toHaveBeenCalled();
   });
 
   it("closes December into the right year", async () => {
@@ -340,6 +379,15 @@ describe("runGamificationSteps", () => {
     vi.resetModules();
     mocks.upserts = [];
     mocks.failTable = null;
+    mocks.stored = { season_results: [{ season: "2026-10", user_id: "u1" }] };
+    mocks.rebuildCalls = [];
+    mocks.archive.mockReset();
+    mocks.archive.mockImplementation(() =>
+      payload([
+        entry("u2", { scoreV2: 900, tier: "platinum" }),
+        entry("u1", { scoreV2: 100, tier: "bronze" }),
+      ])
+    );
     mocks.refresh.mockReset();
     mocks.refresh.mockImplementation(async ({ period }: { period: string }) =>
       board(period)
@@ -386,6 +434,43 @@ describe("runGamificationSteps", () => {
     expect(result.ran).toEqual(["month"]);
     expect(result.nextCursor).toBe("2026-11-02:2");
     expect(tables("leaderboard_snapshots")).toHaveLength(0);
+  });
+
+  it("closes the previous season from the chunked archive build", async () => {
+    mocks.stored = {};
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+    let result;
+    let cursor: string | null = null;
+    do {
+      result = await runGamificationSteps(
+        cursor,
+        later,
+        new Date("2026-12-01T00:15:00Z")
+      );
+      cursor = result.nextCursor;
+    } while (cursor);
+
+    expect(result.nextCursor).toBeNull();
+    expect(result.summary?.seasonClosed).toBe("2026-11");
+    expect(result.summary?.seasonResults).toBe(2);
+    const [season] = tables("season_results");
+    expect(season.rows[0]).toMatchObject({
+      season: "2026-11",
+      user_id: "u2",
+      rank: 1,
+    });
+    // The archive build is asked for November's window, after the boards.
+    expect(mocks.rebuildCalls.at(-1)).toEqual([
+      "month",
+      null,
+      later,
+      expect.objectContaining({
+        season: "2026-11",
+        start: "2026-11-01",
+        endExclusive: "2026-12-01",
+      }),
+    ]);
   });
 
   it("starts no rebuild once the time budget is spent", async () => {
