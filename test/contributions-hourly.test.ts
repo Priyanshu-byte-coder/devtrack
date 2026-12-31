@@ -88,12 +88,9 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
     const res = await GET(makeRequest("Infinity"));
 
     expect(res.status).toBe(200);
-    const fetchUrl = decodeURIComponent(
-      String(mocks.fetch.mock.calls[0]?.[0] ?? "")
-    );
-    const match = fetchUrl.match(/author-date:>=(\d{4}-\d{2}-\d{2})/);
-    expect(match).not.toBeNull();
-    expect(new Date(match![1]).toString()).not.toBe("Invalid Date");
+    const since = mocks.collectAuthorCommits.mock.calls[0]?.[1];
+    expect(since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(new Date(since).toString()).not.toBe("Invalid Date");
   });
 });
 
