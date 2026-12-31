@@ -43,8 +43,17 @@ function scanJson<T>(
     if (text[start] !== "{" && text[start] !== "[") continue;
     const end = findClosingIndex(text, start);
     if (end === -1) continue;
-    const candidate = tryParse(text.slice(start, end + 1), expected);
+    const candidate = tryParse(text.slice(start, end + 1));
     if (candidate === undefined) continue;
+    if (
+      (expected === "object" && Array.isArray(candidate)) ||
+      (expected === "array" && !Array.isArray(candidate))
+    ) {
+      // A parseable value of the wrong shape is skipped whole, so a
+      // nested fragment of it is not mistaken for the answer.
+      start = end;
+      continue;
+    }
     const result = validate(candidate);
     if (result !== null) return result;
     // A rejected example may itself contain a convincing answer. Only

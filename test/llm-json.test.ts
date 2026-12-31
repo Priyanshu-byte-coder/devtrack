@@ -54,7 +54,24 @@ describe("extractJson", () => {
     ).toBeNull();
   });
 
-  describe("when the caller names the shape it needs", () => {
+    describe("when the caller names the shape it needs", () => {
+      it("does not return a nested fragment of a skipped wrong-shape value", () => {
+        expect(
+          extractJson('Example: [{"a": 1}]. Actual: {"summary": "ok"}', {
+            expect: "object",
+          }),
+        ).toEqual({ summary: "ok" });
+        expect(
+          extractJson('Example: {"items":[1,2]}. Actual: ["x"]', {
+            expect: "array",
+          }),
+        ).toEqual(["x"]);
+      });
+
+      it("returns null when only a wrong-shape value is present", () => {
+        expect(extractJson('[{"a":1}]', { expect: "object" })).toBeNull();
+        expect(extractJson('{"items":[1]}', { expect: "array" })).toBeNull();
+      });
     it("skips a parseable array that comes before the object", () => {
       expect(
         extractJson('Based on your data [1], here is the report: {"a": 1}', {
