@@ -3,6 +3,7 @@ import type { CreateProp } from "@/components/nd/stage/mountProp";
 import { BIT_HEIGHT, createBit } from "@/components/landing/arcade/stage/bit";
 import { FLOOR } from "@/components/landing/arcade/stage/world";
 import type { DuelRound, Side } from "@/lib/duel";
+import { createDawn } from "@/components/leaderboard/stage/dawn";
 import { corners } from "../corners";
 import { createBand } from "./band";
 
@@ -37,7 +38,7 @@ const hash = (n: number) => {
 };
 
 /** Dark glass pillars: `glow` lights the top, `spill` runs up from the foot. */
-function createPillars(count: number) {
+function createPillars(count: number, day: THREE.IUniform) {
   const geometry = new THREE.BoxGeometry(0.93, FLOOR_H + 1, 0.93);
   geometry.translate(0, -(FLOOR_H + 1) / 2, 0);
   const attribute = () =>
@@ -53,6 +54,7 @@ function createPillars(count: number) {
     metalness: 0.2,
   });
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.day = day;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -68,12 +70,12 @@ function createPillars(count: number) {
       .replace(
         "#include <common>",
         `#include <common>
-        varying float vGlow, vSpill, vTop, vDown;`
+        uniform float day; varying float vGlow, vSpill, vTop, vDown;`
       )
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        diffuseColor.rgb *= .035;`
+        diffuseColor.rgb *= mix(.035, .38, day);`
       )
       .replace(
         "#include <emissivemap_fragment>",
@@ -89,7 +91,12 @@ function createPillars(count: number) {
   return { mesh, glow, spill };
 }
 
-function createTower(side: Side, random: () => number, font: string) {
+function createTower(
+  side: Side,
+  random: () => number,
+  font: string,
+  day: THREE.IUniform
+) {
   const group = new THREE.Group();
   const cells: Array<{ x: number; z: number; ring: number }> = [];
   const base = ROOF + FLOORS - 1;
@@ -97,7 +104,7 @@ function createTower(side: Side, random: () => number, font: string) {
     for (let z = -base; z <= base; z++)
       cells.push({ x, z, ring: Math.max(Math.abs(x), Math.abs(z)) });
   const index = new Map(cells.map(({ x, z }, i) => [`${x},${z}`, i]));
-  const pillars = createPillars(cells.length);
+  const pillars = createPillars(cells.length, day);
   const color = new THREE.Color(COLORS[side]);
   const tiles = cells.map(({ x, z, ring }, i) => {
     pillars.mesh.setColorAt(i, color);
@@ -139,7 +146,8 @@ export const createTowers: CreateProp<Fight | undefined> = (
 ) => {
   const object = new THREE.Group();
   const font = getComputedStyle(document.body).getPropertyValue("--font-game");
-  const towers = SIDES.map((side) => createTower(side, random, font));
+  const dawn = createDawn();
+  const towers = SIDES.map((side) => createTower(side, random, font, dawn.day));
   const lamps = SIDES.map((side) => {
     const lamp = new THREE.PointLight(COLORS[side], 0, 9, 1);
     object.add(lamp);
@@ -198,6 +206,7 @@ export const createTowers: CreateProp<Fight | undefined> = (
     },
     update({ t, dt, age, pointer }) {
       clock += dt;
+      dawn.update(dt);
       const ease = 1 - Math.exp(-9 * dt);
       const over = age > VERDICT;
       const round = Math.floor((age - FIRST) / BEAT);
@@ -263,7 +272,14 @@ export const createTowers: CreateProp<Fight | undefined> = (
 
         const total = tower.power.reduce((sum, p) => sum + p, 0) / FLOORS;
         lamps[s].intensity = 2 + total * 8;
-        tower.band.update(t, dt, over && lost ? 0.12 : 0.45 + total * 0.8, age);
+        const bright = over && lost ? 0.12 : 0.45 + total * 0.8;
+        const sunlit = over && lost ? 0.5 : 0.95;
+        tower.band.update(
+          t,
+          dt,
+          Math.max(bright, sunlit * dawn.day.value),
+          age
+        );
       });
 
       settled = age > settledAt;

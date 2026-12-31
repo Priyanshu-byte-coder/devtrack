@@ -192,7 +192,17 @@ li + li > .set-row {
 
 .set-list option {
   background: var(--plate);
-  color: #f1f4ff;
+  color: var(--foreground);
+}
+
+/* The sliding block of a switch that is off, and an empty checkbox. */
+.set-toggle,
+.set-check {
+  --off: #8790b5;
+}
+
+html[data-theme="light"] :is(.set-toggle, .set-check) {
+  --off: #56618c;
 }
 
 /* ── Switch: a block that slides along a slot, lit when on ── */
@@ -220,7 +230,7 @@ li + li > .set-row {
   display: block;
   width: 30px;
   height: 30px;
-  background: #8790b5;
+  background: var(--off);
   transition: transform 0.14s steps(4);
 }
 
@@ -272,7 +282,7 @@ li + li > .set-row {
   flex: none;
   width: 26px;
   height: 26px;
-  border: 3px solid #8790b5;
+  border: 3px solid var(--off);
   appearance: none;
   cursor: inherit;
 }
@@ -347,7 +357,7 @@ li + li > .set-row {
 .set-code code {
   flex: 1 1 260px;
   padding: 14px 16px;
-  background: #05070f;
+  background: var(--pit);
   color: var(--foreground);
   font-size: 16px;
   overflow-wrap: anywhere;

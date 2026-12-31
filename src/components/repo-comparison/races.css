@@ -45,6 +45,10 @@
   border-image: repeating-linear-gradient(#f1f4ff 0 14px, #05070f 14px 28px) 1;
 }
 
+:where(html[data-theme="light"]) .race-grid {
+  background: var(--card);
+}
+
 .race-grid li {
   display: flex;
   align-items: center;

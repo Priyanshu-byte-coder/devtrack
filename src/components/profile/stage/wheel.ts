@@ -27,6 +27,13 @@ const STACK = [0, 1, 1, 2, 3];
 const GLOW = [0, 0, 0.12, 0.35, 0.8];
 /** How far the tallest stack stands out from the rim. */
 const REACH = 3.5;
+/** How much of the wheel's own colour each level has, at night and by day. */
+const INK = [
+  [0.05, 0.3, 0.6, 1, 1],
+  [0.45, 0.62, 0.8, 1, 1],
+];
+/** Seconds from one to the other, like the sky's (nd/stage/daylight.ts). */
+const DAWN = 1.5;
 const BIT_SIZE = 7.4;
 const YAW = 0.56;
 const TOP = Math.PI / 2;
@@ -61,10 +68,11 @@ export const createWheel: CreateProp<WheelData> = (
   const dark = new THREE.Color("#0e1220");
   const tint = new THREE.Color();
   const peak = lit.clone().lerp(new THREE.Color("#ffffff"), 0.2);
-  const shade = (level: number) =>
+  const { lerp } = THREE.MathUtils;
+  const shade = (level: number, day: number) =>
     level === 4
       ? tint.copy(peak)
-      : tint.copy(dark).lerp(lit, [0.05, 0.3, 0.6, 1][level]);
+      : tint.copy(dark).lerp(lit, lerp(INK[0][level], INK[1][level], day));
 
   const cells = levels.flatMap((level, index) =>
     Array.from({ length: STACK[level] + 1 }, (_, layer) => ({
@@ -75,13 +83,11 @@ export const createWheel: CreateProp<WheelData> = (
   );
   const blocks = createBlocks(cells.length);
   const units = cells.map((cell, i) => {
-    blocks.mesh.setColorAt(
-      i,
-      shade(cell.level).multiplyScalar(0.88 + random() * 0.18)
-    );
+    const tone = 0.88 + random() * 0.18;
     const angle = angleOf(cell.index);
     return {
       ...cell,
+      tone,
       angle,
       z: (cell.index % WHEEL_ROWS) - (WHEEL_ROWS - 1) / 2,
       turn: new THREE.Quaternion().setFromAxisAngle(
@@ -116,16 +122,32 @@ export const createWheel: CreateProp<WheelData> = (
     }
   const hub = createBlocks(hubCells.length);
   const matrix = new THREE.Matrix4();
-  hubCells.forEach(([x, y, z, c], i) => {
+  const hubTones = hubCells.map(([x, y, z], i) => {
     hub.mesh.setMatrixAt(i, matrix.makeTranslation(x, y, z + 2.4));
-    hub.mesh.setColorAt(
-      i,
-      tint.set(c).multiplyScalar(z ? 1 : 0.4 + random() * 0.25)
-    );
     hub.glow.setX(i, z ? 0.38 : 0);
+    return z ? 1 : 0.4 + random() * 0.25;
   });
   hub.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 14);
   stand.add(hub.mesh);
+
+  /** Night's dark wheel would be a black hole in a bright sky. */
+  const paint = (day: number) => {
+    units.forEach((u, i) =>
+      blocks.mesh.setColorAt(i, shade(u.level, day).multiplyScalar(u.tone))
+    );
+    hubCells.forEach(([, , z, c], i) =>
+      hub.mesh.setColorAt(
+        i,
+        tint.set(c).multiplyScalar(hubTones[i] * (z ? 1 : lerp(1, 1.7, day)))
+      )
+    );
+    blocks.mesh.instanceColor!.needsUpdate = true;
+    hub.mesh.instanceColor!.needsUpdate = true;
+  };
+  const sunUp = () =>
+    document.documentElement.dataset.theme === "light" ? 1 : 0;
+  let day = sunUp();
+  paint(day);
 
   const bit = createBit(random);
   const bitScale = BIT_SIZE / BIT_HEIGHT;
@@ -209,6 +231,11 @@ export const createWheel: CreateProp<WheelData> = (
     },
     update({ t, dt, age, pointer }) {
       clock += dt;
+      const dawn = sunUp() - day;
+      if (dawn) {
+        day += THREE.MathUtils.clamp(dawn, -dt / DAWN, dt / DAWN);
+        paint(day);
+      }
       stand.rotation.y = YAW + pointer.x * 0.16 + Math.sin(t * 0.25) * 0.05;
 
       // Only once the pointer has moved: it starts at the centre.

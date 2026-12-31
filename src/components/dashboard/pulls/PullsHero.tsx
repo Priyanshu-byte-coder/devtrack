@@ -15,7 +15,7 @@ export default function PullsHero() {
 
   return (
     <PageHero
-      title={<span className="text-[var(--nav-c)]">{t("pageTitle")}</span>}
+      title={<span className="dash-ink">{t("pageTitle")}</span>}
       stage={<TrainStage />}
       className="dash-scene pulls-hero"
     >
@@ -26,14 +26,14 @@ export default function PullsHero() {
             {t("stats.merged")}
           </li>
           <li>
-            <b className="!text-[var(--c-cyan)]">
+            <b className="dash-ink [--ink:var(--c-cyan)]">
               {format.format(pulls.openNow)}
             </b>
             {t("filters.open")}
           </li>
           {pulls.mergeRate !== null && (
             <li>
-              <b className="!text-[var(--c-gold)]">
+              <b className="dash-ink [--ink:var(--c-gold)]">
                 {Math.round(pulls.mergeRate * 100)}%
               </b>
               {t("stats.mergeRate")}

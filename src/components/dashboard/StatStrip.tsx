@@ -145,7 +145,7 @@ export default function StatStrip() {
       <ul className="nd-stats hq-totals">
         {totals.map(({ label, color, value, unit, note }) => (
           <li key={label}>
-            <b style={{ color }}>
+            <b style={{ ["--tone" as string]: color }}>
               {number(value)}
               {unit}
             </b>

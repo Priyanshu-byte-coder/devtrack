@@ -5,13 +5,12 @@ type Grade = RepoHealthScore["grade"];
 /**
  * Theme colours for the three health grades, shared by every repo-health
  * view so a grade reads the same everywhere (the dashboard badge, the list
- * card, the gauge and the breakdown bars). They use the semantic tokens, not
- * the accent, which is blue in some themes.
+ * card, the gauge and the breakdown bars). Text in one of them needs --text-l.
  */
 export const GRADE_COLOR: Record<Grade, string> = {
-  green: "var(--success)",
-  yellow: "var(--warning)",
-  red: "var(--destructive)",
+  green: "var(--c-green)",
+  yellow: "var(--c-gold)",
+  red: "#ff7d8c",
 };
 
 /** The grade a sub-score would get on its own, for its bar colour. */

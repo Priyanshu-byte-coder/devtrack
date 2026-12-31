@@ -60,10 +60,22 @@
   }
 }
 
+html[data-theme="light"] .mind-page .recharts-polar-grid * {
+  stroke: #a9bbdc;
+}
+
+html[data-theme="light"] .mind-page .recharts-polar-angle-axis text {
+  fill: var(--foreground);
+}
+
 /* ── The card people download ── */
 .mind-card {
   background: #120c1a;
   color: #f1ecfb;
+}
+
+html[data-theme="light"] .mind-card {
+  background: #fff5fb;
 }
 
 .mind-card__top {
@@ -125,6 +137,10 @@
   margin-top: 2px;
   color: oklch(from var(--tone) min(l, var(--text-l)) c h);
   font: 400 32px / 1 var(--font-game);
+}
+
+html[data-theme="light"] .nd .mind-card__body :is(p, dt, li) {
+  color: #2b1030;
 }
 
 .mind-card dd svg {

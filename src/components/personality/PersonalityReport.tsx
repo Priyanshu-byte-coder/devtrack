@@ -109,7 +109,7 @@ export default function PersonalityReport() {
   return (
     <>
       <PageHero
-        title={<span className="text-[var(--nav-c)]">{t("header.title")}</span>}
+        title={<span className="dash-ink">{t("header.title")}</span>}
         stage={<MindStage />}
         className="dash-scene mind-hero"
       >

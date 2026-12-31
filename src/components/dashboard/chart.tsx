@@ -1,27 +1,29 @@
+import "./chart.css";
+
 /** The shared look of the dashboard's Recharts charts. Spread onto the parts. */
 
-export const CHART_GRID = { stroke: "#1d2335", vertical: false };
+export const CHART_GRID = { stroke: "var(--chart-grid)", vertical: false };
 
 export const CHART_AXIS = {
-  stroke: "#3a4260",
-  tick: { fill: "#b9bece", fontSize: 15 },
+  stroke: "var(--chart-axis)",
+  tick: { fill: "var(--chart-tick)", fontSize: 15 },
   tickLine: false,
   axisLine: false,
   tickMargin: 10,
 };
 
 export const CHART_TOOLTIP = {
-  cursor: { fill: "#161b2c", stroke: "#161b2c" },
+  cursor: { fill: "var(--chart-cursor)", stroke: "var(--chart-cursor)" },
   wrapperStyle: { zIndex: 5, outline: "none" },
   contentStyle: {
-    background: "#f1f4ff",
+    background: "var(--chart-tip)",
     border: 0,
     borderRadius: 0,
-    color: "#05070f",
+    color: "var(--chart-tip-ink)",
     fontSize: 16,
   },
-  itemStyle: { color: "#05070f", fontWeight: 600, padding: 0 },
-  labelStyle: { color: "#05070f" },
+  itemStyle: { color: "var(--chart-tip-ink)", fontWeight: 600, padding: 0 },
+  labelStyle: { color: "var(--chart-tip-ink)" },
 };
 
 const GAP = 3;

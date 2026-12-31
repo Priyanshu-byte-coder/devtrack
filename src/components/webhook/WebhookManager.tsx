@@ -501,13 +501,13 @@ export default function WebhookManager() {
 
           <h3 className="nd-h3 mt-6">{t("eventsLabel")}</h3>
           <fieldset>
-            <legend className="mb-2 text-[17px] font-semibold text-[var(--c-gold)]">
+            <legend className="dash-ink mb-2 text-[17px] font-semibold [--ink:var(--c-gold)]">
               {t("activityAlerts")}
             </legend>
             {eventChecks(activityAlertEvents)}
           </fieldset>
           <fieldset>
-            <legend className="mb-2 text-[17px] font-semibold text-[var(--c-cyan)]">
+            <legend className="dash-ink mb-2 text-[17px] font-semibold [--ink:var(--c-cyan)]">
               {t("otherEvents")}
             </legend>
             {eventChecks(otherEvents)}
@@ -562,7 +562,7 @@ export default function WebhookManager() {
                     <h3 className="text-lg font-bold">
                       {webhook.name}
                       {!webhook.is_enabled && (
-                        <span className="ml-3 text-base font-semibold text-[var(--c-red)]">
+                        <span className="dash-ink ml-3 text-base font-semibold [--ink:var(--c-red)]">
                           {t("disabled")}
                         </span>
                       )}

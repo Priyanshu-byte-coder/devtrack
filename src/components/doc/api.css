@@ -2,6 +2,24 @@
 .doc-body.api {
   grid-template-columns: 220px minmax(0, 1fr);
   gap: clamp(28px, 4vw, 64px);
+
+  --api-link: #8fb4ff;
+  --api-edge: #41507e;
+  --api-rule: #2b3557;
+  --api-slab: #0c0f1a;
+  --api-head: #161c30;
+  --api-bar: #1b2338;
+  --api-error: #1c0a0f;
+}
+
+html[data-theme="light"] .doc-body.api {
+  --api-link: #1848b8;
+  --api-edge: #6f82b4;
+  --api-rule: var(--border);
+  --api-slab: var(--plate);
+  --api-head: var(--control);
+  --api-bar: var(--control-hover);
+  --api-error: #ffe1e6;
 }
 
 .nd .api .swagger-ui,
@@ -53,23 +71,23 @@
     .json-schema-2020-12-expand-deep-button,
     .json-schema-2020-12-keyword
   ) {
-  color: #dfe3f1;
+  color: var(--ink);
   font-size: 16px;
 }
 
 .nd .api .swagger-ui :is(svg, .arrow) {
-  color: #dfe3f1;
-  fill: #dfe3f1;
+  color: var(--ink);
+  fill: var(--ink);
   opacity: 1;
 }
 
 .nd .api .swagger-ui a:not(.nostyle) {
-  color: #8fb4ff;
+  color: var(--api-link);
 }
 
 .nd .api .swagger-ui .parameter__name.required::after,
 .nd .api .swagger-ui .parameter__name.required span {
-  color: #ff8a9d;
+  color: oklch(from #ff8a9d min(l, var(--text-l)) c h);
 }
 
 /* ── The top: what this API is, which server, sign-in ── */
@@ -88,11 +106,11 @@
   margin-left: 8px;
   padding: 4px 9px;
   border-radius: 0;
-  background: #1b2338;
+  background: var(--api-bar);
 }
 
 .nd .api .swagger-ui .info .title small pre {
-  color: #dfe3f1;
+  color: var(--ink);
   font: 600 15px / 1.2 var(--font-body);
 }
 
@@ -108,7 +126,7 @@
 }
 
 .nd .api .swagger-ui .servers-title {
-  color: #dfe3f1;
+  color: var(--ink);
   font-size: 16px;
 }
 
@@ -118,7 +136,7 @@
   :is(select, input[type="text"], input[type="password"], textarea) {
   min-height: 48px;
   max-width: 100%;
-  border: 2px solid #41507e;
+  border: 2px solid var(--api-edge);
   border-radius: 0;
   background-color: var(--plate);
   box-shadow: none;
@@ -132,9 +150,21 @@
   background-size: 14px;
 }
 
+html[data-theme="light"] .nd .api .swagger-ui select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M0 0h4v2h4V0h4v2h-2v2H8v2H4V4H2V2H0z' fill='%230a0f22'/%3E%3C/svg%3E");
+}
+
+html[data-theme="light"]
+  .nd
+  .api
+  .swagger-ui
+  :is(input, textarea)::placeholder {
+  color: var(--muted-foreground);
+}
+
 .nd .api .swagger-ui .btn {
   min-height: 44px;
-  border: 2px solid var(--c-cyan);
+  border: 2px solid oklch(from var(--c-cyan) min(l, var(--edge-l)) c h);
   border-radius: 0;
   background: var(--plate);
   box-shadow: none;
@@ -180,7 +210,7 @@
 
 .nd .api .swagger-ui .opblock-tag:hover {
   background: none;
-  color: #8fb4ff;
+  color: var(--api-link);
 }
 
 .nd .api .swagger-ui .opblock {
@@ -189,7 +219,7 @@
   border: 0;
   border-radius: 0;
   border-left: 6px solid var(--verb);
-  background: #0c0f1a;
+  background: var(--api-slab);
   box-shadow: none;
 }
 
@@ -212,7 +242,7 @@
 }
 
 .nd .api .swagger-ui .opblock.is-open .opblock-summary {
-  background: #161c30;
+  background: var(--api-head);
 }
 
 .nd .api .swagger-ui .opblock .opblock-summary-method {
@@ -239,7 +269,7 @@
 
 .nd .api .swagger-ui .opblock .opblock-section-header {
   min-height: 52px;
-  background: #161c30;
+  background: var(--api-head);
   box-shadow: none;
 }
 
@@ -248,7 +278,7 @@
 }
 
 .nd .api .swagger-ui table thead tr :is(td, th) {
-  border-color: #2b3557;
+  border-color: var(--api-rule);
   color: var(--muted-foreground);
   font-size: 15px;
 }
@@ -293,7 +323,7 @@
   :is(.model-container, .model-box, .json-schema-2020-12) {
   margin-inline: 0;
   border-radius: 0;
-  background: #0c0f1a;
+  background: var(--api-slab);
 }
 
 /* ── Sign-in window ── */
@@ -304,11 +334,11 @@
 }
 
 .nd .api .swagger-ui .dialog-ux :is(.modal-ux-header, .auth-container) {
-  border-color: #2b3557;
+  border-color: var(--api-rule);
 }
 
 .nd .api .swagger-ui .dialog-ux :is(h3, h4, h6, p, code) {
-  color: #dfe3f1;
+  color: var(--ink);
   font-size: 17px;
 }
 
@@ -316,9 +346,13 @@
   background: rgba(0, 0, 3, 0.86);
 }
 
+html[data-theme="light"] .nd .api .swagger-ui .dialog-ux .backdrop-ux {
+  background: rgba(10, 15, 34, 0.6);
+}
+
 .nd .api .swagger-ui .errors-wrapper {
   border-radius: 0;
-  background: #1c0a0f;
+  background: var(--api-error);
 }
 
 @media (max-width: 899px) {

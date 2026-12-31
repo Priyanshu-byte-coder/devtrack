@@ -166,7 +166,9 @@ function ResultCard({
         {tier && (
           <span
             className="lp-result__tier"
-            style={{ color: TIER_STYLE[tier].accent }}
+            style={{
+              color: `oklch(from ${TIER_STYLE[tier].accent} min(l, var(--text-l)) c h)`,
+            }}
           >
             {TIER_STYLE[tier].label}
           </span>

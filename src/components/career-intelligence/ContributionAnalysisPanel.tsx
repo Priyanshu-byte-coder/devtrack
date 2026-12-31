@@ -89,7 +89,12 @@ export default function ContributionAnalysisPanel({
                   {items.slice(0, 10).map(({ name, confidence }) => (
                     <li key={name}>
                       <strong>{name}</strong>{" "}
-                      <span style={{ color: CONFIDENCE_COLORS[confidence] }}>
+                      <span
+                        className="dash-ink"
+                        style={{
+                          ["--ink" as string]: CONFIDENCE_COLORS[confidence],
+                        }}
+                      >
                         {t(`panel.confidence.${confidence}`)}
                       </span>
                     </li>
@@ -129,7 +134,11 @@ export default function ContributionAnalysisPanel({
                   {t("panel.complexity", { complexity: repo.complexity })}
                 </span>
                 {repo.detectedDomains.map((domain) => (
-                  <span key={domain} style={{ color: domainColor(domain) }}>
+                  <span
+                    key={domain}
+                    className="dash-ink"
+                    style={{ ["--ink" as string]: domainColor(domain) }}
+                  >
                     {domainName(domain)}
                   </span>
                 ))}

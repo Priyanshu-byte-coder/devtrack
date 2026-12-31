@@ -66,13 +66,9 @@
   cursor: pointer;
 }
 
-.dash-form input {
-  color-scheme: dark;
-}
-
 .dash-form option {
   background: var(--plate);
-  color: #f1f4ff;
+  color: var(--foreground);
 }
 
 /* ── Rows of things, each with its own colour ── */
@@ -121,7 +117,7 @@
 
 /* A big value beside or over a name. */
 .nd .dash-count {
-  color: var(--tone, var(--nav-c));
+  color: oklch(from var(--tone, var(--nav-c)) min(l, var(--text-l)) c h);
   font: 400 clamp(40px, 4vw, 60px) / 0.85 var(--font-game);
   white-space: nowrap;
 }

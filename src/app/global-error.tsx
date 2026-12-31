@@ -1,8 +1,9 @@
 "use client";
 
 import * as Sentry from "@sentry/nextjs";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Run from "@/components/run/Run";
+import { THEME_KEY } from "@/components/theme/theme";
 
 /*
  * Replaces the root layout when that fails, so the site's CSS and fonts may
@@ -18,7 +19,23 @@ h1 { margin: 0 0 22px; font: 400 clamp(52px, 7vw, 96px)/.8 "Jersey 10", system-u
 .actions > a { --line: #22d8ff; background: #0a0c14; color: #f1f4ff; }
 .actions > a:hover { background: var(--line); color: #05070f; }
 .actions > :focus-visible { outline: 3px solid #f1f4ff; outline-offset: 3px; }
+html[data-theme="light"] body { background: #eaf4ff; color: #0a0f22; }
+html[data-theme="light"] .actions > a:not(:hover) { border-color: #00a5c5; background: #fbfdff; color: #0a0f22; }
+html[data-theme="light"] .actions > :focus-visible { outline-color: #0a5fd6; }
 `;
+
+/** The layout's head script is gone with the layout. */
+function savedTheme() {
+  try {
+    return /^(light|daylight|modern-light-blue)$/.test(
+      localStorage.getItem(THEME_KEY) ?? ""
+    )
+      ? "light"
+      : "dark";
+  } catch {
+    return "dark";
+  }
+}
 
 export default function GlobalError({
   error,
@@ -27,12 +44,14 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const [theme] = useState(savedTheme);
+
   useEffect(() => {
     Sentry.captureException(error);
   }, [error]);
 
   return (
-    <html lang="en">
+    <html lang="en" data-theme={theme} suppressHydrationWarning>
       <body>
         <title>Something broke · DevTrack</title>
         <style dangerouslySetInnerHTML={{ __html: CSS }} />

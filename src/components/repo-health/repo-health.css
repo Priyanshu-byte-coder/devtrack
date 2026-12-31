@@ -133,6 +133,16 @@
   text-shadow: 0 2px 0 rgb(5 7 15 / 0.9);
 }
 
+/* By day the empty part of the heart is light too. */
+html[data-theme="light"] .nd .health-big > p {
+  color: var(--foreground);
+  text-shadow: 0 5px 0 rgb(251 253 255 / 0.65);
+}
+
+html[data-theme="light"] .nd .health-big small {
+  text-shadow: 0 2px 0 rgb(251 253 255 / 0.65);
+}
+
 .nd .health-now h2 {
   overflow-wrap: anywhere;
 }
@@ -212,6 +222,10 @@
   shape-rendering: crispEdges;
 }
 
+html[data-theme="light"] .health-hearts svg {
+  fill: #92a4cc;
+}
+
 .health-hearts [data-on] {
   fill: var(--c-red);
 }
@@ -243,6 +257,14 @@
 
 .health-signals li > :is(p, .dash-meter) {
   grid-column: 1 / -1;
+}
+
+html[data-theme="light"] .health-more .recharts-polar-grid * {
+  stroke: #a9bbdc;
+}
+
+html[data-theme="light"] .health-more .recharts-polar-angle-axis text {
+  fill: var(--foreground);
 }
 
 /* ── What to do about it ── */

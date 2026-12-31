@@ -114,7 +114,13 @@ export default function HiScoreBoard({
                 >
                   <span>{i + 1}</span>
                   <span>{leader.username}</span>
-                  <span style={{ color: tier.accent }}>{tier.label}</span>
+                  <span
+                    style={{
+                      color: `oklch(from ${tier.accent} min(l, var(--text-l)) c h)`,
+                    }}
+                  >
+                    {tier.label}
+                  </span>
                   <span>{leader.scoreV2}</span>
                 </Link>
               </li>

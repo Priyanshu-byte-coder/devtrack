@@ -22,7 +22,7 @@ export default async function ActivityPage() {
   return (
     <>
       <PageHero
-        title={<span className="text-[var(--nav-c)]">{t("title")}</span>}
+        title={<span className="dash-ink">{t("title")}</span>}
         stage={<CampfireStage />}
         compact
       >

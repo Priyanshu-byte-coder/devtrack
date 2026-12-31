@@ -102,7 +102,11 @@ function Permissions() {
       <dl>
         {PERMISSIONS.map(({ id }, i) => (
           <div key={id}>
-            <dt style={{ color: PERMISSION_COLORS[i] }}>
+            <dt
+              style={{
+                color: `oklch(from ${PERMISSION_COLORS[i]} min(l, var(--text-l)) c h)`,
+              }}
+            >
               {t(`permissions.${id}.name`)}
             </dt>
             <dd>{t(`permissions.${id}.use`)}</dd>

@@ -8,6 +8,7 @@ import StripMenu from "@/components/StripMenu";
 import Brand from "@/components/shell/Brand";
 import DevLookup from "@/components/shell/DevLookup";
 import { APP_NAV, isNavItemActive } from "@/components/shell/nav";
+import ThemeSwitch from "@/components/theme/ThemeSwitch";
 
 /** The whole menu on phones and tablets: the public site's strips of tape. */
 export default function PhoneMenu({
@@ -83,6 +84,7 @@ export default function PhoneMenu({
         )}
       >
         <DevLookup />
+        <ThemeSwitch label />
         <AccountToggle />
       </StripMenu>
     </div>

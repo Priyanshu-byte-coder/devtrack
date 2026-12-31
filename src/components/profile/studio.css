@@ -84,7 +84,7 @@ body[data-studio] .back-to-top {
     90deg,
     var(--cs) 0 18px,
     transparent 18px 24px,
-    color-mix(in srgb, var(--cs) 40%, #020204) 24px 42px,
+    color-mix(in srgb, var(--cs) 40%, var(--background)) 24px 42px,
     transparent 42px 48px
   );
 }
@@ -226,6 +226,13 @@ body[data-studio] .back-to-top {
   opacity: 1;
 }
 
+html[data-theme="light"]
+  .nd
+  :is(.pf-choice, .cs-scenes, .cs-stats, .cs-sizes)
+  .nd-chip:has(input:not(:checked, :disabled)):hover::before {
+  background: var(--control);
+}
+
 .nd .cs-scenes .nd-chip {
   flex-direction: column;
   gap: 4px;
@@ -245,7 +252,7 @@ body[data-studio] .back-to-top {
   transform: translateY(-3px);
 }
 
-/* Solid blocks of colour; the chosen one gets a white rim. */
+/* Solid blocks of colour; the chosen one gets a rim. */
 .nd .cs-colors .nd-chip {
   justify-content: center;
   min-height: 66px;
@@ -263,7 +270,7 @@ body[data-studio] .back-to-top {
 .nd .cs-colors .nd-chip:has(input:checked)::before {
   inset: 0;
   z-index: 0;
-  border: 7px solid #f1f4ff;
+  border: 7px solid var(--foreground);
   background: none;
   opacity: 1;
 }
@@ -288,6 +295,10 @@ body[data-studio] .back-to-top {
   background: var(--line);
   color: var(--muted-foreground);
   cursor: not-allowed;
+}
+
+html[data-theme="light"] .nd .cs-stats .nd-chip:has(input:disabled) {
+  --line: #a3b3d0;
 }
 
 .nd .cs-stats .nd-chip:has(input:disabled)::before {

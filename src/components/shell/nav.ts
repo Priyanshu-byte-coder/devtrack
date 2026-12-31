@@ -131,7 +131,7 @@ export const APP_NAV: NavSection[] = [
   {
     label: "Options",
     key: "options",
-    accent: "[--nav-c:#f1f4ff]",
+    accent: "[--nav-c:var(--nav-plain)]",
     items: [
       {
         href: "/dashboard/settings",

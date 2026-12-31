@@ -21,16 +21,21 @@
 }
 
 .ct-status[data-tone] {
+  --tone: var(--c-green);
   padding: 10px 16px 12px;
-  border-left: 8px solid var(--c-green);
+  border-left: 8px solid var(--tone);
   background: #07170e;
   color: var(--foreground);
   font-weight: 600;
 }
 
 .ct-status[data-tone="error"] {
-  border-color: var(--c-red);
+  --tone: var(--c-red);
   background: #1c0a0f;
+}
+
+html[data-theme="light"] .ct-status[data-tone] {
+  background: color-mix(in srgb, var(--tone) 18%, var(--plate));
 }
 
 .ct-fields {
@@ -78,9 +83,13 @@
   color: #b9bece;
 }
 
+html[data-theme="light"] .ct-fields textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
 .ct-error {
   margin-top: 6px;
-  color: #ff8a9d;
+  color: oklch(from #ff8a9d min(l, var(--text-l)) c h);
   font-size: 16px;
 }
 

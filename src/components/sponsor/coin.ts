@@ -83,6 +83,13 @@ export const createCoin: CreateProp<string[]> = (
   const wheel = new THREE.Group();
   const glass = createGlass(cells.length, 0);
   wheel.add(glass.mesh);
+  // By day the sky would shine through the gaps between the blocks.
+  const core = new THREE.Mesh(
+    new THREE.CylinderGeometry(RADIUS - 1, RADIUS - 1, 1.2, 32),
+    new THREE.MeshBasicMaterial({ color: "#8a4a00" })
+  );
+  core.rotation.x = Math.PI / 2;
+  wheel.add(core);
   wheel.scale.setScalar(SCALE);
   coin.add(wheel);
   coin.rotation.y = YAW;
@@ -165,6 +172,7 @@ export const createCoin: CreateProp<string[]> = (
       const roll = dt * speed;
       turn += roll;
       wheel.rotation.z = -turn;
+      core.visible = document.documentElement.dataset.theme === "light";
       const land = easeOut(age / 0.9);
       coin.position.y = FLOOR + RADIUS * SCALE + 0.25 + (1 - land) * 9;
 

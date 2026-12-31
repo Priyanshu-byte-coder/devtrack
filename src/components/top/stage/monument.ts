@@ -309,6 +309,7 @@ export const createMonument: CreateProp<MonumentData> = (
     },
     update({ t, dt, age, pointer }) {
       clock += dt;
+      pillars.dawn.update(dt);
       object.rotation.y =
         (wide ? 0.44 : 0.3) + Math.sin(t * 0.16) * 0.07 + pointer.x * 0.08;
       if (lastPointer.distanceTo(pointer as THREE.Vector2) > 0.002) {

@@ -15,6 +15,7 @@
 
 .nd .si-go:disabled {
   background: var(--accent-secondary);
+  color: var(--accent-foreground);
   cursor: wait;
 }
 
@@ -71,22 +72,27 @@
 }
 
 .si-note {
+  --tone: var(--c-gold);
   max-width: 560px;
   padding: 16px 20px 18px;
-  border-left: 8px solid var(--c-gold);
+  border-left: 8px solid var(--tone);
   background: #14100a;
   font-size: 16px;
   line-height: 1.5;
 }
 
 .si-note[data-error] {
-  border-color: var(--c-red);
+  --tone: var(--c-red);
   background: #1c0a0f;
 }
 
 .si-note[data-calm] {
-  border-color: var(--c-cyan);
+  --tone: var(--c-cyan);
   background: #06141a;
+}
+
+html[data-theme="light"] .si-note {
+  background: color-mix(in srgb, var(--tone) 18%, var(--plate));
 }
 
 .si-note[data-calm] .nd-link {

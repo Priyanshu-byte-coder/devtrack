@@ -15,7 +15,10 @@ export default function Facts({ facts }: { facts: Fact[] }) {
     <ul className="dash-facts">
       {facts.map(({ label, value, note, color, valueLabel }) => (
         <li key={label}>
-          <b style={{ color }} aria-label={valueLabel}>
+          <b
+            style={color ? { ["--fact" as string]: color } : undefined}
+            aria-label={valueLabel}
+          >
             {value}
           </b>
           <strong>{label}</strong>

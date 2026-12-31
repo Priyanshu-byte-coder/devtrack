@@ -46,7 +46,7 @@
   justify-content: space-between;
   width: 100%;
   min-height: 60px;
-  border-bottom: 2px solid var(--line);
+  border-bottom: 2px solid oklch(from var(--line) min(l, var(--edge-l)) c h);
 }
 
 .ft-group > button svg {

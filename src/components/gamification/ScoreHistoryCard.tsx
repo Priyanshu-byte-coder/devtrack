@@ -84,7 +84,7 @@ export default function ScoreHistoryCard({
                 margin={{ top: 12, right: 0, left: 0, bottom: 4 }}
                 accessibilityLayer
               >
-                <CartesianGrid stroke="#1a1d2a" vertical={false} />
+                <CartesianGrid stroke="var(--chart-line)" vertical={false} />
                 <XAxis
                   dataKey="capturedOn"
                   tickFormatter={(value: string) => formatDate(value)}
@@ -130,7 +130,7 @@ export default function ScoreHistoryCard({
                     name === "rank" ? "Rank" : "Score",
                   ]}
                   contentStyle={{
-                    background: "#0a0c14",
+                    background: "var(--plate)",
                     border: "2px solid var(--tier)",
                     fontSize: 16,
                   }}
@@ -140,7 +140,7 @@ export default function ScoreHistoryCard({
                   type="stepAfter"
                   dataKey="rank"
                   name="rank"
-                  stroke="var(--c-cyan)"
+                  stroke="oklch(from var(--c-cyan) min(l, var(--edge-l)) c h)"
                   strokeWidth={4}
                   strokeDasharray="8 6"
                   dot={false}
@@ -150,7 +150,7 @@ export default function ScoreHistoryCard({
                   type="stepAfter"
                   dataKey="score"
                   name="score"
-                  stroke="var(--tier)"
+                  stroke="oklch(from var(--tier) min(l, var(--edge-l)) c h)"
                   strokeWidth={8}
                   dot={false}
                 />

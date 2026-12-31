@@ -12,6 +12,18 @@
   --pad: clamp(18px, 5vw, 84px);
   font-size: 18px;
   line-height: 1.55;
+
+  --dim: #b9bece;
+  --rule: #1a1d28;
+}
+
+html[data-theme="light"] .lp {
+  --dim: var(--muted-foreground);
+  --rule: #8fa6cd;
+  --bit-name: var(--accent);
+  /* Text stands on the sky, which is darker than paper. */
+  --muted-foreground: #2a3150;
+  --text-l: 0.38;
 }
 
 .lp-stage canvas {
@@ -54,6 +66,10 @@ html:not(.stage-on) .lp-stage {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s steps(3);
+}
+
+html[data-theme="light"] :is(.lp-bubble, .lp .lp-faq details p) {
+  color: #f1f4ff;
 }
 
 .lp-bubble.is-on {
@@ -421,7 +437,7 @@ html.stage-on .lp-duel {
 
 .lp-duel :is(td, th) {
   padding: 5px 0;
-  border-bottom: 2px solid #1a1d28;
+  border-bottom: 2px solid var(--rule);
 }
 
 .lp-duel th {
@@ -432,7 +448,7 @@ html.stage-on .lp-duel {
 
 .lp-duel td {
   width: 24%;
-  color: #b9bece;
+  color: var(--dim);
   font: 400 27px / 1 var(--font-game);
 }
 
@@ -448,8 +464,13 @@ html.stage-on .lp-duel {
   color: #ff8a3d;
 }
 
+/* This dark, a full orange would turn red. */
+html[data-theme="light"] .lp-duel td[data-win]:first-child {
+  color: #7a2b00;
+}
+
 .lp-duel td[data-win]:last-child {
-  color: #22d8ff;
+  color: oklch(from #22d8ff min(l, var(--text-l)) c h);
 }
 
 .lp-versus {
@@ -495,7 +516,7 @@ html.stage-on .lp-board {
 }
 
 .lp-scores__row > :first-child {
-  color: #b9bece;
+  color: var(--dim);
 }
 
 .lp-scores__row > :nth-child(2) {
@@ -513,11 +534,11 @@ html.stage-on .lp-board {
 }
 
 .lp-scores li:first-child .lp-scores__row > :not(:nth-child(3)) {
-  color: #ffbe2e;
+  color: oklch(from #ffbe2e min(l, var(--text-l)) c h);
 }
 
 .lp-scores a:hover {
-  background: #13151f;
+  background: var(--control);
 }
 
 .lp-scores__foot {
@@ -679,7 +700,7 @@ html.stage-on .lp-faq .lp-pin {
 .lp-faq details p::before {
   content: "Bit";
   display: block;
-  color: #0b7a3b;
+  color: var(--bit-name, #0b7a3b);
   font: 400 28px / 1 var(--font-game);
   text-transform: uppercase;
 }

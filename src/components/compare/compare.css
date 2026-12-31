@@ -12,6 +12,10 @@
   --deep: #43200a;
 }
 
+html[data-theme="light"] .nd [data-side] {
+  --deep: color-mix(in srgb, var(--side) 42%, var(--plate));
+}
+
 /* ── Hero: everything stands in the gap between the two towers ── */
 .cmp-hero {
   display: flex;
@@ -110,7 +114,7 @@
 }
 
 .cmp-field__label {
-  color: var(--side);
+  color: oklch(from var(--side) min(l, var(--text-l)) c h);
   font: 400 28px / 1 var(--font-game);
   text-transform: uppercase;
 }
@@ -272,6 +276,10 @@
   font-weight: 600;
 }
 
+:where(html[data-theme="light"]) .cmp-fighter__meta {
+  background: var(--plate);
+}
+
 .nd .cmp-fighter__meta b {
   color: oklch(from var(--tier) min(l, var(--text-l)) c h);
 }
@@ -315,7 +323,7 @@
 }
 
 .cmp-verdict {
-  color: var(--side, var(--foreground));
+  color: oklch(from var(--side, var(--foreground)) min(l, var(--text-l)) c h);
   font: 400 clamp(84px, 11vw, 176px) / 0.76 var(--font-game);
   text-transform: uppercase;
   animation: cmp-stamp 0.28s steps(4);
@@ -557,7 +565,7 @@
 
 .cmp-rounds--locked .cmp-round__side {
   justify-content: center;
-  color: var(--side);
+  color: oklch(from var(--side) min(l, var(--edge-l)) c h);
 }
 
 .cmp-rounds--locked svg {
@@ -624,6 +632,10 @@
   background: var(--foreground);
 }
 
+html[data-theme="light"] .cmp-card:is(:hover, :focus-visible) > span {
+  color: var(--plate);
+}
+
 @media (max-width: 699px) {
   .cmp-cards {
     gap: 22px;
@@ -678,7 +690,7 @@
 }
 
 .nd .cmp-rules li:nth-child(even) b {
-  color: #ff7a2b;
+  color: oklch(from #ff7a2b min(l, var(--text-l)) c h);
 }
 
 @media (min-width: 1000px) {

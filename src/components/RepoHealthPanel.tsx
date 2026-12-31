@@ -105,7 +105,9 @@ export default function RepoHealthPanel({
             <p className="mt-3 flex items-center gap-4">
               <b
                 className="font-[family-name:var(--font-game)] text-6xl font-normal leading-[0.7]"
-                style={{ color: GRADE_COLOR[health.grade] ?? GRADE_COLOR.red }}
+                style={{
+                  color: `oklch(from ${GRADE_COLOR[health.grade] ?? GRADE_COLOR.red} min(l, var(--text-l)) c h)`,
+                }}
               >
                 {health.score}
               </b>

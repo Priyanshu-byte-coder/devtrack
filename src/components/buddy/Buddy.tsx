@@ -24,6 +24,7 @@ import {
 } from "./flight";
 import PixelSprite from "./PixelSprite";
 import type { FrameName } from "./sprites";
+import "./buddy.css";
 
 const HIDDEN_KEY = "devtrack:buddy-hidden";
 /** Lets e2e tests opt in; automated browsers don't see Bit otherwise. */

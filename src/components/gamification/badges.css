@@ -19,6 +19,14 @@
   background: #232a40;
 }
 
+html[data-theme="light"] .badge-meter {
+  background: #b3c4e2;
+}
+
+html[data-theme="light"] .badge-meter[data-tier="silver"] {
+  background: #7084ad;
+}
+
 .badge-meter > span {
   display: block;
   height: 100%;

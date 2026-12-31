@@ -12,6 +12,11 @@
       linear-gradient(#000 84%, transparent);
     mask-composite: intersect;
   }
+
+  /* By day that would cut the sky in half. */
+  html[data-theme="light"] .wl-hero .nd-stage canvas {
+    mask-image: linear-gradient(#000 84%, transparent);
+  }
 }
 
 /* One solid slab for each slide, numbered as they play. */

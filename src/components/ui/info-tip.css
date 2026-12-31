@@ -22,6 +22,13 @@
   background: #fff;
 }
 
+html[data-theme="light"]
+  .nd
+  .info-tip__button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--foreground);
+  color: var(--line);
+}
+
 .info-tip__panel {
   position: absolute;
   bottom: 100%;
@@ -48,7 +55,7 @@
   display: block;
   padding: 22px 24px 26px;
   background: var(--line);
-  color: #f1f4ff;
+  color: var(--foreground);
   font: 400 17px / 1.5 var(--font-body);
   letter-spacing: 0;
   text-align: left;
@@ -63,6 +70,10 @@
   z-index: -1;
   background: #05070f;
   clip-path: var(--step);
+}
+
+html[data-theme="light"] .info-tip__plate::before {
+  background: var(--plate);
 }
 
 .info-tip__plate > span {

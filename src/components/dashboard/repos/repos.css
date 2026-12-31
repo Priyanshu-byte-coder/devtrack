@@ -160,6 +160,7 @@
 
 .nd button.repo-health:is(:hover, :focus-visible) {
   background: var(--foreground) !important;
+  color: var(--pit);
 }
 
 /* ── Shares: a ring with its list, or a bar for each ── */
@@ -199,8 +200,8 @@
 
 .repo-tip {
   padding: 8px 14px;
-  background: #f1f4ff;
-  color: #05070f;
+  background: var(--foreground);
+  color: var(--pit);
   font-size: 16px;
 }
 

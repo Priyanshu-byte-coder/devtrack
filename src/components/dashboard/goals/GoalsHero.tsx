@@ -15,7 +15,7 @@ export default function GoalsHero() {
 
   return (
     <PageHero
-      title={<span className="text-[var(--nav-c)]">{t("title")}</span>}
+      title={<span className="dash-ink">{t("title")}</span>}
       stage={<RocketStage />}
       className="dash-scene goals-hero"
     >
@@ -27,7 +27,7 @@ export default function GoalsHero() {
               {t("filters.statuses.active")}
             </li>
             <li>
-              <b className="!text-[var(--c-green)]">{done}</b>
+              <b className="dash-ink [--ink:var(--c-green)]">{done}</b>
               {t("filters.statuses.completed")}
             </li>
           </ul>

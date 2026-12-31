@@ -507,7 +507,8 @@ export default function WrappedExperience() {
 
   return (
     <div
-      className="wr"
+      // A film: dark by day too.
+      className="wr night"
       data-scene={sceneId}
       data-paused={paused ? "true" : "false"}
       data-phase={!playing ? "start" : isLast ? "card" : "story"}

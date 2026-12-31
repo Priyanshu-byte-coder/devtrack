@@ -48,7 +48,7 @@ function RepoHealthInsights({ insights }: Props) {
       <h3 className="nd-h3 mb-7 flex flex-wrap items-baseline gap-x-5 gap-y-2">
         {t("insights.heading")}
         {warnings.length > 0 && (
-          <span className="font-sans text-[17px] normal-case tracking-normal text-[var(--c-red)]">
+          <span className="font-sans text-[17px] normal-case tracking-normal dash-ink [--ink:var(--c-red)]">
             {warnings.length === 1
               ? t("insights.actionsBadgeSingle", {
                   count: numberFormatter.format(warnings.length),

@@ -9,6 +9,7 @@ import {
 import { FLOOR } from "@/components/landing/arcade/stage/world";
 import { bringBuddyHome, getTrip } from "@/components/buddy/flight";
 import { getStageCast, type StagePlayer } from "../stagePlayers";
+import { createDawn } from "./dawn";
 import { createFaceMaterial } from "./face";
 import { createFan } from "./fan";
 import { PILLAR_DEPTH, PILLAR_WIDTH, pickPillar } from "./pickPillar";
@@ -100,7 +101,9 @@ export function createPillars(count: number) {
     roughness: 0.3,
     metalness: 0.2,
   });
+  const dawn = createDawn();
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.day = dawn.day;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -116,12 +119,12 @@ export function createPillars(count: number) {
       .replace(
         "#include <common>",
         `#include <common>
-        varying float vGlow, vSpill, vTop, vDown;`
+        uniform float day; varying float vGlow, vSpill, vTop, vDown;`
       )
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        diffuseColor.rgb *= .07;`
+        diffuseColor.rgb *= mix(.07, .34, day);`
       )
       .replace(
         "#include <emissivemap_fragment>",
@@ -133,7 +136,7 @@ export function createPillars(count: number) {
   };
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.frustumCulled = false;
-  return { mesh, glow, spill };
+  return { mesh, glow, spill, dawn };
 }
 
 /**
@@ -444,6 +447,7 @@ export const createPyramid: CreateProp = ({ canvas, random, onClick }) => {
     },
     update({ t, dt, age: now, pointer }) {
       clock += dt;
+      pillars.dawn.update(dt);
       age = now;
       object.rotation.y = 0.66 + Math.sin(t * 0.16) * 0.16 + pointer.x * 0.1;
       // Only when the pointer moves: a finger leaves no pointer behind.

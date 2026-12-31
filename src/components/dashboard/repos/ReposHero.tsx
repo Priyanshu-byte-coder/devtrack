@@ -17,7 +17,7 @@ export default function ReposHero() {
 
   return (
     <PageHero
-      title={<span className="text-[var(--nav-c)]">{t("pageTitle")}</span>}
+      title={<span className="dash-ink">{t("pageTitle")}</span>}
       stage={<PortStage />}
       className="dash-scene repos-hero"
     >
@@ -28,13 +28,13 @@ export default function ReposHero() {
             {t("carousel.statRepositories")}
           </li>
           <li>
-            <b className="!text-[var(--c-green)]">
+            <b className="dash-ink [--ink:var(--c-green)]">
               {format.format(repos.filter((r) => r.week.some(Boolean)).length)}
             </b>
             {t("carousel.statActiveThisWeek")}
           </li>
           <li>
-            <b className="!text-[var(--c-gold)]">
+            <b className="dash-ink [--ink:var(--c-gold)]">
               {format.format(repos.reduce((sum, r) => sum + r.commits, 0))}
             </b>
             {t("carousel.statCommits30d")}

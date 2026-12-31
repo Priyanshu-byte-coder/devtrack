@@ -129,7 +129,7 @@ export default function RoleSelector({
           </button>
         </div>
         {isCustom && (
-          <p className="mt-3 font-semibold text-[var(--nav-c)]">
+          <p className="dash-ink mt-3 font-semibold">
             {t("roles.custom.selected", { role: selectedRole })}
           </p>
         )}

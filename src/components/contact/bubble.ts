@@ -112,6 +112,13 @@ export const createBubble: CreateProp = ({ canvas, random, onClick }) => {
   const bubble = new THREE.Group();
   const glass = createGlass(cells.length, 0);
   bubble.add(glass.mesh);
+  // By day the sky would shine through the gaps between the blocks.
+  const back = new THREE.Mesh(
+    new THREE.PlaneGeometry(WIDTH - 3, HEIGHT - 3),
+    new THREE.MeshBasicMaterial({ color: "#2a2568" })
+  );
+  back.position.set((WIDTH - 1) / 2, (1 - HEIGHT) / 2, -1);
+  bubble.add(back);
   object.add(bubble);
 
   const lamp = new THREE.PointLight("#ff5fa2", 16, 16, 1);
@@ -170,6 +177,7 @@ export const createBubble: CreateProp = ({ canvas, random, onClick }) => {
         on = print(shown);
       }
       const hearted = clock - sentAt < 5;
+      back.visible = document.documentElement.dataset.theme === "light";
 
       cells.forEach((cell, i) => {
         const { x, row, edge } = cell;

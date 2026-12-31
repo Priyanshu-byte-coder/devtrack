@@ -27,6 +27,17 @@
   --board: var(--foreground);
 }
 
+/* By day --foreground is dark, so a button lit with it needs light text. */
+html[data-theme="light"]
+  .nd
+  :is([data-board="places"], .lb-clear):is(
+    :hover,
+    :focus-visible,
+    [aria-current]
+  ) {
+  color: var(--background);
+}
+
 /* ── Hero ── */
 .lb-trail {
   display: flex;
@@ -198,7 +209,7 @@
 .nd .lb-landed__claim {
   padding: 10px 14px 13px;
   background: #05070f;
-  color: var(--foreground);
+  color: #f1f4ff;
   font-size: 24px;
   text-align: center;
 }
@@ -230,6 +241,10 @@
   font: 400 27px / 1 var(--font-game);
   text-transform: uppercase;
   transition: background 0.12s steps(2);
+}
+
+:where(html[data-theme="light"]) .lb-steps button {
+  background: color-mix(in srgb, var(--tier) 40%, var(--plate));
 }
 
 .lb-steps button > span {
@@ -706,7 +721,7 @@
   gap: 16px 26px;
   margin-top: 6px;
   padding: 26px 34px;
-  outline: 3px dashed var(--c-green);
+  outline: 3px dashed oklch(from var(--c-green) min(l, var(--edge-l)) c h);
   outline-offset: -3px;
   font-size: 18px;
 }
@@ -809,6 +824,10 @@
   scroll-margin-top: 110px;
 }
 
+:where(html[data-theme="light"]) .lb-row {
+  background: color-mix(in srgb, var(--tier) 14%, var(--card));
+}
+
 .lb-row--place {
   grid-template-columns: 104px 60px minmax(0, 1fr) 270px auto 168px;
 }
@@ -863,7 +882,7 @@
 
 .lb-row .lb-tag {
   background: var(--foreground);
-  color: #05070f;
+  color: var(--pit);
 }
 
 .nd .lb-row .lb-stats b {
@@ -883,16 +902,21 @@
   font: 400 50px / 0.9 var(--font-game);
 }
 
-/* Lit: the whole row turns its colour. Yours always is, in white. */
+/* Lit: the whole row turns its colour. Yours always is, in white (by day in
+   ink). */
 .lb-row:is(:hover, :focus-within) {
   background: var(--tier);
   color: #05070f;
 }
 
 .nd .lb-row[data-you] {
-  --tier: #f1f4ff;
+  --tier: var(--foreground);
   background: var(--tier);
-  color: #05070f;
+  color: var(--pit);
+}
+
+.lb-row[data-you] .lb-rank {
+  color: var(--pit);
 }
 
 /* In view all the way down the list, above Buddy. */
@@ -912,6 +936,11 @@
 .lb-row:is(:hover, :focus-within, [data-you]) .lb-tag {
   background: #05070f;
   color: #fff;
+}
+
+html[data-theme="light"] .lb-row[data-you] .lb-tag {
+  background: var(--pit);
+  color: var(--foreground);
 }
 
 .lb-tier {
@@ -1122,6 +1151,14 @@
   font-size: 18px;
 }
 
+:where(html[data-theme="light"]) .lb-you__slab {
+  --muted-foreground: #f1f4ff;
+  --foreground: #f1f4ff;
+  background: #1a2142;
+  box-shadow: inset 0 -12px #0a0f22;
+  color: #f1f4ff;
+}
+
 .lb-you__copy {
   flex: 1 1 260px;
 }
@@ -1136,6 +1173,10 @@
 
 .lb-you__slab .nd-btn-alt {
   --foreground: #f1f4ff;
+}
+
+html[data-theme="light"] .lb-you__slab .nd-btn-alt {
+  --foreground: #0a0f22;
 }
 
 .lb-climb {
@@ -1161,6 +1202,14 @@
   background: #05070f;
 }
 
+:where(html[data-theme="light"]) .lb-climb [role="meter"] span {
+  background: #465288;
+}
+
+:where(html[data-theme="light"]) .lb-climb [role="meter"] [data-on] {
+  background: #f1f4ff;
+}
+
 .lb-climb p > .nd-link {
   margin-left: 14px;
 }
@@ -1178,7 +1227,7 @@
   place-items: center;
   width: 60px;
   height: 60px;
-  background: #05070f;
+  background: var(--pit);
   color: var(--foreground);
   font: 400 38px / 1 var(--font-game);
 }
@@ -1191,6 +1240,7 @@
 .lb-slab .lb-crest {
   width: 132px;
   height: 132px;
+  background: #05070f;
   color: var(--face);
   font-size: 88px;
   clip-path: var(--step);
@@ -1201,6 +1251,10 @@
   width: 100%;
   height: 12px;
   background: #1b1f2e;
+}
+
+:where(html[data-theme="light"]) .lb-bar {
+  background: var(--control-hover);
 }
 
 .lb-bar > span {
@@ -1214,12 +1268,28 @@
   background: #c3cbe0;
 }
 
+:where(html[data-theme="light"]) .lb-climb .lb-bar {
+  background: #465288;
+}
+
+:where(html[data-theme="light"]) .lb-climb .lb-bar > span {
+  background: #f1f4ff;
+}
+
 .lb-row:is(:hover, :focus-within, [data-you]) .lb-bar > span {
   background: #05070f;
 }
 
 .lb-row:is(:hover, :focus-within, [data-you]) .lb-bar {
   background: rgba(5, 7, 15, 0.25);
+}
+
+html[data-theme="light"] .lb-row[data-you] .lb-bar {
+  background: #465288;
+}
+
+html[data-theme="light"] .lb-row[data-you] .lb-bar > span {
+  background: var(--pit);
 }
 
 .lb-team {
@@ -1230,7 +1300,7 @@
 .lb-team > span {
   width: 34px;
   height: 34px;
-  background: #05070f;
+  background: var(--pit);
 }
 
 .lb-team > [data-open] {
@@ -1256,6 +1326,10 @@
   background: #0b0d16;
   font-size: 21px;
   font-weight: 600;
+}
+
+:where(html[data-theme="light"]) .lb-picker a {
+  background: color-mix(in srgb, var(--board) 14%, var(--card));
 }
 
 /* How many players, as the length of the coloured edge. */

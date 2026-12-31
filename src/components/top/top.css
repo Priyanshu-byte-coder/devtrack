@@ -138,6 +138,10 @@
   transition: transform 0.12s steps(3);
 }
 
+:where(html[data-theme="light"]) .tp-flags a {
+  background: var(--control-hover);
+}
+
 .nd .tp-flags svg {
   display: block;
   width: 100%;
@@ -161,7 +165,7 @@
 }
 
 .tp-flags a:is(:hover, :focus-visible) span {
-  color: #05070f;
+  color: var(--pit);
 }
 
 .tp-flags[data-small] {
@@ -278,6 +282,11 @@
   color: oklch(from var(--c) min(l, var(--text-l)) c h);
 }
 
+/* Small text on the sky. */
+html[data-theme="light"] .nd .tp-hero nav [aria-current] {
+  color: oklch(from var(--c) 0.35 c h);
+}
+
 .tp-hero h1 {
   color: oklch(from var(--c) min(l, var(--text-l)) c h);
 }
@@ -306,6 +315,10 @@
   padding-right: 24px;
   background: #0b0d16;
   font-size: 17px;
+}
+
+:where(html[data-theme="light"]) .tp-dev {
+  background: color-mix(in srgb, var(--c) 14%, var(--card));
 }
 
 /* Followers next to the first place's, as the length of the lit edge. */
@@ -391,7 +404,7 @@
 
 .nd .tp-dev .tp-duel:is(:hover, :focus-visible) {
   background: #05070f;
-  color: var(--foreground);
+  color: #f1f4ff;
 }
 
 /* The first three: whole slabs of the list's colour. */
@@ -450,7 +463,7 @@
 
 .nd .tp-dev[data-top] .tp-duel:is(:hover, :focus-visible) {
   background: var(--foreground);
-  color: #05070f;
+  color: var(--pit);
 }
 
 .tp-dev[data-top]:is(:hover, :focus-within) {
@@ -628,6 +641,16 @@
   background: #fff;
   color: #05070f;
   font: 400 96px / 1 var(--font-game);
+}
+
+:where(html[data-theme="light"]) .tp-you {
+  background: var(--control-hover);
+  box-shadow: inset 0 -6px var(--foreground);
+}
+
+:where(html[data-theme="light"]) .tp-you__rank {
+  background: var(--foreground);
+  color: var(--background);
 }
 
 .tp-you label {

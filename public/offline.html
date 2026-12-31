@@ -9,6 +9,22 @@
       Shown by the service worker for any page that can't be reached. It may
       only use files the worker precaches: this one, the game and the font.
     -->
+    <script>
+      // The same choice as on the rest of the site (src/app/layout.tsx).
+      try {
+        if (
+          /^(light|daylight|modern-light-blue)$/.test(
+            localStorage.getItem("theme")
+          )
+        ) {
+          document.documentElement.dataset.theme = "light";
+          document.querySelector('meta[name="theme-color"]').content =
+            "#eaf4ff";
+        }
+      } catch {
+        // Storage blocked: night.
+      }
+    </script>
     <style>
       @font-face {
         font-family: "Jersey 10";
@@ -22,6 +38,11 @@
         font:
           500 17px / 1.4 system-ui,
           sans-serif;
+      }
+
+      html[data-theme="light"] body {
+        background: #eaf4ff;
+        color: #0a0f22;
       }
 
       bit-run {
@@ -93,6 +114,11 @@
       #retry:focus-visible {
         outline: 0;
         background: #22d8ff;
+      }
+
+      html[data-theme="light"] #retry:focus-visible {
+        background: #0a5fd6;
+        color: #fff;
       }
     </style>
     <script async src="/bit-run.js"></script>

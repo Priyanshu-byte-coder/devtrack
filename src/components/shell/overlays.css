@@ -118,6 +118,19 @@
   }
 }
 
+/* The plain one: white can't be seen on paper. */
+html[data-theme="light"]
+  .nd
+  [data-sonner-toast][data-styled="true"]:not(
+    [data-type="success"],
+    [data-type="error"],
+    [data-type="warning"],
+    [data-type="info"]
+  ) {
+  --tone: #0a0f22;
+  color: #f1f4ff;
+}
+
 /* ── Offline note ── */
 .offline-pill {
   position: fixed;
@@ -231,6 +244,10 @@
   background: #0b4a58;
 }
 
+html[data-theme="light"] .nd .back-to-top:focus-visible > span:first-child {
+  background: #c9dcff;
+}
+
 @media (max-width: 1023px) {
   .nd:has(.mobile-tabbar) .back-to-top {
     right: 1rem;
@@ -279,7 +296,7 @@
 /* ── First-run tour (driver.js) ── */
 .nd .driver-popover.devtrack-tour {
   --line: var(--c-gold);
-  --plate: #08090f;
+  --plate: var(--card);
   box-sizing: border-box;
   width: min(420px, calc(100vw - 24px));
   min-width: 0;
@@ -360,7 +377,7 @@ html:lang(hi) .nd .devtrack-tour .driver-popover-title {
   padding: 4px 16px 6px;
   border: 0;
   border-radius: 0;
-  background: var(--line);
+  background: oklch(from var(--line) min(l, var(--edge-l)) c h);
   clip-path: var(--step);
   color: var(--foreground);
   font: 400 27px / 1 var(--font-game);
@@ -384,11 +401,13 @@ html:lang(hi) .nd .devtrack-tour .driver-popover-title {
 
 .nd .devtrack-tour .driver-popover-footer .driver-popover-next-btn {
   --line: var(--accent);
+  background: var(--line);
   color: var(--accent-foreground);
 }
 
 .nd .devtrack-tour .driver-popover-footer button:is(:hover, :focus-visible) {
   outline: 0;
+  background: var(--line);
   color: #05070f;
 }
 
@@ -416,7 +435,7 @@ html:lang(hi) .nd .devtrack-tour .driver-popover-title {
 .nd .devtrack-tour .driver-popover-close-btn:is(:hover, :focus-visible) {
   outline: 0;
   background: var(--foreground);
-  color: #05070f;
+  color: var(--pit);
 }
 
 .devtrack-tour .driver-popover-arrow {

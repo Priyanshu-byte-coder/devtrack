@@ -41,6 +41,11 @@
   grid-template-columns: minmax(230px, 300px) minmax(0, 720px);
   gap: clamp(40px, 7vw, 120px);
   padding-top: 72px;
+  --ink: #dfe3f1;
+}
+
+html[data-theme="light"] .doc-body {
+  --ink: #1d2540;
 }
 
 .doc-body section {
@@ -60,7 +65,7 @@
 
 .doc-body p {
   margin-top: 18px;
-  color: #dfe3f1;
+  color: var(--ink);
   font-size: 19px;
   line-height: 1.75;
 }
@@ -141,6 +146,10 @@
     background: #05060c;
   }
 
+  html[data-theme="light"] .doc-menu {
+    background: var(--plate);
+  }
+
   .doc-menu ul {
     position: static;
     display: flex;
@@ -181,4 +190,8 @@
 .nd:has(.doc) .site-navbar::before {
   bottom: 0;
   background: #000003;
+}
+
+html[data-theme="light"] .nd:has(.doc) .site-navbar::before {
+  background: var(--background);
 }

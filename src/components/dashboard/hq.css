@@ -7,7 +7,7 @@
 }
 
 .nd .hq-hero h1 {
-  color: var(--nav-c);
+  color: oklch(from var(--nav-c) min(l, var(--text-l)) c h);
   font-size: clamp(48px, 5vw, 76px);
 }
 
@@ -38,6 +38,10 @@
   left: 0;
 }
 
+.nd .hq-totals b {
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
+}
+
 @media (max-width: 1199px) {
   .hq-totals {
     display: grid;
@@ -59,6 +63,7 @@
   --success: #05070f;
   --destructive: #05070f;
   --accent: #05070f;
+  --accent-ink: #05070f;
   --border: transparent;
   --control: rgb(5 7 15 / 0.22);
   display: grid;

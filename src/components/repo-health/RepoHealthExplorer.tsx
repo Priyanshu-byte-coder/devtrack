@@ -353,7 +353,7 @@ export default function RepoHealthExplorer() {
               <h2 className="nd-h3 mb-4">
                 {t("explorer.repositories")}
                 {hasScores && (
-                  <span className="ml-3 text-[var(--nav-c)]">
+                  <span className="dash-ink ml-3">
                     {new Intl.NumberFormat(locale).format(healthScores.length)}
                   </span>
                 )}

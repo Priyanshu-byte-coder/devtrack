@@ -6,7 +6,36 @@
 :where(.app-shell) {
   --nav-c: var(--c-gold);
   --panel: #1a37c8;
+  /* The settings' colour, which has to be dark on paper. */
+  --nav-plain: #f1f4ff;
   min-height: 100vh;
+}
+
+html[data-theme="light"] .app-shell {
+  --nav-plain: #0a0f22;
+}
+
+/* These are the same blue by day. */
+.nd :is(.dash-side, .dash-phone-menu, .dash-tabs) {
+  --nav-plain: #f1f4ff;
+}
+
+.nd :is(.dash-side, .dash-tabs) {
+  --focus-ring: #22d8ff;
+  --edge-l: 1;
+}
+
+/* Text in a colour of the neon set: --ink, or the section's own. */
+.nd .dash-ink {
+  color: oklch(from var(--ink, var(--nav-c)) min(l, var(--text-l)) c h);
+}
+
+/* The sky behind a scene is darker than the page. */
+html[data-theme="light"] .nd .app-shell .nd-hero {
+  --text-l: 0.4;
+  --accent-ink: oklch(from var(--accent) 0.36 c h);
+  --muted-foreground: #232a47;
+  --destructive: #95002a;
 }
 
 /* ── Side panel ── */
@@ -31,6 +60,7 @@
 
 .dash-side .dash-brand {
   padding: 18px 18px 14px;
+  color: #f1f4ff;
 }
 
 .dash-side nav {
@@ -136,6 +166,10 @@
 .dash-lookup button:is(:hover, :focus-visible) {
   background: #fff;
   color: #05070f;
+}
+
+html[data-theme="light"] .dash-lookup button:is(:hover, :focus-visible) {
+  background: var(--control-hover);
 }
 
 .dash-lookup svg {
@@ -267,7 +301,7 @@
 
 .dash-close:hover {
   background: var(--foreground);
-  color: #05070f;
+  color: var(--pit);
 }
 
 .dash-close svg {
@@ -451,7 +485,7 @@
 }
 
 .dash-header .nd-h1 {
-  color: var(--nav-c);
+  color: oklch(from var(--nav-c) min(l, var(--text-l)) c h);
   font-size: clamp(60px, 7vw, 112px);
 }
 
@@ -571,6 +605,8 @@
 
 .nd .dash-notice .nd-btn-alt {
   --line: #fff;
+  --plate: #0a0c14;
+  --edge-l: 1;
 }
 
 /* ── Progress: a row of blocks. The bar inside is a <span> with a width. ── */
@@ -594,6 +630,10 @@
     repeating-linear-gradient(0deg, #000 0 13px, transparent 13px 16px);
   mask-composite: intersect;
   animation: pulse 2s ease-in-out infinite;
+}
+
+html[data-theme="light"] .dash-wait {
+  background: var(--control-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -646,7 +686,7 @@
 
 .dash-select option {
   background: var(--plate);
-  color: #f1f4ff;
+  color: var(--foreground);
 }
 
 .nd .dash-popover {
@@ -663,10 +703,6 @@
 .dash-popover .nd-field {
   min-height: 50px;
   margin-top: 6px;
-}
-
-.dash-popover input {
-  color-scheme: dark;
 }
 
 .nd .dash-search {
@@ -738,6 +774,7 @@
 .nd .dash-facts b {
   display: block;
   margin-bottom: 8px;
+  color: oklch(from var(--fact, var(--foreground)) min(l, var(--text-l)) c h);
   font: 400 clamp(32px, 2.7vw, 42px) / 0.9 var(--font-game);
 }
 
@@ -832,7 +869,7 @@
   display: none;
   padding: 5px 11px;
   background: var(--foreground);
-  color: #05070f;
+  color: var(--pit);
   font-size: 15px;
   font-weight: 600;
   white-space: nowrap;

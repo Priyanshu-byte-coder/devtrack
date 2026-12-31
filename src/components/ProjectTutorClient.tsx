@@ -317,7 +317,7 @@ export default function ProjectTutorClient() {
             </div>
           )}
 
-          <div className="tutor-board" aria-busy={loading}>
+          <div className="tutor-board night" aria-busy={loading}>
             {loading && (
               <div className="tutor-writing" aria-hidden="true">
                 {lines.map((width, i) => (

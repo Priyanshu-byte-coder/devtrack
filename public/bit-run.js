@@ -49,6 +49,31 @@
   const PLUS = "..##../..##../######/######/..##../..##..";
   const BANG = "..##../..##../..##../..##../....../..##..";
 
+  // What is lit stays the same by day; what the dark hid gets a colour.
+  const NIGHT = {
+    grass: "#2fdc6c",
+    earth: "#0d3d20",
+    joint: "#061a0d",
+    loose: "#15703a",
+    used: "#463007",
+    usedEdge: "#241906",
+    cubeEdge: "#0a3543",
+  };
+  const DAY = {
+    grass: "#2fdc6c",
+    earth: "#1c9a4b",
+    joint: "#0f6b33",
+    loose: "#1c9a4b",
+    used: "#c79a55",
+    usedEdge: "#8f6830",
+    cubeEdge: "#0b7f9e",
+  };
+  const SKY = ["#55b8f7", "#6dc4f9", "#86d0fb", "#9fdbfc", "#b7e6fd"];
+  const CLOUDS = [
+    "....####......../..########..../.##########.###/################",
+    "...###...../.#######.../##########.",
+  ];
+
   // ── The level ────────────────────────────────────────────────────────────
   // All in the level's own pixels; one of them is 3 or 4 on the screen.
   const HEIGHT = 72;
@@ -87,6 +112,16 @@
       position: absolute; top: 0; right: 0;
       font: 400 32px/1 "Jersey 10", system-ui, sans-serif; color: #2fdc6c;
     }
+    .level[data-day] canvas {
+      clip-path: polygon(
+        0 12px, 12px 12px, 12px 0,
+        calc(100% - 12px) 0, calc(100% - 12px) 12px, 100% 12px,
+        100% calc(100% - 12px), calc(100% - 12px) calc(100% - 12px),
+        calc(100% - 12px) 100%,
+        12px 100%, 12px calc(100% - 12px), 0 calc(100% - 12px)
+      );
+    }
+    .level[data-day] .got { top: 14px; right: 20px; color: #0a0f22; }
   `;
 
   class BitRun extends HTMLElement {
@@ -95,7 +130,7 @@
         const root = this.attachShadow({ mode: "open" });
         const style = document.createElement("style");
         style.textContent = STYLE;
-        const level = document.createElement("div");
+        const level = (this.level = document.createElement("div"));
         level.className = "level";
         level.setAttribute("aria-hidden", "true");
         this.canvas = document.createElement("canvas");
@@ -123,6 +158,11 @@
       this.sizes = new ResizeObserver(() => this.fit());
       this.sizes.observe(this);
       reduced.addEventListener("change", () => this.start(), { signal });
+      // Without movement nothing else would redraw it.
+      this.themes = new MutationObserver(() => this.draw());
+      this.themes.observe(document.documentElement, {
+        attributeFilter: ["data-theme"],
+      });
       this.fit();
       this.start();
     }
@@ -131,6 +171,7 @@
       cancelAnimationFrame(this.frame);
       this.stop?.abort();
       this.sizes?.disconnect();
+      this.themes?.disconnect();
     }
 
     start() {
@@ -327,15 +368,15 @@
     bricks(from, to) {
       const w = to - from;
       if (w <= 0) return;
-      this.rect("#0d3d20", from, GROUND, w, HEIGHT - GROUND);
-      this.rect("#2fdc6c", from, GROUND, w, 3);
+      this.rect(this.look.earth, from, GROUND, w, HEIGHT - GROUND);
+      this.rect(this.look.grass, from, GROUND, w, 3);
       // Joints, in the level's own places so they scroll with it.
-      this.rect("#061a0d", from, GROUND + 9, w, 1);
+      this.rect(this.look.joint, from, GROUND + 9, w, 1);
       for (let row = 0; row < 2; row++) {
         const top = GROUND + (row ? 10 : 3);
         const shift = (Math.round(this.x) + row * 6) % 12;
         for (let x = -shift; x < to; x += 12)
-          if (x >= from) this.rect("#061a0d", x, top, 1, 6);
+          if (x >= from) this.rect(this.look.joint, x, top, 1, 6);
       }
     }
 
@@ -352,16 +393,52 @@
     cube(x, y) {
       this.rect("#17a0c2", x, y, 8, 8);
       this.rect("#22d8ff", x, y, 7, 7);
-      this.rect("#0a3543", x + 7, y, 1, 8);
-      this.rect("#0a3543", x, y + 7, 8, 1);
+      this.rect(this.look.cubeEdge, x + 7, y, 1, 8);
+      this.rect(this.look.cubeEdge, x, y + 7, 8, 1);
     }
 
     draw() {
       if (!this.width) return;
+      const day = document.documentElement.dataset.theme === "light";
+      this.look = day ? DAY : NIGHT;
+      this.level.toggleAttribute("data-day", day);
       this.ctx.clearRect(0, 0, this.width, HEIGHT);
+      if (day) this.drawSky();
       if (this.scene === "edge") this.drawEdge();
       else if (this.scene === "bump") this.drawBump();
       else this.drawRun();
+    }
+
+    /** Behind the level by day: sun, clouds and hills, the further the slower. */
+    drawSky() {
+      SKY.forEach((color, i) => this.rect(color, 0, i * 12, this.width, 24));
+
+      const sun = Math.round(this.width * 0.68);
+      this.rect("#ffe9a8", sun - 2, 8, 18, 10);
+      this.rect("#ffe9a8", sun + 2, 4, 10, 18);
+      this.rect("#ffbe2e", sun, 8, 14, 10);
+      this.rect("#ffbe2e", sun + 2, 6, 10, 14);
+
+      // They also drift on their own, where the level stands still.
+      const wind = this.x * 0.2 + this.time * 2;
+      const round = this.width + 40;
+      [
+        [0, 0.12, 9],
+        [1, 0.5, 20],
+        [0, 0.88, 26],
+      ].forEach(([shape, at, y]) => {
+        const x = ((((at * round - wind) % round) + round) % round) - 20;
+        this.art(CLOUDS[shape], x, y + 2, { "#": "#d3ecfe" });
+        this.art(CLOUDS[shape], x, y, { "#": "#ffffff" });
+      });
+
+      const far = Math.round(this.x * 0.4);
+      for (let n = Math.floor(far / 6); n * 6 - far < this.width; n++) {
+        const h =
+          3 * Math.round(3 + 2 * Math.sin(n * 0.42) + Math.sin(n * 0.9));
+        this.rect("#7fd9a8", n * 6 - far, GROUND - h, 6, h);
+        this.rect("#a6ecc4", n * 6 - far, GROUND - h, 6, 2);
+      }
     }
 
     drawRun() {
@@ -388,7 +465,13 @@
           if (hit === undefined)
             this.block(x - 6, 0, "#ffbe2e", "#80570c", PLUS);
           else {
-            this.block(x - 6, this.lift(n), "#463007", "#241906", "");
+            this.block(
+              x - 6,
+              this.lift(n),
+              this.look.used,
+              this.look.usedEdge,
+              ""
+            );
             // One green contribution pops out of it.
             const since = (this.time - hit) / 0.55;
             if (since < 1) {
@@ -424,8 +507,8 @@
       this.bricks(next, this.width);
       this.pipe(Math.round(this.width * 0.1), 15);
       // Two bricks have come off the edge.
-      this.rect("#15703a", end + 4, GROUND + 5, 6, 4);
-      this.rect("#0d3d20", end + 11, GROUND + 12, 4, 3);
+      this.rect(this.look.loose, end + 4, GROUND + 5, 6, 4);
+      this.rect(this.look.earth, end + 11, GROUND + 12, 4, 3);
       this.bit(this.time % 3 > 2.8 ? "blink" : "idle", end - 13);
     }
 

@@ -20,6 +20,7 @@
 
 .nd .cl-go:disabled {
   background: var(--accent-secondary);
+  color: var(--accent-foreground);
   cursor: wait;
 }
 
@@ -28,6 +29,10 @@
   padding: 14px 20px 16px;
   border-left: 8px solid var(--c-gold);
   background: #14100a;
+}
+
+html[data-theme="light"] .cl-note {
+  background: color-mix(in srgb, var(--c-gold) 18%, var(--plate));
 }
 
 @media (max-width: 899px) {
