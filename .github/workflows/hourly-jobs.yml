@@ -16,7 +16,9 @@ name: Scheduled jobs
 #   the 20:00-23:59 window of their own timezone, and not twice within 20
 #   hours, so a dropped hourly run doesn't cost anyone their reminder.
 # - open-source: once a day, up to 12 batches of 25 members, so the whole
-#   member list is re-checked every few days.
+#   member list is re-checked every few days. GitHub's search limit runs out
+#   after about 15 members and resets within a minute, so the route returns
+#   retryAfterSeconds and the next call waits that long.
 # - leaderboard-refresh: on every schedule except 00:37, when the daily
 #   gamification run rebuilds the boards itself. Pages serve the saved
 #   boards; this rebuilds the ones that are old or outdated (a player joined),
@@ -154,5 +156,10 @@ jobs:
             fi
             if [ "$(jq -r '.hasMore // false' response.json 2>/dev/null)" != "true" ]; then
               break
+            fi
+            wait=$(jq -r '.retryAfterSeconds // 0' response.json)
+            if [ "$wait" -gt 0 ] && [ "$call" -lt "$MAX_CALLS" ]; then
+              echo "Rate limited; waiting ${wait}s before the next call"
+              sleep "$wait"
             fi
           done
