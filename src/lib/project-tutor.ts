@@ -63,8 +63,10 @@ export function isTutorAction(value: unknown): value is TutorAction {
 
 /**
  * Reads `owner/repo` from a GitHub repository URL. Accepts the forms people
- * paste: with or without a scheme, a trailing slash or `.git`, and deeper
- * links such as `/tree/main/src`, `?tab=readme` or `#readme`.
+ * paste: with or without a scheme, a trailing slash or `.git`, deeper
+ * links such as `/tree/main/src`, `?tab=readme` or `#readme`, and the SSH
+ * clone links GitHub shows under Code > SSH (`git@github.com:owner/repo.git`
+ * and `ssh://git@github.com/owner/repo.git`).
  */
 export function parseGitHubRepoUrl(
   input: string
@@ -72,15 +74,40 @@ export function parseGitHubRepoUrl(
   const trimmed = input.trim();
   if (!trimmed || trimmed.length > 500) return null;
 
+  // The scp-like SSH form (`git@github.com:owner/repo.git`) is not a URL the
+  // parser below can read — the colon looks like a port separator — so
+  // rewrite that exact prefix to the equivalent HTTPS link first and let
+  // the same host and identifier checks judge the rest. The prefix is
+  // anchored and ends in ":", so lookalike hosts such as
+  // `git@github.com.evil.example:owner/repo` never match it.
+  const candidate = trimmed.replace(
+    /^git@github\.com:/i,
+    "https://github.com/"
+  );
+
   let url: URL;
   try {
     url = new URL(
-      /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+      /^[a-z][a-z0-9+.-]*:\/\//i.test(candidate)
+        ? candidate
+        : `https://${candidate}`
     );
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (url.protocol === "ssh:") {
+    // The URL spelling of the same SSH clone link. Only the `git` user on
+    // github.com itself counts; anything else is not a GitHub clone link.
+    if (
+      url.username !== "git" ||
+      url.password ||
+      url.hostname.toLowerCase() !== "github.com"
+    ) {
+      return null;
+    }
+  } else if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return null;
+  }
   if (!GITHUB_HOSTS.has(url.hostname.toLowerCase())) return null;
 
   const [owner, rawRepo] = url.pathname.split("/").filter(Boolean);
