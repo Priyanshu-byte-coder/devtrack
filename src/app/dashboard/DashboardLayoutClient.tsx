@@ -38,7 +38,6 @@ function TokenRevokedBanner({
   onReauthenticate: () => void;
 }) {
   const t = useTranslations("dashboard.layoutBanners");
-  const locale = useLocale();
 
   return (
     <div
@@ -67,6 +66,7 @@ export default function DashboardLayoutClient({
 }) {
   const router = useRouter();
   const t = useTranslations("dashboard.layoutBanners");
+  const locale = useLocale();
   // The dashboard page redirects signed-out visitors on the server. Client-side
   // "unauthenticated" can also mean a session request failed under load, so it
   // is not treated as a sign-out here; confirmed expiry is handled on 401 below.
