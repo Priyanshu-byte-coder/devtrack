@@ -230,6 +230,7 @@ export function tokenize(text: string): string[] {
       // Emoji variation selectors and the keycap mark are \p{M}; dropped so an
       // emoji before a word ("⚡️Quick") does not stick to it.
       .replace(/[\uFE0E\uFE0F\u20E3]/g, "")
+      .replace(/([A-Z]{2,})([A-Z][a-z]{2,})/g, "$1 $2")
       .replace(/([a-z])([A-Z])/g, "$1 $2")
       .toLowerCase()
       // Match C++ and C# before a plain word would consume just the "c".
