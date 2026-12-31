@@ -433,6 +433,10 @@ const LINGUIST_TECH_ALIASES = new Map<string, string>([
   ["Dockerfile", "Docker"],
 ]);
 
+export function technologyForLanguage(language: string): string {
+  return LINGUIST_TECH_ALIASES.get(language) ?? language;
+}
+
 /** Concatenate all searchable text for a repository (description, PR
  *  titles, PR bodies, commit messages, topics). */
 function gatherRepoText(repo: RepositoryData): string {
@@ -489,7 +493,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
       const share = repo.languageShares?.[lang];
       if (share !== undefined && share < MIN_LANGUAGE_SHARE) continue;
       rawItems.push({
-        name: LINGUIST_TECH_ALIASES.get(lang) ?? lang,
+        name: technologyForLanguage(lang),
         confidence: languageConfidence(share),
         source: "language",
         occurrences: 1,
