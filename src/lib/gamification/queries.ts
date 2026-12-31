@@ -2,6 +2,8 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { isSupabaseAdminAvailable, supabaseAdmin } from "@/lib/supabase-admin";
 import type { LeaderboardPeriod } from "@/lib/leaderboard";
+import { GAMIFICATION_CACHE_TAG } from "@/lib/public-profile-tags";
+import { publicWidgetsFrom } from "@/lib/gamification/stat-visibility";
 import type { Tier } from "@/lib/gamification/scoring";
 import {
   DEMO_PLAYERS,
@@ -10,7 +12,7 @@ import {
 } from "@/lib/leaderboard-demo";
 
 /** Every read below is cached under this tag; the daily cron revalidates it. */
-export const GAMIFICATION_CACHE_TAG = "gamification";
+export { GAMIFICATION_CACHE_TAG };
 const TTL_SECONDS = 600;
 
 const isPlaywright = () => process.env.PLAYWRIGHT_TEST === "true";
@@ -186,8 +188,8 @@ export async function getProgressForUser(
 
 /**
  * Progress for a public profile, by GitHub login. Null for private profiles
- * and for people who haven't joined the leaderboard yet. Throws when a read
- * fails, so a database hiccup isn't cached as "no progress" for 10 minutes.
+ * and for people who aren't on the leaderboard, including those who left it.
+ * Throws when a read fails, so a database hiccup isn't cached as "no progress" for 10 minutes.
  */
 export const getProgressForLogin = (login: string) =>
   unstable_cache(
@@ -203,6 +205,7 @@ export const getProgressForLogin = (login: string) =>
         .select("id")
         .ilike("github_login", login)
         .eq("is_public", true)
+        .eq("leaderboard_opt_in", true)
         .maybeSingle();
       if (userError) throw userError;
       if (!user) return null;
@@ -214,10 +217,36 @@ export const getProgressForLogin = (login: string) =>
       if (error) throw error;
       return data ? toProgress(data) : null;
     },
-    ["gamification-progress-login", login.toLowerCase()],
+    ["gamification-progress-login-v2", login.toLowerCase()],
     {
       revalidate: TTL_SECONDS,
       tags: [GAMIFICATION_CACHE_TAG, `public-profile:${login.toLowerCase()}`],
+    }
+  )();
+
+/**
+ * The profile widgets a member shows. Throws when the read fails, so a
+ * failure is never cached as "shows the defaults", which could reveal
+ * something they hid.
+ */
+export const getPublicWidgetsForLogin = (login: string) =>
+  unstable_cache(
+    async (): Promise<readonly string[]> => {
+      if (isPlaywright() || !isSupabaseAdminAvailable) {
+        return publicWidgetsFrom(null);
+      }
+      const { data, error } = await supabaseAdmin
+        .from("users")
+        .select("public_widgets")
+        .ilike("github_login", login)
+        .maybeSingle();
+      if (error) throw error;
+      return publicWidgetsFrom(data?.public_widgets);
+    },
+    ["gamification-public-widgets", login.toLowerCase()],
+    {
+      revalidate: TTL_SECONDS,
+      tags: [`public-profile:${login.toLowerCase()}`],
     }
   )();
 

@@ -18,7 +18,9 @@ export default defineConfig({
   expect: {
     timeout: 10_000,
     toHaveScreenshot: {
-      maxDiffPixelRatio: 0.15,
+      // Most of a page is near-black, so a loose limit would let a whole
+      // heading go missing unnoticed.
+      maxDiffPixelRatio: 0.02,
       animations: "disabled",
       caret: "hide",
       scale: "css",

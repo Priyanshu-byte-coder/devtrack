@@ -44,9 +44,9 @@ export const getPublicProfileForPage = cache(
           ? (filterPublicProfileData(profile) as PublicProfileData)
           : null;
       },
-      // v2: spotlights cached before they were limited to public
-      // repositories must not outlive the deploy (the data cache does).
-      ["public-profile-page-v2", key],
+      // v3: profiles cached with the commit counts of members who hide their
+      // contributions must not outlive the deploy (the data cache does).
+      ["public-profile-page-v3", key],
       { revalidate: PROFILE_TTL_SECONDS, tags: [publicProfileTag(key)] }
     )();
   }

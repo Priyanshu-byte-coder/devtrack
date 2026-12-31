@@ -1,32 +1,27 @@
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
-import TierBadge from "@/components/gamification/TierBadge";
-import LevelChip from "@/components/gamification/LevelChip";
 import DuelRounds from "@/components/compare/DuelRounds";
+import Fighter from "@/components/compare/Fighter";
+import FitText from "@/components/compare/FitText";
 import RematchForm from "@/components/compare/RematchForm";
+import TowersStage from "@/components/compare/TowersStage";
+import { nextDuel } from "@/components/compare/nextDuel";
 import CopyLinkButton from "@/components/CopyLinkButton";
+import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/server-session";
+import { signInHref } from "@/lib/sign-in-href";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
-import {
-  duelPath,
-  duelShareText,
-  parseDuelSlug,
-  scoreDuel,
-  type DuelFighter,
-  type Side,
-} from "@/lib/duel";
+import { duelPath, duelShareText, parseDuelSlug, scoreDuel } from "@/lib/duel";
 import { getDuelFighter } from "@/lib/duel-data";
-import GitHubBusy from "@/components/GitHubBusy";
 import { isGitHubBusyError } from "@/lib/github-busy";
 import { pageOpenGraph } from "@/lib/seo/metadata";
+import "@/components/compare/compare.css";
 
 export const dynamic = "force-dynamic";
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live";
-const SIDE_COLOR: Record<Side, string> = {
-  left: "var(--accent)",
-  right: "#fb7185",
-};
 
 function parse(slug: string) {
   return parseDuelSlug(slug, isValidGitHubUsername);
@@ -81,230 +76,198 @@ export default async function DuelPage({
     fighters = await Promise.all(parsed.map(getDuelFighter));
   } catch (error) {
     if (!isGitHubBusyError(error)) throw error;
-    return <GitHubBusy retryHref={canonical} what="this duel" />;
+    return <DuelBusy retryHref={canonical} />;
   }
   const [left, right] = fighters;
   if (!left || !right) {
     return (
       <DuelUnavailable
-        missing={[!left && parsed[0], !right && parsed[1]].filter(
-          (x): x is string => Boolean(x)
-        )}
+        left={left ? parsed[0] : null}
+        right={right ? parsed[1] : null}
+        missing={parsed.filter((_, i) => !fighters[i])}
       />
     );
   }
 
+  // Guests see who won and the first rounds; signing in opens the rest. The
+  // CDN copy is only ever the guest's (see lib/public-page-cache.ts).
+  const session = await getServerSession(authOptions);
   const result = scoreDuel(left, right);
   const url = `${BASE_URL}${canonical}`;
   const shareText = duelShareText(left, right, result);
   const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(`${url}?utm_source=x&utm_medium=social&utm_campaign=duel`)}`;
+  const whatsAppHref = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${url}?utm_source=whatsapp&utm_medium=social&utm_campaign=duel`)}`;
   const winner = result.winner
     ? result.winner === "left"
       ? left
       : right
     : null;
+  const next = nextDuel({
+    left: left.login,
+    right: right.login,
+    winner: result.winner,
+    viewer: session?.githubLogin ?? null,
+  });
 
   return (
-    <div className="pb-10">
-      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-        Duel
-      </p>
-      <h1 className="sr-only">
-        @{left.login} vs @{right.login}
-      </h1>
+    <>
+      <header className="nd-hero cmp-hero">
+        <h1 className="sr-only">
+          @{left.login} vs @{right.login}
+        </h1>
+        <section aria-label="Fighters" className="cmp-fighters">
+          <Fighter fighter={left} side="left" wins={result.wins.left} />
+          <Fighter fighter={right} side="right" wins={result.wins.right} />
+        </section>
 
-      {/* Fighters */}
-      <section
-        aria-label="Fighters"
-        className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-6"
-      >
-        <Fighter fighter={left} side="left" />
-        <span
-          aria-hidden="true"
-          className="font-pixel text-4xl text-[var(--foreground)] [text-shadow:3px_3px_0_var(--accent),-3px_-3px_0_#fb7185] sm:text-6xl"
+        <section
+          aria-label="Result"
+          className="cmp-result"
+          data-side={result.winner ?? undefined}
         >
-          VS
-        </span>
-        <Fighter fighter={right} side="right" />
-      </section>
+          <p className="cmp-verdict">
+            {winner ? (
+              <>
+                <span
+                  className="cmp-verdict__name"
+                  style={
+                    {
+                      "--len": Math.min(winner.login.length + 1, 20),
+                    } as CSSProperties
+                  }
+                >
+                  @{winner.login}
+                </span>{" "}
+                <span>wins</span>
+              </>
+            ) : (
+              "Draw"
+            )}
+            {result.flawless && " "}
+            {result.flawless && (
+              <span className="cmp-verdict__extra">Flawless victory</span>
+            )}
+          </p>
+        </section>
 
-      {/* Verdict */}
-      <section
-        aria-label="Result"
-        className="px-frame px-scanlines mt-8 bg-[var(--card)] px-4 py-6 text-center"
-        style={
-          winner
-            ? { ["--px-c" as string]: SIDE_COLOR[result.winner as Side] }
-            : undefined
-        }
-      >
-        <p className="font-pixel text-xs uppercase tracking-[0.2em] text-[var(--muted-foreground)]">
-          {result.flawless ? "Flawless victory" : winner ? "Winner" : "Result"}
-        </p>
-        <p className="mt-2 font-pixel text-3xl uppercase leading-none text-[var(--card-foreground)] sm:text-5xl">
-          {winner ? (
-            <>
-              <span style={{ color: SIDE_COLOR[result.winner as Side] }}>
-                @{winner.login}
-              </span>{" "}
-              wins
-            </>
-          ) : (
-            "Draw"
-          )}
-        </p>
-        <p className="mt-3 font-pixel text-2xl tabular-nums text-[var(--card-foreground)]">
-          <span style={{ color: SIDE_COLOR.left }}>{result.wins.left}</span>
-          <span className="mx-3 text-[var(--muted-foreground)]">–</span>
-          <span style={{ color: SIDE_COLOR.right }}>{result.wins.right}</span>
-        </p>
-        <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-          rounds won · from public GitHub activity
-        </p>
-      </section>
+        <TowersStage
+          fight={{
+            names: { left: left.login, right: right.login },
+            rounds: result.rounds.map((round) => round.winner),
+            winner: result.winner,
+          }}
+        />
 
-      {/* Rounds */}
-      <section aria-labelledby="rounds-heading" className="mt-8">
-        <h2
-          id="rounds-heading"
-          className="mb-3 font-pixel text-sm uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-        >
+        <div className="cmp-actions">
+          <a
+            href={xHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="nd-btn"
+          >
+            Post on X
+          </a>
+          <a
+            href={whatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="nd-btn nd-btn-alt cmp-whatsapp"
+          >
+            WhatsApp
+          </a>
+          <CopyLinkButton url={url} className="nd-btn nd-btn-alt" />
+          <a href="#rematch" className="nd-btn nd-btn-alt cmp-rematch">
+            {next.link}
+          </a>
+          <Link href="/compare" className="nd-btn nd-btn-alt cmp-other">
+            Duel someone else
+          </Link>
+        </div>
+      </header>
+
+      <section aria-labelledby="rounds-heading" className="nd-section">
+        <h2 id="rounds-heading" className="nd-h2">
           Round by round
         </h2>
-        <div className="px-frame bg-[var(--border)]">
-          <DuelRounds
-            rounds={result.rounds}
-            leftLogin={left.login}
-            rightLogin={right.login}
-          />
-        </div>
-        <p className="mt-3 text-center text-sm text-[var(--muted-foreground)]">
-          Main language:{" "}
-          <strong className="text-[var(--card-foreground)]">
-            {left.topLanguage ?? "—"}
-          </strong>{" "}
-          vs{" "}
-          <strong className="text-[var(--card-foreground)]">
-            {right.topLanguage ?? "—"}
-          </strong>
+        <DuelRounds
+          rounds={result.rounds}
+          leftLogin={left.login}
+          rightLogin={right.login}
+          signInHref={
+            session ? undefined : signInHref(`${canonical}#rounds-heading`)
+          }
+        />
+        <p className="cmp-round cmp-languages nd-bleed">
+          <span className="cmp-round__side" data-side="left">
+            <FitText>{left.topLanguage ?? "—"}</FitText>
+          </span>
+          <span className="cmp-round__label">Main language</span>
+          <span className="cmp-round__side" data-side="right">
+            <FitText>{right.topLanguage ?? "—"}</FitText>
+          </span>
         </p>
       </section>
 
-      {/* Share and rematch */}
       <section
+        id="rematch"
         aria-labelledby="rematch-heading"
-        className="mt-10 grid gap-8 lg:grid-cols-[1fr_1.4fr]"
+        className="nd-section cmp-next"
       >
-        <div className="min-w-0">
-          <h2
-            id="rematch-heading"
-            className="font-pixel text-xl uppercase text-[var(--foreground)]"
-          >
-            Call it out
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-            {shareText}
-          </p>
-          <div className="-m-1 mt-4 flex flex-wrap items-center gap-2">
-            <a
-              href={xHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-btn"
-            >
-              Post on X
-            </a>
-            <CopyLinkButton url={url} />
-          </div>
-        </div>
-        <div className="min-w-0">
-          <h2 className="font-pixel text-xl uppercase text-[var(--foreground)]">
-            Rematch
-          </h2>
-          <div className="mt-3">
-            <RematchForm
-              defaultLeft={left.login}
-              defaultRight=""
-              submitLabel="New duel"
-            />
-          </div>
-        </div>
+        <h2 id="rematch-heading" className="nd-h1">
+          {next.title}
+        </h2>
+        <RematchForm
+          defaultLeft={next.defaultLeft}
+          defaultRight={next.defaultRight}
+          submitLabel={next.submitLabel}
+        />
       </section>
-    </div>
+    </>
   );
 }
 
-function Fighter({ fighter, side }: { fighter: DuelFighter; side: Side }) {
-  const right = side === "right";
-  const rank =
-    fighter.rank === null
-      ? !fighter.member
-        ? "Rank locked until they join"
-        : fighter.tier === null
-          ? "Not on the board"
-          : "Unranked"
-      : `${fighter.rankEstimated ? "~" : ""}#${fighter.rank} global${fighter.rankEstimated ? " (est.)" : ""}`;
+function DuelUnavailable({
+  left,
+  right,
+  missing,
+}: {
+  left: string | null;
+  right: string | null;
+  missing: string[];
+}) {
   return (
-    <div
-      className={`flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:gap-4 ${
-        right ? "sm:flex-row-reverse sm:text-right" : "sm:text-left"
-      }`}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
-      <img
-        src={`https://avatars.githubusercontent.com/${encodeURIComponent(fighter.login)}?s=192`}
-        alt=""
-        width={96}
-        height={96}
-        className="px-frame h-16 w-16 shrink-0 bg-[var(--control)] sm:h-24 sm:w-24"
-        style={{ ["--px-c" as string]: SIDE_COLOR[side] }}
-      />
-      <div className="min-w-0 max-w-full">
-        <p
-          className="font-pixel text-[10px] uppercase tracking-[0.16em]"
-          style={{ color: SIDE_COLOR[side] }}
-        >
-          Player {right ? 2 : 1}
-        </p>
-        <Link
-          href={`/u/${fighter.login.toLowerCase()}`}
-          className="block truncate font-mono text-base font-bold text-[var(--foreground)] hover:text-[var(--accent)] sm:text-xl"
-        >
-          @{fighter.login}
-        </Link>
-        <div
-          className={`mt-1 flex flex-wrap items-center justify-center gap-1.5 ${
-            right ? "sm:justify-end" : "sm:justify-start"
-          }`}
-        >
-          {fighter.tier && <TierBadge tier={fighter.tier} compact />}
-          <LevelChip level={fighter.level} />
-        </div>
-        <p className="mt-1 truncate text-xs text-[var(--muted-foreground)]">
-          {rank}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function DuelUnavailable({ missing }: { missing: string[] }) {
-  return (
-    <div className="mx-auto max-w-xl py-12 text-center">
-      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--destructive)]">
-        Player not found
-      </p>
-      <h1 className="mt-3 font-pixel text-3xl uppercase text-[var(--foreground)]">
-        No contest
-      </h1>
-      <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
-        {missing.map((m) => `@${m}`).join(" and ")}{" "}
+    <header className="nd-hero cmp-hero">
+      <TowersStage />
+      <h1>No contest</h1>
+      <p className="cmp-hero__text">
+        <b>{missing.map((m) => `@${m}`).join(" and ")}</b>{" "}
         {missing.length === 1 ? "isn't" : "aren't"} on GitHub, or made their
         DevTrack profile private.
       </p>
-      <div className="mt-8 text-left">
-        <RematchForm />
+      <RematchForm defaultLeft={left ?? ""} defaultRight={right ?? ""} />
+    </header>
+  );
+}
+
+/** GitHub is rate-limiting us; the next try usually works. */
+function DuelBusy({ retryHref }: { retryHref: string }) {
+  return (
+    // data-github-busy tells the page cache to keep this only briefly.
+    <header data-github-busy="" className="nd-hero cmp-hero">
+      <TowersStage />
+      <h1>GitHub needs a breather</h1>
+      <p className="cmp-hero__text">
+        We hit GitHub&apos;s rate limit while loading this duel. It resets
+        within a minute or two.
+      </p>
+      <div className="cmp-actions">
+        <Link href={retryHref} prefetch={false} className="nd-btn">
+          Try again
+        </Link>
+        <Link href="/leaderboard" className="nd-btn nd-btn-alt">
+          Leaderboard
+        </Link>
       </div>
-    </div>
+    </header>
   );
 }

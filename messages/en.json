@@ -1,5 +1,6 @@
 {
   "common": {
+    "copyFailed": "Couldn't copy it. Try again.",
     "appName": "DevTrack",
     "save": "Save",
     "saving": "Saving…",
@@ -21,7 +22,10 @@
     "allBadges": "All badges",
     "copyAll": "Copy all",
     "copyReadmeSnippet": "Copy README snippet",
-    "copyMarkdownFailed": "Failed to copy Markdown. Please copy it manually."
+    "copyMarkdownFailed": "Failed to copy Markdown. Please copy it manually.",
+    "skipToContent": "Skip to main content",
+    "backToTop": "Back to top",
+    "offline": "Offline. Showing saved data."
   },
   "navigation": {
     "main": "Main navigation",
@@ -36,6 +40,7 @@
     "loggedInAs": "Logged in as",
     "settings": "Settings",
     "signInCta": "Sign in",
+    "signInShort": "Sign in",
     "signOutCta": "Sign out",
     "openDashboard": "Open dashboard",
     "compare": "Compare",
@@ -45,7 +50,6 @@
       "closeButton": "Close",
       "selectStage": "Select stage",
       "signInWithGitHub": "Sign in with GitHub",
-      "theme": "Theme",
       "starOnGitHub": "Star on GitHub",
       "stages": {
         "leaderboard": {
@@ -161,9 +165,7 @@
       "modalTitle": "Keyboard Shortcuts",
       "closeAria": "Close shortcuts",
       "gotIt": "Got it",
-      "themeAnnouncement": "{name} enabled",
       "actions": {
-        "toggleTheme": "Toggle theme",
         "toggleChart": "Toggle chart",
         "reloadData": "Reload data",
         "goToDashboard": "Go to Dashboard",
@@ -207,6 +209,10 @@
           "description": "Climb the leaderboard, flex your badges in your README, and challenge friends to duels."
         }
       }
+    },
+    "theme": {
+      "toLight": "Switch to day",
+      "toDark": "Switch to night"
     }
   },
   "dashboard": {
@@ -255,8 +261,8 @@
       "monthSeason": "{month} season",
       "notOnLeaderboardTitle": "You're not on the leaderboard yet",
       "notOnLeaderboardDescription": "Make your profile public and join the leaderboard to get a tier, earn XP and see how you rank against developers worldwide.",
-      "joiningLeaderboardTitle": "You're joining the leaderboard",
-      "joiningLeaderboardDescription": "We're adding your stats now. Your rank, tier and score will show up here shortly.",
+      "joiningLeaderboardTitle": "Counting your year",
+      "joiningLeaderboardDescription": "Your rank, tier and score show up here by themselves.",
       "joinLeaderboard": "Join the leaderboard",
       "seeWhosOnIt": "See who's on it",
       "addToReadme": "Add to your README →",
@@ -265,7 +271,15 @@
       "scoreOutOfThousand": "{score} / 1000 score",
       "xpAppearsAfterUpdate": "XP appears after the next daily update.",
       "bestThisFar": "Best this far: {tier}",
-      "bestRank": "best rank #{rank}"
+      "bestRank": "best rank #{rank}",
+      "rankReadyTitle": "Your rank is in",
+      "rankReadyDescription": "Putting it on the board…",
+      "rankLateTitle": "Your rank isn't ready yet",
+      "rankLateDescription": "GitHub is taking its time. Your rank will be here within a few hours.",
+      "rankPrivateTitle": "Your profile is private",
+      "rankPrivateDescription": "Only public profiles on the leaderboard get a rank.",
+      "checkRankAgain": "Check again",
+      "openSettings": "Open Settings"
     },
     "nextTier": {
       "title": "Next tier quest",
@@ -289,8 +303,6 @@
       "longestStreak": "Longest Streak",
       "activeDaysWindow": "Active Days ({days}d)",
       "lastCommit": "Last Active",
-      "currentStreakTooltip": "Current consecutive coding days",
-      "longestStreakTooltip": "Your longest streak ever",
       "activeDaysTooltip": "Days you contributed on GitHub in the {window}",
       "lastCommitTooltip": "Your most recent day with a contribution",
       "dataWindowLabel": "Last {days} days",
@@ -339,7 +351,6 @@
       "copyStatsAriaLabel": "Copy streak stats to clipboard",
       "saveImageButton": "Save image",
       "downloadStatsAriaLabel": "Download streak stats as image",
-      "moreInfoAbout": "More info about {label}",
       "prevMonth": "← Prev",
       "nextMonth": "Next →",
       "prevMonthAriaLabel": "Previous month",
@@ -348,7 +359,6 @@
       "legendFrozen": "Frozen",
       "legendMissed": "Missed",
       "legendFuture": "Future",
-      "calendarFootnote": "Frozen days are set via the streak freeze feature above.",
       "statusFrozen": "Frozen",
       "statusCommitted": "Committed",
       "statusMissed": "Missed"
@@ -405,7 +415,7 @@
     },
     "errorScreen": {
       "title": "Something went wrong",
-      "description": "The dashboard ran into an unexpected error. Your data is safe — this is just a display issue.",
+      "description": "Your data is safe. Try again in a moment.",
       "tryAgain": "Try Again",
       "tryAgainLabel": "Try loading the dashboard again"
     },
@@ -449,12 +459,12 @@
   "auth": {
     "signInFailed": "Sign-in failed",
     "githubError": "GitHub sign-in failed. This is usually caused by incorrect OAuth credentials or a mismatched callback URL. Check your GitHub OAuth App settings and try again.",
-    "oauthCallbackError": "The OAuth callback could not be completed. Please try signing in again.",
+    "oauthCallbackError": "GitHub didn't finish signing you in. Try again.",
     "oauthSigninError": "Could not start the GitHub sign-in flow. Please try again.",
-    "configurationError": "There is a server configuration error. Please contact the site administrator.",
+    "configurationError": "Signing in isn't working right now. Try again later.",
     "accessDeniedError": "Access was denied. You may have cancelled the GitHub authorization.",
     "verificationError": "The sign-in link has expired or has already been used.",
-    "defaultError": "An unexpected authentication error occurred. Please try again.",
+    "defaultError": "Something went wrong while signing you in. Try again.",
     "welcome": "WELCOME",
     "back": "BACK.",
     "tagline": "Track streaks, PR velocity & coding growth.",
@@ -462,8 +472,8 @@
     "licenseLine": "MIT License · Self-hostable · Free forever",
     "rateLimitError": "Too many login attempts. Please try again later.",
     "rateLimitErrorWait": "Too many authentication attempts. Please wait a minute and try again.",
-    "csrfMismatchError": "Sign-in failed due to a security mismatch. If you're running locally, ensure you access the app via localhost (or the exact NEXTAUTH_URL) and not 127.0.0.1.",
-    "unexpectedSignInError": "An unexpected error occurred during sign in.",
+    "csrfMismatchError": "This sign-in page is out of date. Reload it and try again.",
+    "unexpectedSignInError": "Something went wrong while signing you in. Try again.",
     "gameOverSignInFailed": "Game over · sign-in failed",
     "backToHome": "Back to home",
     "creditsFreePlay": "Credits: free play",
@@ -493,7 +503,42 @@
     "readTheCode": "read the code",
     "demoModeHeading": "Demo mode: sign-in is off",
     "demoModeSignInOff": "pnpm dev:demo runs without a GitHub OAuth app, so signing in would end on a GitHub 404. Explore the public pages on sample data, or follow DEVELOPMENT.md to set up OAuth and run pnpm dev.",
-    "demoModeExplore": "Explore the leaderboard"
+    "demoModeExplore": "Explore the leaderboard",
+    "reasonClaim": "Sign in to claim your profile and see your rank.",
+    "reasonDuel": "Sign in and the duel is on.",
+    "reasonRecap": "Sign in to play back your year in code.",
+    "reasonPlace": "Sign in to see your rank where you live.",
+    "reasonBoard": "Sign in to see where you stand on the board.",
+    "reasonReadme": "Sign in and your README badges are filled in for you.",
+    "continueAs": "Continue as @{login}",
+    "signInAgain": "Sign in with GitHub again",
+    "notFinishedHeading": "Sign-in didn't finish",
+    "callbackError": "If you pressed Cancel, nothing was shared.",
+    "lookAround": "Look around without signing in",
+    "permissionsHeading": "What GitHub will ask for",
+    "permissions": {
+      "repositories": {
+        "name": "Repositories",
+        "use": "Counts your commits, pull requests and languages, private ones included. The project tutor reads the files of public repositories you pick."
+      },
+      "organizations": {
+        "name": "Organizations",
+        "use": "Lets you filter your stats by organization."
+      },
+      "discussions": {
+        "name": "Discussions",
+        "use": "Counts the discussions you take part in."
+      },
+      "email": {
+        "name": "Email",
+        "use": "Sends your weekly summary. Turn it off any time."
+      },
+      "profile": {
+        "name": "Profile",
+        "use": "Reads your username, photo and contribution calendar."
+      }
+    },
+    "readOnlyNote": "GitHub has no read-only version of repository access, so its page also mentions writing. DevTrack only reads: it never writes to your repositories."
   },
   "careerIntelligence": {
     "openSavedResume": {
@@ -724,6 +769,7 @@
       "label": "Loading repo comparison"
     },
     "error": {
+      "description": "Your repositories are fine. Try again in a moment.",
       "heading": "Something went wrong",
       "tryAgain": "Try again"
     }
@@ -737,14 +783,11 @@
     "title": "Settings",
     "loadingLabel": "Loading settings",
     "languageTitle": "Language",
-    "languageDescription": "Choose the display language used across DevTrack.",
     "languageSelectLabel": "Display language",
     "languageSaved": "Language preference saved",
     "languageSaveFailed": "Failed to save language preference",
     "profileTitle": "Profile Settings",
     "profileDescription": "Manage your public profile, dashboard preferences, and integrations.",
-    "appearanceTitle": "Appearance",
-    "appearanceDescription": "Choose the theme that matches your workflow.",
     "weeklyDigestTitle": "Weekly Email Digest",
     "weeklyDigestDescription": "A weekly email summarizing your coding habits. On by default; turn it off here any time.",
     "notificationsTitle": "Notifications",
@@ -770,7 +813,6 @@
     "stayAndSave": "Stay and Save",
     "privacy": {
       "title": "Privacy & Data",
-      "description": "Manage your data and privacy settings",
       "exportTitle": "Export Data",
       "exportDescription": "Download a portable ZIP archive of all your DevTrack data.",
       "exportDetails": "Includes: profile & settings, goals & goal history, streak data, and contribution metrics. Sensitive credentials are never included. Rate-limited to once per hour.",
@@ -825,6 +867,7 @@
       "shareOnXAria": "Share {username}'s profile on X",
       "post": "Post",
       "shareOnLinkedInAria": "Share {username}'s profile on LinkedIn",
+      "shareOnWhatsAppAria": "Share {username}'s profile on WhatsApp",
       "linkedIn": "LinkedIn",
       "downloadCard": "Download card",
       "preparing": "Preparing…",
@@ -840,14 +883,15 @@
       "addWebhook": "Add Webhook",
       "cancel": "Cancel",
       "createdTitle": "Webhook Created!",
-      "createdHint": "Save this secret token — it will not be shown again. Use it to verify the <code>X-Webhook-Signature</code> header (HMAC-SHA256) on your endpoint.",
+      "createdHint": "Save this secret token: it will not be shown again. Use it to verify the <code>X-Webhook-Signature</code> header (HMAC-SHA256) on your endpoint.",
       "copy": "Copy",
       "copySecretFailed": "Failed to copy the secret. Select it and copy it manually.",
       "nameLabel": "Name",
       "namePlaceholder": "My Dashboard Integration",
       "urlLabel": "Payload URL",
       "contentTypeLabel": "Content-Type",
-      "secretTokenLabel": "Secret Token <optional>(optional — leave blank to auto-generate)</optional>",
+      "contentTypeDefault": "{type} (default)",
+      "secretTokenLabel": "Secret Token <optional>(optional, leave blank to auto-generate)</optional>",
       "secretTokenPlaceholder": "my-shared-secret",
       "secretTokenHint": "DevTrack signs payloads with HMAC-SHA256. The signature is sent in the <code>X-Webhook-Signature</code> header as <code>sha256='<hex>'</code>.",
       "eventsLabel": "Which events trigger this webhook?",
@@ -940,7 +984,86 @@
     "loading": "Loading GitHub achievements",
     "loadFailed": "GitHub achievements could not be loaded right now.",
     "empty": "No public GitHub achievements available yet.",
-    "badgeAlt": "{title} GitHub achievement badge"
+    "badgeAlt": "{title} GitHub achievement badge",
+    "about": {
+      "arctic-code-vault-contributor": "Has code in the 2020 GitHub Arctic Code Vault",
+      "galaxy-brain": "Answered discussions, and the answers were accepted",
+      "pair-extraordinaire": "Co-authored commits that were merged",
+      "pull-shark": "Opened pull requests that were merged",
+      "quickdraw": "Closed an issue or pull request right after opening it",
+      "starstruck": "Created a repository that earned stars",
+      "yolo": "Merged a pull request without a review"
+    }
+  },
+  "badges": {
+    "title": "Hall of Fame",
+    "count": "<b>{won, number}</b> of {total, number} badge tiers",
+    "closest": "Closest",
+    "locked": "Locked",
+    "complete": "Top tier reached",
+    "completed": "{badge}: top tier reached",
+    "progressTo": "{badge}: progress to {tier}",
+    "stripTitle": "Your next badges",
+    "seeAll": "See all {count, number} badges",
+    "joinToStart": "Your badges start counting once you join the leaderboard.",
+    "name": {
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Reviews",
+      "streak": "Best streak",
+      "opensource": "Open source",
+      "rank": "Best rank",
+      "activeDays": "All year round",
+      "repos": "Explorer",
+      "owners": "Team player",
+      "stars": "Big league",
+      "level": "Level"
+    },
+    "about": {
+      "commits": "Commits, all time",
+      "prs": "Pull requests, all time",
+      "reviews": "Code reviews, all time",
+      "streak": "Longest run of days in a row",
+      "opensource": "Pull requests merged into repos with 1,000+ stars",
+      "rank": "Best rank on the season board",
+      "activeDays": "Most active days in a year",
+      "repos": "Most repos committed to in a year",
+      "owners": "Owners of repos with 1,000+ stars who merged your work",
+      "stars": "Stars of the biggest repo that merged your work",
+      "level": "DevTrack level"
+    },
+    "value": {
+      "commits": "{n, number}",
+      "prs": "{n, number}",
+      "reviews": "{n, number}",
+      "rank": "#{n, number}",
+      "level": "{n, number}",
+      "streak": "{n, number} <unit>{n, plural, one {day} other {days}}</unit>",
+      "activeDays": "{n, number} <unit>{n, plural, one {day} other {days}}</unit>",
+      "opensource": "{n, number} <unit>merged</unit>",
+      "repos": "{n, number} <unit>{n, plural, one {repo} other {repos}}</unit>",
+      "owners": "{n, number} <unit>{n, plural, one {owner} other {owners}}</unit>",
+      "stars": "{n, number} <unit>{n, plural, one {star} other {stars}}</unit>"
+    },
+    "next": {
+      "commits": "{left, number} {started, select, yes {more } other {}}{left, plural, one {commit} other {commits}} for {tier}",
+      "prs": "{left, number} {started, select, yes {more } other {}}{left, plural, one {pull request} other {pull requests}} for {tier}",
+      "reviews": "{left, number} {started, select, yes {more } other {}}{left, plural, one {code review} other {code reviews}} for {tier}",
+      "streak": "A {target, number}-day streak for {tier}",
+      "opensource": "{left, number} {started, select, yes {more } other {}}{left, plural, one {PR} other {PRs}} merged into 1,000+ star repos for {tier}",
+      "rank": "{target, plural, =1 {Reach #1} other {Reach the top {target, number}}} for {tier}",
+      "activeDays": "{target, number} active days in a year for {tier}",
+      "repos": "Commits in {target, number} repos in a year for {tier}",
+      "owners": "{left, number} {started, select, yes {more } other {}}{left, plural, one {owner} other {owners}} of 1,000+ star repos for {tier}",
+      "stars": "A PR merged into a {target, number}+ star repo for {tier}",
+      "level": "{started, select, yes {{left, number} more {left, plural, one {level} other {levels}}} other {Level {target, number}}} for {tier}"
+    },
+    "projects": {
+      "title": "Open source",
+      "about": "Contributed to projects with 1,000+ stars.",
+      "empty": "No merged pull requests into repositories with 1,000+ stars yet.",
+      "more": "+{count, number} more"
+    }
   },
   "personality": {
     "header": {
@@ -1010,7 +1133,8 @@
       "errorPrefix": "Error:",
       "rateLimitWithRetry": "Rate limit reached. Try again in {minutes} min.",
       "rateLimit": "Rate limit reached. Try again later.",
-      "generateFailed": "Failed to generate your personality report"
+      "generateFailed": "Failed to generate your personality report",
+      "unauthorized": "You're signed out. Sign in and try again."
     },
     "fallback": {
       "archetypes": {
@@ -1275,10 +1399,10 @@
       "chatFailed": "Failed to get a response. Please try again.",
       "tutorUnavailable": "The tutor is unavailable right now.",
       "tutorTimedOut": "The AI service took too long to respond. Please try again.",
-      "unauthorized": "Unauthorized",
-      "rateLimitExceeded": "Rate limit exceeded. Try again later.",
+      "unauthorized": "You're signed out. Sign in and try again.",
+      "rateLimitExceeded": "You've asked a lot in a short time. Try again later.",
       "githubRateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
-      "repoUrlRequired": "repo URL required",
+      "repoUrlRequired": "Paste a GitHub repository link first.",
       "invalidGithubUrl": "Invalid GitHub URL",
       "repoNotPublic": "The tutor works with public repositories only, and there isn't one your GitHub account can see at that address.",
       "somethingWentWrong": "Something went wrong"
@@ -1331,7 +1455,7 @@
       "themeGroupAria": "Heatmap theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
-      "themeCustom": "Theme",
+      "themeCustom": "Purple",
       "filterLabel": "Filter:",
       "filterRepoAria": "Filter by repository",
       "filterLangAria": "Filter by language",
@@ -1419,7 +1543,8 @@
       "vsLastWeek": "vs last week",
       "streak": "Streak",
       "dayStreak": "{count} day streak",
-      "topRepo": "Top repo"
+      "topRepo": "Top repo",
+      "unauthorized": "You're signed out. Sign in and try again."
     },
     "consistencyScore": {
       "title": "Consistency Score",
@@ -1464,7 +1589,7 @@
       "themeGroupAria": "Chart theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
-      "themeCustom": "Theme",
+      "themeCustom": "Purple",
       "legendLess": "Less",
       "legendMore": "More",
       "errorLoading": "Failed to load productive hours data.",
@@ -1512,6 +1637,7 @@
       "consistency": "Consistency",
       "weeklyConsistency": "{score}% weekly consistency",
       "productivity": "Productivity",
+      "productivityLevel": "Productivity level: {level}",
       "dailyAverage": "Daily Average",
       "commitsPerDay": "{count} commits/day",
       "bestDay": "Best day",
@@ -1542,28 +1668,322 @@
       "description": "You have a {streak} day streak. Don't break it!",
       "viewStreak": "View streak",
       "dismiss": "Dismiss banner"
+    },
+    "personalRecords": {
+      "title": "Personal records",
+      "longestStreak": "Longest Streak",
+      "bestDay": "Best Day",
+      "bestWeek": "Best Week",
+      "bestMonth": "Most Active Month",
+      "busiestRepo": "Busiest Repo",
+      "allTime": "all time",
+      "weekOf": "Week of {date}",
+      "days": "{count, plural, one {day} other {days}}",
+      "commits": "{count, plural, one {commit} other {commits}}",
+      "openRepo": "Open {repo} on GitHub",
+      "loadFailed": "We couldn't load your personal records right now. Please try again in a moment.",
+      "tryAgain": "Try again"
     }
   },
-  "themeMenu": {
-    "label": "Theme",
-    "chooseTheme": "Choose theme",
-    "triggerAria": "Theme: {name}. Choose theme",
-    "optionsAria": "Theme options",
-    "selectTheme": "Select theme",
-    "descriptions": {
-      "arcade": "Navy night, blue neon",
-      "daylight": "Light and crisp",
-      "terminal": "Green phosphor CRT",
-      "synthwave": "Purple night, pink and cyan"
-    }
+  "hq": {
+    "range": {
+      "30d": "30d",
+      "90d": "90d",
+      "6mo": "6mo",
+      "1yr": "1yr"
+    },
+    "loading": "Loading your HQ",
+    "loadingItem": "Loading {title}…",
+    "titles": {
+      "career": "Career intelligence",
+      "personality": "Code personality",
+      "repoHealth": "Repository health",
+      "repoHealthDescription": "Interactive health breakdown, radar chart, score analysis, and recommendations for your most active GitHub repositories."
+    },
+    "widgets": {
+      "contributionGraph": "Contribution Graph",
+      "personalRecords": "Personal Records",
+      "prMetrics": "PR Metrics",
+      "issueMetrics": "Issue Metrics",
+      "ciAnalytics": "CI Analytics",
+      "repoAnalytics": "Repository Analytics",
+      "topRepos": "Top Repositories",
+      "pinnedRepos": "Pinned Repositories",
+      "inactiveRepos": "Inactive Repositories",
+      "repoDistribution": "Repository Contribution Distribution",
+      "linesChanged": "Lines Changed"
+    },
+    "tiers": {
+      "bronze": "Bronze",
+      "silver": "Silver",
+      "gold": "Gold",
+      "platinum": "Platinum",
+      "diamond": "Diamond",
+      "legend": "Legend"
+    },
+    "xp": {
+      "level": "LV",
+      "toLevel": "{xp} to LV {level}",
+      "progress": "Level {level} progress",
+      "progressValue": "{current} of {needed} XP to level {level}"
+    },
+    "movement": {
+      "up": "Up {places, plural, one {# place} other {# places}}",
+      "down": "Down {places, plural, one {# place} other {# places}}",
+      "newOnBoard": "New on the board",
+      "new": "New",
+      "same": "No change"
+    },
+    "accounts": {
+      "combined": "Combined",
+      "select": "Select GitHub account or organization"
+    },
+    "filterByRepo": "Filter by repository",
+    "otherLanguages": "Others",
+    "repos": {
+      "rateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
+      "loadFailed": "Could not load your repositories right now.",
+      "partialReason": "Incomplete commit history"
+    },
+    "resume": {
+      "newSkill": "Skill {number}"
+    },
+    "streak": {
+      "summary": "Current streak: {current} days. Longest streak: {longest} days.",
+      "loadFailed": "We couldn't load your streak data right now. Please try again in a moment.",
+      "freezeOn": "Streak freeze activated for today!",
+      "freezeFailed": "Failed to activate streak freeze.",
+      "freezeCancelFailed": "Failed to cancel streak freeze.",
+      "copyTitle": "🔥 DevTrack Stats",
+      "copyCurrent": "Current streak: {days} days",
+      "copyLongest": "Longest streak: {days} days",
+      "copyActive": "Active days: {days}",
+      "copied": "Streak stats copied to clipboard!",
+      "copyFailed": "Failed to copy streak stats.",
+      "pictureFailed": "Couldn't make the picture. Please try again in a moment."
+    },
+    "wrapped": {
+      "ready": "Your {year} Year in Code is ready",
+      "play": "Play"
+    },
+    "welcome": {
+      "label": "You're on the leaderboard",
+      "title": "New challenger!",
+      "seeBoard": "See the board",
+      "hide": "Hide me",
+      "hiding": "Hiding…",
+      "dismiss": "Dismiss",
+      "text": "Everyone can see your score, tier, streak and contribution totals on the leaderboard. Private repository names and code stay private.",
+      "hidden": "You're hidden. Rejoin any time in Settings.",
+      "hideFailed": "Couldn't hide your profile. Try again from Settings."
+    },
+    "place": {
+      "label": "Place leaderboards",
+      "checkTitle": "Is this where you play?",
+      "confirm": "Looks right",
+      "change": "Change",
+      "fromGitHub": "<b>{place}</b>, from your GitHub profile. You now rank on those boards too.",
+      "addCollege": "You can also add your college.",
+      "joinTitle": "Join your city's board",
+      "set": "Set my place",
+      "notNow": "Not now",
+      "joinText": "See how you rank in your country, state, city and college.",
+      "hint": "GitHub says you're in <b>{place}</b>."
+    },
+    "settings": {
+      "nav": {
+        "aria": "Settings sections",
+        "profile": "Profile",
+        "language": "Language",
+        "leaderboard": "Leaderboard",
+        "spotlight": "Spotlight",
+        "digest": "Email digest",
+        "notifications": "Notifications",
+        "accounts": "Accounts",
+        "organizations": "Organizations",
+        "discord": "Discord",
+        "privacy": "Privacy & data",
+        "webhooks": "Webhooks"
+      },
+      "profile": {
+        "title": "Public Profile",
+        "toggle": "Toggle Public Profile",
+        "public": "Public",
+        "private": "Private",
+        "url": "Public profile URL",
+        "copyUrl": "Copy public profile URL",
+        "copy": "Copy",
+        "privateNote": "Nobody can open this link until you make your profile public.",
+        "publicSince": "Public since {date}.",
+        "goalsTitle": "Weekly Goal Progress",
+        "goalsNote": "Shows how much of your weekly goals you finished.",
+        "goalsToggle": "Toggle weekly goal progress on profile",
+        "widgetsTitle": "Visible Widgets",
+        "widgetsBoard": "These choices don't change the <link>public leaderboard</link>. While you're on it, everyone can see your rank, score, tier, level, streak, commits and pull requests there.",
+        "widgetsBadges": "Your pull request and review badges always show on a public profile.",
+        "widgetsSave": "Save Widget Settings",
+        "widgets": {
+          "streak": {
+            "label": "Streak stats",
+            "note": "Current streak, longest streak, active days"
+          },
+          "contributions": {
+            "label": "Contribution graph",
+            "note": "30-day commit activity heatmap"
+          },
+          "languages": {
+            "label": "Top languages",
+            "note": "Language breakdown from recent repos"
+          },
+          "prs": {
+            "label": "Pull requests",
+            "note": "Total PRs authored"
+          },
+          "opensource": {
+            "label": "Open-source contributions",
+            "note": "Hall of Fame projects you have contributed to"
+          }
+        },
+        "bioTitle": "Profile Bio",
+        "bioHide": "Hide Preview",
+        "bioShow": "Show Preview",
+        "bioPlaceholder": "Write a short bio with **bold**, _italic_, `code`, or links.",
+        "bioEmpty": "Nothing to preview yet.",
+        "bioCount": "{count}/{limit} characters",
+        "bioSave": "Save Bio",
+        "heatmapTitle": "Heatmap colours",
+        "heatmap": {
+          "default": "Default",
+          "colour-blind-friendly": "Colour-blind friendly",
+          "theme": "Purple"
+        },
+        "heatmapOption": "{name} heatmap colour scheme",
+        "saved": "Settings saved successfully!",
+        "saveChanges": "Save Changes"
+      },
+      "leaderboard": {
+        "title": "Public Leaderboard",
+        "toggle": "Toggle Public Leaderboard",
+        "note": "Turning this on also makes your profile public, so your row on the leaderboard can link to it."
+      },
+      "digestToggle": "Toggle Weekly Email Digest",
+      "place": {
+        "loadFailed": "Couldn't load your place. Refresh to try again.",
+        "title": "Your place",
+        "suggested": "Filled in from your GitHub profile. Check it, then save.",
+        "country": "Country",
+        "state": "State",
+        "region": "State or region",
+        "city": "City",
+        "college": "College",
+        "notSet": "Not set",
+        "example": "e.g. {name}",
+        "pickCountry": "Pick a country",
+        "note": "All optional. Shown on the public leaderboard while you're on it.",
+        "save": "Save place",
+        "undo": "Undo",
+        "saved": "Place saved",
+        "saveFailed": "Couldn't save your place"
+      },
+      "spotlight": {
+        "title": "Repository Spotlight",
+        "pinned": "Pinned Repositories ({count}/{max})",
+        "empty": "Pin your best projects to your dashboard and public profile.",
+        "moveUp": "Move Up",
+        "moveUpRepo": "Move {repo} up",
+        "moveDown": "Move Down",
+        "moveDownRepo": "Move {repo} down",
+        "unpin": "Unpin",
+        "unpinRepo": "Unpin {repo}",
+        "searchTitle": "Search & Pin Repositories",
+        "searchPlaceholder": "Type a repository name",
+        "searchAria": "Search repositories to pin",
+        "loading": "Loading your repositories…",
+        "none": "No repositories available to pin.",
+        "pin": "Pin",
+        "pinRepo": "Pin {repo}",
+        "updated": "Spotlight repositories updated successfully!",
+        "updateFailed": "Failed to update spotlight repositories.",
+        "max": "Maximum 3 pinned repositories allowed!"
+      },
+      "orgs": {
+        "title": "GitHub Organizations",
+        "actionRequired": "Action Required:",
+        "scope": "Organization access is not fully authorized. To count private organization work, sign out, sign in again and allow \"read:org\" when GitHub asks.",
+        "none": "No organizations found.",
+        "note": "Turn one off to leave it out of your dashboard numbers.",
+        "noneForAccount": "This account isn't in any organizations.",
+        "toggle": "Toggle {org}",
+        "enabled": "Organization {org} sync enabled.",
+        "disabled": "Organization {org} sync disabled.",
+        "updateFailed": "Failed to update organization sync settings."
+      },
+      "accounts": {
+        "added": "Added {date}",
+        "remove": "Remove {login}",
+        "loadFailed": "Failed to load linked accounts. Please refresh the page.",
+        "removeFailed": "Failed to remove account"
+      },
+      "link": {
+        "linked": "Account linked successfully",
+        "already_linked": "This account is already linked",
+        "cannot_link_primary_account": "You cannot link your primary account",
+        "invalid_state": "The account wasn't linked because the request expired. Try again.",
+        "oauth_cancelled": "Account linking was cancelled",
+        "rate_limited": "GitHub API rate limit reached. Please try again in a few minutes.",
+        "token_exchange_failed": "GitHub didn't approve the link. Try again.",
+        "github_profile_failed": "Could not fetch GitHub profile. Please try again.",
+        "user_not_found": "User not found. Please sign in again.",
+        "insert_failed": "Failed to save account. Please try again.",
+        "failed": "Account linking failed. Please try again."
+      },
+      "discord": {
+        "unlinkHint": "Clear this and save to unlink Discord.",
+        "zones": {
+          "newYork": "Eastern Time (ET)",
+          "chicago": "Central Time (CT)",
+          "denver": "Mountain Time (MT)",
+          "losAngeles": "Pacific Time (PT)",
+          "london": "London (GMT/BST)",
+          "paris": "Central European Time (CET)",
+          "kolkata": "India Standard Time (IST)",
+          "tokyo": "Japan Standard Time (JST)",
+          "sydney": "Australian Eastern Time (AET)",
+          "saoPaulo": "Brasilia Time (BRT)",
+          "dubai": "Gulf Standard Time (GST)",
+          "singapore": "Singapore Standard Time (SGT)"
+        },
+        "mutedUntil": "Muted until <b>{date}</b>",
+        "muteDuration": "Discord mute duration",
+        "days": "{count, plural, one {# day} other {# days}}",
+        "removed": "Discord Webhook removed",
+        "saved": "Discord settings saved successfully!",
+        "saveFailed": "Failed to update Discord settings",
+        "needUrl": "Please enter a Webhook URL first",
+        "testSent": "Test notification sent! Check your Discord server.",
+        "testFailed": "Failed to send test notification",
+        "muted": "Discord notifications muted for {count, plural, one {# day} other {# days}}",
+        "muteFailed": "Failed to mute notifications",
+        "unmuted": "Discord notifications unmuted",
+        "unmuteFailed": "Failed to unmute notifications"
+      },
+      "toasts": {
+        "publicFailed": "Failed to update public profile setting",
+        "leaderboardFailed": "Failed to update leaderboard setting",
+        "widgetsSaved": "Widget visibility saved!",
+        "widgetsFailed": "Failed to save widget settings.",
+        "bioSaved": "Bio saved successfully!",
+        "bioFailed": "Failed to update bio",
+        "linkCopied": "Link copied successfully!",
+        "linkCopyFailed": "Failed to copy profile URL"
+      }
+    },
+    "copied": "Copied!",
+    "webhookFailedStatus": "Failed (HTTP {status})"
   },
   "buddy": {
     "bringBack": "Bring back Bit",
-    "dialogAria": "Bit says, {stage}",
-    "close": "Close",
     "hide": "Hide Bit",
-    "skip": "Skip",
-    "next": "Next",
     "buttonAria": "Bit, the DevTrack guide. Tip about {stage}"
   },
   "repositories": {
@@ -2140,8 +2560,7 @@
     "pageTitle": "Contact",
     "pageDescription": "Send feedback, questions, or support requests to the DevTrack team.",
     "eyebrow": "Contact DevTrack",
-    "heading": "Reach out with feedback, questions, or support needs.",
-    "intro": "Use this form for product feedback, bug reports, or anything else you want to share with the DevTrack team.",
+    "heading": "Contact DevTrack",
     "responseFocusTitle": "Response focus",
     "responseFocusDescription": "Messages are reviewed with product and support in mind, so you can keep everything in one place.",
     "preferIssueTitle": "Prefer an issue?",
@@ -2371,9 +2790,8 @@
     "deleteTitle": "Delete goal",
     "share": {
       "title": "Share this goal",
-      "description": "Make this goal visible on a public share page.",
-      "publicLabel": "Public",
-      "publicAriaLabel": "Make \"{title}\" public",
+      "publicLabel": "Public page",
+      "publicAriaLabel": "Public page for \"{title}\"",
       "copyLink": "Copy share link",
       "copied": "Copied!"
     },
@@ -2414,8 +2832,8 @@
     },
     "errors": {
       "rateLimit": "GitHub rate limit reached. Please try again later.",
-      "unauthorized": "Unauthorized. Please log in again.",
-      "badGateway": "GitHub sync failed: Expired token or missing repo scope.",
+      "unauthorized": "You're signed out. Sign in and try again.",
+      "badGateway": "GitHub didn't let us read your activity. Sign out, sign in again and retry.",
       "syncFailed": "Sync failed. Please try again.",
       "syncNetwork": "Network error. Failed to sync goals.",
       "loadFailed": "Failed to load goals. Please try again.",
@@ -2455,6 +2873,71 @@
       "saveFailed": "Couldn't save your plan. Try again.",
       "tryAgain": "Try again"
     }
+  },
+  "shareStudio": {
+    "title": "Make your card",
+    "tabs": {
+      "card": "Card",
+      "readme": "README",
+      "qr": "QR code"
+    },
+    "backdrop": "Backdrop",
+    "scenes": {
+      "trophy": "Trophy",
+      "pyramid": "Pyramid",
+      "rocket": "Rocket",
+      "arcade": "Arcade"
+    },
+    "color": "Color",
+    "colors": {
+      "tier": "My tier",
+      "cyan": "Cyan",
+      "green": "Green",
+      "orange": "Orange",
+      "pink": "Pink"
+    },
+    "stats": "Stats",
+    "stat": {
+      "score": "Score",
+      "streak": "Streak",
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Reviews",
+      "level": "Level",
+      "opensource": "Open source PRs",
+      "badges": "Badges"
+    },
+    "hidden": "Hidden in your settings",
+    "noRank": "Join the leaderboard to put your rank and stats on it",
+    "counting": "Your rank and stats show up here once they're counted.",
+    "size": "Size",
+    "sizes": {
+      "wide": "Link",
+      "square": "Square",
+      "story": "Story",
+      "readme": "README"
+    },
+    "previewAlt": "Preview of {username}'s DevTrack card",
+    "download": "Download",
+    "making": "Drawing it…",
+    "shuffle": "Surprise me",
+    "copyLink": "Copy link",
+    "copyReadme": "Copy README code",
+    "copied": "Copied!",
+    "downloadFailed": "Couldn't download the card. Try again in a moment.",
+    "copyFailed": "Couldn't copy it. Try again.",
+    "makeYourOwn": "Make your own card",
+    "onReadme": "Put it on your README"
+  },
+  "celebration": {
+    "tierUp": "Tier up!",
+    "levelUp": "Level up!",
+    "reachedTier": "You reached {tier} tier",
+    "reachedLevel": "You reached level {level}",
+    "levelChange": "LV {from} → LV {to}",
+    "shareCard": "Share my card",
+    "addToReadme": "Add to README",
+    "close": "Close"
   },
   "dashboardHomeWidgets": {
     "boardWelcome": {

@@ -264,6 +264,34 @@ export function setMemoryCachedLeaderboard(
 }
 
 /**
+ * The saved board every server shares.
+ *
+ * cacheGet answers from this process's own copy first, and that copy can be
+ * hours behind: another server may have put a new player on the board since.
+ * Showing it, or writing it back, would take that player off again for
+ * everyone. The own copy only counts when Redis has no board. Throws when
+ * Redis can't be read.
+ */
+async function sharedBoard(
+  period: LeaderboardPeriod
+): Promise<LeaderboardPayload | null> {
+  const key = getLeaderboardCacheKey(period);
+  const [shared] = await cacheGetMany<LeaderboardPayload>([key]);
+  return shared ?? cacheGet<LeaderboardPayload>(key);
+}
+
+/** This process's own copy of a saved board, for when Redis can't be read. */
+async function ownBoard(
+  period: LeaderboardPeriod
+): Promise<LeaderboardPayload | null> {
+  try {
+    return await cacheGet<LeaderboardPayload>(getLeaderboardCacheKey(period));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A saved board marked as outdated, without the given players.
  *
  * Removing someone needs no GitHub calls: their rows are dropped and the
@@ -307,11 +335,10 @@ export async function clearLeaderboardCache({
   const saved = await Promise.all(
     LEADERBOARD_PERIODS.map(async (period) => {
       try {
-        return await cacheGet<LeaderboardPayload>(
-          getLeaderboardCacheKey(period)
-        );
+        return await sharedBoard(period);
       } catch {
-        return null;
+        // The own copy, or a visitor would have to build one.
+        return ownBoard(period);
       }
     })
   );
@@ -362,7 +389,7 @@ export async function addPlayerToBoards(player: PublicUser): Promise<void> {
       const key = getLeaderboardCacheKey(period);
       let saved: LeaderboardPayload | null = null;
       try {
-        saved = await cacheGet<LeaderboardPayload>(key);
+        saved = await sharedBoard(period);
       } catch {
         return; // Redis down: the refresh job adds them.
       }
@@ -1290,25 +1317,29 @@ export async function refreshLeaderboardCache(
  * board, opened least, was the one that most often paid for it. When
  * someone joins or leaves, clearLeaderboardCache marks the saved copy
  * outdated (and takes leavers off it), so it never counts as fresh.
+ *
+ * With `allowStale` (what visitors get, saved for every server) the shared
+ * board comes first and this process's memory only stands in when Redis
+ * can't be read.
  */
 export async function savedLeaderboard(
   period: LeaderboardPeriod,
   { allowStale = false }: { allowStale?: boolean } = {}
 ): Promise<LeaderboardPayload | null> {
-  const mem = getMemoryCachedLeaderboard(period);
-  if (mem) return mem;
-  try {
-    const saved = await cacheGet<LeaderboardPayload>(
-      getLeaderboardCacheKey(period)
-    );
-    if (saved && (allowStale || isFresh(saved))) {
-      if (isFresh(saved)) setMemoryCachedLeaderboard(saved, period);
-      return saved;
-    }
-  } catch {
-    // Redis down: build instead.
+  if (!allowStale) {
+    const mem = getMemoryCachedLeaderboard(period);
+    if (mem) return mem;
   }
-  return null;
+  let saved: LeaderboardPayload | null = null;
+  try {
+    saved = await sharedBoard(period);
+  } catch {
+    // Redis down: this process's copy, or build instead.
+    saved = getMemoryCachedLeaderboard(period) ?? (await ownBoard(period));
+  }
+  if (!saved || !(allowStale || isFresh(saved))) return null;
+  if (isFresh(saved)) setMemoryCachedLeaderboard(saved, period);
+  return saved;
 }
 
 /** Builds a board when none is saved at all, and saves it for later visitors. */

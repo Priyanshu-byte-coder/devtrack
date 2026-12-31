@@ -1,23 +1,39 @@
+import type { CSSProperties } from "react";
 import { Github } from "lucide-react";
 import Link from "@/components/Link";
+import PageHero from "@/components/nd/PageHero";
 import { JsonLd, SITE_URL, breadcrumbJsonLd } from "@/lib/seo/json-ld";
 import {
   WRAPPED_SLIDES,
   wrappedFaq,
   wrappedSignInHref,
 } from "@/content/wrapped";
+import YearStage from "./YearStage";
+import "./wrapped-landing.css";
+
+/** One colour a slide, as in the recap. */
+const COLORS = [
+  "#ffbe2e",
+  "#ff7a2b",
+  "#5c93ff",
+  "#4b9cff",
+  "#c98bff",
+  "#22d8ff",
+  "#9db4ff",
+  "#ff5fae",
+];
 
 /**
- * Year in Code for signed-out visitors and crawlers. The recap itself needs a
- * GitHub sign-in, so this page says what it is, shows what's in it and asks
- * people in. Shared recap links land here too.
+ * Year in Code for signed-out visitors, crawlers and shared recap links. The
+ * recap itself needs a GitHub sign-in, so this page shows what's in it and
+ * asks people in.
  */
 export default function WrappedLanding({ year }: { year: number }) {
   const faq = wrappedFaq(year);
   const signIn = wrappedSignInHref(year);
 
   return (
-    <article className="pb-12">
+    <article>
       <JsonLd
         data={[
           {
@@ -44,89 +60,61 @@ export default function WrappedLanding({ year }: { year: number }) {
         ]}
       />
 
-      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-        Year in Code
-      </p>
-      <h1 className="mt-2 font-pixel text-[clamp(2rem,5vw,3.25rem)] uppercase leading-none text-[var(--foreground)]">
-        GitHub Wrapped {year}
-      </h1>
-      <p className="mt-4 max-w-2xl text-base leading-7 text-[var(--muted-foreground)]">
-        Year in Code is a free GitHub Wrapped: sign in with GitHub and DevTrack
-        turns your {year} into a short recap you can share, built from your real
-        commits, pull requests and contribution calendar.
-      </p>
+      <PageHero
+        className="wl-hero"
+        title={`GitHub Wrapped ${year}`}
+        stage={<YearStage key={year} year={year} />}
+      >
+        <div className="nd-row">
+          <a href={signIn} className="nd-btn">
+            <Github className="h-6 w-6" aria-hidden="true" />
+            See your {year} recap
+          </a>
+          <Link href="/leaderboard" className="nd-btn nd-btn-alt">
+            Browse the leaderboard
+          </Link>
+        </div>
+      </PageHero>
 
-      <div className="-m-1 mt-8 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <a href={signIn} className="px-btn">
-          <Github className="h-4 w-4" aria-hidden="true" />
-          See your {year} recap
-        </a>
-        <Link href="/leaderboard" className="px-btn px-btn-ghost">
-          Browse the leaderboard
-        </Link>
-      </div>
-
-      <section aria-labelledby="wrapped-slides" className="mt-14">
-        <h2
-          id="wrapped-slides"
-          className="font-pixel text-sm uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-        >
+      <section aria-labelledby="wrapped-slides" className="nd-section">
+        <h2 id="wrapped-slides" className="nd-h2">
           What&apos;s in your recap
         </h2>
-        <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="wl-slides nd-bleed">
           {WRAPPED_SLIDES.map((slide, i) => (
-            <li key={slide.name} className="px-frame bg-[var(--card)] p-4">
-              <p className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--accent)]">
-                Level {i + 1}
-              </p>
-              <h3 className="mt-2 font-semibold text-[var(--card-foreground)]">
-                {slide.name}
-              </h3>
-              <p className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">
-                {slide.about}
-              </p>
+            <li key={slide.name} style={{ "--c": COLORS[i] } as CSSProperties}>
+              <h3>{slide.name}</h3>
+              <p>{slide.about}</p>
             </li>
           ))}
         </ol>
       </section>
 
-      <section
-        aria-labelledby="wrapped-faq"
-        className="px-frame mt-14 bg-[var(--card)] p-6"
-      >
-        <h2
-          id="wrapped-faq"
-          className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]"
-        >
+      <section aria-labelledby="wrapped-faq">
+        <h2 id="wrapped-faq" className="nd-h2">
           Questions
         </h2>
-        <dl className="mt-4 space-y-4">
+        <dl className="wl-faq">
           {faq.map((item) => (
             <div key={item.q}>
-              <dt className="font-semibold text-[var(--card-foreground)]">
-                {item.q}
-              </dt>
-              <dd className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">
-                {item.a}
-              </dd>
+              <dt>{item.q}</dt>
+              <dd>{item.a}</dd>
             </div>
           ))}
         </dl>
+        <a href={signIn} className="nd-btn wl-go">
+          <Github className="h-6 w-6" aria-hidden="true" />
+          Sign in with GitHub
+        </a>
       </section>
 
-      <p className="mt-10 text-sm leading-6 text-[var(--muted-foreground)]">
+      <p className="mt-12 text-lg text-[var(--muted-foreground)]">
         Want the year-round view? Your{" "}
-        <Link
-          href="/guides/github-streak"
-          className="text-[var(--accent)] hover:underline"
-        >
+        <Link href="/guides/github-streak" className="nd-link">
           GitHub streak
         </Link>
         , score and rank update every day on the{" "}
-        <Link
-          href="/leaderboard"
-          className="text-[var(--accent)] hover:underline"
-        >
+        <Link href="/leaderboard" className="nd-link">
           GitHub leaderboard
         </Link>
         .

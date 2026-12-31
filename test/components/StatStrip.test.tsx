@@ -96,6 +96,13 @@ describe("StatStrip", () => {
     expect(screen.getByText("8 vs last week")).toBeInTheDocument();
   });
 
+  it("says once, in plain sight, that the numbers could not be loaded", async () => {
+    renderWith({ error: "Failed" });
+
+    expect(await screen.findByText("Unavailable right now")).toBeVisible();
+    expect(screen.getAllByText("?")).toHaveLength(4);
+  });
+
   it("marks partial totals instead of comparing them with last week", async () => {
     renderWith({ ...summary, complete: false });
 

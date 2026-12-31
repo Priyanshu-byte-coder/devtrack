@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Target } from "lucide-react";
+import Widget from "@/components/dashboard/Widget";
 
 const PROMPT_KEYS = [
   "building",
@@ -192,52 +192,39 @@ function TodayFocusCard() {
     setIsEditing(true);
   }
 
-  const inputClass =
-    "min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] disabled:opacity-50";
-  const smallButton =
-    "rounded-lg px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
-
   return (
-    <section
-      aria-labelledby="today-focus-title"
-      className="px-frame bg-[var(--card)] p-4"
+    <Widget
+      title={t("todayFocus.title")}
+      headingId="today-focus-title"
+      tone="var(--c-green)"
     >
-      <div className="mb-3 flex items-center gap-2">
-        <Target className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
-        <h2
-          id="today-focus-title"
-          className="font-pixel text-xs uppercase tracking-[0.12em] text-[var(--card-foreground)]"
-        >
-          {t("todayFocus.title")}
-        </h2>
-      </div>
-
       {!isMounted ? (
-        <div className="h-9 rounded-lg skeleton-shimmer" />
+        <div className="h-14 bg-[var(--control)]" />
       ) : goal && !isEditing ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="min-w-0 flex-1 text-sm font-medium text-[var(--card-foreground)]">
+        <>
+          <p className="mb-5 break-words text-[clamp(24px,2.4vw,34px)] font-semibold leading-tight text-[var(--foreground)]">
             {goal}
           </p>
-          <button
-            type="button"
-            onClick={handleEdit}
-            className={`${smallButton} secondary-button`}
-          >
-            {t("todayFocus.edit")}
-          </button>
-          <button
-            type="button"
-            onClick={handleClear}
-            disabled={isClearing || isSaving}
-            className={`${smallButton} text-[var(--muted-foreground)] hover:text-[var(--destructive)]`}
-          >
-            {isClearing ? t("todayFocus.clearing") : t("todayFocus.done")}
-          </button>
-        </div>
+          <div className="nd-row">
+            <button
+              type="button"
+              onClick={handleClear}
+              disabled={isClearing || isSaving}
+              className="nd-btn"
+            >
+              {isClearing ? t("todayFocus.clearing") : t("todayFocus.done")}
+            </button>
+            <button
+              type="button"
+              onClick={handleEdit}
+              className="nd-btn nd-btn-alt"
+            >
+              {t("todayFocus.edit")}
+            </button>
+          </div>
+        </>
       ) : (
         <form
-          className="space-y-2.5"
           onSubmit={(event) => {
             event.preventDefault();
             void handleSave();
@@ -245,11 +232,11 @@ function TodayFocusCard() {
         >
           <label
             htmlFor="today-focus-input"
-            className="block text-xs font-normal text-[var(--muted-foreground)] leading-relaxed"
+            className="mb-3 block text-xl text-[var(--foreground)]"
           >
             {prompt}
           </label>
-          <div className="flex gap-2">
+          <div className="nd-field !w-full">
             <input
               id="today-focus-input"
               value={inputValue}
@@ -258,12 +245,11 @@ function TodayFocusCard() {
               disabled={isSaving || isClearing}
               placeholder={t("todayFocus.placeholder")}
               aria-label={prompt}
-              className={inputClass}
             />
             <button
               type="submit"
               disabled={!inputValue.trim() || isSaving || isClearing}
-              className={`${smallButton} primary-button`}
+              className="nd-btn"
             >
               {isSaving ? t("todayFocus.saving") : t("todayFocus.save")}
             </button>
@@ -271,13 +257,13 @@ function TodayFocusCard() {
         </form>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-xs text-[var(--destructive)]">
+        <p role="alert" className="mt-3 text-[var(--destructive)]">
           {error === "save"
             ? t("todayFocus.saveFailed")
             : t("todayFocus.clearFailed")}
         </p>
       )}
-    </section>
+    </Widget>
   );
 }
 

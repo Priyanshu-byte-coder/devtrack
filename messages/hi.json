@@ -1,5 +1,6 @@
 {
   "common": {
+    "copyFailed": "कॉपी नहीं हो सका। फिर कोशिश करें।",
     "appName": "DevTrack",
     "save": "सहेजें",
     "saving": "सहेजा जा रहा है...",
@@ -21,7 +22,10 @@
     "allBadges": "सभी बैज",
     "copyAll": "सभी कॉपी करें",
     "copyReadmeSnippet": "README स्निपेट कॉपी करें",
-    "copyMarkdownFailed": "Markdown कॉपी नहीं हो सका। कृपया इसे मैन्युअल रूप से कॉपी करें।"
+    "copyMarkdownFailed": "Markdown कॉपी नहीं हो सका। कृपया इसे मैन्युअल रूप से कॉपी करें।",
+    "skipToContent": "मुख्य सामग्री पर जाएं",
+    "backToTop": "ऊपर जाएं",
+    "offline": "ऑफ़लाइन। सहेजा गया डेटा दिख रहा है।"
   },
   "navigation": {
     "main": "मुख्य नेविगेशन",
@@ -36,6 +40,7 @@
     "loggedInAs": "लॉग इन किया गया:",
     "settings": "सेटिंग्स",
     "signInCta": "साइन इन करें",
+    "signInShort": "साइन इन",
     "signOutCta": "साइन आउट करें",
     "openDashboard": "डैशबोर्ड खोलें",
     "compare": "तुलना करें",
@@ -45,7 +50,6 @@
       "closeButton": "बंद करें",
       "selectStage": "स्टेज चुनें",
       "signInWithGitHub": "गिटहब से साइन इन करें",
-      "theme": "थीम",
       "starOnGitHub": "गिटहब पर स्टार दें",
       "stages": {
         "leaderboard": {
@@ -161,9 +165,7 @@
       "modalTitle": "कीबोर्ड शॉर्टकट",
       "closeAria": "शॉर्टकट बंद करें",
       "gotIt": "समझ गया",
-      "themeAnnouncement": "{name} सक्षम",
       "actions": {
-        "toggleTheme": "थीम बदलें",
         "toggleChart": "चार्ट टॉगल करें",
         "reloadData": "डेटा पुनः लोड करें",
         "goToDashboard": "डैशबोर्ड पर जाएं",
@@ -207,6 +209,10 @@
           "description": "लीडरबोर्ड पर चढ़ें, अपने README में अपने बैज दिखाएं और दोस्तों को मुकाबले की चुनौती दें।"
         }
       }
+    },
+    "theme": {
+      "toLight": "दिन मोड पर जाएँ",
+      "toDark": "रात मोड पर जाएँ"
     }
   },
   "dashboard": {
@@ -255,8 +261,8 @@
       "monthSeason": "{month} सीज़न",
       "notOnLeaderboardTitle": "आप अभी लीडरबोर्ड पर नहीं हैं",
       "notOnLeaderboardDescription": "टियर पाने, XP अर्जित करने और दुनिया भर के डेवलपर्स के मुकाबले अपनी रैंक देखने के लिए अपनी प्रोफ़ाइल सार्वजनिक करें और लीडरबोर्ड में शामिल हों।",
-      "joiningLeaderboardTitle": "आप लीडरबोर्ड में शामिल हो रहे हैं",
-      "joiningLeaderboardDescription": "हम अभी आपके आँकड़े जोड़ रहे हैं। आपकी रैंक, टियर और स्कोर जल्द ही यहाँ दिखेंगे।",
+      "joiningLeaderboardTitle": "आपका साल गिना जा रहा है",
+      "joiningLeaderboardDescription": "आपकी रैंक, टियर और स्कोर यहाँ अपने आप दिखेंगे।",
       "joinLeaderboard": "लीडरबोर्ड में शामिल हों",
       "seeWhosOnIt": "देखें कौन इस पर है",
       "addToReadme": "अपने README में जोड़ें →",
@@ -265,7 +271,15 @@
       "scoreOutOfThousand": "{score} / 1000 स्कोर",
       "xpAppearsAfterUpdate": "XP अगले दैनिक अपडेट के बाद दिखाई देगा।",
       "bestThisFar": "अब तक का सर्वश्रेष्ठ: {tier}",
-      "bestRank": "सर्वश्रेष्ठ रैंक #{rank}"
+      "bestRank": "सर्वश्रेष्ठ रैंक #{rank}",
+      "rankReadyTitle": "आपकी रैंक आ गई",
+      "rankReadyDescription": "इसे बोर्ड पर लगा रहे हैं…",
+      "rankLateTitle": "आपकी रैंक अभी तैयार नहीं है",
+      "rankLateDescription": "GitHub थोड़ा समय ले रहा है। आपकी रैंक कुछ घंटों में यहाँ होगी।",
+      "rankPrivateTitle": "आपकी प्रोफ़ाइल प्राइवेट है",
+      "rankPrivateDescription": "रैंक सिर्फ़ लीडरबोर्ड पर मौजूद सार्वजनिक प्रोफ़ाइलों को मिलती है।",
+      "checkRankAgain": "फिर से देखें",
+      "openSettings": "सेटिंग्स खोलें"
     },
     "nextTier": {
       "title": "अगले टियर की क्वेस्ट",
@@ -289,8 +303,6 @@
       "longestStreak": "सबसे लंबी स्ट्रीक",
       "activeDaysWindow": "सक्रिय दिन ({days} दिन)",
       "lastCommit": "अंतिम सक्रिय दिन",
-      "currentStreakTooltip": "वर्तमान लगातार कोडिंग दिन",
-      "longestStreakTooltip": "आपकी अब तक की सबसे लंबी स्ट्रीक",
       "activeDaysTooltip": "{window} में GitHub पर आपके योगदान वाले दिन",
       "lastCommitTooltip": "आपके सबसे हालिया योगदान का दिन",
       "dataWindowLabel": "पिछले {days} दिन",
@@ -339,7 +351,6 @@
       "copyStatsAriaLabel": "स्ट्रीक आंकड़े क्लिपबोर्ड पर कॉपी करें",
       "saveImageButton": "छवि सहेजें",
       "downloadStatsAriaLabel": "स्ट्रीक आंकड़े छवि के रूप में डाउनलोड करें",
-      "moreInfoAbout": "{label} के बारे में अधिक जानकारी",
       "prevMonth": "← पिछला",
       "nextMonth": "अगला →",
       "prevMonthAriaLabel": "पिछला महीना",
@@ -348,7 +359,6 @@
       "legendFrozen": "फ्रीज़ किया गया",
       "legendMissed": "छूट गया",
       "legendFuture": "भविष्य",
-      "calendarFootnote": "फ्रीज़ किए गए दिन ऊपर दिए गए स्ट्रीक फ्रीज़ फ़ीचर के माध्यम से सेट किए जाते हैं।",
       "statusFrozen": "फ्रीज़ किया गया",
       "statusCommitted": "कमिट किया गया",
       "statusMissed": "छूट गया"
@@ -405,7 +415,7 @@
     },
     "errorScreen": {
       "title": "कुछ गलत हो गया",
-      "description": "डैशबोर्ड में एक अप्रत्याशित त्रुटि आ गई। आपका डेटा सुरक्षित है — यह केवल एक डिस्प्ले समस्या है।",
+      "description": "आपका डेटा सुरक्षित है। थोड़ी देर में फिर से कोशिश करें।",
       "tryAgain": "फिर से कोशिश करें",
       "tryAgainLabel": "डैशबोर्ड को फिर से लोड करने का प्रयास करें"
     },
@@ -449,12 +459,12 @@
   "auth": {
     "signInFailed": "साइन-इन विफल रहा",
     "githubError": "GitHub साइन-इन विफल रहा। यह आमतौर पर गलत OAuth क्रेडेंशियल्स या बेमेल कॉलबैक URL के कारण होता है। अपनी GitHub OAuth App सेटिंग्स जांचें और पुनः प्रयास करें।",
-    "oauthCallbackError": "OAuth कॉलबैक पूरा नहीं हो सका। कृपया फिर से साइन इन करने का प्रयास करें।",
+    "oauthCallbackError": "GitHub ने साइन-इन पूरा नहीं किया। फिर से कोशिश करें।",
     "oauthSigninError": "GitHub साइन-इन प्रक्रिया शुरू नहीं हो सकी। कृपया पुनः प्रयास करें।",
-    "configurationError": "सर्वर कॉन्फ़िगरेशन में त्रुटि है। कृपया साइट एडमिनिस्ट्रेटर से संपर्क करें।",
+    "configurationError": "अभी साइन-इन काम नहीं कर रहा है। बाद में फिर से कोशिश करें।",
     "accessDeniedError": "पहुँच अस्वीकृत की गई। हो सकता है आपने GitHub प्राधिकरण रद्द कर दिया हो।",
     "verificationError": "साइन-इन लिंक की समय-सीमा समाप्त हो गई है या वह पहले ही उपयोग किया जा चुका है।",
-    "defaultError": "एक अप्रत्याशित प्रमाणीकरण त्रुटि हुई। कृपया पुनः प्रयास करें।",
+    "defaultError": "साइन इन करते समय कुछ गड़बड़ हुई। फिर से कोशिश करें।",
     "welcome": "WELCOME",
     "back": "BACK.",
     "tagline": "अपनी स्ट्रीक, PR गति और कोडिंग प्रगति को ट्रैक करें।",
@@ -462,8 +472,8 @@
     "licenseLine": "MIT License · सेल्फ-होस्टेबल · हमेशा के लिए मुफ़्त",
     "rateLimitError": "लॉगिन के बहुत अधिक प्रयास। कृपया बाद में पुनः प्रयास करें।",
     "rateLimitErrorWait": "प्रमाणीकरण के बहुत अधिक प्रयास। कृपया एक मिनट प्रतीक्षा करें और पुनः प्रयास करें।",
-    "csrfMismatchError": "सुरक्षा बेमेल के कारण साइन-इन विफल रहा। यदि आप लोकल चला रहे हैं, तो 127.0.0.1 के बजाय localhost (या सटीक NEXTAUTH_URL) से खोलें।",
-    "unexpectedSignInError": "साइन इन के दौरान एक अप्रत्याशित त्रुटि हुई।",
+    "csrfMismatchError": "यह साइन-इन पेज पुराना हो गया है। इसे रीलोड करके फिर से कोशिश करें।",
+    "unexpectedSignInError": "साइन इन करते समय कुछ गड़बड़ हुई। फिर से कोशिश करें।",
     "gameOverSignInFailed": "गेम ओवर · साइन-इन विफल",
     "backToHome": "होम पर वापस जाएँ",
     "creditsFreePlay": "क्रेडिट्स: फ़्री प्ले",
@@ -493,7 +503,42 @@
     "readTheCode": "कोड पढ़ें",
     "demoModeHeading": "डेमो मोड: साइन-इन बंद है",
     "demoModeSignInOff": "pnpm dev:demo बिना GitHub OAuth ऐप के चलता है, इसलिए साइन-इन करने पर GitHub 404 दिखेगा। सैंपल डेटा पर सार्वजनिक पेज देखें, या OAuth सेट करने और pnpm dev चलाने के लिए DEVELOPMENT.md देखें।",
-    "demoModeExplore": "लीडरबोर्ड देखें"
+    "demoModeExplore": "लीडरबोर्ड देखें",
+    "reasonClaim": "अपनी प्रोफ़ाइल क्लेम करने और अपनी रैंक देखने के लिए साइन इन करें।",
+    "reasonDuel": "साइन इन करें और मुकाबला शुरू।",
+    "reasonRecap": "कोड में अपना साल फिर से देखने के लिए साइन इन करें।",
+    "reasonPlace": "अपने इलाके में अपनी रैंक देखने के लिए साइन इन करें।",
+    "reasonBoard": "बोर्ड पर अपनी जगह देखने के लिए साइन इन करें।",
+    "reasonReadme": "साइन इन करें और आपके README बैज अपने आप भर जाएँगे।",
+    "continueAs": "@{login} के रूप में जारी रखें",
+    "signInAgain": "GitHub से फिर साइन इन करें",
+    "notFinishedHeading": "साइन-इन पूरा नहीं हुआ",
+    "callbackError": "अगर आपने Cancel दबाया था, तो कुछ भी साझा नहीं हुआ।",
+    "lookAround": "बिना साइन इन किए देखें",
+    "permissionsHeading": "GitHub क्या अनुमति माँगेगा",
+    "permissions": {
+      "repositories": {
+        "name": "रिपॉज़िटरी",
+        "use": "आपके कमिट, पुल रिक्वेस्ट और भाषाएँ गिनता है, प्राइवेट भी। प्रोजेक्ट ट्यूटर आपके चुने हुए पब्लिक रिपॉज़िटरी की फ़ाइलें पढ़ता है।"
+      },
+      "organizations": {
+        "name": "संगठन",
+        "use": "आप अपने आँकड़े संगठन के हिसाब से देख सकते हैं।"
+      },
+      "discussions": {
+        "name": "डिस्कशन",
+        "use": "जिन चर्चाओं में आप हिस्सा लेते हैं, उन्हें गिनता है।"
+      },
+      "email": {
+        "name": "ईमेल",
+        "use": "आपका साप्ताहिक सारांश भेजता है। इसे कभी भी बंद करें।"
+      },
+      "profile": {
+        "name": "प्रोफ़ाइल",
+        "use": "आपका यूज़रनेम, फ़ोटो और योगदान कैलेंडर पढ़ता है।"
+      }
+    },
+    "readOnlyNote": "GitHub में रिपॉज़िटरी के लिए केवल पढ़ने वाली अनुमति नहीं है, इसलिए उसका पेज लिखने का भी ज़िक्र करता है। DevTrack केवल पढ़ता है: वह आपकी रिपॉज़िटरी में कभी कुछ नहीं लिखता।"
   },
   "careerIntelligence": {
     "openSavedResume": {
@@ -724,6 +769,7 @@
       "label": "रिपॉजिटरी तुलना लोड हो रही है"
     },
     "error": {
+      "description": "आपके रिपॉज़िटरी ठीक हैं। थोड़ी देर में फिर कोशिश करें।",
       "heading": "कुछ गलत हो गया",
       "tryAgain": "पुनः प्रयास करें"
     }
@@ -737,14 +783,11 @@
     "title": "सेटिंग्स",
     "loadingLabel": "सेटिंग्स लोड हो रही हैं",
     "languageTitle": "भाषा",
-    "languageDescription": "DevTrack में उपयोग की जाने वाली प्रदर्शन भाषा चुनें।",
     "languageSelectLabel": "प्रदर्शन भाषा",
     "languageSaved": "भाषा प्राथमिकता सहेजी गई",
     "languageSaveFailed": "भाषा प्राथमिकता सहेजने में विफल",
     "profileTitle": "प्रोफ़ाइल सेटिंग्स",
     "profileDescription": "अपनी सार्वजनिक प्रोफ़ाइल, डैशबोर्ड प्राथमिकताएं और एकीकरण प्रबंधित करें।",
-    "appearanceTitle": "दिखावट",
-    "appearanceDescription": "वह थीम चुनें जो आपके वर्कफ़्लो से मेल खाती हो।",
     "weeklyDigestTitle": "साप्ताहिक ईमेल डाइजेस्ट",
     "weeklyDigestDescription": "आपकी कोडिंग आदतों का सारांश देने वाला एक साप्ताहिक ईमेल। डिफ़ॉल्ट रूप से चालू; इसे यहां कभी भी बंद करें।",
     "notificationsTitle": "सूचनाएं",
@@ -770,7 +813,6 @@
     "stayAndSave": "रहें और सहेजें",
     "privacy": {
       "title": "गोपनीयता और डेटा",
-      "description": "अपने डेटा और गोपनीयता सेटिंग्स प्रबंधित करें",
       "exportTitle": "डेटा निर्यात करें",
       "exportDescription": "अपने सभी DevTrack डेटा का एक पोर्टेबल ZIP संग्रह डाउनलोड करें।",
       "exportDetails": "शामिल हैं: प्रोफ़ाइल और सेटिंग्स, लक्ष्य और लक्ष्य इतिहास, स्ट्रीक डेटा और योगदान मेट्रिक्स। संवेदनशील क्रेडेंशियल्स कभी शामिल नहीं किए जाते हैं। प्रति घंटे एक बार तक सीमित।",
@@ -825,6 +867,7 @@
       "shareOnXAria": "X पर {username} की प्रोफ़ाइल साझा करें",
       "post": "पोस्ट करें",
       "shareOnLinkedInAria": "LinkedIn पर {username} की प्रोफ़ाइल साझा करें",
+      "shareOnWhatsAppAria": "WhatsApp पर {username} की प्रोफ़ाइल साझा करें",
       "linkedIn": "LinkedIn",
       "downloadCard": "कार्ड डाउनलोड करें",
       "preparing": "तैयार हो रहा है…",
@@ -840,14 +883,15 @@
       "addWebhook": "वेबहुक जोड़ें",
       "cancel": "रद्द करें",
       "createdTitle": "वेबहुक बनाया गया!",
-      "createdHint": "इस गुप्त टोकन को सुरक्षित रखें — यह दोबारा नहीं दिखाया जाएगा। अपने समापन बिंदु पर <code>X-Webhook-Signature</code> हेडर (HMAC-SHA256) सत्यापित करने के लिए इसका उपयोग करें।",
+      "createdHint": "इस गुप्त टोकन को सुरक्षित रखें: यह दोबारा नहीं दिखाया जाएगा। अपने समापन बिंदु पर <code>X-Webhook-Signature</code> हेडर (HMAC-SHA256) सत्यापित करने के लिए इसका उपयोग करें।",
       "copy": "कॉपी करें",
       "copySecretFailed": "सीक्रेट कॉपी करने में विफल। इसे चुनें और मैन्युअल रूप से कॉपी करें।",
       "nameLabel": "नाम",
       "namePlaceholder": "मेरा डैशबोर्ड एकीकरण",
       "urlLabel": "पेलोड URL",
       "contentTypeLabel": "Content-Type",
-      "secretTokenLabel": "गुप्त टोकन <optional>(वैकल्पिक — स्वतः उत्पन्न करने के लिए खाली छोड़ें)</optional>",
+      "contentTypeDefault": "{type} (डिफ़ॉल्ट)",
+      "secretTokenLabel": "गुप्त टोकन <optional>(वैकल्पिक, स्वतः उत्पन्न करने के लिए खाली छोड़ें)</optional>",
       "secretTokenPlaceholder": "मेरा-साझा-गुप्त-टोकन",
       "secretTokenHint": "DevTrack पेलोड पर HMAC-SHA256 के साथ हस्ताक्षर करता है। हस्ताक्षर <code>X-Webhook-Signature</code> हेडर में <code>sha256='<hex>'</code> के रूप में भेजा जाता है।",
       "eventsLabel": "कौन सी घटनाएं इस वेबहुक को ट्रिगर करती हैं?",
@@ -940,7 +984,86 @@
     "loading": "GitHub उपलब्धियां लोड हो रही हैं",
     "loadFailed": "GitHub उपलब्धियां अभी लोड नहीं की जा सकीं।",
     "empty": "अभी तक कोई सार्वजनिक GitHub उपलब्धियां उपलब्ध नहीं हैं।",
-    "badgeAlt": "{title} GitHub उपलब्धि बैज"
+    "badgeAlt": "{title} GitHub उपलब्धि बैज",
+    "about": {
+      "arctic-code-vault-contributor": "2020 के GitHub Arctic Code Vault में कोड मौजूद है",
+      "galaxy-brain": "चर्चाओं में दिए गए जवाब स्वीकार किए गए",
+      "pair-extraordinaire": "साथ मिलकर लिखे कमिट मर्ज हुए",
+      "pull-shark": "खोले गए पुल रिक्वेस्ट मर्ज हुए",
+      "quickdraw": "इश्यू या पुल रिक्वेस्ट खोलते ही बंद किया",
+      "starstruck": "ऐसी रिपॉज़िटरी बनाई जिसे स्टार मिले",
+      "yolo": "बिना समीक्षा के पुल रिक्वेस्ट मर्ज किया"
+    }
+  },
+  "badges": {
+    "title": "हॉल ऑफ फेम",
+    "count": "{total, number} में से <b>{won, number}</b> बैज स्तर",
+    "closest": "सबसे करीब",
+    "locked": "लॉक है",
+    "complete": "सबसे ऊंचा स्तर मिल गया",
+    "completed": "{badge}: सबसे ऊंचा स्तर मिल गया",
+    "progressTo": "{badge}: {tier} की ओर प्रगति",
+    "stripTitle": "आपके अगले बैज",
+    "seeAll": "सभी {count, number} बैज देखें",
+    "joinToStart": "लीडरबोर्ड में शामिल होते ही आपके बैज की गिनती शुरू हो जाती है।",
+    "name": {
+      "commits": "कमिट",
+      "prs": "पुल रिक्वेस्ट",
+      "reviews": "रिव्यू",
+      "streak": "सबसे लंबी स्ट्रीक",
+      "opensource": "ओपन सोर्स",
+      "rank": "सबसे अच्छी रैंक",
+      "activeDays": "पूरे साल",
+      "repos": "खोजी",
+      "owners": "टीम प्लेयर",
+      "stars": "बड़ी लीग",
+      "level": "लेवल"
+    },
+    "about": {
+      "commits": "अब तक के सभी कमिट",
+      "prs": "अब तक की सभी पुल रिक्वेस्ट",
+      "reviews": "अब तक के सभी कोड रिव्यू",
+      "streak": "लगातार सबसे ज्यादा दिन",
+      "opensource": "1,000+ स्टार वाले रिपॉजिटरी में मर्ज हुई पुल रिक्वेस्ट",
+      "rank": "सीजन बोर्ड पर सबसे अच्छी रैंक",
+      "activeDays": "एक साल में सबसे ज्यादा सक्रिय दिन",
+      "repos": "एक साल में सबसे ज्यादा रिपॉजिटरी में कमिट",
+      "owners": "1,000+ स्टार वाले रिपॉजिटरी के मालिक जिन्होंने आपका काम मर्ज किया",
+      "stars": "आपका काम मर्ज करने वाले सबसे बड़े रिपॉजिटरी के स्टार",
+      "level": "DevTrack लेवल"
+    },
+    "value": {
+      "commits": "{n, number}",
+      "prs": "{n, number}",
+      "reviews": "{n, number}",
+      "rank": "#{n, number}",
+      "level": "{n, number}",
+      "streak": "{n, number} <unit>दिन</unit>",
+      "activeDays": "{n, number} <unit>दिन</unit>",
+      "opensource": "{n, number} <unit>मर्ज</unit>",
+      "repos": "{n, number} <unit>रिपो</unit>",
+      "owners": "{n, number} <unit>मालिक</unit>",
+      "stars": "{n, number} <unit>स्टार</unit>"
+    },
+    "next": {
+      "commits": "{tier} के लिए {started, select, yes {और } other {}}{left, number} कमिट",
+      "prs": "{tier} के लिए {started, select, yes {और } other {}}{left, number} पुल रिक्वेस्ट",
+      "reviews": "{tier} के लिए {started, select, yes {और } other {}}{left, number} कोड रिव्यू",
+      "streak": "{tier} के लिए {target, number} दिन की स्ट्रीक",
+      "opensource": "{tier} के लिए 1,000+ स्टार वाले रिपो में {started, select, yes {और } other {}}{left, number} मर्ज PR",
+      "rank": "{tier} के लिए {target, plural, =1 {#1 पर पहुंचें} other {टॉप {target, number} में पहुंचें}}",
+      "activeDays": "{tier} के लिए एक साल में {target, number} सक्रिय दिन",
+      "repos": "{tier} के लिए एक साल में {target, number} रिपो में कमिट",
+      "owners": "{tier} के लिए 1,000+ स्टार वाले रिपो के {started, select, yes {और } other {}}{left, number} मालिक",
+      "stars": "{tier} के लिए {target, number}+ स्टार वाले रिपो में एक मर्ज PR",
+      "level": "{tier} के लिए {started, select, yes {और {left, number} लेवल} other {लेवल {target, number}}}"
+    },
+    "projects": {
+      "title": "ओपन सोर्स",
+      "about": "1,000+ स्टार वाले प्रोजेक्ट में योगदान दिया।",
+      "empty": "1,000+ स्टार वाले रिपॉजिटरी में अभी तक कोई पुल रिक्वेस्ट मर्ज नहीं हुई।",
+      "more": "+{count, number} और"
+    }
   },
   "personality": {
     "header": {
@@ -1010,7 +1133,8 @@
       "errorPrefix": "त्रुटि:",
       "rateLimitWithRetry": "दर सीमा पार हो गई। {minutes} मिनट में पुनः प्रयास करें।",
       "rateLimit": "दर सीमा पार हो गई। कृपया बाद में पुन: प्रयास करें।",
-      "generateFailed": "आपकी पर्सनालिटी रिपोर्ट जनरेट करने में विफल"
+      "generateFailed": "आपकी पर्सनालिटी रिपोर्ट जनरेट करने में विफल",
+      "unauthorized": "आप साइन आउट हो गए हैं। साइन इन करके फिर से कोशिश करें।"
     },
     "fallback": {
       "archetypes": {
@@ -1275,10 +1399,10 @@
       "chatFailed": "प्रतिक्रिया प्राप्त करने में विफल। कृपया पुनः प्रयास करें।",
       "tutorUnavailable": "ट्यूटर अभी उपलब्ध नहीं है।",
       "tutorTimedOut": "AI सेवा को जवाब देने में बहुत अधिक समय लगा। कृपया फिर से प्रयास करें।",
-      "unauthorized": "अनधिकृत",
-      "rateLimitExceeded": "दर सीमा पार हो गई। बाद में पुन: प्रयास करें।",
+      "unauthorized": "आप साइन आउट हो गए हैं। साइन इन करके फिर से कोशिश करें।",
+      "rateLimitExceeded": "आपने कम समय में बहुत सवाल पूछे हैं। बाद में फिर कोशिश करें।",
       "githubRateLimited": "GitHub अभी आपके खाते की अनुरोध सीमा सीमित कर रहा है। कुछ मिनट बाद फिर कोशिश करें।",
-      "repoUrlRequired": "रिपॉजिटरी URL आवश्यक है",
+      "repoUrlRequired": "पहले किसी GitHub रिपॉज़िटरी का लिंक डालें।",
       "invalidGithubUrl": "अमान्य GitHub URL",
       "repoNotPublic": "ट्यूटर केवल सार्वजनिक रिपॉज़िटरी के साथ काम करता है, और उस पते पर आपके GitHub खाते को कोई सार्वजनिक रिपॉज़िटरी नहीं दिखी।",
       "somethingWentWrong": "कुछ गलत हो गया"
@@ -1331,7 +1455,7 @@
       "themeGroupAria": "हीटमैप थीम",
       "themeDefault": "डिफ़ॉल्ट",
       "themeColourBlind": "कलर-ब्लाइंड",
-      "themeCustom": "थीम",
+      "themeCustom": "बैंगनी",
       "filterLabel": "फ़िल्टर:",
       "filterRepoAria": "रिपॉजिटरी द्वारा फ़िल्टर करें",
       "filterLangAria": "भाषा द्वारा फ़िल्टर करें",
@@ -1419,7 +1543,8 @@
       "vsLastWeek": "पिछले सप्ताह की तुलना में",
       "streak": "क्रम",
       "dayStreak": "{count} दिन का क्रम",
-      "topRepo": "शीर्ष रिपॉजिटरी"
+      "topRepo": "शीर्ष रिपॉजिटरी",
+      "unauthorized": "आप साइन आउट हो गए हैं। साइन इन करके फिर से कोशिश करें।"
     },
     "consistencyScore": {
       "title": "निरंतरता स्कोर",
@@ -1464,7 +1589,7 @@
       "themeGroupAria": "चार्ट थीम",
       "themeDefault": "डिफ़ॉल्ट",
       "themeColourBlind": "कलर-ब्लाइंड",
-      "themeCustom": "थीम",
+      "themeCustom": "बैंगनी",
       "legendLess": "कम",
       "legendMore": "अधिक",
       "errorLoading": "उत्पादक घंटे का डेटा लोड करने में विफल।",
@@ -1512,6 +1637,7 @@
       "consistency": "निरंतरता",
       "weeklyConsistency": "{score}% साप्ताहिक निरंतरता",
       "productivity": "उत्पादकता",
+      "productivityLevel": "उत्पादकता स्तर: {level}",
       "dailyAverage": "दैनिक औसत",
       "commitsPerDay": "{count} कमिट/दिन",
       "bestDay": "सर्वश्रेष्ठ दिन",
@@ -1542,28 +1668,322 @@
       "description": "आपकी {streak} दिन की स्ट्रीक है। इसे टूटने न दें!",
       "viewStreak": "स्ट्रीक देखें",
       "dismiss": "बैनर हटाएं"
+    },
+    "personalRecords": {
+      "title": "व्यक्तिगत रिकॉर्ड",
+      "longestStreak": "सबसे लंबी स्ट्रीक",
+      "bestDay": "सबसे अच्छा दिन",
+      "bestWeek": "सबसे अच्छा हफ़्ता",
+      "bestMonth": "सबसे सक्रिय महीना",
+      "busiestRepo": "सबसे व्यस्त रिपॉजिटरी",
+      "allTime": "अब तक",
+      "weekOf": "{date} वाला हफ़्ता",
+      "days": "{count, plural, one {दिन} other {दिन}}",
+      "commits": "{count, plural, one {कमिट} other {कमिट}}",
+      "openRepo": "{repo} को GitHub पर खोलें",
+      "loadFailed": "अभी आपके व्यक्तिगत रिकॉर्ड लोड नहीं हो सके। थोड़ी देर में फिर कोशिश करें।",
+      "tryAgain": "फिर कोशिश करें"
     }
   },
-  "themeMenu": {
-    "label": "थीम",
-    "chooseTheme": "थीम चुनें",
-    "triggerAria": "थीम: {name}. थीम चुनें",
-    "optionsAria": "थीम विकल्प",
-    "selectTheme": "थीम चुनें",
-    "descriptions": {
-      "arcade": "गहरी नीली रात, नीला नियॉन",
-      "daylight": "हल्का और स्पष्ट",
-      "terminal": "हरा फॉस्फर CRT",
-      "synthwave": "बैंगनी रात, गुलाबी और सियान"
-    }
+  "hq": {
+    "range": {
+      "30d": "30 दिन",
+      "90d": "90 दिन",
+      "6mo": "6 महीने",
+      "1yr": "1 साल"
+    },
+    "loading": "आपका HQ लोड हो रहा है",
+    "loadingItem": "{title} लोड हो रहा है…",
+    "titles": {
+      "career": "करियर इंटेलिजेंस",
+      "personality": "कोड पर्सनालिटी",
+      "repoHealth": "रिपॉजिटरी की सेहत",
+      "repoHealthDescription": "आपकी सबसे सक्रिय GitHub रिपॉजिटरी के लिए सेहत का ब्योरा, रडार चार्ट, स्कोर विश्लेषण और सुझाव।"
+    },
+    "widgets": {
+      "contributionGraph": "योगदान ग्राफ़",
+      "personalRecords": "व्यक्तिगत रिकॉर्ड",
+      "prMetrics": "PR मेट्रिक्स",
+      "issueMetrics": "इश्यू मेट्रिक्स",
+      "ciAnalytics": "CI एनालिटिक्स",
+      "repoAnalytics": "रिपॉजिटरी एनालिटिक्स",
+      "topRepos": "शीर्ष रिपॉजिटरी",
+      "pinnedRepos": "पिन की गई रिपॉजिटरी",
+      "inactiveRepos": "निष्क्रिय रिपॉजिटरी",
+      "repoDistribution": "रिपॉजिटरी के अनुसार योगदान",
+      "linesChanged": "बदली गई लाइनें"
+    },
+    "tiers": {
+      "bronze": "कांस्य",
+      "silver": "रजत",
+      "gold": "स्वर्ण",
+      "platinum": "प्लैटिनम",
+      "diamond": "डायमंड",
+      "legend": "लेजेंड"
+    },
+    "xp": {
+      "level": "लेवल",
+      "toLevel": "लेवल {level} तक {xp}",
+      "progress": "लेवल {level} की प्रगति",
+      "progressValue": "लेवल {level} के लिए {needed} में से {current} XP"
+    },
+    "movement": {
+      "up": "{places, plural, one {# स्थान} other {# स्थान}} ऊपर",
+      "down": "{places, plural, one {# स्थान} other {# स्थान}} नीचे",
+      "newOnBoard": "बोर्ड पर नया",
+      "new": "नया",
+      "same": "कोई बदलाव नहीं"
+    },
+    "accounts": {
+      "combined": "संयुक्त",
+      "select": "GitHub खाता या संगठन चुनें"
+    },
+    "filterByRepo": "रिपॉजिटरी के अनुसार फ़िल्टर करें",
+    "otherLanguages": "अन्य",
+    "repos": {
+      "rateLimited": "GitHub अभी आपके खाते के अनुरोध सीमित कर रहा है। कुछ मिनट बाद फिर कोशिश करें।",
+      "loadFailed": "अभी आपकी रिपॉजिटरी लोड नहीं हो सकीं।",
+      "partialReason": "कमिट इतिहास अधूरा है"
+    },
+    "resume": {
+      "newSkill": "कौशल {number}"
+    },
+    "streak": {
+      "summary": "मौजूदा स्ट्रीक: {current} दिन। सबसे लंबी स्ट्रीक: {longest} दिन।",
+      "loadFailed": "अभी आपकी स्ट्रीक का डेटा लोड नहीं हो सका। थोड़ी देर में फिर कोशिश करें।",
+      "freezeOn": "आज के लिए स्ट्रीक फ्रीज़ चालू हो गया!",
+      "freezeFailed": "स्ट्रीक फ्रीज़ चालू नहीं हो सका।",
+      "freezeCancelFailed": "स्ट्रीक फ्रीज़ रद्द नहीं हो सका।",
+      "copyTitle": "🔥 DevTrack आँकड़े",
+      "copyCurrent": "मौजूदा स्ट्रीक: {days} दिन",
+      "copyLongest": "सबसे लंबी स्ट्रीक: {days} दिन",
+      "copyActive": "सक्रिय दिन: {days}",
+      "copied": "स्ट्रीक के आँकड़े कॉपी हो गए!",
+      "copyFailed": "स्ट्रीक के आँकड़े कॉपी नहीं हो सके।",
+      "pictureFailed": "तस्वीर नहीं बन सकी। थोड़ी देर में फिर कोशिश करें।"
+    },
+    "wrapped": {
+      "ready": "आपका {year} का ईयर इन कोड तैयार है",
+      "play": "देखें"
+    },
+    "welcome": {
+      "label": "आप लीडरबोर्ड पर हैं",
+      "title": "नया चैलेंजर!",
+      "seeBoard": "बोर्ड देखें",
+      "hide": "मुझे छिपाएँ",
+      "hiding": "छिपाया जा रहा है…",
+      "dismiss": "बंद करें",
+      "text": "लीडरबोर्ड पर सभी आपका स्कोर, टियर, स्ट्रीक और कुल योगदान देख सकते हैं। निजी रिपॉजिटरी के नाम और कोड निजी ही रहते हैं।",
+      "hidden": "अब आप छिपे हुए हैं। सेटिंग्स से कभी भी वापस आ सकते हैं।",
+      "hideFailed": "आपकी प्रोफ़ाइल छिपाई नहीं जा सकी। सेटिंग्स से फिर कोशिश करें।"
+    },
+    "place": {
+      "label": "जगह के लीडरबोर्ड",
+      "checkTitle": "क्या आप यहीं से खेलते हैं?",
+      "confirm": "सही है",
+      "change": "बदलें",
+      "fromGitHub": "<b>{place}</b>, आपकी GitHub प्रोफ़ाइल से। अब आपकी रैंक उन बोर्ड पर भी है।",
+      "addCollege": "आप अपना कॉलेज भी जोड़ सकते हैं।",
+      "joinTitle": "अपने शहर के बोर्ड से जुड़ें",
+      "set": "मेरी जगह चुनें",
+      "notNow": "अभी नहीं",
+      "joinText": "अपने देश, राज्य, शहर और कॉलेज में अपनी रैंक देखें।",
+      "hint": "GitHub के अनुसार आप <b>{place}</b> में हैं।"
+    },
+    "settings": {
+      "nav": {
+        "aria": "सेटिंग्स के सेक्शन",
+        "profile": "प्रोफ़ाइल",
+        "language": "भाषा",
+        "leaderboard": "लीडरबोर्ड",
+        "spotlight": "स्पॉटलाइट",
+        "digest": "ईमेल डाइजेस्ट",
+        "notifications": "सूचनाएँ",
+        "accounts": "खाते",
+        "organizations": "संगठन",
+        "discord": "Discord",
+        "privacy": "गोपनीयता और डेटा",
+        "webhooks": "वेबहुक"
+      },
+      "profile": {
+        "title": "सार्वजनिक प्रोफ़ाइल",
+        "toggle": "सार्वजनिक प्रोफ़ाइल चालू या बंद करें",
+        "public": "सार्वजनिक",
+        "private": "निजी",
+        "url": "सार्वजनिक प्रोफ़ाइल का URL",
+        "copyUrl": "सार्वजनिक प्रोफ़ाइल का URL कॉपी करें",
+        "copy": "कॉपी करें",
+        "privateNote": "जब तक आप प्रोफ़ाइल सार्वजनिक नहीं करते, यह लिंक कोई नहीं खोल सकता।",
+        "publicSince": "{date} से सार्वजनिक।",
+        "goalsTitle": "साप्ताहिक लक्ष्यों की प्रगति",
+        "goalsNote": "दिखाता है कि आपने साप्ताहिक लक्ष्य कितने पूरे किए।",
+        "goalsToggle": "प्रोफ़ाइल पर साप्ताहिक प्रगति दिखाएँ या छिपाएँ",
+        "widgetsTitle": "दिखने वाले विजेट",
+        "widgetsBoard": "इन विकल्पों से <link>सार्वजनिक लीडरबोर्ड</link> नहीं बदलता। जब तक आप उस पर हैं, सभी वहाँ आपकी रैंक, स्कोर, टियर, लेवल, स्ट्रीक, कमिट और पुल रिक्वेस्ट देख सकते हैं।",
+        "widgetsBadges": "सार्वजनिक प्रोफ़ाइल पर आपके पुल रिक्वेस्ट और रिव्यू बैज हमेशा दिखते हैं।",
+        "widgetsSave": "विजेट सेटिंग्स सहेजें",
+        "widgets": {
+          "streak": {
+            "label": "स्ट्रीक के आँकड़े",
+            "note": "मौजूदा स्ट्रीक, सबसे लंबी स्ट्रीक, सक्रिय दिन"
+          },
+          "contributions": {
+            "label": "योगदान ग्राफ़",
+            "note": "30 दिनों की कमिट गतिविधि का हीटमैप"
+          },
+          "languages": {
+            "label": "मुख्य भाषाएँ",
+            "note": "हाल की रिपॉजिटरी में भाषाओं का हिस्सा"
+          },
+          "prs": {
+            "label": "पुल रिक्वेस्ट",
+            "note": "बनाए गए कुल PR"
+          },
+          "opensource": {
+            "label": "ओपन सोर्स योगदान",
+            "note": "हॉल ऑफ़ फ़ेम के प्रोजेक्ट जिनमें आपने योगदान दिया"
+          }
+        },
+        "bioTitle": "प्रोफ़ाइल बायो",
+        "bioHide": "प्रीव्यू छिपाएँ",
+        "bioShow": "प्रीव्यू दिखाएँ",
+        "bioPlaceholder": "**बोल्ड**, _इटैलिक_, `कोड` या लिंक के साथ छोटा बायो लिखें।",
+        "bioEmpty": "अभी दिखाने के लिए कुछ नहीं है।",
+        "bioCount": "{count}/{limit} अक्षर",
+        "bioSave": "बायो सहेजें",
+        "heatmapTitle": "हीटमैप के रंग",
+        "heatmap": {
+          "default": "डिफ़ॉल्ट",
+          "colour-blind-friendly": "कलर ब्लाइंड के अनुकूल",
+          "theme": "बैंगनी"
+        },
+        "heatmapOption": "हीटमैप की रंग योजना: {name}",
+        "saved": "सेटिंग्स सहेज ली गईं!",
+        "saveChanges": "बदलाव सहेजें"
+      },
+      "leaderboard": {
+        "title": "सार्वजनिक लीडरबोर्ड",
+        "toggle": "सार्वजनिक लीडरबोर्ड चालू या बंद करें",
+        "note": "इसे चालू करने पर आपकी प्रोफ़ाइल भी सार्वजनिक हो जाती है, ताकि लीडरबोर्ड की आपकी पंक्ति उससे जुड़ सके।"
+      },
+      "digestToggle": "साप्ताहिक ईमेल डाइजेस्ट चालू या बंद करें",
+      "place": {
+        "loadFailed": "आपकी जगह लोड नहीं हो सकी। पेज रीफ़्रेश करके फिर कोशिश करें।",
+        "title": "आपकी जगह",
+        "suggested": "आपकी GitHub प्रोफ़ाइल से भरा गया है। जाँचें, फिर सहेजें।",
+        "country": "देश",
+        "state": "राज्य",
+        "region": "राज्य या क्षेत्र",
+        "city": "शहर",
+        "college": "कॉलेज",
+        "notSet": "सेट नहीं",
+        "example": "जैसे {name}",
+        "pickCountry": "देश चुनें",
+        "note": "सब वैकल्पिक है। जब तक आप सार्वजनिक लीडरबोर्ड पर हैं, यह वहाँ दिखता है।",
+        "save": "जगह सहेजें",
+        "undo": "वापस करें",
+        "saved": "जगह सहेज ली गई",
+        "saveFailed": "आपकी जगह सहेजी नहीं जा सकी"
+      },
+      "spotlight": {
+        "title": "रिपॉजिटरी स्पॉटलाइट",
+        "pinned": "पिन की गई रिपॉजिटरी ({count}/{max})",
+        "empty": "अपने सबसे अच्छे प्रोजेक्ट डैशबोर्ड और सार्वजनिक प्रोफ़ाइल पर पिन करें।",
+        "moveUp": "ऊपर ले जाएँ",
+        "moveUpRepo": "{repo} को ऊपर ले जाएँ",
+        "moveDown": "नीचे ले जाएँ",
+        "moveDownRepo": "{repo} को नीचे ले जाएँ",
+        "unpin": "पिन हटाएँ",
+        "unpinRepo": "{repo} का पिन हटाएँ",
+        "searchTitle": "रिपॉजिटरी खोजें और पिन करें",
+        "searchPlaceholder": "रिपॉजिटरी का नाम लिखें",
+        "searchAria": "पिन करने के लिए रिपॉजिटरी खोजें",
+        "loading": "आपकी रिपॉजिटरी लोड हो रही हैं…",
+        "none": "पिन करने के लिए कोई रिपॉजिटरी नहीं है।",
+        "pin": "पिन करें",
+        "pinRepo": "{repo} को पिन करें",
+        "updated": "स्पॉटलाइट रिपॉजिटरी अपडेट हो गईं!",
+        "updateFailed": "स्पॉटलाइट रिपॉजिटरी अपडेट नहीं हो सकीं।",
+        "max": "ज़्यादा से ज़्यादा 3 रिपॉजिटरी पिन कर सकते हैं!"
+      },
+      "orgs": {
+        "title": "GitHub संगठन",
+        "actionRequired": "कार्रवाई ज़रूरी है:",
+        "scope": "संगठन की पहुँच पूरी तरह अधिकृत नहीं है। संगठन का निजी काम गिनने के लिए साइन आउट करें, फिर साइन इन करें और GitHub के पूछने पर \"read:org\" की अनुमति दें।",
+        "none": "कोई संगठन नहीं मिला।",
+        "note": "किसी को बंद करें तो वह आपके डैशबोर्ड के आँकड़ों में नहीं गिना जाएगा।",
+        "noneForAccount": "यह खाता किसी संगठन में नहीं है।",
+        "toggle": "{org} चालू या बंद करें",
+        "enabled": "संगठन {org} का सिंक चालू हो गया।",
+        "disabled": "संगठन {org} का सिंक बंद हो गया।",
+        "updateFailed": "संगठन की सिंक सेटिंग्स अपडेट नहीं हो सकीं।"
+      },
+      "accounts": {
+        "added": "{date} को जोड़ा गया",
+        "remove": "{login} को हटाएँ",
+        "loadFailed": "लिंक किए गए खाते लोड नहीं हो सके। पेज रीफ़्रेश करें।",
+        "removeFailed": "खाता हटाया नहीं जा सका"
+      },
+      "link": {
+        "linked": "खाता लिंक हो गया",
+        "already_linked": "यह खाता पहले से लिंक है",
+        "cannot_link_primary_account": "आप अपना मुख्य खाता लिंक नहीं कर सकते",
+        "invalid_state": "अनुरोध का समय निकल गया, इसलिए खाता लिंक नहीं हुआ। फिर से कोशिश करें।",
+        "oauth_cancelled": "खाता लिंक करना रद्द किया गया",
+        "rate_limited": "GitHub API की सीमा पूरी हो गई। कुछ मिनट बाद फिर कोशिश करें।",
+        "token_exchange_failed": "GitHub ने लिंक करने की मंज़ूरी नहीं दी। फिर से कोशिश करें।",
+        "github_profile_failed": "GitHub प्रोफ़ाइल नहीं मिल सकी। फिर कोशिश करें।",
+        "user_not_found": "उपयोगकर्ता नहीं मिला। फिर से साइन इन करें।",
+        "insert_failed": "खाता सहेजा नहीं जा सका। फिर कोशिश करें।",
+        "failed": "खाता लिंक नहीं हो सका। फिर कोशिश करें।"
+      },
+      "discord": {
+        "unlinkHint": "Discord को अनलिंक करने के लिए इसे खाली करके सहेजें।",
+        "zones": {
+          "newYork": "ईस्टर्न टाइम (ET)",
+          "chicago": "सेंट्रल टाइम (CT)",
+          "denver": "माउंटेन टाइम (MT)",
+          "losAngeles": "पैसिफ़िक टाइम (PT)",
+          "london": "लंदन (GMT/BST)",
+          "paris": "मध्य यूरोपीय समय (CET)",
+          "kolkata": "भारतीय मानक समय (IST)",
+          "tokyo": "जापान मानक समय (JST)",
+          "sydney": "ऑस्ट्रेलियाई पूर्वी समय (AET)",
+          "saoPaulo": "ब्रासीलिया समय (BRT)",
+          "dubai": "खाड़ी मानक समय (GST)",
+          "singapore": "सिंगापुर मानक समय (SGT)"
+        },
+        "mutedUntil": "<b>{date}</b> तक म्यूट",
+        "muteDuration": "Discord म्यूट की अवधि",
+        "days": "{count, plural, one {# दिन} other {# दिन}}",
+        "removed": "Discord वेबहुक हटा दिया गया",
+        "saved": "Discord सेटिंग्स सहेज ली गईं!",
+        "saveFailed": "Discord सेटिंग्स अपडेट नहीं हो सकीं",
+        "needUrl": "पहले वेबहुक URL डालें",
+        "testSent": "टेस्ट सूचना भेज दी गई! अपना Discord सर्वर देखें।",
+        "testFailed": "टेस्ट सूचना नहीं भेजी जा सकी",
+        "muted": "Discord सूचनाएँ {count, plural, one {# दिन} other {# दिन}} के लिए म्यूट हैं",
+        "muteFailed": "सूचनाएँ म्यूट नहीं हो सकीं",
+        "unmuted": "Discord सूचनाएँ फिर से चालू हैं",
+        "unmuteFailed": "सूचनाएँ फिर से चालू नहीं हो सकीं"
+      },
+      "toasts": {
+        "publicFailed": "सार्वजनिक प्रोफ़ाइल की सेटिंग अपडेट नहीं हो सकी",
+        "leaderboardFailed": "लीडरबोर्ड की सेटिंग अपडेट नहीं हो सकी",
+        "widgetsSaved": "दिखने वाले विजेट सहेज लिए गए!",
+        "widgetsFailed": "विजेट सेटिंग्स सहेजी नहीं जा सकीं।",
+        "bioSaved": "बायो सहेज लिया गया!",
+        "bioFailed": "बायो अपडेट नहीं हो सका",
+        "linkCopied": "लिंक कॉपी हो गया!",
+        "linkCopyFailed": "प्रोफ़ाइल का URL कॉपी नहीं हो सका"
+      }
+    },
+    "copied": "कॉपी हो गया!",
+    "webhookFailedStatus": "विफल (HTTP {status})"
   },
   "buddy": {
     "bringBack": "Bit को वापस लाएं",
-    "dialogAria": "Bit कहता है, {stage}",
-    "close": "बंद करें",
     "hide": "Bit को छिपाएं",
-    "skip": "छोड़ें",
-    "next": "अगला",
     "buttonAria": "Bit, DevTrack मार्गदर्शक। {stage} के बारे में सुझाव"
   },
   "repositories": {
@@ -2140,8 +2560,7 @@
     "pageTitle": "संपर्क",
     "pageDescription": "DevTrack टीम को फ़ीडबैक, प्रश्न या सहायता अनुरोध भेजें।",
     "eyebrow": "DevTrack से संपर्क करें",
-    "heading": "फ़ीडबैक, प्रश्न या सहायता के लिए संपर्क करें।",
-    "intro": "उत्पाद फ़ीडबैक, बग रिपोर्ट या DevTrack टीम के साथ साझा करने के लिए इस फ़ॉर्म का उपयोग करें।",
+    "heading": "DevTrack से संपर्क करें",
     "responseFocusTitle": "प्रतिक्रिया फोकस",
     "responseFocusDescription": "संदेशों की समीक्षा उत्पाद और सहायता दोनों को ध्यान में रखकर की जाती है, ताकि सब कुछ एक ही स्थान पर रहे।",
     "preferIssueTitle": "क्या आप इश्यू पसंद करेंगे?",
@@ -2371,9 +2790,8 @@
     "deleteTitle": "लक्ष्य हटाएँ",
     "share": {
       "title": "यह लक्ष्य साझा करें",
-      "description": "इस लक्ष्य को सार्वजनिक साझा पृष्ठ पर दिखाएँ।",
-      "publicLabel": "सार्वजनिक",
-      "publicAriaLabel": "\"{title}\" को सार्वजनिक करें",
+      "publicLabel": "सार्वजनिक पेज",
+      "publicAriaLabel": "\"{title}\" का सार्वजनिक पेज",
       "copyLink": "लिंक कॉपी करें",
       "copied": "कॉपी हो गया!"
     },
@@ -2414,8 +2832,8 @@
     },
     "errors": {
       "rateLimit": "GitHub दर सीमा पूरी हो गई है। कृपया बाद में पुनः प्रयास करें।",
-      "unauthorized": "अनधिकृत। कृपया फिर से लॉग इन करें।",
-      "badGateway": "GitHub सिंक विफल: टोकन समाप्त हो गया या repo अनुमति नहीं है।",
+      "unauthorized": "आप साइन आउट हो गए हैं। साइन इन करके फिर से कोशिश करें।",
+      "badGateway": "GitHub ने आपकी गतिविधि पढ़ने नहीं दी। साइन आउट करके फिर साइन इन करें और दोबारा कोशिश करें।",
       "syncFailed": "सिंक विफल रहा। कृपया पुनः प्रयास करें।",
       "syncNetwork": "नेटवर्क त्रुटि। लक्ष्य सिंक नहीं हो सके।",
       "loadFailed": "लक्ष्य लोड करने में विफल। कृपया पुनः प्रयास करें।",
@@ -2455,6 +2873,71 @@
       "saveFailed": "आपकी योजना सहेजी नहीं जा सकी। फिर से कोशिश करें।",
       "tryAgain": "फिर से कोशिश करें"
     }
+  },
+  "shareStudio": {
+    "title": "अपना कार्ड बनाएं",
+    "tabs": {
+      "card": "कार्ड",
+      "readme": "README",
+      "qr": "QR कोड"
+    },
+    "backdrop": "बैकग्राउंड",
+    "scenes": {
+      "trophy": "ट्रॉफी",
+      "pyramid": "पिरामिड",
+      "rocket": "रॉकेट",
+      "arcade": "आर्केड"
+    },
+    "color": "रंग",
+    "colors": {
+      "tier": "मेरा टियर",
+      "cyan": "सियान",
+      "green": "हरा",
+      "orange": "नारंगी",
+      "pink": "गुलाबी"
+    },
+    "stats": "आंकड़े",
+    "stat": {
+      "score": "स्कोर",
+      "streak": "स्ट्रीक",
+      "commits": "कमिट",
+      "prs": "पुल रिक्वेस्ट",
+      "reviews": "रिव्यू",
+      "level": "लेवल",
+      "opensource": "ओपन सोर्स PR",
+      "badges": "बैज"
+    },
+    "hidden": "आपकी सेटिंग्स में छिपा है",
+    "noRank": "अपनी रैंक और आंकड़े जोड़ने के लिए लीडरबोर्ड से जुड़ें",
+    "counting": "गिनती पूरी होते ही आपकी रैंक और आंकड़े यहां दिखेंगे।",
+    "size": "आकार",
+    "sizes": {
+      "wide": "लिंक",
+      "square": "चौकोर",
+      "story": "स्टोरी",
+      "readme": "README"
+    },
+    "previewAlt": "{username} के DevTrack कार्ड का प्रीव्यू",
+    "download": "डाउनलोड करें",
+    "making": "बन रहा है…",
+    "shuffle": "कुछ नया दिखाएं",
+    "copyLink": "लिंक कॉपी करें",
+    "copyReadme": "README कोड कॉपी करें",
+    "copied": "कॉपी हो गया!",
+    "downloadFailed": "कार्ड डाउनलोड नहीं हो सका। थोड़ी देर में फिर कोशिश करें।",
+    "copyFailed": "कॉपी नहीं हो सका। फिर कोशिश करें।",
+    "makeYourOwn": "अपना कार्ड बनाएं",
+    "onReadme": "इसे अपने README पर लगाएं"
+  },
+  "celebration": {
+    "tierUp": "टियर बढ़ा!",
+    "levelUp": "लेवल बढ़ा!",
+    "reachedTier": "आप {tier} टियर पर पहुंच गए",
+    "reachedLevel": "आप लेवल {level} पर पहुंच गए",
+    "levelChange": "LV {from} → LV {to}",
+    "shareCard": "मेरा कार्ड शेयर करें",
+    "addToReadme": "README में जोड़ें",
+    "close": "बंद करें"
   },
   "dashboardHomeWidgets": {
     "boardWelcome": {

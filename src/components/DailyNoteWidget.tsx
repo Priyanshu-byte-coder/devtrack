@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import WidgetSkeleton from "@/components/WidgetSkeleton";
+import "@/components/dashboard/parts.css";
 
 /**
  * The user's local date as YYYY-MM-DD, built from the browser's local
@@ -105,15 +108,22 @@ export default function DailyNoteWidget() {
     saveTimer.current = setTimeout(() => void savePendingEdit(), 500);
   }
 
+  const retry = (onClick: () => void) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className="nd-line nd-chip"
+      style={{ ["--line" as string]: "var(--c-cyan)" }}
+    >
+      {t("tryAgain")}
+    </button>
+  );
+
   if (loading) {
     return (
-      <div className="px-frame bg-[var(--card)] p-6">
-        <div className="h-5 w-40 bg-[var(--card-muted)] rounded animate-pulse mb-4" />
-        <div className="space-y-2">
-          <div className="h-4 bg-[var(--card-muted)] rounded animate-pulse w-3/4" />
-          <div className="h-4 bg-[var(--card-muted)] rounded animate-pulse w-1/2" />
-        </div>
-      </div>
+      <WidgetSkeleton title={t("title")}>
+        <div aria-hidden="true" className="dash-wait mt-4 h-40" />
+      </WidgetSkeleton>
     );
   }
 
@@ -121,86 +131,55 @@ export default function DailyNoteWidget() {
   // overwrite the saved note that failed to load.
   if (loadFailed) {
     return (
-      <div className="px-frame bg-[var(--card)] p-6">
-        <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          {t("title")}
-        </h2>
-        <p role="alert" className="my-4 text-sm text-[var(--destructive)]">
-          {t("loadFailed")}
-        </p>
-        <button
-          type="button"
-          onClick={() => void fetchNotes()}
-          className="px-btn px-btn-sm px-btn-ghost"
-        >
-          {t("tryAgain")}
-        </button>
-      </div>
+      <Widget title={t("title")} tone="var(--c-gold)">
+        <WidgetMessage error action={retry(() => void fetchNotes())}>
+          <p role="alert">{t("loadFailed")}</p>
+        </WidgetMessage>
+      </Widget>
     );
   }
 
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <div className="m-3 w-40 rounded mb-4 ml-0">
-        <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          {t("title")}
-        </h2>
+    <Widget title={t("title")} tone="var(--c-gold)">
+      <div className="dash-field">
+        <div
+          className="nd-field"
+          style={{ ["--line" as string]: "var(--c-gold)" }}
+        >
+          <textarea
+            value={note}
+            onChange={(e) => editNote(e.target.value)}
+            onBlur={() => void savePendingEdit()}
+            placeholder={t("placeholder")}
+            aria-label={t("ariaLabel")}
+            rows={3}
+          />
+        </div>
+      </div>
+      <div className="nd-note mt-3 flex justify-between gap-4">
+        <p>{t("autoSave")}</p>
+        <p>{note.length}/280</p>
+      </div>
 
-        <p className="text-sm text-[var(--muted-foreground)]">
-          {t("description")}
+      {saveFailed && (
+        <WidgetMessage error action={retry(() => savePendingEdit())}>
+          <p role="alert">{t("saveFailed")}</p>
+        </WidgetMessage>
+      )}
+
+      <button
+        type="button"
+        className="nd-link mt-3 min-h-11 text-left text-[17px]"
+        onClick={() => setShowYesterday((prev) => !prev)}
+        aria-expanded={showYesterday}
+      >
+        {t("yesterdayPrompt")}
+      </button>
+      {showYesterday && (
+        <p className="mt-1 text-xl text-[var(--foreground)]">
+          {yesterdayNote || t("yesterdayEmpty")}
         </p>
-      </div>
-      <div className="space-y-2">
-        <textarea
-          value={note}
-          onChange={(e) => editNote(e.target.value)}
-          onBlur={() => void savePendingEdit()}
-          placeholder={t("placeholder")}
-          aria-label={t("ariaLabel")}
-          rows={3}
-          className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--control)] p-2 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] transition-colors focus:border-[var(--focus-ring)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-        />
-
-        <div className="mt-2 flex items-center justify-between">
-          <p className="text-xs text-[var(--muted-foreground)]">
-            {t("autoSave")}
-          </p>
-          <p className="text-xs text-[var(--muted-foreground)]">
-            {note.length}/280
-          </p>
-        </div>
-
-        {saveFailed && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p role="alert" className="text-xs text-[var(--destructive)]">
-              {t("saveFailed")}
-            </p>
-            <button
-              type="button"
-              onClick={() => savePendingEdit()}
-              className="px-btn px-btn-sm px-btn-ghost"
-            >
-              {t("tryAgain")}
-            </button>
-          </div>
-        )}
-
-        <div className="mt-4 rounded-md bg-[var(--control)] p-3">
-          <button
-            type="button"
-            className="text-xs text-[var(--muted-foreground)] cursor-pointer text-left"
-            onClick={() => setShowYesterday((prev) => !prev)}
-            aria-expanded={showYesterday}
-          >
-            {t("yesterdayPrompt")}
-          </button>
-          {showYesterday && (
-            <p className="mt-1 text-sm text-[var(--foreground)]">
-              {yesterdayNote || t("yesterdayEmpty")}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
+      )}
+    </Widget>
   );
 }

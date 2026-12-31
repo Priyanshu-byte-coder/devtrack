@@ -1,12 +1,12 @@
 {
   "name": "DevTrack",
   "short_name": "DevTrack",
-  "description": "DevTrack Progressive Web App",
+  "description": "Turn your GitHub commits, pull requests and coding streak into a score, and see where you rank on a global developer leaderboard.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#020204",
+  "theme_color": "#020204",
   "icons": [
     {
       "src": "/pwa-192x192.png",
@@ -19,6 +19,23 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dashboard",
+      "url": "/dashboard",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Leaderboard",
+      "url": "/leaderboard",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Duel",
+      "url": "/compare",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
     }
   ]
 }
