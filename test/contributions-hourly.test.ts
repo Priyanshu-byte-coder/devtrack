@@ -21,9 +21,9 @@ vi.mock("@/lib/metrics-cache", () => ({
   metricsCacheKey: mocks.metricsCacheKey,
   withMetricsCache: mocks.withMetricsCache,
 }));
-vi.mock("@/lib/github-search", () => ({
+vi.mock("@/lib/github-search", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/github-search")>()),
   collectAuthorCommits: mocks.collectAuthorCommits,
-  requireUnthrottled: (result: unknown) => result,
 }));
 
 vi.stubGlobal("fetch", mocks.fetch);
@@ -71,7 +71,7 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
     expect(await res.json()).toMatchObject({ days: expectedDays });
     expect(mocks.collectAuthorCommits).toHaveBeenCalledWith(
       "alice",
-      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      expect.stringMatching(/^\\d{4}-\\d{2}-\\d{2}$/),
       "gh-token",
       { fresh: false }
     );
@@ -89,7 +89,7 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
 
     expect(res.status).toBe(200);
     const since = mocks.collectAuthorCommits.mock.calls[0]?.[1];
-    expect(since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(since).toMatch(/^\\d{4}-\\d{2}-\\d{2}$/);
     expect(new Date(since).toString()).not.toBe("Invalid Date");
   });
 });
@@ -123,8 +123,8 @@ describe("GET /api/metrics/contributions/hourly — time zone", () => {
     const body = await res.json();
 
     expect(body.timeZone).toBe("Asia/Kolkata");
-    expect(body.hours[5].commits).toBe(1); // 23:30 UTC → 05:00 IST
-    expect(body.hours[19].commits).toBe(1); // 14:10 UTC → 19:40 IST
+    expect(body.hours[5].commits).toBe(1);
+    expect(body.hours[19].commits).toBe(1);
     expect(body.hours[23].commits).toBe(0);
   });
 
