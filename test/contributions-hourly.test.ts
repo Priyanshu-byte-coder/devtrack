@@ -71,7 +71,7 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
     expect(await res.json()).toMatchObject({ days: expectedDays });
     expect(mocks.collectAuthorCommits).toHaveBeenCalledWith(
       "alice",
-      expect.stringMatching(/^\\d{4}-\\d{2}-\\d{2}$/),
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       "gh-token",
       { fresh: false }
     );
@@ -89,7 +89,7 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
 
     expect(res.status).toBe(200);
     const since = mocks.collectAuthorCommits.mock.calls[0]?.[1];
-    expect(since).toMatch(/^\\d{4}-\\d{2}-\\d{2}$/);
+    expect(since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(new Date(since).toString()).not.toBe("Invalid Date");
   });
 });
