@@ -39,7 +39,6 @@ export default function GuidelinesPage() {
   return (
     <DocPage
       title="Community Guidelines"
-      intro="DevTrack aims to maintain a welcoming, collaborative, and inclusive environment for all contributors, maintainers, and community members."
       color="var(--c-purple)"
       art={[
         "..####......####..",

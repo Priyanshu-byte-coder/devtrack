@@ -31,19 +31,17 @@ export default function XpBar({
 
   return (
     <div className={className}>
-      <div className="mb-1.5 flex items-baseline justify-between gap-3 font-mono text-xs">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 text-[17px]">
         <span className="font-bold text-[var(--card-foreground)]">
           {t("level")} <AnimatedNumber value={level} />
         </span>
         <span className="tabular-nums text-[var(--muted-foreground)]">
           <AnimatedNumber value={xp} /> XP
-          <span className="hidden sm:inline">
-            {" · "}
-            {t("toLevel", {
-              xp: (needed - current).toLocaleString(locale),
-              level: level + 1,
-            })}
-          </span>
+          {" · "}
+          {t("toLevel", {
+            xp: (needed - current).toLocaleString(locale),
+            level: level + 1,
+          })}
         </span>
       </div>
       <m.div
@@ -60,16 +58,12 @@ export default function XpBar({
           needed,
           level: level + 1,
         })}
-        className="h-2.5 overflow-hidden rounded-[3px] border border-[var(--border)] bg-[var(--control)]"
+        className="h-[30px] overflow-hidden bg-[var(--control)]"
       >
         <m.div
           data-reveal=""
           className="h-full origin-left bg-[var(--accent)]"
-          style={{
-            width: `${pct}%`,
-            boxShadow:
-              "inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.2)",
-          }}
+          style={{ width: `${pct}%` }}
           variants={{
             hidden: { scaleX: 0 },
             visible: {

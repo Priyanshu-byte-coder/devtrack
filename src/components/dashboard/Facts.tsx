@@ -6,8 +6,6 @@ export interface Fact {
   /** A short line under the label. */
   note?: ReactNode;
   color?: string;
-  /** Explains the fact on hover and to screen readers. */
-  hint?: string;
   valueLabel?: string;
 }
 
@@ -15,8 +13,8 @@ export interface Fact {
 export default function Facts({ facts }: { facts: Fact[] }) {
   return (
     <ul className="dash-facts">
-      {facts.map(({ label, value, note, color, hint, valueLabel }) => (
-        <li key={label} title={hint} aria-label={hint}>
+      {facts.map(({ label, value, note, color, valueLabel }) => (
+        <li key={label}>
           <b style={{ color }} aria-label={valueLabel}>
             {value}
           </b>

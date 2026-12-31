@@ -205,6 +205,14 @@ function getMonthlySummary(commitActivity: DayData[]): MonthlySummary[] {
     });
 }
 
+function count(amount: number, noun: string): string {
+  return `${amount} ${noun}${amount === 1 ? "" : "s"}`;
+}
+
+function countGoals(amount: number): string {
+  return `${count(amount, "goal")} ${amount === 1 ? "is" : "are"}`;
+}
+
 function getExportInsights(goals: Goal[], commitActivity: DayData[]): string[] {
   const insights: string[] = [];
   const totalCommits = getTotalCommits(commitActivity);
@@ -214,13 +222,13 @@ function getExportInsights(goals: Goal[], commitActivity: DayData[]): string[] {
 
   if (bestDay) {
     insights.push(
-      `Most productive day: ${formatDateLabel(bestDay.day)} with ${bestDay.commits} commits.`
+      `Most productive day: ${formatDateLabel(bestDay.day)} with ${count(bestDay.commits, "commit")}.`
     );
   }
 
   if (activeDays > 0) {
     insights.push(
-      `You were active on ${activeDays} different days in this report.`
+      `You were active on ${count(activeDays, "different day")} in this report.`
     );
   } else {
     insights.push("No active commit days were captured in this report.");
@@ -232,14 +240,14 @@ function getExportInsights(goals: Goal[], commitActivity: DayData[]): string[] {
       goalSummary.notStarted >= goalSummary.completed
     ) {
       insights.push(
-        `${goalSummary.notStarted} goals are currently not started.`
+        `${countGoals(goalSummary.notStarted)} currently not started.`
       );
     } else if (goalSummary.inProgress >= goalSummary.completed) {
       insights.push(
-        `${goalSummary.inProgress} goals are currently in progress.`
+        `${countGoals(goalSummary.inProgress)} currently in progress.`
       );
     } else {
-      insights.push(`${goalSummary.completed} goals are already completed.`);
+      insights.push(`${countGoals(goalSummary.completed)} already completed.`);
     }
   } else {
     insights.push("No goals were included in this export.");
@@ -247,7 +255,7 @@ function getExportInsights(goals: Goal[], commitActivity: DayData[]): string[] {
 
   if (totalCommits > 0 && insights.length < 3) {
     insights.push(
-      `Total commit volume in this report: ${totalCommits} commits.`
+      `Total commit volume in this report: ${count(totalCommits, "commit")}.`
     );
   }
 

@@ -316,7 +316,7 @@ paths:
           description: GitHub username
       responses:
         '200':
-          description: SVG badge
+          description: SVG badge, or an uncached message badge when rate limited (20 a minute per IP)
           content:
             image/svg+xml:
               schema:
@@ -425,7 +425,7 @@ paths:
           description: GitHub username
       responses:
         '200':
-          description: SVG badge
+          description: SVG badge, or an uncached message badge when rate limited (20 a minute per IP)
           content:
             image/svg+xml:
               schema:

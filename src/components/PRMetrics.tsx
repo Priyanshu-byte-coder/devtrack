@@ -616,14 +616,17 @@ export default function PRMetrics() {
                         {numberFormat.format(s.reviews.total)}
                         {s.reviews.totalSampled ? "+" : ""}
                       </b>
-                      <span>{t("reviews.submitted")}</span>
+                      <strong>{t("reviews.submitted")}</strong>
                     </li>
-                    <li title={t("reviews.prsReviewedTitle")}>
+                    <li className="max-w-[26ch]">
                       <b>
                         {numberFormat.format(s.reviews.prsReviewed)}
                         {s.reviews.sampled ? "+" : ""}
                       </b>
-                      <span>{t("reviews.prsReviewed")}</span>
+                      <strong>{t("reviews.prsReviewed")}</strong>
+                      <span className="block">
+                        {t("reviews.prsReviewedTitle")}
+                      </span>
                     </li>
                   </ul>
                   <p className="text-[17px]">

@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import Facts, { type Fact } from "@/components/dashboard/Facts";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 interface IssueData {
   opened: number;
@@ -39,13 +40,15 @@ export default function IssueMetrics() {
       .then(async (r) => {
         // A rate-limited or failed response is JSON too; rendering it showed
         // "undefined" and "NaN fewer than last month".
-        if (r.status === 429) throw new Error(t("errors.rateLimited"));
+        if (r.status === 429) throw new ShownError(t("errors.rateLimited"));
         const data = (await r.json()) as Partial<IssueData>;
         if (!r.ok || typeof data.opened !== "number") throw new Error();
         return data as IssueData;
       })
       .then((data) => setMetrics(data))
-      .catch((e: Error) => setError(e.message || t("issueAnalytics.loadError")))
+      .catch((e: unknown) =>
+        setError(shownMessage(e, t("issueAnalytics.loadError")))
+      )
       .finally(() => setLoading(false));
   }, [selectedAccount, t]);
 

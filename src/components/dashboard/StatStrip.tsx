@@ -124,7 +124,7 @@ export default function StatStrip() {
     value !== undefined ? (
       <AnimatedNumber value={value} />
     ) : failed ? (
-      <span title={t("unavailableRightNow")}>?</span>
+      <span aria-hidden="true">?</span>
     ) : (
       <span className="hq-wait" aria-hidden="true">
         00
@@ -137,8 +137,9 @@ export default function StatStrip() {
         <b>{number(data?.streak)}</b>
         <span>
           <strong>{t("streak")}</strong>
-          {data &&
-            (data.streak > 0 ? t("keepItGoing") : t("commitTodayToStart"))}
+          {data
+            ? t(data.streak > 0 ? "keepItGoing" : "commitTodayToStart")
+            : failed && <span role="status">{t("unavailableRightNow")}</span>}
         </span>
       </p>
       <ul className="nd-stats hq-totals">

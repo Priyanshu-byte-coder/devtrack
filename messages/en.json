@@ -1,5 +1,6 @@
 {
   "common": {
+    "copyFailed": "Couldn't copy it. Try again.",
     "appName": "DevTrack",
     "save": "Save",
     "saving": "Saving…",
@@ -298,8 +299,6 @@
       "longestStreak": "Longest Streak",
       "activeDaysWindow": "Active Days ({days}d)",
       "lastCommit": "Last Active",
-      "currentStreakTooltip": "Current consecutive coding days",
-      "longestStreakTooltip": "Your longest streak ever",
       "activeDaysTooltip": "Days you contributed on GitHub in the {window}",
       "lastCommitTooltip": "Your most recent day with a contribution",
       "dataWindowLabel": "Last {days} days",
@@ -412,7 +411,7 @@
     },
     "errorScreen": {
       "title": "Something went wrong",
-      "description": "The dashboard ran into an unexpected error. Your data is safe; this is just a display issue.",
+      "description": "Your data is safe. Try again in a moment.",
       "tryAgain": "Try Again",
       "tryAgainLabel": "Try loading the dashboard again"
     },
@@ -456,12 +455,12 @@
   "auth": {
     "signInFailed": "Sign-in failed",
     "githubError": "GitHub sign-in failed. This is usually caused by incorrect OAuth credentials or a mismatched callback URL. Check your GitHub OAuth App settings and try again.",
-    "oauthCallbackError": "The OAuth callback could not be completed. Please try signing in again.",
+    "oauthCallbackError": "GitHub didn't finish signing you in. Try again.",
     "oauthSigninError": "Could not start the GitHub sign-in flow. Please try again.",
-    "configurationError": "There is a server configuration error. Please contact the site administrator.",
+    "configurationError": "Signing in isn't working right now. Try again later.",
     "accessDeniedError": "Access was denied. You may have cancelled the GitHub authorization.",
     "verificationError": "The sign-in link has expired or has already been used.",
-    "defaultError": "An unexpected authentication error occurred. Please try again.",
+    "defaultError": "Something went wrong while signing you in. Try again.",
     "welcome": "WELCOME",
     "back": "BACK.",
     "tagline": "Track streaks, PR velocity & coding growth.",
@@ -469,8 +468,8 @@
     "licenseLine": "MIT License · Self-hostable · Free forever",
     "rateLimitError": "Too many login attempts. Please try again later.",
     "rateLimitErrorWait": "Too many authentication attempts. Please wait a minute and try again.",
-    "csrfMismatchError": "Sign-in failed due to a security mismatch. If you're running locally, ensure you access the app via localhost (or the exact NEXTAUTH_URL) and not 127.0.0.1.",
-    "unexpectedSignInError": "An unexpected error occurred during sign in.",
+    "csrfMismatchError": "This sign-in page is out of date. Reload it and try again.",
+    "unexpectedSignInError": "Something went wrong while signing you in. Try again.",
     "gameOverSignInFailed": "Game over · sign-in failed",
     "backToHome": "Back to home",
     "creditsFreePlay": "Credits: free play",
@@ -766,6 +765,7 @@
       "label": "Loading repo comparison"
     },
     "error": {
+      "description": "Your repositories are fine. Try again in a moment.",
       "heading": "Something went wrong",
       "tryAgain": "Try again"
     }
@@ -979,7 +979,16 @@
     "loading": "Loading GitHub achievements",
     "loadFailed": "GitHub achievements could not be loaded right now.",
     "empty": "No public GitHub achievements available yet.",
-    "badgeAlt": "{title} GitHub achievement badge"
+    "badgeAlt": "{title} GitHub achievement badge",
+    "about": {
+      "arctic-code-vault-contributor": "Has code in the 2020 GitHub Arctic Code Vault",
+      "galaxy-brain": "Answered discussions, and the answers were accepted",
+      "pair-extraordinaire": "Co-authored commits that were merged",
+      "pull-shark": "Opened pull requests that were merged",
+      "quickdraw": "Closed an issue or pull request right after opening it",
+      "starstruck": "Created a repository that earned stars",
+      "yolo": "Merged a pull request without a review"
+    }
   },
   "badges": {
     "title": "Hall of Fame",
@@ -1119,7 +1128,8 @@
       "errorPrefix": "Error:",
       "rateLimitWithRetry": "Rate limit reached. Try again in {minutes} min.",
       "rateLimit": "Rate limit reached. Try again later.",
-      "generateFailed": "Failed to generate your personality report"
+      "generateFailed": "Failed to generate your personality report",
+      "unauthorized": "You're signed out. Sign in and try again."
     },
     "fallback": {
       "archetypes": {
@@ -1383,10 +1393,10 @@
       "analyzeFailed": "Failed to analyze repository. Please try again.",
       "chatFailed": "Failed to get a response. Please try again.",
       "tutorUnavailable": "The tutor is unavailable right now.",
-      "unauthorized": "Unauthorized",
-      "rateLimitExceeded": "Rate limit exceeded. Try again later.",
+      "unauthorized": "You're signed out. Sign in and try again.",
+      "rateLimitExceeded": "You've asked a lot in a short time. Try again later.",
       "githubRateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
-      "repoUrlRequired": "repo URL required",
+      "repoUrlRequired": "Paste a GitHub repository link first.",
       "invalidGithubUrl": "Invalid GitHub URL",
       "repoNotPublic": "The tutor works with public repositories only, and there isn't one your GitHub account can see at that address.",
       "somethingWentWrong": "Something went wrong"
@@ -1527,7 +1537,8 @@
       "vsLastWeek": "vs last week",
       "streak": "Streak",
       "dayStreak": "{count} day streak",
-      "topRepo": "Top repo"
+      "topRepo": "Top repo",
+      "unauthorized": "You're signed out. Sign in and try again."
     },
     "consistencyScore": {
       "title": "Consistency Score",
@@ -1911,10 +1922,10 @@
         "linked": "Account linked successfully",
         "already_linked": "This account is already linked",
         "cannot_link_primary_account": "You cannot link your primary account",
-        "invalid_state": "Link failed: invalid state. Please try again.",
+        "invalid_state": "The account wasn't linked because the request expired. Try again.",
         "oauth_cancelled": "Account linking was cancelled",
         "rate_limited": "GitHub API rate limit reached. Please try again in a few minutes.",
-        "token_exchange_failed": "GitHub authorization failed. Please try again.",
+        "token_exchange_failed": "GitHub didn't approve the link. Try again.",
         "github_profile_failed": "Could not fetch GitHub profile. Please try again.",
         "user_not_found": "User not found. Please sign in again.",
         "insert_failed": "Failed to save account. Please try again.",
@@ -2544,7 +2555,6 @@
     "pageDescription": "Send feedback, questions, or support requests to the DevTrack team.",
     "eyebrow": "Contact DevTrack",
     "heading": "Contact DevTrack",
-    "intro": "Use this form for product feedback, bug reports, or anything else you want to share with the DevTrack team.",
     "responseFocusTitle": "Response focus",
     "responseFocusDescription": "Messages are reviewed with product and support in mind, so you can keep everything in one place.",
     "preferIssueTitle": "Prefer an issue?",
@@ -2772,9 +2782,8 @@
     "deleteTitle": "Delete goal",
     "share": {
       "title": "Share this goal",
-      "description": "Make this goal visible on a public share page.",
-      "publicLabel": "Public",
-      "publicAriaLabel": "Make \"{title}\" public",
+      "publicLabel": "Public page",
+      "publicAriaLabel": "Public page for \"{title}\"",
       "copyLink": "Copy share link",
       "copied": "Copied!"
     },
@@ -2815,8 +2824,8 @@
     },
     "errors": {
       "rateLimit": "GitHub rate limit reached. Please try again later.",
-      "unauthorized": "Unauthorized. Please log in again.",
-      "badGateway": "GitHub sync failed: Expired token or missing repo scope.",
+      "unauthorized": "You're signed out. Sign in and try again.",
+      "badGateway": "GitHub didn't let us read your activity. Sign out, sign in again and retry.",
       "syncFailed": "Sync failed. Please try again.",
       "syncNetwork": "Network error. Failed to sync goals.",
       "loadFailed": "Failed to load goals. Please try again.",

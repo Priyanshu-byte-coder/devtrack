@@ -173,12 +173,12 @@ export default function AppNavbar() {
   if (pathname.startsWith("/dashboard")) return null;
 
   const primaryAction = isAuthenticated ? (
-    <Link href="/dashboard" className="px-btn px-btn-sm">
+    <Link href="/dashboard" className="nd-btn nd-btn-sm">
       {t("openDashboard")}
       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
     </Link>
   ) : (
-    <Link href={signIn} className="px-btn px-btn-sm">
+    <Link href={signIn} className="nd-btn nd-btn-sm">
       {t("signInCta")}
     </Link>
   );
@@ -188,12 +188,7 @@ export default function AppNavbar() {
       <header
         data-over={isLanding || undefined}
         data-scrolled={scrolled || mobileOpen || undefined}
-        className={cn(
-          "site-navbar sticky top-0 z-50 border-b transition-colors duration-200",
-          scrolled || mobileOpen
-            ? "border-[var(--border)] bg-[color-mix(in_srgb,var(--background)_85%,transparent)] backdrop-blur"
-            : "border-transparent bg-transparent"
-        )}
+        className="site-navbar sticky top-0 z-50"
       >
         <div
           className={cn(
@@ -254,7 +249,7 @@ export default function AppNavbar() {
             {!isAuthenticated && !isLanding && !mobileOpen && (
               <Link
                 href={signIn}
-                className="px-btn px-btn-sm !min-h-[44px] !px-2 !text-[22px] max-[359px]:!hidden"
+                className="nd-btn nd-btn-sm !px-2 !text-[22px] max-[359px]:!hidden"
               >
                 {t("signInShort")}
               </Link>
@@ -283,8 +278,6 @@ export default function AppNavbar() {
         </div>
       </header>
 
-      {/* Outside the header: its backdrop blur would make it the containing
-          block for this fixed overlay and squash it to the header height. */}
       {mobileOpen && (
         <div
           id="app-mobile-nav"
@@ -299,11 +292,11 @@ export default function AppNavbar() {
             tabIndex={-1}
             aria-hidden="true"
             onClick={() => setMobileOpen(false)}
-            className="mobile-menu-backdrop absolute inset-0 h-full w-full cursor-default bg-black/55 backdrop-blur-[2px]"
+            className="mobile-menu-backdrop absolute inset-0 h-full w-full cursor-default bg-black/75"
           />
           <div
             ref={panelRef}
-            className="mobile-menu-panel px-grid-bg relative max-h-full overflow-y-auto overscroll-contain border-b-4 border-[var(--accent)] bg-[var(--background)] px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4"
+            className="mobile-menu-panel relative max-h-full overflow-y-auto overscroll-contain border-b-4 border-[var(--accent)] bg-[var(--background)] px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4"
           >
             <StripMenu
               label={t("main")}

@@ -574,7 +574,7 @@ export default async function PublicProfilePage({
             Top repositories
           </h2>
           {profile.repos.length === 0 ? (
-            <p className="pf-empty">No repository data available.</p>
+            <p className="pf-empty">No repositories to show yet.</p>
           ) : (
             <RepoRows
               unit="commit"

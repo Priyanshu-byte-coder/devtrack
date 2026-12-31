@@ -226,13 +226,14 @@ function CopyableCodeBlock({
   onCopySuccess?: () => void;
   label?: string;
 }) {
+  const t = useTranslations("common");
   const { copy, isCopied } = useCopyToClipboard();
 
   const handleCopy = async () => {
     if (await copy(code)) {
       onCopySuccess?.();
     } else {
-      toast.error("Failed to copy badge markdown.");
+      toast.error(t("copyFailed"));
     }
   };
 

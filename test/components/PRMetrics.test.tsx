@@ -81,9 +81,9 @@ describe("PRMetrics review participation", () => {
     fetchMock.mockReturnValue(reply({ summary: summary() }));
     renderWithIntl(<PRMetrics />);
 
-    const reviewed = await screen.findByTitle(
-      "PRs where you left a review comment or approval"
-    );
+    const reviewed = (
+      await screen.findByText("PRs where you left a review comment or approval")
+    ).closest("li")!;
     expect(within(reviewed).getByText("6")).toBeInTheDocument();
     expect(within(reviewed).getByText("PRs reviewed")).toBeInTheDocument();
     const ratio = screen
@@ -112,9 +112,9 @@ describe("PRMetrics review participation", () => {
     renderWithIntl(<PRMetrics />);
 
     fireEvent.click(screen.getByRole("button", { name: "7d" }));
-    const reviewed = await screen.findByTitle(
-      "PRs where you left a review comment or approval"
-    );
+    const reviewed = (
+      await screen.findByText("PRs where you left a review comment or approval")
+    ).closest("li")!;
     expect(within(reviewed).getByText("2")).toBeInTheDocument();
 
     await act(async () => {
@@ -133,29 +133,37 @@ describe("PRMetrics review participation", () => {
     let finishNext!: (value: Response) => void;
     fetchMock
       .mockReturnValueOnce(reply({ summary: summary() }))
-      .mockReturnValueOnce(new Promise<Response>((resolve) => {
-        finishNext = resolve;
-      }));
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finishNext = resolve;
+        })
+      );
     renderWithIntl(<PRMetrics />);
 
     const reviewTitle = "PRs where you left a review comment or approval";
-    const previous = await screen.findByTitle(reviewTitle);
+    const previous = (await screen.findByText(reviewTitle)).closest("li")!;
     fireEvent.click(screen.getByRole("button", { name: "7d" }));
 
-    const pending = screen.getByTitle(reviewTitle);
+    const pending = screen.getByText(reviewTitle).closest("li")!;
     expect(pending).toBe(previous);
     expect(within(pending).getByText("6")).toBeInTheDocument();
     expect(pending.closest('[aria-busy="true"]')).toHaveClass("opacity-60");
 
     await act(async () => {
-      finishNext(new Response(JSON.stringify({
-        summary: { ...summary({ prsReviewed: 2 }), range: "7d" },
-      })));
+      finishNext(
+        new Response(
+          JSON.stringify({
+            summary: { ...summary({ prsReviewed: 2 }), range: "7d" },
+          })
+        )
+      );
     });
 
-    const updated = screen.getByTitle(reviewTitle);
+    const updated = screen.getByText(reviewTitle).closest("li")!;
     expect(within(updated).getByText("2")).toBeInTheDocument();
-    expect(updated.closest('[aria-busy="false"]')).not.toHaveClass("opacity-60");
+    expect(updated.closest('[aria-busy="false"]')).not.toHaveClass(
+      "opacity-60"
+    );
     localStorage.removeItem("devtrack:pr-metrics:range");
   });
 

@@ -80,10 +80,10 @@ function RepoNumbers({ stats }: { stats?: RepoStats }) {
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
               <img
-                src={`${c.avatar_url}${c.avatar_url.includes("?") ? "&" : "?"}s=80`}
+                src={`${c.avatar_url}${c.avatar_url.includes("?") ? "&" : "?"}s=96`}
                 alt={c.login}
-                width={40}
-                height={40}
+                width={48}
+                height={48}
                 loading="lazy"
               />
             </a>

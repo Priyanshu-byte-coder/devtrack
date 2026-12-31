@@ -832,6 +832,10 @@ describe("ExportButton", () => {
       expect(written).toEqual(
         expect.arrayContaining(["@alice", "Total commits", "20", "Page 2 of 2"])
       );
+      // One goal of each kind in the sample: "1 goal is", not "1 goals are".
+      expect(written.flat().join(" ")).toContain(
+        "1 goal is currently not started."
+      );
       expect(mockDoc.setPage).toHaveBeenCalled();
 
       expect(autoTable).toHaveBeenCalled();

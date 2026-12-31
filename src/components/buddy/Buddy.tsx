@@ -331,7 +331,7 @@ export default function Buddy() {
         onClick={unhide}
         aria-label={t("bringBack")}
         title={t("bringBack")}
-        className="buddy-peek fixed bottom-0 right-24 z-40 h-4 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+        className="buddy-peek fixed bottom-0 right-24 z-40 flex h-11 min-w-11 items-start justify-center overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
       >
         <PixelSprite frame="idle" scale={2} />
       </button>

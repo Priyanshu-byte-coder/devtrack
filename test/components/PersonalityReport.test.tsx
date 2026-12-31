@@ -289,6 +289,27 @@ describe("PersonalityReport", () => {
     ).toBeInTheDocument();
   });
 
+  it("asks to sign in again when the session has expired", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ error: "Unauthorized" }, { status: 401 })
+        )
+    );
+    renderWithIntl(<PersonalityReport />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /Generate My Personality Report/i })
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "You're signed out. Sign in and try again."
+    );
+    expect(alert).not.toHaveTextContent("Unauthorized");
+  });
+
   it("shows the not-enough-activity state instead of a report", async () => {
     vi.stubGlobal(
       "fetch",

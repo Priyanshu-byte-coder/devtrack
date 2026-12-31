@@ -6,8 +6,6 @@ import {
   Jersey_10,
   JetBrains_Mono,
   Mukta,
-  Silkscreen,
-  Syne,
   Teko,
 } from "next/font/google";
 import AppNavbar from "@/components/AppNavbar";
@@ -32,13 +30,6 @@ import {
 } from "@/i18n/messages";
 import { OG_DEFAULTS } from "@/lib/seo/metadata";
 
-const syne = Syne({
-  subsets: ["latin"],
-  variable: "--font-syne",
-  weight: ["700", "800"],
-  display: "swap",
-  preload: false,
-});
 const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains",
@@ -47,21 +38,7 @@ const jetbrains = JetBrains_Mono({
   preload: false,
 });
 
-// The old display face, still behind a few shared components.
-// Its fallback is "Pixel Fallback" in globals.css, not the generated one: that
-// is Arial at 150%, about 40% too wide for this uppercase text,
-// so the hero re-wrapped when the font arrived and the page jumped.
-const pixel = Silkscreen({
-  subsets: ["latin"],
-  variable: "--font-pixel",
-  weight: ["400", "700"],
-  display: "swap",
-  preload: false,
-  adjustFontFallback: false,
-  fallback: ["Pixel Fallback", "ui-monospace", "monospace"],
-});
-
-// The new design's two faces (new-design.css): Jersey 10 for anything big,
+// The site's two faces (new-design.css): Jersey 10 for anything big,
 // Chakra Petch for text. Every page opens with both, so they are preloaded.
 const game = Jersey_10({
   subsets: ["latin"],
@@ -175,7 +152,7 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={getLocaleDirection(locale)}
-      // Dark only. Shared styles still key off the theme name.
+      // Dark only.
       data-theme="arcade"
       className="dark"
       style={{ colorScheme: "dark" }}
@@ -212,7 +189,7 @@ export default async function RootLayout({
       </head>
 
       <body
-        className={`nd ${syne.variable} ${jetbrains.variable} ${pixel.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
+        className={`nd ${jetbrains.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
         style={locale === "hi" ? HINDI_FONTS : undefined}
       >
         <a href="#main-content" className="skip-link nd-btn">

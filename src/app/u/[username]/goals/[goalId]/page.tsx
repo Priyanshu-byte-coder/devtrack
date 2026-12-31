@@ -123,7 +123,11 @@ export default async function PublicGoalPage({
             </div>
             <div>
               <dt>Repeats</dt>
-              <dd className="capitalize">{sharedGoal.recurrence ?? "none"}</dd>
+              <dd className="capitalize">
+                {sharedGoal.recurrence && sharedGoal.recurrence !== "none"
+                  ? sharedGoal.recurrence
+                  : "No"}
+              </dd>
             </div>
           </dl>
           <div className="nd-row">
@@ -147,14 +151,14 @@ function GoalUnavailable({ username }: { username: string }) {
   return (
     <ProfileThemeWrapper>
       <ProfileNotice
-        title="Goal Not Available"
+        title="Goal not found"
         actions={
           <Link href={`/u/${encodeURIComponent(username)}`} className="nd-btn">
             Back to profile
           </Link>
         }
       >
-        <p>This goal is private, revoked, or does not exist.</p>
+        <p>It may be private now, or gone.</p>
       </ProfileNotice>
     </ProfileThemeWrapper>
   );

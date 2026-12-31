@@ -29,7 +29,6 @@ export default async function ContactPage() {
       </PageHero>
 
       <section className="nd-section ct-more">
-        <p>{t("intro")}</p>
         <div>
           <h2 className="nd-h3">{t("responseFocusTitle")}</h2>
           <p>{t("responseFocusDescription")}</p>

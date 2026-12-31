@@ -14,6 +14,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { serverMessage } from "@/i18n/server-message";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 interface WebhookConfig {
   id: string;
@@ -170,7 +171,9 @@ export default function WebhookManager() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(serverMessage(locale, data.error, t("createFailed")));
+        throw new ShownError(
+          serverMessage(locale, data.error, t("createFailed"))
+        );
       }
 
       setNewSecret(data.secretKey);
@@ -182,7 +185,7 @@ export default function WebhookManager() {
       setShowCreateForm(false);
       await loadWebhooks();
     } catch (err) {
-      setCreatingError(err instanceof Error ? err.message : t("createFailed"));
+      setCreatingError(shownMessage(err, t("createFailed")));
     } finally {
       setCreating(false);
     }
@@ -274,11 +277,11 @@ export default function WebhookManager() {
         success: data.success,
         message: data.success
           ? t("testSuccess")
-          : serverMessage(
-              locale,
-              data.error,
-              hq("webhookFailedStatus", { status: data.statusCode })
-            ),
+          : // Without a status the host never answered, and the error is the
+            // server's own "fetch failed".
+            typeof data.statusCode === "number"
+            ? hq("webhookFailedStatus", { status: data.statusCode })
+            : t("testFailed"),
       });
 
       void loadDetails(id);

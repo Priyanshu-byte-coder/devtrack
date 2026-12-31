@@ -234,6 +234,22 @@ describe("GoalHistory", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ["en", enMessages],
+    ["es", esMessages],
+  ])("asks to sign in again after a 401 (%s)", async (locale, messages) => {
+    fetchMock.mockImplementation(() => reply(401, { error: "Unauthorized" }));
+    renderWithIntl(<GoalHistory />, locale, messages);
+    fireEvent.click(
+      screen.getByRole("button", { name: messages.goals.history.toggle })
+    );
+
+    expect(
+      await screen.findByText(messages.goals.errors.unauthorized)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Unauthorized")).not.toBeInTheDocument();
+  });
+
   it("displays fallback error on network failure and non-JSON error responses", async () => {
     fetchMock.mockRejectedValueOnce(new Error("Network failure"));
 

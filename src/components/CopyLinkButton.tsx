@@ -13,7 +13,7 @@ interface CopyLinkButtonProps {
 
 export default function CopyLinkButton({
   url,
-  className = "inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shadow-sm hover:bg-[var(--control)] focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors",
+  className = "nd-line nd-chip",
 }: CopyLinkButtonProps) {
   const t = useTranslations("settings.share");
   const { copy, isCopied } = useCopyToClipboard();

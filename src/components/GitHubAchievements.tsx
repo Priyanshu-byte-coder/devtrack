@@ -28,7 +28,6 @@ export default function GitHubAchievements({
                 href={achievement.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                title={achievement.description}
               >
                 <Image
                   src={achievement.imageUrl}
@@ -37,7 +36,10 @@ export default function GitHubAchievements({
                   height={120}
                   loading="lazy"
                 />
-                <span>{achievement.title}</span>
+                <b>{achievement.title}</b>
+                {t.has(`about.${achievement.slug}`) && (
+                  <span>{t(`about.${achievement.slug}`)}</span>
+                )}
               </a>
             </li>
           ))}

@@ -498,6 +498,25 @@ describe("WeeklySummaryCard", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("asks to sign in again when the session has expired", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) =>
+      input.toString().includes("/api/ai/weekly-summary")
+        ? reply(401, { error: "Unauthorized" })
+        : reply(200, mockSummaryData)
+    );
+    renderWithIntl(<WeeklySummaryCard />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: en.activity.weeklySummary.generateAria,
+      })
+    );
+
+    expect(
+      await screen.findByText("You're signed out. Sign in and try again.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Unauthorized")).not.toBeInTheDocument();
+  });
+
   it("does not show the API's English error in another language", async () => {
     fetchMock.mockImplementation((input: RequestInfo | URL) =>
       input.toString().includes("/api/ai/weekly-summary")

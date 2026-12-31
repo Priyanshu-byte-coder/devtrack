@@ -285,7 +285,10 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
           setAi((prev) => ({
             ...prev,
             loading: false,
-            error: serverMessage(locale, body.error, t("generateFailed")),
+            error:
+              r.status === 401
+                ? t("unauthorized")
+                : serverMessage(locale, body.error, t("generateFailed")),
             errorIdentity: identity,
           }));
           return;

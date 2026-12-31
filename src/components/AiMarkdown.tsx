@@ -33,8 +33,7 @@ const ALLOWED_ELEMENTS = [
   "td",
 ];
 
-const headingClass =
-  "font-pixel text-xs uppercase tracking-[0.12em] text-[var(--foreground)]";
+const headingClass = "text-lg font-semibold text-[var(--foreground)]";
 
 // Model headings sit inside a card under the page's h1, so they are
 // demoted to h3/h4 to keep the document outline valid.

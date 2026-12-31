@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { serverMessage } from "@/i18n/server-message";
 import { Download } from "lucide-react";
 import Widget from "@/components/dashboard/Widget";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 export default function PrivacySettings() {
   const t = useTranslations("settings.privacy");
@@ -120,14 +121,16 @@ export default function PrivacySettings() {
 
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(serverMessage(locale, data.error, t("deleteFailed")));
+        throw new ShownError(
+          serverMessage(locale, data.error, t("deleteFailed"))
+        );
       }
 
       await signOut({ callbackUrl: "/" });
     } catch (err) {
       setMessage({
         kind: "error",
-        text: err instanceof Error ? err.message : t("deleteFailed"),
+        text: shownMessage(err, t("deleteFailed")),
       });
       setDeleting(false);
     }

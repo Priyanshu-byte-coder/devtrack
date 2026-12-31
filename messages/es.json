@@ -1,5 +1,6 @@
 {
   "common": {
+    "copyFailed": "No se pudo copiar. Inténtalo de nuevo.",
     "appName": "DevTrack",
     "save": "Guardar",
     "saving": "Guardando…",
@@ -298,8 +299,6 @@
       "longestStreak": "Racha más larga",
       "activeDaysWindow": "Días activos ({days}d)",
       "lastCommit": "Último día activo",
-      "currentStreakTooltip": "Días consecutivos de código actuales",
-      "longestStreakTooltip": "Tu racha más larga de siempre",
       "activeDaysTooltip": "Días en los que contribuiste en GitHub en los {window}",
       "lastCommitTooltip": "Tu día más reciente con una contribución",
       "dataWindowLabel": "Últimos {days} días",
@@ -412,7 +411,7 @@
     },
     "errorScreen": {
       "title": "Algo salió mal",
-      "description": "El panel encontró un error inesperado. Tus datos están seguros; esto es solo un problema de visualización.",
+      "description": "Tus datos están a salvo. Inténtalo de nuevo en un momento.",
       "tryAgain": "Intentar de nuevo",
       "tryAgainLabel": "Intentar cargar el panel de nuevo"
     },
@@ -456,12 +455,12 @@
   "auth": {
     "signInFailed": "Error al iniciar sesión",
     "githubError": "El inicio de sesión con GitHub falló. Normalmente esto se debe a credenciales OAuth incorrectas o a una URL de devolución que no coincide. Revisa la configuración de tu aplicación OAuth de GitHub e inténtalo de nuevo.",
-    "oauthCallbackError": "No se pudo completar la devolución OAuth. Intenta iniciar sesión de nuevo.",
+    "oauthCallbackError": "GitHub no terminó de iniciar tu sesión. Inténtalo de nuevo.",
     "oauthSigninError": "No se pudo iniciar el flujo de acceso con GitHub. Inténtalo de nuevo.",
-    "configurationError": "Hay un error de configuración del servidor. Contacta con el administrador del sitio.",
+    "configurationError": "El inicio de sesión no funciona en este momento. Inténtalo más tarde.",
     "accessDeniedError": "Acceso denegado. Puede que hayas cancelado la autorización de GitHub.",
     "verificationError": "El enlace de inicio de sesión caducó o ya se usó.",
-    "defaultError": "Ocurrió un error de autenticación inesperado. Inténtalo de nuevo.",
+    "defaultError": "Algo salió mal al iniciar tu sesión. Inténtalo de nuevo.",
     "welcome": "HOLA DE",
     "back": "NUEVO.",
     "tagline": "Sigue rachas, velocidad de PR y crecimiento de código.",
@@ -469,8 +468,8 @@
     "licenseLine": "Licencia MIT · Autoalojable · Gratis para siempre",
     "rateLimitError": "Demasiados intentos de inicio de sesión. Inténtalo de nuevo más tarde.",
     "rateLimitErrorWait": "Demasiados intentos de autenticación. Espera un minuto e inténtalo de nuevo.",
-    "csrfMismatchError": "El inicio de sesión falló por una discrepancia de seguridad. Si estás ejecutando en local, accede mediante localhost (o el NEXTAUTH_URL exacto) y no 127.0.0.1.",
-    "unexpectedSignInError": "Ocurrió un error inesperado al iniciar sesión.",
+    "csrfMismatchError": "Esta página de inicio de sesión ya no es válida. Recárgala e inténtalo de nuevo.",
+    "unexpectedSignInError": "Algo salió mal al iniciar tu sesión. Inténtalo de nuevo.",
     "gameOverSignInFailed": "Fin de la partida · error al iniciar sesión",
     "backToHome": "Volver al inicio",
     "creditsFreePlay": "Créditos: partida gratis",
@@ -766,6 +765,7 @@
       "label": "Cargando comparación de repositorios"
     },
     "error": {
+      "description": "Tus repositorios están bien. Inténtalo de nuevo en un momento.",
       "heading": "Algo salió mal",
       "tryAgain": "Intentar de nuevo"
     }
@@ -979,7 +979,16 @@
     "loading": "Cargando logros de GitHub",
     "loadFailed": "Los logros de GitHub no se pudieron cargar en este momento.",
     "empty": "Aún no hay logros públicos de GitHub disponibles.",
-    "badgeAlt": "Insignia del logro de GitHub {title}"
+    "badgeAlt": "Insignia del logro de GitHub {title}",
+    "about": {
+      "arctic-code-vault-contributor": "Tiene código en el Arctic Code Vault de GitHub de 2020",
+      "galaxy-brain": "Respondió en discusiones y sus respuestas fueron aceptadas",
+      "pair-extraordinaire": "Fue coautor de commits que se fusionaron",
+      "pull-shark": "Abrió pull requests que se fusionaron",
+      "quickdraw": "Cerró una issue o un pull request justo después de abrirlo",
+      "starstruck": "Creó un repositorio que ganó estrellas",
+      "yolo": "Fusionó un pull request sin revisión"
+    }
   },
   "badges": {
     "title": "Salón de la fama",
@@ -1119,7 +1128,8 @@
       "errorPrefix": "Error:",
       "rateLimitWithRetry": "Límite de velocidad alcanzado. Inténtalo de nuevo en {minutes} min.",
       "rateLimit": "Límite de velocidad alcanzado. Inténtalo de nuevo más tarde.",
-      "generateFailed": "Error al generar tu informe de personalidad"
+      "generateFailed": "Error al generar tu informe de personalidad",
+      "unauthorized": "Tu sesión se cerró. Inicia sesión e inténtalo de nuevo."
     },
     "fallback": {
       "archetypes": {
@@ -1383,10 +1393,10 @@
       "analyzeFailed": "No se pudo analizar el repositorio. Inténtalo de nuevo.",
       "chatFailed": "No se pudo obtener una respuesta. Inténtalo de nuevo.",
       "tutorUnavailable": "El tutor no está disponible en este momento.",
-      "unauthorized": "No autorizado",
-      "rateLimitExceeded": "Límite de velocidad excedido. Inténtalo más tarde.",
+      "unauthorized": "Tu sesión se cerró. Inicia sesión e inténtalo de nuevo.",
+      "rateLimitExceeded": "Has hecho muchas preguntas en poco tiempo. Inténtalo más tarde.",
       "githubRateLimited": "GitHub está limitando las solicitudes de tu cuenta. Inténtalo de nuevo en unos minutos.",
-      "repoUrlRequired": "Se requiere la URL del repositorio",
+      "repoUrlRequired": "Primero pega el enlace de un repositorio de GitHub.",
       "invalidGithubUrl": "URL de GitHub no válida",
       "repoNotPublic": "El tutor solo funciona con repositorios públicos, y tu cuenta de GitHub no ve ninguno en esa dirección.",
       "somethingWentWrong": "Algo salió mal"
@@ -1527,7 +1537,8 @@
       "vsLastWeek": "en comparación con la semana pasada",
       "streak": "Racha",
       "dayStreak": "Racha de {count} días",
-      "topRepo": "Repositorio principal"
+      "topRepo": "Repositorio principal",
+      "unauthorized": "Tu sesión se cerró. Inicia sesión e inténtalo de nuevo."
     },
     "consistencyScore": {
       "title": "Puntuación de constancia",
@@ -1911,10 +1922,10 @@
         "linked": "Cuenta vinculada correctamente",
         "already_linked": "Esta cuenta ya está vinculada",
         "cannot_link_primary_account": "No puedes vincular tu cuenta principal",
-        "invalid_state": "No se pudo vincular: estado no válido. Inténtalo de nuevo.",
+        "invalid_state": "La cuenta no se vinculó porque la solicitud caducó. Inténtalo de nuevo.",
         "oauth_cancelled": "Se canceló la vinculación de la cuenta",
         "rate_limited": "Se alcanzó el límite de solicitudes de GitHub. Inténtalo de nuevo en unos minutos.",
-        "token_exchange_failed": "Falló la autorización de GitHub. Inténtalo de nuevo.",
+        "token_exchange_failed": "GitHub no aprobó la vinculación. Inténtalo de nuevo.",
         "github_profile_failed": "No se pudo obtener el perfil de GitHub. Inténtalo de nuevo.",
         "user_not_found": "Usuario no encontrado. Vuelve a iniciar sesión.",
         "insert_failed": "No se pudo guardar la cuenta. Inténtalo de nuevo.",
@@ -2544,7 +2555,6 @@
     "pageDescription": "Envía comentarios, preguntas o solicitudes de soporte al equipo de DevTrack.",
     "eyebrow": "Contacta con DevTrack",
     "heading": "Contacta con DevTrack",
-    "intro": "Usa este formulario para enviar comentarios sobre el producto, reportar errores o compartir cualquier otra cosa con el equipo de DevTrack.",
     "responseFocusTitle": "Enfoque de respuesta",
     "responseFocusDescription": "Los mensajes se revisan pensando en producto y soporte, para que puedas mantener todo en un solo lugar.",
     "preferIssueTitle": "¿Prefieres un issue?",
@@ -2772,9 +2782,8 @@
     "deleteTitle": "Eliminar meta",
     "share": {
       "title": "Compartir esta meta",
-      "description": "Haz visible esta meta en una página pública compartida.",
-      "publicLabel": "Pública",
-      "publicAriaLabel": "Hacer pública \"{title}\"",
+      "publicLabel": "Página pública",
+      "publicAriaLabel": "Página pública de \"{title}\"",
       "copyLink": "Copiar enlace",
       "copied": "¡Copiado!"
     },
@@ -2815,8 +2824,8 @@
     },
     "errors": {
       "rateLimit": "Se alcanzó el límite de peticiones de GitHub. Inténtalo de nuevo más tarde.",
-      "unauthorized": "No autorizado. Inicia sesión de nuevo.",
-      "badGateway": "Error al sincronizar con GitHub: token vencido o falta el permiso repo.",
+      "unauthorized": "Tu sesión se cerró. Inicia sesión e inténtalo de nuevo.",
+      "badGateway": "GitHub no nos dejó leer tu actividad. Cierra sesión, vuelve a entrar e inténtalo de nuevo.",
       "syncFailed": "Error al sincronizar. Inténtalo de nuevo.",
       "syncNetwork": "Error de red. No se pudieron sincronizar las metas.",
       "loadFailed": "No se pudieron cargar las metas. Inténtalo de nuevo.",

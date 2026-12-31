@@ -21,6 +21,7 @@ import { useAccount } from "@/components/AccountContext";
 import { BlockBar, CHART_AXIS, CHART_GRID } from "@/components/dashboard/chart";
 import Facts from "@/components/dashboard/Facts";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 import "@/components/dashboard/repos/repos.css";
 
 type ChartWeek = DiffTrendWeek & { label: string };
@@ -106,7 +107,8 @@ function DiffTrendChartContent({
         : url;
       fetch(requestUrl)
         .then(async (r) => {
-          if (r.status === 429) throw new Error(t("diffTrend.rateLimited"));
+          if (r.status === 429)
+            throw new ShownError(t("diffTrend.rateLimited"));
           const data = (await r.json()) as Partial<DiffTrendResponse> & {
             computing?: boolean;
           };
@@ -118,10 +120,10 @@ function DiffTrendChartContent({
             throw new Error();
           setState({ status: "ready", data: data as DiffTrendResponse });
         })
-        .catch((e: Error) =>
+        .catch((e: unknown) =>
           setState({
             status: "error",
-            message: e.message || t("diffTrend.failedToLoad"),
+            message: shownMessage(e, t("diffTrend.failedToLoad")),
           })
         );
     },

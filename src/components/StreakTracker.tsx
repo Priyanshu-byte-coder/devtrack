@@ -210,13 +210,11 @@ export default function StreakTracker() {
         {
           label: t("streakTracker.currentStreak"),
           value: `${number.format(animatedCurrent)} ${t("streakTracker.daysUnit")}`,
-          hint: t("streakTracker.currentStreakTooltip"),
           color: data.current > 0 ? TONE : undefined,
         },
         {
           label: t("streakTracker.longestStreak"),
           value: `${number.format(animatedLongest)} ${t("streakTracker.daysUnit")}`,
-          hint: t("streakTracker.longestStreakTooltip"),
           color: "var(--c-gold)",
         },
         {
@@ -224,7 +222,7 @@ export default function StreakTracker() {
             days: formattedDataWindowDays,
           }),
           value: `${number.format(animatedActiveDays)} ${t("streakTracker.daysUnit")}`,
-          hint: t("streakTracker.activeDaysTooltip", {
+          note: t("streakTracker.activeDaysTooltip", {
             window: dataWindowLabel.toLowerCase(),
           }),
           color: "var(--c-green)",
@@ -237,7 +235,7 @@ export default function StreakTracker() {
                 day: "numeric",
               }).format(new Date(data.lastCommitDate))
             : "—",
-          hint: t("streakTracker.lastCommitTooltip"),
+          note: t("streakTracker.lastCommitTooltip"),
           color: "var(--c-cyan)",
         },
       ]

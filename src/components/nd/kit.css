@@ -177,6 +177,13 @@ html:not(.stage-on) .nd-stage {
   text-underline-offset: 6px;
 }
 
+/* A finger needs 44px. Inline, the padding moves nothing on the page. */
+@media (pointer: coarse) {
+  .nd-link {
+    padding-block: 10px;
+  }
+}
+
 .nd-link:hover {
   text-decoration-color: var(--accent);
 }
@@ -206,7 +213,7 @@ html:not(.stage-on) .nd-stage {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 7px 14px;
   font-size: 16px;
   font-weight: 600;
@@ -270,35 +277,4 @@ html:not(.stage-on) .nd-stage {
 
 .nd [data-tier="legend"] {
   --tier: #c582ff;
-}
-
-/* ── Shared components that still use the old pixel classes ── */
-.nd .px-btn-ghost {
-  --line: var(--c-cyan);
-  position: relative;
-  isolation: isolate;
-  background: var(--line);
-  color: var(--foreground);
-}
-
-.nd .px-btn-ghost::before {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  z-index: -1;
-  background: #0a0c14;
-  clip-path: var(--step);
-}
-
-.nd .px-btn-ghost:hover {
-  background: var(--line);
-  color: #05070f;
-}
-
-.nd .px-btn-ghost:hover::before {
-  opacity: 0;
-}
-
-.nd .px-grid-bg {
-  background-image: none;
 }

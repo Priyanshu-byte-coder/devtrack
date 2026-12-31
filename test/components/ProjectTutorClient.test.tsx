@@ -154,7 +154,11 @@ describe("ProjectTutorClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Network connection lost");
+    // Never the browser's own words.
+    expect(alert).toHaveTextContent(
+      "Failed to analyze repository. Please try again."
+    );
+    expect(alert).not.toHaveTextContent("Network connection lost");
     expect(screen.getByRole("button", { name: "Analyze" })).not.toBeDisabled();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
