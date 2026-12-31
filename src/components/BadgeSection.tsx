@@ -53,20 +53,20 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
   const rankBadgeUrl = baseUrl
     ? `${baseUrl}${rankBadgePreviewUrl}`
     : rankBadgePreviewUrl;
-  const rankMarkdown = linked(t("rankBadgeAlt"), rankBadgeUrl, "rank-badge");
+  const rankMarkdown = linked("DevTrack rank", rankBadgeUrl, "rank-badge");
 
   const streakMarkdown = linked(
-    t("streakBadgeAlt"),
+    "DevTrack Streak",
     streakBadgeUrl,
     "streak-badge"
   );
   const commitsMarkdown = linked(
-    t("commitsBadgeAlt"),
+    "DevTrack Commits",
     commitsBadgeUrl,
     "commits-badge"
   );
   const openSourceMarkdown = linked(
-    t("openSourceBadgeAlt"),
+    "DevTrack Open Source",
     openSourceBadgeUrl,
     "opensource-badge"
   );
@@ -74,7 +74,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
     ? `${baseUrl}/api/badge/hall-of-fame?user=${encodedUsername}`
     : `/api/badge/hall-of-fame?user=${encodedUsername}`;
   const hallOfFameMarkdown = linked(
-    t("hallOfFameBadgeAlt"),
+    "DevTrack Hall of Fame",
     hallOfFameUrl,
     "hall-of-fame"
   );
@@ -128,7 +128,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
         </Link>
 
         <div className="space-y-4">
-          {/* {t("rankBadgeTitle")}: the headline one */}
+          {/* Rank badge: the headline one */}
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium text-[var(--card-foreground)]">
@@ -174,7 +174,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
             <CopyableCodeBlock code={rankMarkdown} onCopySuccess={showToast} />
           </div>
 
-          {/* {t("streakBadgeTitle")} */}
+          {/* Streak Badge */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
               {t("streakBadgeTitle")}
@@ -194,7 +194,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
             />
           </div>
 
-          {/* {t("commitsBadgeTitle")} */}
+          {/* Commits Badge */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
               {t("commitsBadgeTitle")}
