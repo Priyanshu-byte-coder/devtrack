@@ -9,7 +9,7 @@ async function setTheme(page, theme) {
     window.localStorage.setItem("theme", themeName);
     document.documentElement.dataset.theme = themeName;
 
-    if (themeName === "arcade") {
+    if (themeName === "dark") {
       document.documentElement.classList.add("dark");
     } else {
       document.documentElement.classList.remove("dark");
@@ -17,7 +17,7 @@ async function setTheme(page, theme) {
   }, theme);
 
   await page.emulateMedia({
-    colorScheme: theme === "arcade" ? "dark" : "light",
+    colorScheme: theme === "dark" ? "dark" : "light",
   });
 }
 
@@ -55,8 +55,8 @@ const viewports = [
 ];
 
 const themes = [
-  { name: "dark", value: "arcade" },
-  { name: "light", value: "daylight" },
+  { name: "dark", value: "dark" },
+  { name: "light", value: "light" },
 ];
 
 for (const viewport of viewports) {
@@ -101,6 +101,7 @@ for (const viewport of viewports) {
             page
               .locator("article")
               .getByRole("link", { name: "Sign in with GitHub", exact: true })
+              .last()
           ).toBeVisible();
           await expect(
             page.getByRole("button", { name: "Copy README snippet" })
