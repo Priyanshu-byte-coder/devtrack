@@ -164,8 +164,8 @@ describe("ShareProfileSection for the owner", () => {
     const tab = (name: string) => screen.getByRole("tab", { name });
     expect(tab("README")).toHaveAttribute("aria-selected", "true");
     expect(
-      await screen.findByAltText("Your DevTrack rank badge")
-    ).toBeInTheDocument();
+      await screen.findAllByAltText("Your DevTrack rank badge")
+    ).toHaveLength(2);
     expect(
       await screen.findByRole("heading", { name: "Hall of Fame card" })
     ).toBeInTheDocument();
