@@ -84,7 +84,7 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
     expect(await res.json()).toMatchObject({ days: 30 });
   });
 
-  it("uses a valid author-date in the GitHub search URL for unbounded input", async () => {
+  it("passes a valid lower date bound to the commit collector for unbounded input", async () => {
     const res = await GET(makeRequest("Infinity"));
 
     expect(res.status).toBe(200);
