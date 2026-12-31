@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import { useAccount } from "@/components/AccountContext";
 import { useKeepInViewport } from "@/hooks/useKeepInViewport";
+import { formatDate } from "@/lib/date-utils";
 
 interface PRData {
   open: number;
@@ -47,22 +48,23 @@ class JsonExportRateLimitError extends Error {
   }
 }
 
-function formatDateLabel(dateInput: string): string {
-  const parsed = new Date(`${dateInput}T00:00:00`);
+function formatDateLabel(dateInput: string, locale: string): string {
+  const parsed = new Date(`${dateInput}T00:00:00Z`);
 
   if (Number.isNaN(parsed.getTime())) {
     return dateInput;
   }
 
-  return parsed.toLocaleDateString("en-US", {
+  return formatDate(parsed, locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
-function formatGeneratedTimestamp(date = new Date()): string {
-  return date.toLocaleString("en-US", {
+function formatGeneratedTimestamp(locale: string, date = new Date()): string {
+  return formatDate(date, locale, {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -156,7 +158,7 @@ function getGoalStatusSummary(goals: Goal[]): GoalStatusSummary {
   );
 }
 
-function getMonthlySummary(commitActivity: DayData[]): MonthlySummary[] {
+function getMonthlySummary(commitActivity: DayData[], locale: string): MonthlySummary[] {
   const months = new Map<
     string,
     {
@@ -190,21 +192,22 @@ function getMonthlySummary(commitActivity: DayData[]): MonthlySummary[] {
   return Array.from(months.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([monthKey, value]) => {
-      const monthDate = new Date(`${monthKey}-01T00:00:00`);
+      const monthDate = new Date(`${monthKey}-01T00:00:00Z`);
 
       return {
-        month: monthDate.toLocaleDateString("en-US", {
+        month: formatDate(monthDate, locale, {
           month: "short",
           year: "numeric",
+          timeZone: "UTC",
         }),
         totalCommits: value.totalCommits,
         activeDays: value.activeDays,
-        bestDay: value.bestDay ? formatDateLabel(value.bestDay.day) : "-",
+        bestDay: value.bestDay ? formatDateLabel(value.bestDay.day, locale) : "-",
       };
     });
 }
 
-function getExportInsights(goals: Goal[], commitActivity: DayData[]): string[] {
+function getExportInsights(goals: Goal[], commitActivity: DayData[], locale: string): string[] {
   const insights: string[] = [];
   const totalCommits = getTotalCommits(commitActivity);
   const activeDays = getActiveDays(commitActivity);
@@ -213,7 +216,7 @@ function getExportInsights(goals: Goal[], commitActivity: DayData[]): string[] {
 
   if (bestDay) {
     insights.push(
-      `Most productive day: ${formatDateLabel(bestDay.day)} with ${bestDay.commits} commits.`
+      `Most productive day: ${formatDateLabel(bestDay.day, locale)} with ${bestDay.commits} commits.`
     );
   }
 
@@ -290,6 +293,7 @@ function addFooter(doc: jsPDF, generatedAt: string) {
 
 export default function ExportButton() {
   const t = useTranslations("settings.export");
+  const locale = useLocale();
   const { data: session } = useSession();
   const { selectedAccount } = useAccount();
   const [isExportingCSV, setIsExportingCSV] = useState(false);
@@ -360,14 +364,14 @@ export default function ExportButton() {
     setIsExportingCSV(true);
     try {
       const { prData, goalsData, contribData } = await fetchData();
-      const generatedAt = formatGeneratedTimestamp();
+      const generatedAt = formatGeneratedTimestamp(locale);
       const totalCommits = getTotalCommits(contribData);
       const activeDays = getActiveDays(contribData);
       const bestDay = getBestCommitDay(contribData);
       const highestCommits = getHighestCommitsInOneDay(contribData);
       const averageGoalProgress = getAverageGoalProgress(goalsData);
-      const monthlySummary = getMonthlySummary(contribData);
-      const insights = getExportInsights(goalsData, contribData);
+      const monthlySummary = getMonthlySummary(contribData, locale);
+      const insights = getExportInsights(goalsData, contribData, locale);
       const goalStatusSummary = getGoalStatusSummary(goalsData);
 
       let csv = "Report Summary\n";
@@ -379,7 +383,7 @@ export default function ExportButton() {
       csv += appendCsvRow(["Active coding days", activeDays]);
       csv += appendCsvRow([
         "Best commit day",
-        bestDay ? formatDateLabel(bestDay.day) : "-",
+        bestDay ? formatDateLabel(bestDay.day, locale) : "-",
       ]);
       csv += appendCsvRow(["Highest commits in one day", highestCommits]);
       csv += appendCsvRow(["Total goals", goalsData.length]);
@@ -434,7 +438,7 @@ export default function ExportButton() {
         csv += "\nCommit Activity\n";
         csv += appendCsvRow(["Date", "Commits"]);
         contribData.forEach((day) => {
-          csv += appendCsvRow([formatDateLabel(day.day), day.commits]);
+          csv += appendCsvRow([formatDateLabel(day.day, locale), day.commits]);
         });
       }
 
@@ -490,14 +494,14 @@ export default function ExportButton() {
         import("jspdf-autotable"),
       ]);
       const doc = new JsPDF();
-      const generatedAt = formatGeneratedTimestamp();
+      const generatedAt = formatGeneratedTimestamp(locale);
       const totalCommits = getTotalCommits(contribData);
       const activeDays = getActiveDays(contribData);
       const bestDay = getBestCommitDay(contribData);
       const highestCommits = getHighestCommitsInOneDay(contribData);
       const averageGoalProgress = getAverageGoalProgress(goalsData);
-      const monthlySummary = getMonthlySummary(contribData);
-      const insights = getExportInsights(goalsData, contribData);
+      const monthlySummary = getMonthlySummary(contribData, locale);
+      const insights = getExportInsights(goalsData, contribData, locale);
       const pageWidth = doc.internal.pageSize.getWidth();
       const marginX = 14;
       const contentWidth = pageWidth - marginX * 2;
@@ -627,7 +631,7 @@ export default function ExportButton() {
         marginX + (cardWidth + cardGap) * 2,
         summaryTop,
         "Best commit day",
-        bestDay ? formatDateLabel(bestDay.day) : "-",
+        bestDay ? formatDateLabel(bestDay.day, locale) : "-",
         [16, 185, 129]
       );
       drawSummaryCard(
@@ -724,7 +728,7 @@ export default function ExportButton() {
           startY: currentY + 4,
           head: [["Date", "Commits"]],
           body: contribData.map((day) => [
-            formatDateLabel(day.day),
+            formatDateLabel(day.day, locale),
             day.commits,
           ]),
           margin: { left: marginX, right: marginX, bottom: 20 },
@@ -798,7 +802,7 @@ export default function ExportButton() {
 
       const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
 
-      const generatedAt = formatGeneratedTimestamp();
+      const generatedAt = formatGeneratedTimestamp(locale);
 
       const jsonData = {
         generatedAt,
@@ -812,9 +816,9 @@ export default function ExportButton() {
           averageGoalProgress: getAverageGoalProgress(goalsData),
         },
         prMetrics: prData,
-        insights: getExportInsights(goalsData, contribData),
+        insights: getExportInsights(goalsData, contribData, locale),
         goals: goalsData,
-        monthlySummary: getMonthlySummary(contribData),
+        monthlySummary: getMonthlySummary(contribData, locale),
         commitActivity: contribData,
         goalStatusOverview: getGoalStatusSummary(goalsData),
         // Include full database dump if Supabase is connected

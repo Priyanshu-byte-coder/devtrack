@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "@/components/Link";
+import { formatDate as formatAppDate } from "@/lib/date-utils";
 import type { ScoreHistoryPoint } from "@/lib/gamification/queries";
 import type { BadgeBoardPeriod } from "@/lib/gamification/queries";
 import {
@@ -19,23 +20,29 @@ const PERIODS: { value: BadgeBoardPeriod; label: string }[] = [
   { value: "all", label: "All time" },
 ];
 
-function formatDate(date: string, options: Intl.DateTimeFormatOptions = {}) {
-  return new Intl.DateTimeFormat("en", {
+function formatDate(
+  date: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions = {}
+) {
+  return formatAppDate(`${date}T00:00:00Z`, locale, {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
     ...options,
-  }).format(new Date(`${date}T00:00:00Z`));
+  });
 }
 
 export default function ScoreHistoryCard({
   login,
   period,
   points,
+  locale,
 }: {
   login: string;
   period: BadgeBoardPeriod;
   points: ScoreHistoryPoint[];
+  locale: string;
 }) {
   const hasHistory = points.length >= 2;
   const chartId = `score-history-${login.toLowerCase()}`;
@@ -119,7 +126,7 @@ export default function ScoreHistoryCard({
                 />
                 <XAxis
                   dataKey="capturedOn"
-                  tickFormatter={(value: string) => formatDate(value)}
+                  tickFormatter={(value: string) => formatDate(value, locale)}
                   tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
                   axisLine={false}
                   tickLine={false}
@@ -147,7 +154,7 @@ export default function ScoreHistoryCard({
                 />
                 <Tooltip
                   labelFormatter={(label) =>
-                    formatDate(String(label), {
+                    formatDate(String(label), locale, {
                       year: "numeric",
                     })
                   }
@@ -203,7 +210,7 @@ export default function ScoreHistoryCard({
               <tbody>
                 {points.map((point) => (
                   <tr key={point.capturedOn}>
-                    <td>{formatDate(point.capturedOn, { year: "numeric" })}</td>
+                    <td>{formatDate(point.capturedOn, locale, { year: "numeric" })}</td>
                     <td>{point.score}</td>
                     <td>{point.rank}</td>
                     <td>{point.tier}</td>

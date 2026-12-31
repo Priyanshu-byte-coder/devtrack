@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("next-intl/server", () => ({
+  getLocale: vi.fn(async () => "en"),
+}));
 vi.mock("@/lib/server-session", () => ({
   getServerSession: vi.fn(async () => null),
 }));
@@ -43,7 +46,7 @@ vi.mock("@/lib/gamification/hall-of-fame", () => ({
   getHallOfFameForLogin: vi.fn(async () => null),
 }));
 
-import PublicProfilePage from "@/app/u/[username]/(profile)/page";
+import PublicProfilePage from "@/app/u/[username]/page";
 
 const DB_ERROR = { code: "57014", message: "statement timeout" };
 

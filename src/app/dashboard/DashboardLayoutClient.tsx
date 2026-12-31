@@ -1,12 +1,13 @@
 "use client";
 
 import { useSession, signOut } from "next-auth/react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ReactNode } from "react";
 import AppShell from "@/components/shell/AppShell";
+import { formatDate } from "@/lib/date-utils";
 
 /**
  * Only a successful, empty session response proves the user is signed out.
@@ -30,6 +31,7 @@ function TokenRevokedBanner({
   onReauthenticate: () => void;
 }) {
   const t = useTranslations("dashboard.layoutBanners");
+  const locale = useLocale();
 
   return (
     <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-4 bg-destructive px-6 py-3 text-destructive-foreground shadow-lg">
@@ -77,7 +79,7 @@ export default function DashboardLayoutClient({ children }: { children: ReactNod
 
           if (data?.error === "GITHUB_RATE_LIMITED") {
             const resetAt = data.rateLimit?.resetAt
-              ? new Date(data.rateLimit.resetAt).toLocaleString(undefined, {
+              ? formatDate(data.rateLimit.resetAt, locale, {
                   day: "numeric",
                   month: "short",
                   hour: "numeric",
@@ -117,7 +119,7 @@ export default function DashboardLayoutClient({ children }: { children: ReactNod
     return () => {
       window.fetch = originalFetch;
     };
-  }, [router, t]);
+  }, [locale, router, t]);
 
   const handleReauthenticate = async () => {
     setShowTokenBanner(false);

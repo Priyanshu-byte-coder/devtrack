@@ -4,9 +4,10 @@ import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import PlayerCard, { type HudStat } from "@/components/profile/PlayerCard";
 import ShareProfileSection from "@/components/ShareProfileSection";
 import { levelFromXp } from "@/lib/gamification/scoring";
+import { formatDate } from "@/lib/date-utils";
 import type {
   GuestProfile,
-  GuestScoreEstimate,
+  GuestRankEstimate,
 } from "@/lib/guest-profile-model";
 
 const CARD = "px-frame bg-[var(--card)] p-5 sm:p-6";
@@ -15,29 +16,30 @@ const fmt = new Intl.NumberFormat("en-US");
 
 interface GuestProfileViewProps {
   profile: GuestProfile;
-  /** Score, tier and XP. No rank: that unlocks when they sign up. */
-  estimate: GuestScoreEstimate | null;
+  estimate: GuestRankEstimate | null;
   profileUrl: string;
   /** Signed-in viewer's login, if any. */
   viewerLogin: string | null;
+  locale: string;
 }
 
 /**
  * Profile for a GitHub user who hasn't joined DevTrack: their public GitHub
- * activity and an invitation to claim the page. Their rank stays locked until
- * they sign up.
+ * activity, where they would rank, and an invitation to claim the page.
  */
 export default function GuestProfileView({
   profile,
   estimate,
   profileUrl,
   viewerLogin,
+  locale,
 }: GuestProfileViewProps) {
   const githubUrl = `https://github.com/${profile.login}`;
-  const githubSince = new Date(profile.githubSince).toLocaleDateString(
-    "en-US",
-    { month: "long", year: "numeric", timeZone: "UTC" }
-  );
+  const githubSince = formatDate(profile.githubSince, locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const claimHref = `/claim?login=${encodeURIComponent(profile.login.toLowerCase())}`;
   const compareHref = viewerLogin
     ? `/compare/${encodeURIComponent(viewerLogin)}-vs-${encodeURIComponent(profile.login)}`
@@ -59,7 +61,9 @@ export default function GuestProfileView({
   ];
 
   const hud: HudStat[] = [
-    { label: "Rank", value: "Locked" },
+    estimate
+      ? { label: "Est. rank", value: estimate.rank, prefix: "~#" }
+      : { label: "Est. rank", value: "—" },
     { label: "Streak", value: profile.streak.current, suffix: "D" },
     {
       label: "Level",
@@ -134,7 +138,7 @@ export default function GuestProfileView({
         or by GitHub, and DevTrack never asks for a GitHub password.
       </p>
 
-      {/* Claim: the locked rank is the hook */}
+      {/* Claim: the estimate is the hook */}
       <section
         aria-labelledby="claim-heading"
         className="px-frame px-frame-accent mb-8 bg-[var(--card)] p-5 sm:p-6"
@@ -148,17 +152,20 @@ export default function GuestProfileView({
               id="claim-heading"
               className="mt-2 font-pixel text-2xl uppercase leading-tight text-[var(--card-foreground)] sm:text-3xl"
             >
-              Rank locked{" "}
-              <span className="text-[var(--muted-foreground)]">
-                {estimate
-                  ? `among ${fmt.format(estimate.total)} players`
-                  : "until sign-up"}
-              </span>
+              {estimate ? (
+                <>
+                  Would rank #{estimate.rank}{" "}
+                  <span className="text-[var(--muted-foreground)]">
+                    of {fmt.format(estimate.total)} globally
+                  </span>
+                </>
+              ) : (
+                "Climb the DevTrack leaderboard"
+              )}
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--muted-foreground)]">
               If you are @{profile.login}, sign in with GitHub as @
-              {profile.login} to see your rank and claim the page: join the
-              leaderboard, keep your
+              {profile.login} to claim it: join the leaderboard, keep your
               {estimate ? ` ${fmt.format(estimate.xp)} XP` : " XP"} and tier,
               count private contributions, and get README badges. Only the owner
               of the GitHub account can claim it.
@@ -166,7 +173,7 @@ export default function GuestProfileView({
           </div>
           <div className="-m-1 flex shrink-0 flex-wrap gap-2 md:flex-col">
             <Link href={claimHref} rel="nofollow" className="px-btn">
-              Is this you? Sign in to see your rank
+              Is this you? Sign in to claim
             </Link>
             <Link href="/leaderboard" className="px-btn px-btn-ghost">
               See the leaderboard

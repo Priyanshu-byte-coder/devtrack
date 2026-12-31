@@ -2,6 +2,8 @@ import Link from "@/components/Link";
 import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getGoalProgressPercent } from "@/lib/goals/share";
+import { formatDate } from "@/lib/date-utils";
+import { getLocale } from "next-intl/server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,16 +19,6 @@ interface PublicGoal {
   is_public: boolean;
   created_at?: string | null;
   updated_at?: string | null;
-}
-
-function formatDate(date: string | null) {
-  if (!date) return "No deadline";
-
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(date));
 }
 
 export async function generateMetadata({
@@ -48,6 +40,7 @@ export default async function PublicGoalPage({
   params: Promise<{ username: string; goalId: string }>;
 }) {
   const { username, goalId } = await params;
+  const locale = await getLocale();
 
   const { data: user, error: userError } = await supabaseAdmin
     .from("users")
@@ -121,7 +114,9 @@ export default async function PublicGoalPage({
             <div>
               <p className="text-[var(--muted-foreground)]">Deadline</p>
               <p className="font-medium text-[var(--card-foreground)]">
-                {formatDate(sharedGoal.deadline)}
+                {sharedGoal.deadline
+                  ? formatDate(sharedGoal.deadline, locale, { timeZone: "UTC" })
+                  : "No deadline"}
               </p>
             </div>
 
