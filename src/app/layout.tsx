@@ -37,6 +37,9 @@ const jetbrains = JetBrains_Mono({
   weight: ["400", "500", "600", "700"],
   display: "optional",
   preload: false,
+  // Next's own fallback is a resized Arial: code would lose its columns.
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "Menlo", "Consolas", "monospace"],
 });
 
 // The site's two faces (new-design.css): Jersey 10 for anything big,

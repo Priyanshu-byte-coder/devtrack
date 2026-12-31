@@ -25,6 +25,9 @@ name: Scheduled jobs
 #   ran past 60 seconds in one call, so 3-4 calls a period when most players'
 #   stats are due, about 12 for all three; 15 calls (about 6 minutes) leaves
 #   room, and a build left unfinished carries on at the next run.
+# - gamification: rebuilds every board and then saves the day's ranks. With 15
+#   calls it stopped before saving on 26, 28, 30 and 31 December 2026 and
+#   still showed as a success, so it gets 45 and fails if that isn't enough.
 #
 # Every schedule avoids the first minutes of the hour. GitHub queues
 # scheduled runs and drops many of them when load is high, which is worst at
@@ -85,7 +88,8 @@ jobs:
             emails: false
           - path: /api/cron/gamification
             schedules: "37 0 * * *"
-            max_calls: 15
+            max_calls: 45
+            must_finish: true
             emails: false
           - path: /api/cron/leaderboard-refresh
             schedules: "37 6,12,18 * * *|13 9 * * *|13 20 * * *"
@@ -118,6 +122,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           JOB_PATH: ${{ matrix.path }}
           MAX_CALLS: ${{ matrix.max_calls }}
+          MUST_FINISH: ${{ matrix.must_finish }}
         run: |
           if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
             echo "::notice::APP_URL or CRON_SECRET is not configured; skipping."
@@ -153,6 +158,10 @@ jobs:
               exit 1
             fi
             if [ "$(jq -r '.hasMore // false' response.json 2>/dev/null)" != "true" ]; then
-              break
+              exit 0
             fi
           done
+          if [ "$MUST_FINISH" = "true" ]; then
+            echo "::error::$JOB_PATH still had work left after $MAX_CALLS calls"
+            exit 1
+          fi

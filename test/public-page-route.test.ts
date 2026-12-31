@@ -209,6 +209,25 @@ describe("public page cache route", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("never caches a page whose content failed after the 200 was sent", async () => {
+    for (const digest of ["1700905415", "3617480780@E394"]) {
+      vi.mocked(fetch).mockResolvedValue(
+        new Response(`<html><template data-dgst="${digest}"></template></html>`)
+      );
+      const res = await call("/u/octocat");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("netlify-cdn-cache-control")).toBe("no-store");
+    }
+    // Not an error: a part that only renders in the browser.
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(
+        '<html><template data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"></template></html>'
+      )
+    );
+    const fine = await call("/u/octocat");
+    expect(fine.headers.get("cache-control")).toContain("s-maxage");
+  });
+
   it("answers 502 when the render drops the connection mid-body", async () => {
     const broken = new Response("<html>");
     vi.spyOn(broken, "text").mockRejectedValue(new TypeError("terminated"));

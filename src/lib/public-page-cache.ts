@@ -162,7 +162,14 @@ export function isPublicCacheable(req: PublicCacheRequest): boolean {
   // Already marked: a direct request for the cached variant, served as-is.
   if (req.searchParams.has(PUBLIC_CACHE_PARAM)) return false;
   // Client navigations fetch RSC payloads keyed on router state; leave them.
-  if (req.headers.has("rsc") || req.headers.has("next-router-prefetch"))
+  // Next takes its own headers off before the proxy runs, so what gives them
+  // away is that a script asks, not the address bar. Answered with the cached
+  // HTML, every click on a link reloaded the whole page.
+  if (
+    req.headers.has("rsc") ||
+    req.headers.has("next-router-prefetch") ||
+    req.headers.get("sec-fetch-dest") === "empty"
+  )
     return false;
   if (req.headers.has("authorization")) return false;
   if (req.cookieNames.some((name) => SESSION_COOKIE.test(name))) return false;

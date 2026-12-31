@@ -78,6 +78,15 @@ describe("isPublicCacheable", () => {
     );
   });
 
+  it("leaves the router's own requests to the page", () => {
+    const from = (dest: string) =>
+      isPublicCacheable(
+        req({ headers: new Headers({ "sec-fetch-dest": dest }) })
+      );
+    expect(from("empty")).toBe(false);
+    expect(from("document")).toBe(true);
+  });
+
   it("leaves other languages to render per request", () => {
     expect(isPublicCacheable(req({ localeCookie: "es" }))).toBe(false);
     expect(

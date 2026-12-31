@@ -97,6 +97,12 @@ function setupSupabase({
               error: userError,
             }),
           }),
+          // Not on the leaderboard: the badge counts public days.
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({ limit: async () => ({ data: [], error: null }) }),
+            }),
+          }),
         }),
       };
     }

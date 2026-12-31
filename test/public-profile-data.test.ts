@@ -307,11 +307,13 @@ describe("public-profile-data", () => {
     it.each(["Mars/Olympus", ""])(
       "falls back to UTC when member timezone is %j",
       async (timezone) => {
-        vi.mocked(supabaseAdmin.from).mockReturnValue({
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-          }),
-        } as never);
+        // No freezes, and not on the leaderboard.
+        const none = Object.assign(Promise.resolve({ data: [], error: null }), {
+          select: () => none,
+          eq: () => none,
+          limit: () => none,
+        }) as unknown as Record<string, () => unknown>;
+        vi.mocked(supabaseAdmin.from).mockReturnValue(none as never);
 
         const today = new Date().toISOString().slice(0, 10);
         const yesterday = new Date(Date.now() - 86400000)

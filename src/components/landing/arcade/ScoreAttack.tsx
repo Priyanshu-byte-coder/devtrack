@@ -1,6 +1,14 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import Link from "@/components/Link";
 import { parseGitHubLookup } from "@/lib/parse-github-lookup";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
@@ -38,6 +46,18 @@ export default function HeroStage({
   const hintId = useId();
 
   const request = useRef(0);
+  const field = useRef<HTMLInputElement>(null);
+  const card = useRef<HTMLElement>(null);
+
+  // The form and the card replace each other: focus goes along, or it would
+  // be back at the top of the page.
+  const showsCard = state.kind === "result";
+  const showedCard = useRef(false);
+  useEffect(() => {
+    if (showsCard === showedCard.current) return;
+    showedCard.current = showsCard;
+    (showsCard ? card : field).current?.focus({ preventScroll: true });
+  }, [showsCard]);
 
   async function play(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,6 +84,7 @@ export default function HeroStage({
       <>
         <div className="sr-only">{heading}</div>
         <ResultCard
+          cardRef={card}
           preview={state.preview}
           onReset={() => setState({ kind: "idle" })}
         />
@@ -80,6 +101,7 @@ export default function HeroStage({
         </label>
         <div className="nd-field">
           <input
+            ref={field}
             id={inputId}
             name="login"
             value={value}
@@ -117,9 +139,11 @@ export default function HeroStage({
 }
 
 function ResultCard({
+  cardRef,
   preview,
   onReset,
 }: {
+  cardRef: RefObject<HTMLElement>;
   preview: ScorePreview;
   onReset: () => void;
 }) {
@@ -147,7 +171,12 @@ function ResultCard({
   ];
 
   return (
-    <section aria-label={`@${preview.login}'s score`} className="lp-result">
+    <section
+      ref={cardRef}
+      tabIndex={-1}
+      aria-label={`@${preview.login}'s score`}
+      className="lp-result outline-none"
+    >
       <div className="lp-result__who">
         {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
         <img

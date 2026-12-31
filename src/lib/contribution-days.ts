@@ -148,8 +148,9 @@ async function loadContributionDays(
 }
 
 /**
- * Active days as anyone can see them, with the server token: what the badge,
- * public profile, digest and Discord count. One cache entry per login.
+ * Active days as anyone can see them, with the server token: what a public
+ * streak counts for people who aren't on the leaderboard (lib/public-streak).
+ * One cache entry per login.
  */
 export function fetchPublicContributionDays(
   login: string,
@@ -164,8 +165,8 @@ export function fetchPublicContributionDays(
 }
 
 /**
- * Active days with the member's own token, for their dashboard. GitHub's
- * calendar then also counts the private contributions that token can see.
+ * Active days with the member's own token, for their dashboard and, once they
+ * join the leaderboard, for their public streak too. GitHub's calendar then also counts the private contributions that token can see.
  */
 export function fetchContributionDays(
   login: string,

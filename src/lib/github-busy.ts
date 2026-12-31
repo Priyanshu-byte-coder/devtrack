@@ -9,6 +9,8 @@ import { GuestProfileUnavailableError } from "@/lib/guest-profile";
 export function isGitHubBusyError(error: unknown): boolean {
   return (
     error instanceof GitHubRateLimitError ||
-    error instanceof GuestProfileUnavailableError
+    error instanceof GuestProfileUnavailableError ||
+    // GitHub took too long (lib/github-request).
+    (error instanceof Error && error.name === "TimeoutError")
   );
 }

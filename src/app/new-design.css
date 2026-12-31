@@ -176,6 +176,12 @@ html[data-theme="light"] .nd-btn:disabled:not(.nd-btn-cyan) {
   background: #9beeff;
 }
 
+/* The ring's own colour is cyan too. */
+.nd .nd-btn-cyan:focus-visible {
+  background: var(--foreground);
+  color: var(--background);
+}
+
 .nd .nd-btn-cyan:disabled {
   background: #0d5566;
   color: #9beeff;
@@ -382,6 +388,18 @@ html.stage-on .nd-score {
 @media (max-width: 400px), (min-width: 768px) and (max-width: 900px) {
   .nd-score [data-name] {
     display: none;
+  }
+}
+
+/* Logo, score, links and buttons all fit on an upright tablet. */
+@media (min-width: 768px) and (max-width: 900px) {
+  .nd .nd-nav-row {
+    gap: 14px;
+    padding-inline: 20px;
+  }
+
+  .nd .nd-nav-row nav a {
+    padding-inline: 7px;
   }
 }
 
