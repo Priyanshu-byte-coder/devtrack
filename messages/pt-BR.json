@@ -255,6 +255,8 @@
       "monthSeason": "Temporada de {month}",
       "notOnLeaderboardTitle": "Você ainda não está na classificação",
       "notOnLeaderboardDescription": "Torne seu perfil público e entre na classificação para conquistar um nível, ganhar XP e ver sua posição global.",
+      "joiningLeaderboardTitle": "Você está entrando na classificação",
+      "joiningLeaderboardDescription": "Estamos adicionando suas estatísticas. Sua posição, nível e pontuação aparecerão aqui em breve.",
       "joinLeaderboard": "Entrar na classificação",
       "seeWhosOnIt": "Ver participantes",
       "addToReadme": "Adicionar ao seu README →",
@@ -1212,6 +1214,24 @@
     }
   },
   "projectTutor": {
+    "fallbackQuestions": {
+      "project": "este projeto",
+      "pair": "{tech} e {second}",
+      "purpose": "O que {name} faz e que problema resolve?",
+      "technology": "Para que serve {tech} em {name}?",
+      "entry": "Pela estrutura de arquivos, qual é o ponto de entrada principal de {name}?",
+      "setup": "Com base no README, como você faria {name} rodar em uma máquina nova?",
+      "file": "Como o arquivo {topFile} está organizado em {name} e qual é sua função?",
+      "structure": "Como o código de {name} está organizado segundo a estrutura de arquivos?",
+      "stack": "Como o uso de {stack} se integra a {name}?",
+      "dependencies": "Quais partes de {name} dependem umas das outras e por quê?",
+      "design": "Qual é a decisão de projeto mais importante em {name} e quais foram as vantagens e desvantagens?",
+      "scaleTech": "Como você escalaria o uso de {tech} em {name} se a demanda aumentasse dez vezes?",
+      "scale": "Como você escalaria {name} se a demanda aumentasse dez vezes?",
+      "secure": "Como você garantiria o uso seguro de {tech} em {name}?",
+      "failures": "Quais são as principais falhas possíveis em {name} e como você lidaria com elas?",
+      "maintain": "O que você mudaria em {name} para facilitar a manutenção?"
+    },
     "title": "Tutor de projetos",
     "description": "Cole um repositório do GitHub para obter uma visão geral, possíveis perguntas de entrevista e um tutor para tirar dúvidas.",
     "repoUrlLabel": "URL do repositório do GitHub",
@@ -1254,6 +1274,7 @@
       "analyzeFailed": "Falha ao analisar o repositório. Tente novamente.",
       "chatFailed": "Falha ao obter uma resposta. Tente novamente.",
       "tutorUnavailable": "O tutor está indisponível no momento.",
+      "tutorTimedOut": "O serviço de IA demorou muito para responder. Tente novamente.",
       "unauthorized": "Não autorizado",
       "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
       "githubRateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",
@@ -2212,6 +2233,8 @@
     }
   },
   "aiMentorWidget": {
+    "retry": "Tentar novamente",
+    "retryIn": "Tentar novamente em {seconds}s",
     "title": "Mentor de IA",
     "loading": "Carregando informações do mentor de IA",
     "unavailable": "As informações da IA não estão disponíveis agora. Tente novamente mais tarde.",

@@ -100,15 +100,20 @@ const reply = (content: string, finish_reason = "stop") =>
   Response.json({ choices: [{ finish_reason, message: { content } }] });
 
 /** The three ways Groq can fail to answer. */
-const OUTAGES: Array<[string, () => Promise<Response>]> = [
-  ["answers with an error", async () => new Response("down", { status: 503 })],
+const OUTAGES: Array<[string, () => Promise<Response>, boolean]> = [
+  [
+    "answers with an error",
+    async () => new Response("down", { status: 503 }),
+    false,
+  ],
   [
     "times out",
     async () => {
       throw new DOMException("timed out", "TimeoutError");
     },
+    true,
   ],
-  ["returns an empty reply", async () => reply("   ")],
+  ["returns an empty reply", async () => reply("   "), false],
 ];
 
 let n = 0;
@@ -199,7 +204,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.each(OUTAGES)("when Groq %s", (_label, outage) => {
+describe.each(OUTAGES)("when Groq %s", (_label, outage, isTimeout) => {
   beforeEach(() => {
     mocks.groq.mockImplementation(outage);
   });
@@ -214,7 +219,7 @@ describe.each(OUTAGES)("when Groq %s", (_label, outage) => {
   it.each(["analyze", "chat"] as const)(
     "a Project Tutor %s request costs no AI quota",
     async (action) => {
-      expect((await tutor(action)).status).toBe(503);
+      expect((await tutor(action)).status).toBe(isTimeout ? 504 : 503);
       expect(await unitsLeft()).toBe(USER_LIMIT);
     }
   );
@@ -304,6 +309,22 @@ describe("identical requests that share one Groq call", () => {
     expect([a.status, b.status]).toEqual([200, 200]);
     expect(mocks.groq).toHaveBeenCalledTimes(1);
     expect(await unitsLeft()).toBe(USER_LIMIT - 1);
+  });
+
+  it("refunds once when the shared Groq call fails", async () => {
+    mocks.groq.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return new Response("down", { status: 503 });
+    });
+
+    const [first, second] = await Promise.all([
+      tutor("analyze"),
+      tutor("analyze"),
+    ]);
+
+    expect([first.status, second.status]).toEqual([503, 503]);
+    expect(mocks.groq).toHaveBeenCalledTimes(1);
+    expect(await unitsLeft()).toBe(USER_LIMIT);
   });
 });
 

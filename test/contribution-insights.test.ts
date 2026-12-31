@@ -7,7 +7,7 @@ import {
   calculateMonthlyTrend,
   calculateBestContributionMonth,
   getContributionInsights,
-  type ContributionDay
+  type ContributionDay,
 } from "@/lib/contribution-insights";
 
 describe("Contribution Heatmap Insights Calculations", () => {
@@ -30,7 +30,7 @@ describe("Contribution Heatmap Insights Calculations", () => {
       // 2026-06-08 is a Monday
       const days: ContributionDay[] = [
         { date: new Date("2026-06-01"), dateKey: "2026-06-01", count: 10 }, // Mon
-        { date: new Date("2026-06-02"), dateKey: "2026-06-02", count: 5 },  // Tue
+        { date: new Date("2026-06-02"), dateKey: "2026-06-02", count: 5 }, // Tue
         { date: new Date("2026-06-08"), dateKey: "2026-06-08", count: 12 }, // Mon (Avg Mon = 11)
         { date: new Date("2026-06-09"), dateKey: "2026-06-09", count: 15 }, // Tue (Avg Tue = 10)
       ];
@@ -55,6 +55,17 @@ describe("Contribution Heatmap Insights Calculations", () => {
   });
 
   describe("calculateLongestStreak", () => {
+    it("breaks at missing calendar days even without zero-count rows", () => {
+      const days = ["2024-01-01", "2024-01-02", "2024-01-04"].map(
+        (dateKey) => ({
+          date: new Date(dateKey),
+          dateKey,
+          count: 1,
+        })
+      );
+      expect(calculateLongestStreak(days)).toBe(2);
+    });
+
     it("returns 0 for empty dataset", () => {
       expect(calculateLongestStreak([])).toBe(0);
     });
@@ -101,6 +112,39 @@ describe("Contribution Heatmap Insights Calculations", () => {
     it("returns Stable if there is only one month in the dataset", () => {
       const days: ContributionDay[] = [
         { date: new Date("2026-06-01"), dateKey: "2026-06-01", count: 5 },
+      ];
+      expect(calculateMonthlyTrend(days)).toBe("Stable");
+    });
+
+    it.each([
+      [10, 11, "Stable"],
+      [30, 27, "Stable"],
+      [1000, 1101, "Increasing"],
+      [1000, 1099, "Stable"],
+      [1000, 901, "Stable"],
+      [1000, 899, "Decreasing"],
+      [0, 0, "Stable"],
+      [0, 1, "Increasing"],
+      [1, 0, "Decreasing"],
+    ] as const)(
+      "classifies July %i to August %i as %s",
+      (july, august, expected) => {
+        const days = [july, august].flatMap((total, index) =>
+          Array.from({ length: 31 }, (_, day) => {
+            const date = new Date(2026, 6 + index, day + 1);
+            const dateKey = `2026-0${7 + index}-${String(day + 1).padStart(2, "0")}`;
+            return { date, dateKey, count: day === 0 ? total : 0 };
+          })
+        );
+        expect(calculateMonthlyTrend(days)).toBe(expected);
+      }
+    );
+
+    it("compares daily averages when months have different numbers of recorded days", () => {
+      const days = [
+        { date: new Date(2026, 6, 1), dateKey: "2026-07-01", count: 10 },
+        { date: new Date(2026, 7, 1), dateKey: "2026-08-01", count: 11 },
+        { date: new Date(2026, 7, 2), dateKey: "2026-08-02", count: 11 },
       ];
       expect(calculateMonthlyTrend(days)).toBe("Stable");
     });
@@ -152,7 +196,7 @@ describe("Contribution Heatmap Insights Calculations", () => {
         { date: new Date("2026-04-15"), dateKey: "2026-04-15", count: 15 }, // Apr total = 15
         { date: new Date("2026-05-15"), dateKey: "2026-05-15", count: 10 }, // May total = 30
         { date: new Date("2026-05-16"), dateKey: "2026-05-16", count: 20 },
-        { date: new Date("2026-06-01"), dateKey: "2026-06-01", count: 5 },  // Jun total = 5
+        { date: new Date("2026-06-01"), dateKey: "2026-06-01", count: 5 }, // Jun total = 5
       ];
       const result = calculateBestContributionMonth(days);
       expect(result.monthName).toBe("May 2026");

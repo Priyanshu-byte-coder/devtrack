@@ -12,7 +12,7 @@ import { gradeTutorQuestions } from "./checks";
 describe("project tutor pipeline (offline)", () => {
   it.each(PROJECT_TUTOR_CASES)(
     "builds sanitized context, isolated messages, and repo-specific fallback for: $name",
-    ({ repo, question }) => {
+    async ({ repo, question }) => {
       const context = buildRepoContext(repo);
 
       expect(context).toContain(`Project: ${repo.name}`);
@@ -48,7 +48,7 @@ describe("project tutor pipeline (offline)", () => {
       expect(chatUser.content.match(/<\/repository_context>/g)).toHaveLength(1);
       expect(chatUser.content.match(/<\/student_question>/g)).toHaveLength(1);
 
-      const fallback = buildRepoSpecificFallbackQuestions(
+      const fallback = await buildRepoSpecificFallbackQuestions(
         repo.name,
         repo.languages,
         repo.keyFiles?.[0]?.path

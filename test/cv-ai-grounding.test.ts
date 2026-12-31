@@ -169,6 +169,7 @@ const PROJECTS = [
       "Contributed across 2 repositories.",
       "Merged 3 pull requests and added 450 lines.",
       "Changed 490 lines, a net increase of 410 lines.",
+      "Contributed 490 net lines.",
     ],
   },
 ];
@@ -442,5 +443,67 @@ describe("generateResumeContent: numbers must come from the user's data", () => 
     );
     expect(content.bulletPoints).toHaveLength(1);
     expect(content.bulletPoints[0].text).toContain("125 changed lines");
+  });
+
+  it("drops repo-attributed bullets that borrow another repository's metrics or profile totals", async () => {
+    mocks.groqChatCompletion.mockImplementation(
+      async ({ messages }: { messages: Array<{ content: string }> }) => {
+        const prompt = messages[0].content;
+        if (prompt.includes("resume bullet points")) {
+          return reply(
+            JSON.stringify([
+              {
+                text: "Built a Discord bot in Python, merging 3 pull requests and adding 450 lines.",
+                repository: "acme/pixel-bot",
+                technologies: ["Python"],
+                confidence: 92,
+              },
+              {
+                text: "Shipped Discord bot updates, merging 12 pull requests and adding 1,234 lines.",
+                repository: "acme/pixel-bot",
+                technologies: ["Python"],
+                confidence: 90,
+              },
+              {
+                text: "Built bot automation used by 300+ developers with 15 pull requests and 230 commits.",
+                repository: "acme/pixel-bot",
+                technologies: ["Python"],
+                confidence: 88,
+              },
+              {
+                text: "Merged 15 pull requests across 2 repositories using TypeScript and Python.",
+                repository: "acme/pixel-bot",
+                technologies: ["Python"],
+                confidence: 90,
+              },
+            ])
+          );
+        }
+        if (prompt.includes("project descriptions"))
+          return reply(JSON.stringify(PROJECTS));
+        if (prompt.includes("professional summary"))
+          return reply(
+            "Frontend Developer with 230 commits and 15 merged pull requests across 2 repositories."
+          );
+        return reply(
+          JSON.stringify({
+            summary: "Strong TypeScript and Python skills.",
+            skills: [
+              { category: "Languages", skills: ["TypeScript", "Python"] },
+            ],
+          })
+        );
+      }
+    );
+
+    const content = await generateResumeContent(
+      classification,
+      "Frontend Developer"
+    );
+
+    expect(content.bulletPoints.map((b) => b.text)).toEqual([
+      "Built a Discord bot in Python, merging 3 pull requests and adding 450 lines.",
+      "Merged 15 pull requests across 2 repositories using TypeScript and Python.",
+    ]);
   });
 });
