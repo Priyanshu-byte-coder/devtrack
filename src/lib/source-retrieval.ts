@@ -68,10 +68,10 @@ function scoreTexts(
 }
 
 /**
- * The files whose path shares the most words with the question, best first.
- * Empty when no path shares any. Between equal matches the order of `paths`
- * decides. `earlierQuestions` are the student's previous questions, oldest
- * first.
+ * Files explicitly named with their extension rank first, followed by files
+ * whose paths share words with the question. Between equal matches the order
+ * of `paths` decides. `earlierQuestions` are the student's previous questions,
+ * oldest first.
  */
 export function selectQuestionFiles(
   paths: string[],
@@ -83,10 +83,23 @@ export function selectQuestionFiles(
     question,
     earlierQuestions
   );
+  // Keep filename punctuation together so auth.py cannot match old-auth.py
+  // or auth.py.bak. Allow a sentence-ending period and directory prefixes.
+  const filenames = new Set(
+    (question.match(/[\p{L}\p{M}\p{N}_./@+$%~-]+/gu) ?? []).map((mention) =>
+      mention.slice(mention.lastIndexOf("/") + 1).replace(/\.+$/, "")
+    )
+  );
   return paths
-    .map((path, i) => ({ path, score: scores[i] }))
-    .filter((file) => file.score > 0)
-    .sort((a, b) => b.score - a.score)
+    .map((path, i) => {
+      const filename = path.slice(path.lastIndexOf("/") + 1);
+      const explicit = /\.\w+$/.test(filename) && filenames.has(filename);
+      return { path, explicit, score: scores[i] };
+    })
+    .filter((file) => file.explicit || file.score > 0)
+    .sort(
+      (a, b) => Number(b.explicit) - Number(a.explicit) || b.score - a.score
+    )
     .slice(0, MAX_QUESTION_FILES)
     .map((file) => file.path);
 }

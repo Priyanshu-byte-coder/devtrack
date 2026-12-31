@@ -56,6 +56,49 @@ describe("selectQuestionFiles", () => {
     );
   });
 
+  it("prioritizes an explicitly named auth.py file", () => {
+    expect(
+      selectQuestionFiles(
+        ["src/lib/auth.ts", "src/lib/auth.js", "src/lib/auth.py"],
+        "Explain auth.py"
+      )[0]
+    ).toBe("src/lib/auth.py");
+  });
+
+  it.each([
+    "Explain legacy-auth.py",
+    "Explain legacy_auth.py",
+    "Explain auth.pyc",
+    "Explain auth.py.bak",
+    "Explain auth.py-backup",
+    "Explain auth.py~",
+    "Explain auth.py/index.js",
+  ])(
+    "uses semantic ranking when %s only partly matches a filename",
+    (question) => {
+      const authPaths = ["src/lib/auth.ts", "src/lib/auth.py"];
+      expect(selectQuestionFiles(authPaths, question)).toEqual(authPaths);
+    }
+  );
+
+  it("keeps semantic ordering for a general question after a filename query", () => {
+    const authPaths = ["src/lib/auth.ts", "src/lib/auth.py"];
+    expect(
+      selectQuestionFiles(authPaths, "How does authentication work?", [
+        "Explain auth.py",
+      ])
+    ).toEqual(authPaths);
+  });
+
+  it("limits explicit matches to two files, even without a semantic match", () => {
+    expect(
+      selectQuestionFiles(
+        ["c.py", "b.py", "a.py"],
+        "Compare a.py, `b.py`, and ./c.py."
+      )
+    ).toEqual(["c.py", "b.py"]);
+  });
+
   it("returns nothing for a question that no path matches", () => {
     expect(selectQuestionFiles(paths, "What was the hardest part?")).toEqual(
       []
