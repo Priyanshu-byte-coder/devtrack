@@ -1,18 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MessageSquare, ListChecks, FileText } from "lucide-react";
+import { MessageSquare, ListChecks, FileText, Layers } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { serverMessage } from "@/i18n/server-message";
 import AiMarkdown from "@/components/AiMarkdown";
 import PageHeader from "@/components/shell/PageHeader";
 import Teacher from "@/components/project-tutor/Teacher";
 import TutorChat from "@/components/project-tutor/TutorChat";
+import TutorFlashcards from "@/components/project-tutor/TutorFlashcards";
 import { GITHUB_RATE_LIMITED } from "@/lib/github-rate-limit-client";
 import {
   toTutorHistory,
   type TutorChatEntry,
 } from "@/lib/project-tutor-history";
+import {
+  reviewReducer,
+  startReview,
+  type Flashcard,
+  type ReviewAction,
+  type ReviewSession,
+} from "@/lib/project-tutor-flashcards";
 import { ShownError } from "@/lib/shown-error";
 import "@/components/project-tutor/tutor.css";
 
@@ -27,12 +35,18 @@ type QuestionState =
   | { status: "ready"; questions: Questions }
   | { status: "error"; message: string };
 
-type Tab = "analysis" | "questions" | "chat";
+type FlashcardState =
+  | { status: "idle" | "loading" | "empty" }
+  | { status: "ready"; cards: Flashcard[] }
+  | { status: "error"; message: string };
+
+type Tab = "analysis" | "questions" | "chat" | "revision";
 
 const TAB_CONFIG: { id: Tab; icon: typeof FileText }[] = [
   { id: "analysis", icon: FileText },
   { id: "questions", icon: ListChecks },
   { id: "chat", icon: MessageSquare },
+  { id: "revision", icon: Layers },
 ];
 
 const LEVEL_CONFIG: { id: keyof Questions; tone: string }[] = [
@@ -75,6 +89,13 @@ export default function ProjectTutorClient() {
   const [chatHistory, setChatHistory] = useState<TutorChatEntry[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
   const chatRequest = useRef<AbortController | null>(null);
+  // Revision cards and progress live for this repository only: analysing
+  // another one clears both.
+  const [flashcardState, setFlashcardState] = useState<FlashcardState>({
+    status: "idle",
+  });
+  const [review, setReview] = useState<ReviewSession | null>(null);
+  const flashcardsRequest = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("analysis");
 
@@ -112,13 +133,15 @@ export default function ProjectTutorClient() {
     () => () => {
       questionsRequest.current?.abort();
       chatRequest.current?.abort();
+      flashcardsRequest.current?.abort();
     },
     []
   );
 
   const getTranslatedError = (
     message: string,
-    fallbackKey: "analyzeFailed" | "questionsFailed" | "chatFailed"
+    fallbackKey:
+      "analyzeFailed" | "questionsFailed" | "chatFailed" | "flashcardsFailed"
   ) => {
     switch (message) {
       case "Unauthorized":
@@ -154,6 +177,8 @@ export default function ProjectTutorClient() {
         return t("tabs.interviewQuestions");
       case "chat":
         return t("tabs.askTutor");
+      case "revision":
+        return t("tabs.revision");
     }
   };
 
@@ -184,6 +209,10 @@ export default function ProjectTutorClient() {
     setChatLoading(false);
     setChatInput("");
     setChatHistory([]);
+    flashcardsRequest.current?.abort();
+    flashcardsRequest.current = null;
+    setFlashcardState({ status: "idle" });
+    setReview(null);
 
     try {
       const overview = await postTutor({ repoUrl: url, action: "analyze" });
@@ -232,6 +261,54 @@ export default function ProjectTutorClient() {
     }
   };
 
+  // The only model call of a revision session: reveal, marking and replay
+  // happen here in the browser.
+  const handleGenerateFlashcards = async () => {
+    if (!analyzedRepo || flashcardsRequest.current) return;
+    const request = new AbortController();
+    flashcardsRequest.current = request;
+    setFlashcardState({ status: "loading" });
+
+    try {
+      const data = await postTutor(
+        { repoUrl: analyzedRepo, action: "flashcards" },
+        request.signal
+      );
+      if (request.signal.aborted) return;
+      const cards = Array.isArray(data.cards)
+        ? (data.cards as Flashcard[])
+        : null;
+      if (!cards) {
+        setFlashcardState({
+          status: "error",
+          message: t("errors.flashcardsFailed"),
+        });
+        return;
+      }
+      if (cards.length === 0) {
+        setFlashcardState({ status: "empty" });
+        return;
+      }
+      setFlashcardState({ status: "ready", cards });
+      setReview(startReview(cards.length));
+    } catch (err) {
+      if (request.signal.aborted) return;
+      setFlashcardState({
+        status: "error",
+        message:
+          err instanceof ShownError
+            ? getTranslatedError(err.message, "flashcardsFailed")
+            : t("errors.flashcardsFailed"),
+      });
+    } finally {
+      if (flashcardsRequest.current === request)
+        flashcardsRequest.current = null;
+    }
+  };
+
+  const handleReview = (action: ReviewAction) =>
+    setReview((session) => session && reviewReducer(session, action));
+
   const handleChat = async () => {
     const question = chatInput.trim();
     if (!question || chatRequest.current) return;
@@ -279,6 +356,12 @@ export default function ProjectTutorClient() {
     idle: t("questions.generate"),
     loading: t("questions.generating"),
     error: t("questions.retry"),
+  };
+  const flashcardButtonLabels = {
+    idle: t("flashcards.generate"),
+    loading: t("flashcards.generating"),
+    empty: t("flashcards.retry"),
+    error: t("flashcards.retry"),
   };
 
   const lines = [92, 78, 88, 54, 83, 70];
@@ -438,6 +521,43 @@ export default function ProjectTutorClient() {
                     onAsk={() => void handleChat()}
                   />
                 )}
+
+                {activeTab === "revision" &&
+                  (flashcardState.status === "ready" && review ? (
+                    <TutorFlashcards
+                      cards={flashcardState.cards}
+                      session={review}
+                      onAction={handleReview}
+                    />
+                  ) : (
+                    <>
+                      {flashcardState.status === "error" ? (
+                        <p role="alert" className="!text-[#ff9fb0]">
+                          {flashcardState.message}
+                        </p>
+                      ) : flashcardState.status === "empty" ? (
+                        <p role="status">{t("flashcards.empty")}</p>
+                      ) : (
+                        <p>{t("flashcards.onDemand")}</p>
+                      )}
+                      <button
+                        type="button"
+                        className="nd-btn mt-6"
+                        disabled={flashcardState.status === "loading"}
+                        onClick={() => void handleGenerateFlashcards()}
+                      >
+                        <span aria-live="polite">
+                          {
+                            flashcardButtonLabels[
+                              flashcardState.status === "ready"
+                                ? "idle"
+                                : flashcardState.status
+                            ]
+                          }
+                        </span>
+                      </button>
+                    </>
+                  ))}
               </>
             )}
           </div>

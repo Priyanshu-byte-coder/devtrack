@@ -1369,7 +1369,8 @@
       "ariaLabel": "Seções do tutor de projetos",
       "overview": "Visão geral",
       "interviewQuestions": "Perguntas de entrevista",
-      "askTutor": "Pergunte ao tutor"
+      "askTutor": "Pergunte ao tutor",
+      "revision": "Revisão"
     },
     "analysis": {
       "empty": "Nenhuma visão geral foi gerada para este repositório."
@@ -1394,6 +1395,25 @@
       "sendAria": "Enviar",
       "noResponse": "Sem resposta."
     },
+    "flashcards": {
+      "onDemand": "Crie até cinco flashcards deste repositório e responda cada um de cabeça antes de ver a resposta.",
+      "generate": "Criar flashcards",
+      "generating": "Criando flashcards…",
+      "retry": "Tentar flashcards de novo",
+      "empty": "O README e os arquivos que o tutor lê não sustentam nenhum flashcard para este repositório. Adicione mais documentação ou tente novamente mais tarde.",
+      "progress": "Cartão {current} de {total}",
+      "replayRound": "Revendo os cartões errados",
+      "answer": "Resposta",
+      "source": "Do repositório",
+      "reveal": "Mostrar resposta",
+      "gotIt": "Acertei",
+      "reviewAgain": "Revisar de novo",
+      "summary": "Você acertou {got} de {total} {total, plural, one {cartão} other {cartões}}.",
+      "toReview": "{count, plural, one {# cartão} other {# cartões}} para revisar de novo.",
+      "allDone": "Nada mais para revisar.",
+      "replayMissed": "Rever os errados",
+      "restart": "Recomeçar"
+    },
     "errors": {
       "questionsFailed": "Não foi possível gerar as perguntas de entrevista. Tente novamente.",
       "analyzeFailed": "Falha ao analisar o repositório. Tente novamente.",
@@ -1406,7 +1426,8 @@
       "repoUrlRequired": "Primeiro cole o link de um repositório do GitHub.",
       "invalidGithubUrl": "URL do GitHub inválida",
       "repoNotPublic": "O tutor só funciona com repositórios públicos, e sua conta do GitHub não vê nenhum nesse endereço.",
-      "somethingWentWrong": "Algo deu errado"
+      "somethingWentWrong": "Algo deu errado",
+      "flashcardsFailed": "Não foi possível criar os flashcards. Tente novamente."
     }
   },
   "activity": {

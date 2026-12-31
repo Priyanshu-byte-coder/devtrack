@@ -168,7 +168,7 @@
 /* ── The board ── */
 .tutor-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 6px;
 }
@@ -324,6 +324,76 @@
   content: counter(question);
 }
 
+/* ── Revision flashcards ── */
+.tutor-cards {
+  display: grid;
+  gap: 20px;
+}
+
+.nd .tutor-board .tutor-cards__progress {
+  color: #ffb27d;
+  font: 400 24px / 1 var(--font-game);
+}
+
+.tutor-card {
+  padding: 18px 20px 22px;
+  background: #17382e;
+  overflow-wrap: anywhere;
+}
+
+.nd .tutor-card h2 {
+  margin: 0;
+  color: #eef7f2;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.tutor-card__answer {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 2px dashed #3f6b5c;
+}
+
+.nd .tutor-card h3,
+.nd .tutor-card figcaption {
+  margin: 0 0 6px;
+  color: #7ff0bd;
+  font: 400 22px / 1 var(--font-game);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.tutor-card figure {
+  margin: 16px 0 0;
+}
+
+.nd .tutor-card figcaption {
+  color: #ffd98a;
+}
+
+.tutor-card blockquote {
+  margin: 0;
+  padding: 8px 14px;
+  background: #0b201a;
+  box-shadow: inset 6px 0 0 #ffd98a;
+  font-family: ui-monospace, monospace;
+  font-size: 16px;
+  white-space: pre-wrap;
+}
+
+.tutor-cards__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* The secondary button's plate matches the board in every theme. */
+.nd .tutor-cards__actions .nd-btn-alt {
+  --line: var(--nav-c);
+  --plate: #0b201a;
+}
+
 /* ── Chat ── */
 .tutor-chat {
   display: flex;
@@ -375,6 +445,7 @@
   }
 
   .nd .tutor-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     margin-inline: -10px;
   }
 

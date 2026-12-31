@@ -1369,7 +1369,8 @@
       "ariaLabel": "Project tutor sections",
       "overview": "Overview",
       "interviewQuestions": "Interview questions",
-      "askTutor": "Ask the tutor"
+      "askTutor": "Ask the tutor",
+      "revision": "Revision"
     },
     "analysis": {
       "empty": "No overview was generated for this repository."
@@ -1394,6 +1395,25 @@
       "sendAria": "Send",
       "noResponse": "No response."
     },
+    "flashcards": {
+      "onDemand": "Make up to five flashcards from this repository, then answer each one in your head before you reveal it.",
+      "generate": "Make flashcards",
+      "generating": "Making flashcards…",
+      "retry": "Retry flashcards",
+      "empty": "The README and files the tutor reads don’t back up any flashcards for this repository. Add more documentation, or try again later.",
+      "progress": "Card {current} of {total}",
+      "replayRound": "Replaying missed cards",
+      "answer": "Answer",
+      "source": "From the repository",
+      "reveal": "Show answer",
+      "gotIt": "Got it",
+      "reviewAgain": "Review again",
+      "summary": "You got {got} of {total} {total, plural, one {card} other {cards}}.",
+      "toReview": "{count, plural, one {# card} other {# cards}} to review again.",
+      "allDone": "Nothing left to review.",
+      "replayMissed": "Replay missed cards",
+      "restart": "Start over"
+    },
     "errors": {
       "questionsFailed": "Could not generate interview questions. Please try again.",
       "analyzeFailed": "Failed to analyze repository. Please try again.",
@@ -1406,7 +1426,8 @@
       "repoUrlRequired": "Paste a GitHub repository link first.",
       "invalidGithubUrl": "Invalid GitHub URL",
       "repoNotPublic": "The tutor works with public repositories only, and there isn't one your GitHub account can see at that address.",
-      "somethingWentWrong": "Something went wrong"
+      "somethingWentWrong": "Something went wrong",
+      "flashcardsFailed": "Could not make flashcards. Please try again."
     }
   },
   "activity": {
