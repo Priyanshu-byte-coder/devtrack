@@ -1,5 +1,5 @@
-import KartLoader from "@/components/kart/KartLoader";
+import RunLoader from "@/components/run/RunLoader";
 
 export default function Loading() {
-  return <KartLoader label="Loading the duel" />;
+  return <RunLoader label="Loading the duel" />;
 }

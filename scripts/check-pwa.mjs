@@ -75,7 +75,7 @@ assert.match(
   /url:"\/offline\.html"/,
   "The offline fallback page must be precached"
 );
-for (const needed of ["/kart\\.js", "/fonts/jersey-10\\.woff2"])
+for (const needed of ["/bit-run\\.js", "/fonts/jersey-10\\.woff2"])
   assert.match(
     file,
     new RegExp(`url:"${needed}"`),

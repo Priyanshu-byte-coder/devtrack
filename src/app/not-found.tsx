@@ -1,13 +1,13 @@
 import Link from "@/components/Link";
 import DevLookup from "@/components/landing/arcade/DevLookup";
-import KartScreen from "@/components/kart/KartScreen";
+import RunScreen from "@/components/run/RunScreen";
 import "./not-found.css";
 
 export default function NotFound() {
   return (
     <main>
-      <KartScreen scene="cliff">
-        <div className="kart-copy">
+      <RunScreen scene="edge">
+        <div className="run-copy">
           <h1 className="nd-h1">Page not found</h1>
           <DevLookup />
           <div className="nd-row">
@@ -19,7 +19,7 @@ export default function NotFound() {
             </Link>
           </div>
         </div>
-      </KartScreen>
+      </RunScreen>
     </main>
   );
 }

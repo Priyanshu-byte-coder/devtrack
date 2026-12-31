@@ -2,14 +2,14 @@
 
 import { useEffect } from "react";
 import { useTranslations } from "next-intl";
-import KartError from "@/components/kart/KartError";
+import RunError from "@/components/run/RunError";
 
 interface ErrorBoundaryProps {
   error: Error & { digest?: string };
   reset: () => void;
 }
 
-/** A pit stop: Bit is on it, and the data is fine. */
+/** Bit is on it, and the data is fine. */
 export default function DashboardError({ error, reset }: ErrorBoundaryProps) {
   const t = useTranslations("dashboard.errorScreen");
 
@@ -18,13 +18,13 @@ export default function DashboardError({ error, reset }: ErrorBoundaryProps) {
   }, [error]);
 
   return (
-    <KartError
-      scene="pit"
+    <RunError
+      scene="bump"
       title={t("title")}
       retry={t("tryAgain")}
       onRetry={reset}
     >
       <p className="nd-note">{t("description")}</p>
-    </KartError>
+    </RunError>
   );
 }

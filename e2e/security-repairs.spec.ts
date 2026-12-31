@@ -253,7 +253,7 @@ test("worker cleans legacy private caches and never serves an API response offli
   await expect(
     page.getByRole("heading", { level: 1, name: "You're offline" })
   ).toBeVisible();
-  await page.getByRole("button", { name: "Drive" }).click();
-  await expect(page.locator("bit-kart .lives")).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(page.locator("bit-run .got")).toHaveText(/^\+\d+$/);
   await context.setOffline(false);
 });

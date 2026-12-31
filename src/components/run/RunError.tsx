@@ -1,25 +1,25 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Kart, { type KartScene } from "./Kart";
+import Run, { type RunScene } from "./Run";
 
 /** An error boundary's screen: what happened, and a way to go on. */
-export default function KartError({
+export default function RunError({
   scene,
   title,
   retry,
   onRetry,
   children,
 }: {
-  scene: KartScene;
+  scene: RunScene;
   title: string;
   retry: string;
   onRetry: () => void;
   children?: ReactNode;
 }) {
   return (
-    <Kart scene={scene}>
-      <div role="alert" className="kart-copy">
+    <Run scene={scene}>
+      <div role="alert" className="run-copy">
         <h1 className="nd-h1">{title}</h1>
         <div className="nd-row">
           <button type="button" onClick={onRetry} className="nd-btn">
@@ -28,6 +28,6 @@ export default function KartError({
           {children}
         </div>
       </div>
-    </Kart>
+    </Run>
   );
 }

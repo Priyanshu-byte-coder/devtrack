@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
-import KartLoader from "@/components/kart/KartLoader";
+import RunLoader from "@/components/run/RunLoader";
 
 export default function Loading() {
   const t = useTranslations("hq");
-  return <KartLoader label={t("loading")} />;
+  return <RunLoader label={t("loading")} />;
 }

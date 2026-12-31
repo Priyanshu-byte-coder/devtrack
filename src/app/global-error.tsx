@@ -2,7 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
-import Kart from "@/components/kart/Kart";
+import Run from "@/components/run/Run";
 
 /*
  * Replaces the root layout when that fails, so the site's CSS and fonts may
@@ -11,9 +11,9 @@ import Kart from "@/components/kart/Kart";
 const CSS = `
 @font-face { font-family: "Jersey 10"; src: url("/fonts/jersey-10.woff2") format("woff2"); }
 body { margin: 0; background: #020204; color: #f1f4ff; font: 500 17px/1.4 system-ui, sans-serif; }
-bit-kart.kart-view { display: block; box-sizing: border-box; height: 100svh; min-height: 430px; margin: 0; padding: clamp(22px, 4vw, 48px) clamp(18px, 5vw, 84px); }
-h1 { margin: 0 0 22px; font: 400 clamp(64px, 9vw, 140px)/.8 "Jersey 10", system-ui, sans-serif; text-transform: uppercase; }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+bit-run.run-view { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; box-sizing: border-box; min-height: 100svh; margin: 0; padding: 24px 18px; text-align: center; }
+h1 { margin: 0 0 22px; font: 400 clamp(52px, 7vw, 96px)/.8 "Jersey 10", system-ui, sans-serif; text-transform: uppercase; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
 .actions > * { --line: #2fdc6c; display: inline-flex; align-items: center; min-height: 54px; box-sizing: border-box; padding: 4px 26px 6px; border: 3px solid var(--line); background: var(--line); color: #021207; font: 400 29px/1 "Jersey 10", system-ui, sans-serif; text-transform: uppercase; text-decoration: none; cursor: pointer; }
 .actions > a { --line: #22d8ff; background: #0a0c14; color: #f1f4ff; }
 .actions > a:hover { background: var(--line); color: #05070f; }
@@ -37,9 +37,9 @@ export default function GlobalError({
         <title>Something broke · DevTrack</title>
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
         <main>
-          <Kart scene="crash">
+          <Run scene="bump">
             <div role="alert">
-              <h1>Total crash</h1>
+              <h1>Something broke</h1>
               <div className="actions">
                 <button type="button" onClick={reset}>
                   Try again
@@ -48,7 +48,7 @@ export default function GlobalError({
                 <a href="/">Home</a>
               </div>
             </div>
-          </Kart>
+          </Run>
         </main>
       </body>
     </html>

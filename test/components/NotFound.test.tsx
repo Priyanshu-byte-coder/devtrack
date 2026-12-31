@@ -7,8 +7,8 @@ import ProfileNotFound from "../../src/app/u/[username]/not-found";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // The server wrapper only adds the request's nonce.
-vi.mock("@/components/kart/KartScreen", async () => ({
-  default: (await import("@/components/kart/Kart")).default,
+vi.mock("@/components/run/RunScreen", async () => ({
+  default: (await import("@/components/run/Run")).default,
 }));
 
 afterEach(cleanup);
@@ -32,10 +32,7 @@ describe("not found pages", () => {
     expect(
       screen.getByRole("textbox", { name: "Look up any developer" })
     ).toBeInTheDocument();
-    expect(container.querySelector("bit-kart")).toHaveAttribute(
-      "scene",
-      "cliff"
-    );
+    expect(container.querySelector("bit-run")).toHaveAttribute("scene", "edge");
   });
 
   it("tells the owner of a private profile where to publish it", () => {

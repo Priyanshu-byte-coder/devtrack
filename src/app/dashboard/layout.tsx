@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 import IntlScope from "@/components/IntlScope";
-import KartLoader from "@/components/kart/KartLoader";
+import RunLoader from "@/components/run/RunLoader";
 import DashboardLayoutClient from "./DashboardLayoutClient";
 
 export default async function DashboardLayout({
@@ -15,7 +15,7 @@ export default async function DashboardLayout({
       <DashboardLayoutClient
         loading={
           <main className="nd-frame">
-            <KartLoader label={t("loading")} />
+            <RunLoader label={t("loading")} />
           </main>
         }
       >

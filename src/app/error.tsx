@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "@/components/Link";
-import KartError from "@/components/kart/KartError";
+import RunError from "@/components/run/RunError";
 
 import * as Sentry from "@sentry/nextjs";
 
@@ -23,7 +23,7 @@ export default function Error({
 
   return (
     <main>
-      <KartError
+      <RunError
         scene="bump"
         title="We hit a bump"
         retry="Try again"
@@ -37,7 +37,7 @@ export default function Error({
             Error ID: <code>{error.digest}</code>
           </p>
         )}
-      </KartError>
+      </RunError>
     </main>
   );
 }

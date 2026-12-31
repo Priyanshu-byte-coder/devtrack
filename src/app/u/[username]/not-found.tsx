@@ -1,14 +1,14 @@
 import Link from "@/components/Link";
 import DevLookup from "@/components/landing/arcade/DevLookup";
-import KartScreen from "@/components/kart/KartScreen";
+import RunScreen from "@/components/run/RunScreen";
 import "@/app/not-found.css";
 
 // Served with a real 404 status so private or unknown profiles are not indexed.
 export default function ProfileNotFound() {
   return (
     <main>
-      <KartScreen scene="empty">
-        <div className="kart-copy">
+      <RunScreen scene="edge">
+        <div className="run-copy">
           <h1 className="nd-h1">Profile not found</h1>
           <p className="nd-note">
             It doesn&apos;t exist, or it&apos;s private. Yours?{" "}
@@ -26,7 +26,7 @@ export default function ProfileNotFound() {
             </Link>
           </div>
         </div>
-      </KartScreen>
+      </RunScreen>
     </main>
   );
 }
