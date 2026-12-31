@@ -167,4 +167,26 @@ describe("buildLeaderboard timezone-aware boundaries and streaks", () => {
     // (streak 2, activeDays 2), and 2026-12-29 is ignored.
     expect(by("badtz")).toMatchObject({ streak: 2, activeDays: 2 });
   });
+
+  it("evaluates calculateCurrentStreak in the player's timezone when UTC is ahead a day", async () => {
+    vi.setSystemTime(new Date("2026-12-29T01:00:00Z"));
+    mocks.users = [
+      {
+        id: "u-ny",
+        github_login: "nyuser",
+        is_sponsor: false,
+        timezone: "America/New_York",
+      },
+    ];
+    // At 2026-12-29T01:00Z it is 2026-12-28 in America/New_York (EST), so
+    // 2026-12-26 and 2026-12-27 are a live 2-day streak ending yesterday.
+    // A UTC-only calculation sees today as 2026-12-29 and returns 0.
+    calendars.nyuser = ["2026-12-26", "2026-12-27"];
+
+    const { buildLeaderboard } = await import("@/lib/leaderboard");
+    const payload = await buildLeaderboard({ period: "week" });
+    const entry = payload.leaders.commits.find((e) => e.username === "nyuser")!;
+
+    expect(entry).toMatchObject({ streak: 2, activeDays: 2 });
+  });
 });
