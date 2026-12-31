@@ -28,7 +28,7 @@ interface GuestProfileViewProps {
   profileUrl: string;
   /** Signed-in viewer's login, if any. */
   viewerLogin: string | null;
-  locale: string;
+  locale?: string;
 }
 
 /**
@@ -41,7 +41,7 @@ export default function GuestProfileView({
   estimate,
   profileUrl,
   viewerLogin,
-  locale,
+  locale = "en",
 }: GuestProfileViewProps) {
   const githubSince = formatDate(profile.githubSince, locale, {
     month: "long",
