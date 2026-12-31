@@ -43,6 +43,7 @@ export function mountBit(
     antialias: true,
     failIfMajorPerformanceCaveat: true,
   });
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.1;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));

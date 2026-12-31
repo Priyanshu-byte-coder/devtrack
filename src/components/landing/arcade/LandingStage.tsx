@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { takeTurn } from "@/components/nd/stage/turn";
 
 /**
- * Loads the 3D stage once the page itself is ready. The root layout's head
+ * Loads the 3D stage as soon as the page answers. The root layout's head
  * script decides before first paint whether this browser gets it, and marks
  * <html> with `stage-on`, so the layout never changes under the reader.
  */
@@ -17,36 +18,41 @@ export default function LandingStage() {
     if (!html.classList.contains("stage-on")) return;
     let cancelled = false;
     let dispose: (() => void) | undefined;
+    const done = takeTurn();
 
     const start = async () => {
       const root = canvas.current?.closest("main");
       if (!root) return;
       try {
         const font = getComputedStyle(root).getPropertyValue("--font-game");
-        const [{ mountStage }] = await Promise.all([
+        const [{ mountStage }, { openStage }] = await Promise.all([
           import("./stage/stage"),
+          import("@/components/nd/stage/openStage"),
           // The tapes are drawn with this font, so it has to be there first.
           document.fonts.load(`40px ${font}`),
         ]);
-        if (cancelled || !canvas.current || !bitButton.current) return;
-        if (!bubble.current) return;
+        if (cancelled || !canvas.current) return;
+        const stage = await openStage(canvas.current);
+        if (cancelled || !bitButton.current || !bubble.current)
+          return stage.close();
         dispose = mountStage({
+          stage,
           root,
-          canvas: canvas.current,
           bitButton: bitButton.current,
           bubble: bubble.current,
+          onReady: done,
         });
       } catch {
         // No WebGL after all, or the chunk didn't load: the flat page.
-        html.classList.remove("stage-on");
+        if (!cancelled) html.classList.remove("stage-on");
+        done();
       }
     };
 
-    if (document.readyState === "complete") void start();
-    else window.addEventListener("load", start, { once: true });
+    void start();
     return () => {
       cancelled = true;
-      window.removeEventListener("load", start);
+      done();
       dispose?.();
     };
   }, []);

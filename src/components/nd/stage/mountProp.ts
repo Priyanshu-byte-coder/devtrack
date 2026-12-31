@@ -3,7 +3,6 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
   createBackdrop,
   createFloor,
@@ -11,6 +10,7 @@ import {
 } from "@/components/landing/arcade/stage/world";
 import { compileScene } from "./compileScene";
 import { createComposer } from "./composer";
+import type { OpenStage } from "./openStage";
 import { releaseRenderer } from "./releaseRenderer";
 
 const FOV = 32;
@@ -80,43 +80,24 @@ function seededRandom(seed: number) {
 
 /**
  * Draws one page's object with the landing's light, fog and mirror floor.
- * Throws without WebGL 2 (or with only software rendering). Returns a cleanup.
+ * Takes the stage over, and returns a cleanup.
  */
 export function mountProp<D>(
-  canvas: HTMLCanvasElement,
+  { renderer, environment, light }: OpenStage,
   create: CreateProp<D>,
-  data: D
+  data: D,
+  onReady?: () => void
 ): () => void {
+  const canvas = renderer.domElement;
   const box = canvas.parentElement!;
   const abort = new AbortController();
   const on = { signal: abort.signal, passive: true } as const;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: false,
-    failIfMajorPerformanceCaveat: true,
-    powerPreference: "high-performance",
-  });
-  const gl = renderer.getContext();
-  const info = gl.getExtension("WEBGL_debug_renderer_info");
-  const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
-  const light = /Intel|Iris|Mali|Adreno|PowerVR|Apple GPU|Vega|Basic/i.test(
-    gpu
-  );
   let ratio = Math.min(devicePixelRatio || 1, light ? 1 : 1.5);
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 160);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, 0.04);
-  room.dispose();
-  pmrem.dispose();
   scene.environment = environment.texture;
   scene.environmentIntensity = 0.2;
 
@@ -287,6 +268,7 @@ export function mountProp<D>(
     if (disposed) return;
     ready = true;
     canvas.dataset.ready = "";
+    onReady?.();
     run();
   });
   const visibility = new IntersectionObserver(([entry]) => {

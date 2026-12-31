@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
@@ -19,6 +18,7 @@ import {
 import { createTapeMaker, type Tape, type TapeOptions } from "./tape";
 import { createTokens } from "./tokens";
 import { compileScene } from "@/components/nd/stage/compileScene";
+import type { OpenStage } from "@/components/nd/stage/openStage";
 import { createComposer } from "@/components/nd/stage/composer";
 import { releaseRenderer } from "@/components/nd/stage/releaseRenderer";
 import {
@@ -67,13 +67,16 @@ const CLICK_LINES = [
   "Again? Go open a PR.",
 ];
 
-export interface StageElements {
+export interface StageOptions {
+  /** Taken over: closed by the cleanup. */
+  stage: OpenStage;
   /** The landing <main>, which holds the [data-scene] sections. */
   root: HTMLElement;
-  canvas: HTMLCanvasElement;
   bubble: HTMLElement;
   /** Transparent button kept over Bit, so he can be clicked and focused. */
   bitButton: HTMLButtonElement;
+  /** Everything is built and the first picture is next. */
+  onReady: () => void;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -125,11 +128,12 @@ interface Block {
  * plain server-rendered HTML; this only draws behind it. Returns a cleanup.
  */
 export function mountStage({
+  stage: { renderer, environment, light },
   root,
-  canvas,
   bubble,
   bitButton,
-}: StageElements): () => void {
+  onReady,
+}: StageOptions): () => void {
   const abort = new AbortController();
   const on = { signal: abort.signal, passive: true } as const;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -139,35 +143,11 @@ export function mountStage({
   ];
 
   /* ---------------------------------------------------------- renderer */
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: false,
-    // Software rendering would crawl: the page shows its flat version then.
-    failIfMajorPerformanceCaveat: true,
-    powerPreference: "high-performance",
-  });
-  const gl = renderer.getContext();
-  const info = gl.getExtension("WEBGL_debug_renderer_info");
-  const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
-  // Integrated and phone GPUs start on the light setting; the loop lowers
-  // the resolution further on anything that still can't keep up.
-  const light = /Intel|Iris|Mali|Adreno|PowerVR|Apple GPU|Vega|Basic/i.test(
-    gpu
-  );
   let ratio = Math.min(devicePixelRatio || 1, light ? 1 : 1.5);
   renderer.setPixelRatio(ratio);
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 160);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, 0.04);
-  room.dispose();
-  pmrem.dispose();
   scene.environment = environment.texture;
   scene.environmentIntensity = 0.2;
 
@@ -1071,7 +1051,8 @@ export function mountStage({
   void compileScene(renderer, composer, scene, camera).then(() => {
     if (disposed) return;
     ready = true;
-    canvas.dataset.ready = "";
+    renderer.domElement.dataset.ready = "";
+    onReady();
     run();
   });
   const visibility = new IntersectionObserver(([entry]) => {

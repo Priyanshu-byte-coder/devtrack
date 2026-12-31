@@ -1,9 +1,13 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
 /**
- * Builds a scene's shaders in the background where the browser can
- * (KHR_parallel_shader_compile). Resolves when it's safe to draw.
+ * Builds a scene's shaders, and those of the effects on top of it, in the
+ * background where the browser can (KHR_parallel_shader_compile). Resolves
+ * when it's safe to draw.
  */
 export async function compileScene(
   renderer: THREE.WebGLRenderer,
@@ -11,14 +15,49 @@ export async function compileScene(
   scene: THREE.Scene,
   camera: THREE.Camera
 ): Promise<void> {
-  // Shaders differ by target, and the composer never draws to the screen.
+  const effects = passMaterials(renderer, composer);
+  const screen = effects.pop();
+  // Shaders differ by target, and only the last effect draws to the screen.
   const target = renderer.getRenderTarget();
-  renderer.setRenderTarget(composer.renderTarget2);
+  const jobs: Promise<unknown>[] = [];
+  const quad = new THREE.PlaneGeometry(2, 2);
+  const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const compile = (material: THREE.Material) =>
+    jobs.push(renderer.compileAsync(new THREE.Mesh(quad, material), flat));
   try {
-    const compiled = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(composer.renderTarget2);
+    jobs.push(renderer.compileAsync(scene, camera));
+    effects.forEach(compile);
+    renderer.setRenderTarget(null);
+    if (screen) compile(screen);
     renderer.setRenderTarget(target);
-    await compiled;
+    await Promise.all(jobs);
   } catch {
     // Then the first frame builds them, as it would have anyway.
+  } finally {
+    quad.dispose();
   }
+}
+
+/** Every effect's materials, in drawing order. */
+function passMaterials(
+  renderer: THREE.WebGLRenderer,
+  composer: EffectComposer
+): THREE.Material[] {
+  return composer.passes.flatMap((pass): THREE.Material[] => {
+    if (pass instanceof UnrealBloomPass)
+      return [
+        pass.materialHighPassFilter,
+        ...pass.separableBlurMaterials,
+        pass.compositeMaterial,
+        pass.blendMaterial,
+      ];
+    if (pass instanceof OutputPass) {
+      // What the pass itself sets before its first picture.
+      if (renderer.toneMapping === THREE.NeutralToneMapping)
+        pass.material.defines = { SRGB_TRANSFER: "", NEUTRAL_TONE_MAPPING: "" };
+      return [pass.material];
+    }
+    return pass instanceof ShaderPass ? [pass.material] : [];
+  });
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { CreateProp } from "./stage/mountProp";
+import { takeTurn } from "./stage/turn";
 
 /**
  * A page's 3D object, drawn behind its hero (<PageHero stage>). Each page has
@@ -12,7 +13,7 @@ import type { CreateProp } from "./stage/mountProp";
  *     return <PropStage load={load} data={data} />;
  *   }
  *
- * three.js loads after the page itself. Browsers without WebGL, with data
+ * three.js starts loading once the page itself answers. Browsers without WebGL, with data
  * saver on or under automation get an empty box, so nothing the reader needs
  * may exist only in here. `load` and `data` are read once, on mount.
  */
@@ -31,25 +32,29 @@ export default function PropStage<D = undefined>({
     if (!document.documentElement.classList.contains("stage-on")) return;
     let cancelled = false;
     let dispose: (() => void) | undefined;
+    const done = takeTurn();
 
     const start = async () => {
       try {
-        const [{ mountProp }, create] = await Promise.all([
+        const [{ mountProp }, { openStage }, create] = await Promise.all([
           import("./stage/mountProp"),
+          import("./stage/openStage"),
           latest.current.load(),
         ]);
         if (cancelled || !canvas.current) return;
-        dispose = mountProp(canvas.current, create, latest.current.data as D);
+        const stage = await openStage(canvas.current);
+        if (cancelled) return stage.close();
+        dispose = mountProp(stage, create, latest.current.data as D, done);
       } catch {
         // No WebGL after all, or the chunk didn't load: the page works without.
+        done();
       }
     };
 
-    if (document.readyState === "complete") void start();
-    else window.addEventListener("load", start, { once: true });
+    void start();
     return () => {
       cancelled = true;
-      window.removeEventListener("load", start);
+      done();
       dispose?.();
     };
   }, []);
