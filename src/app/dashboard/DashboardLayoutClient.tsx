@@ -152,7 +152,7 @@ export default function DashboardLayoutClient({
     return () => {
       window.fetch = originalFetch;
     };
-  }, [locale, signInAgain, t]);
+  }, [signInAgain, t]);
 
   const handleReauthenticate = async () => {
     setShowTokenBanner(false);
