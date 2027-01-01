@@ -146,10 +146,11 @@ export default function StreakTracker() {
       </Widget>
     );
   }
+  // Reviews and issues can keep a streak alive even when the commit map is empty.
   if (
-    !contributionData ||
-    !contributionData.data ||
-    Object.keys(contributionData.data).length === 0
+    !contributionData?.data ||
+    ((data?.totalActiveDays ?? 0) === 0 &&
+      Object.keys(contributionData.data).length === 0)
   ) {
     return (
       <Widget title={t("streakTracker.noContributionDataTitle")} tone={TONE}>

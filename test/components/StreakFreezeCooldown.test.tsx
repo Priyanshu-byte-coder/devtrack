@@ -15,6 +15,7 @@ import esMessages from "../../messages/es.json";
 import hiMessages from "../../messages/hi.json";
 import ptBRMessages from "../../messages/pt-BR.json";
 import StreakTracker from "../../src/components/StreakTracker";
+import { calculateStreakFromDates } from "../../src/lib/streak";
 
 vi.mock("@/components/AccountContext", () => ({
   useAccount: () => ({ selectedAccount: null }),
@@ -37,7 +38,17 @@ const streak = {
   freezeDates: [],
 };
 
-function stubFetch(freeze: Record<string, unknown>, post?: Response) {
+function stubFetch(
+  freeze: Record<string, unknown>,
+  post?: Response,
+  calendarOnly?: Set<string>
+) {
+  const metrics = calendarOnly
+    ? calculateStreakFromDates(calendarOnly)
+    : streak;
+  const contributions = calendarOnly
+    ? { days: 365, total: 0, data: {}, commits: [], complete: true }
+    : { days: 365, total: 3, data: { "2026-11-01": 3 } };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: { method?: string }) => {
@@ -51,8 +62,8 @@ function stubFetch(freeze: Record<string, unknown>, post?: Response) {
       const body = url.startsWith("/api/streak/freeze")
         ? freeze
         : url.includes("/api/metrics/streak")
-          ? streak
-          : { days: 365, total: 3, data: { "2026-11-01": 3 } };
+          ? metrics
+          : contributions;
       return new Response(JSON.stringify(body), { status: 200 });
     })
   );
@@ -81,6 +92,40 @@ describe("StreakTracker freeze cooldown UI", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("lets a reviewer freeze a three-day streak with no commits", async () => {
+    vi.setSystemTime(new Date("2026-11-04T12:00:00Z"));
+    stubFetch(
+      { hasFreeze: false, freezeDate: null, nextAvailable: null },
+      Response.json({ freeze: { freeze_date: "2026-11-04" } }),
+      new Set(["2026-11-01", "2026-11-02", "2026-11-03"])
+    );
+    renderTracker("en");
+    const labels = enMessages.dashboard.streakTracker;
+    expect(
+      await screen.findByLabelText(labels.currentStreakTooltip)
+    ).toHaveTextContent(/3\s*days/i);
+    const button = await screen.findByTestId("streak-freeze-button");
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByText(labels.freezeModalConfirm));
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/api\/streak\/freeze\?/),
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("keeps the empty state when both activity sources are empty", async () => {
+    stubFetch({ hasFreeze: false, nextAvailable: null }, undefined, new Set());
+    renderTracker("en");
+    expect(
+      await screen.findByText(
+        enMessages.dashboard.streakTracker.noContributionDataTitle
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("streak-freeze-button")).toBeNull();
   });
 
   it("keeps the freeze button enabled when no cooldown is active", async () => {
