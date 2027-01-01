@@ -112,6 +112,33 @@ describe("readGroqText", () => {
     );
   });
 
+  it.each(["9 a.m.", "**9 a.m.**", "_9 a.m._", "`9 a.m.`", "~~9 a.m.~~"])(
+    "drops an unfinished sentence containing %s",
+    (time) => {
+      expect(
+        readGroqText(
+          completion(
+            `Activity rose. The ${time} spike was driven by`,
+            "length"
+          ),
+          "test"
+        )
+      ).toBe("Activity rose.");
+    }
+  );
+
+  it.each(["**9 a.m.**", "_9 a.m._", "`9 a.m.`", "~~9 a.m.~~"])(
+    "keeps a genuine sentence ending with %s",
+    (time) => {
+      expect(
+        readGroqText(
+          completion(`Activity peaks at ${time} Try reviewing your`, "length"),
+          "test"
+        )
+      ).toBe(`Activity peaks at ${time}`);
+    }
+  );
+
   it("returns an empty string when a cut-off reply has no complete sentence", () => {
     expect(readGroqText(completion("", "length"), "test")).toBe("");
     expect(

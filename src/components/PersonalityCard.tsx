@@ -4,15 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import {
-  Download,
-  Sparkles,
-  Moon,
-  Sunrise,
-  Clock,
-  Zap,
-  Users,
-} from "lucide-react";
+import { Download, Moon, Sunrise, Clock, Zap, Users } from "lucide-react";
 import type { PersonalityReport } from "@/lib/personality-analysis";
 
 interface Props {
@@ -26,7 +18,7 @@ const WORKING_STYLE_ICON: Record<string, typeof Moon> = {
   "9-to-5 Developer": Clock,
 };
 
-/** Beautiful, shareable archetype card with a one-click PNG download. */
+/** The archetype card, with a button that saves it as a PNG. */
 export default function PersonalityCard({ report, username }: Props) {
   const t = useTranslations("personality");
   const cardRef = useRef<HTMLDivElement>(null);
@@ -55,73 +47,60 @@ export default function PersonalityCard({ report, username }: Props) {
 
   const WorkingStyleIcon = WORKING_STYLE_ICON[report.workingStyle] ?? Clock;
 
+  const traits = [
+    {
+      icon: WorkingStyleIcon,
+      label: t("card.traits.workingStyle"),
+      value: t(`enums.workingStyle.${report.workingStyle}` as any),
+      tone: "var(--c-purple)",
+    },
+    {
+      icon: Zap,
+      label: t("card.traits.commitPattern"),
+      value: t(`enums.commitPattern.${report.commitPattern}` as any),
+      tone: "var(--c-gold)",
+    },
+    {
+      icon: Users,
+      label: t("card.traits.collaboration"),
+      value: t(`enums.collaborationStyle.${report.collaborationStyle}` as any),
+      tone: "var(--c-cyan)",
+    },
+  ];
+
   return (
-    <div className="space-y-4">
-      <div
-        ref={cardRef}
-        className="px-frame relative overflow-hidden bg-[var(--card)] p-8 md:p-10"
-      >
-        <div className="relative z-10 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 font-pixel text-xs text-[var(--accent)]">
-              <Sparkles size={12} />
-              {t("card.badge")}
-            </span>
-            <span className="break-all text-xs font-medium text-[var(--muted-foreground)]">
-              devtrack.live/u/{username}
-            </span>
-          </div>
-
-          <div>
-            <h2 className="break-words font-pixel text-2xl leading-snug text-[var(--card-foreground)] md:text-3xl">
-              {report.archetype}
-            </h2>
-            <p className="mt-2 text-base text-[var(--muted-foreground)]">
-              {report.tagline}
-            </p>
-          </div>
-
-          <p className="text-sm leading-relaxed text-card-foreground/90">
-            {report.description}
+    <div className="min-w-0">
+      <div ref={cardRef} className="mind-card">
+        <div className="mind-card__top">
+          <p>
+            <span>{t("card.badge")}</span>
+            <span>devtrack.live/u/{username}</span>
           </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <TraitBox
-              icon={WorkingStyleIcon}
-              label={t("card.traits.workingStyle")}
-              value={t(`enums.workingStyle.${report.workingStyle}` as any)}
-            />
-            <TraitBox
-              icon={Zap}
-              label={t("card.traits.commitPattern")}
-              value={t(`enums.commitPattern.${report.commitPattern}` as any)}
-            />
-            <TraitBox
-              icon={Users}
-              label={t("card.traits.collaboration")}
-              value={t(
-                `enums.collaborationStyle.${report.collaborationStyle}` as any
-              )}
-            />
-          </div>
-
+          <h2>{report.archetype}</h2>
+          <p>{report.tagline}</p>
+        </div>
+        <div className="mind-card__body">
+          <p>{report.description}</p>
+          <dl>
+            {traits.map(({ icon: Icon, label, value, tone }) => (
+              <div key={label} style={{ ["--tone" as string]: tone }}>
+                <dt>{label}</dt>
+                <dd>
+                  <Icon aria-hidden="true" />
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
           {report.strengths.length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <ul>
               {report.strengths.map((s, idx) => (
-                <span
-                  key={`${s}-${idx}`}
-                  className="border border-[var(--border)] bg-[var(--control)] px-3 py-1 text-xs font-medium text-[var(--card-foreground)]"
-                >
-                  {s}
-                </span>
+                <li key={`${s}-${idx}`}>{s}</li>
               ))}
-            </div>
+            </ul>
           )}
-
           {report.funFact && (
-            <p className="border-2 border-[var(--border)] bg-[var(--card-muted,var(--control))] px-4 py-3 text-xs text-[var(--muted-foreground)] italic">
-              {report.funFact}
-            </p>
+            <p className="mind-card__fact">{report.funFact}</p>
           )}
         </div>
       </div>
@@ -131,44 +110,11 @@ export default function PersonalityCard({ report, username }: Props) {
         onClick={handleDownload}
         disabled={downloading}
         aria-label={t("card.downloadAria")}
-        className="px-btn px-btn-sm px-btn-ghost max-w-full disabled:cursor-not-allowed disabled:opacity-60"
+        className="nd-btn mt-6"
       >
-        {downloading ? (
-          <>
-            <span className="h-4 w-4 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" />
-            {t("card.generating")}
-          </>
-        ) : (
-          <>
-            <Download size={16} />
-            {t("card.downloadPng")}
-          </>
-        )}
+        <Download aria-hidden="true" className="h-5 w-5" />
+        {downloading ? t("card.generating") : t("card.downloadPng")}
       </button>
-    </div>
-  );
-}
-
-function TraitBox({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Moon;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="min-w-0 border-2 border-[var(--border)] bg-[var(--control)] px-4 py-3">
-      <div className="flex items-center gap-2 text-[var(--muted-foreground)]">
-        <Icon size={14} />
-        <span className="font-pixel text-[10px] uppercase tracking-wide">
-          {label}
-        </span>
-      </div>
-      <div className="mt-1 break-words text-sm font-semibold text-[var(--card-foreground)]">
-        {value}
-      </div>
     </div>
   );
 }

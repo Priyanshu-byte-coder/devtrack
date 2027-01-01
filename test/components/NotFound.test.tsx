@@ -1,59 +1,51 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import NotFound from "../../src/app/not-found";
+import ProfileNotFound from "../../src/app/u/[username]/not-found";
 
-vi.mock("next/link", () => ({
-  default: ({
-    href,
-    children,
-    className,
-  }: {
-    href: string;
-    children: React.ReactNode;
-    className?: string;
-  }) => (
-    <a href={href} className={className}>
-      {children}
-    </a>
-  ),
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+// The server wrapper only adds the request's nonce.
+vi.mock("@/components/run/RunScreen", async () => ({
+  default: (await import("@/components/run/Run")).default,
 }));
 
-describe("NotFound page", () => {
-  it("renders arcade styling without rounded controls or horizontal overflow", () => {
+afterEach(cleanup);
+
+describe("not found pages", () => {
+  it("leads home, to the leaderboard or to a player", () => {
     const { container } = render(<NotFound />);
 
-    const main = container.querySelector("main");
-    expect(main).toHaveClass("overflow-x-clip");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Page not found" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(
+      "href",
+      "/"
+    );
+    expect(screen.getByRole("link", { name: "Leaderboard" })).toHaveAttribute(
+      "href",
+      "/leaderboard"
+    );
+    expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull();
+    expect(
+      screen.getByRole("textbox", { name: "Look up any developer" })
+    ).toBeInTheDocument();
+    expect(container.querySelector("bit-run")).toHaveAttribute("scene", "edge");
+  });
 
-    const frame = container.querySelector(".px-frame");
-    expect(frame).toBeInTheDocument();
+  it("tells the owner of a private profile where to publish it", () => {
+    render(<ProfileNotFound />);
 
-    const heading404 = screen.getByRole("heading", { level: 1, name: "404" });
-    expect(heading404).toHaveClass("font-pixel");
-
-    const subtitle = screen.getByRole("heading", {
-      level: 2,
-      name: /oops! this page doesn't exist\./i,
-    });
-    expect(subtitle).toHaveClass("font-pixel");
-
-    const dashboardLink = screen.getByRole("link", {
-      name: /go back to dashboard/i,
-    });
-    expect(dashboardLink).toHaveAttribute("href", "/dashboard");
-    expect(dashboardLink).toHaveClass("px-btn");
-
-    const homeLink = screen.getByRole("link", { name: /go home/i });
-    expect(homeLink).toHaveAttribute("href", "/");
-    expect(homeLink).toHaveClass("px-btn", "px-btn-ghost");
-
-    const allClassNames = Array.from(container.querySelectorAll("*"))
-      .map((el) => el.getAttribute("class") ?? "")
-      .join(" ");
-    expect(allClassNames).not.toMatch(/\brounded-/);
-    expect(allClassNames).not.toMatch(/\bbg-gradient-/);
-    expect(allClassNames).not.toMatch(/\bshadow-/);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Profile not found" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Make it public" })
+    ).toHaveAttribute("href", "/claim");
+    expect(
+      screen.getByRole("textbox", { name: "Look up any developer" })
+    ).toBeInTheDocument();
   });
 });

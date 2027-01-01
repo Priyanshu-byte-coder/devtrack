@@ -1,8 +1,8 @@
 "use client";
 
 import React, { ErrorInfo, ReactNode } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { WidgetMessage } from "@/components/dashboard/Widget";
 
 interface Props {
   children: ReactNode;
@@ -22,19 +22,16 @@ function WidgetErrorFallback({
 }) {
   const t = useTranslations("dashboard.widgetError");
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-center">
-      <AlertTriangle className="h-8 w-8 text-[var(--destructive)] mb-3" />
-      <p className="text-sm font-medium text-[var(--destructive)] mb-4">
-        {fallbackMessage || t("fallbackMessage")}
-      </p>
-      <button
-        onClick={onRetry}
-        className="flex items-center gap-2 rounded-lg bg-[var(--destructive)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 transition-opacity"
-      >
-        <RefreshCw className="h-3 w-3" />
-        {t("retry")}
-      </button>
-    </div>
+    <WidgetMessage
+      error
+      action={
+        <button type="button" onClick={onRetry} className="nd-btn nd-btn-alt">
+          {t("retry")}
+        </button>
+      }
+    >
+      <p>{fallbackMessage || t("fallbackMessage")}</p>
+    </WidgetMessage>
   );
 }
 

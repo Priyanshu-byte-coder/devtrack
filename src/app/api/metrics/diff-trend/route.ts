@@ -172,22 +172,32 @@ async function loadExcludedOrgs(githubId: string): Promise<string[]> {
 
 /** Merge account-specific statistics by their UTC week. */
 function mergeDiffTrends(results: DiffTrendResponse[]): DiffTrendResponse {
-  const weeks = new Map<string, { additions: number; deletions: number }>();
+  // Establish one canonical 12-week window for the combined response.
+  const currentWeekStarts = diffTrendWeekStarts(new Date()).map((timestamp) =>
+    new Date(timestamp * 1000).toISOString().slice(0, 10)
+  );
+
+  // Pre-populate exactly those 12 weeks with zero values.
+  const weeks = new Map<string, { additions: number; deletions: number }>(
+    currentWeekStarts.map((weekStart) => [
+      weekStart,
+      { additions: 0, deletions: 0 },
+    ])
+  );
+
   const repos = new Set<string>();
   const pending = new Set<string>();
   const unavailable = new Set<string>();
 
   for (const result of results) {
     for (const week of result.weeks) {
-      const total = weeks.get(week.weekStart) ?? {
-        additions: 0,
-        deletions: 0,
-      };
+      // Ignore weeks outside the canonical 12-week window.
+      const total = weeks.get(week.weekStart);
+
+      if (!total) continue;
 
       total.additions += week.additions;
       total.deletions += week.deletions;
-
-      weeks.set(week.weekStart, total);
     }
 
     for (const repo of result.repos) {
@@ -197,18 +207,17 @@ function mergeDiffTrends(results: DiffTrendResponse[]): DiffTrendResponse {
     for (const repo of result.pending ?? []) {
       pending.add(repo);
     }
+
     for (const repo of result.unavailable ?? []) {
       unavailable.add(repo);
     }
   }
 
   return {
-    weeks: [...weeks.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([weekStart, totals]) => ({
-        weekStart,
-        ...totals,
-      })),
+    weeks: currentWeekStarts.map((weekStart) => ({
+      weekStart,
+      ...weeks.get(weekStart)!,
+    })),
     repos: [...repos],
     ...(pending.size > 0 ? { pending: [...pending] } : {}),
     ...(unavailable.size > 0 ? { unavailable: [...unavailable] } : {}),

@@ -36,7 +36,7 @@ export function buildShareText({
     : `Check out @${username}'s coding stats on DevTrack${streakText}`;
 }
 
-export type ShareChannel = "x" | "linkedin" | "native" | "copy";
+export type ShareChannel = "x" | "linkedin" | "whatsapp" | "native" | "copy";
 
 /** The profile link tagged with where it was shared, for attribution. */
 export function shareUrl(profileUrl: string, channel: ShareChannel): string {
