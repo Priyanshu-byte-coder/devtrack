@@ -122,3 +122,16 @@ export function readStoredAiSummary(
     return null;
   }
 }
+
+/** Removes every account's saved summary, for sign-out. */
+export function clearStoredAiSummaries(): void {
+  if (typeof window === "undefined") return;
+
+  try {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith(KEY_PREFIX)) window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage blocked: nothing to clean up.
+  }
+}

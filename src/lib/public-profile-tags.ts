@@ -1,5 +1,8 @@
 import { revalidateTag } from "next/cache";
 
+/** Everything built from the rank snapshot; the nightly job drops it. */
+export const GAMIFICATION_CACHE_TAG = "gamification";
+
 /**
  * Cache tag for one user's public profile: the page data, and the CDN copies
  * of their profile and duel pages (api/public-page) and share cards.
@@ -15,10 +18,11 @@ export function publicProfileTag(username: string) {
  * already be valid GitHub usernames (no commas).
  */
 export function profileCacheTagHeaders(
-  logins: string[]
+  logins: string[],
+  extraTags: string[] = []
 ): Record<string, string> {
   if (logins.length === 0) return {};
-  const tags = logins.map(publicProfileTag).join(",");
+  const tags = [...logins.map(publicProfileTag), ...extraTags].join(",");
   return { "Vercel-Cache-Tag": tags, "Netlify-Cache-Tag": tags };
 }
 

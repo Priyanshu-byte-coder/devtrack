@@ -75,7 +75,7 @@ export function readGroqText(data: unknown, feature: string): string {
 /**
  * Drops an unfinished last sentence. A sentence ends at `.`, `!`, `?`,
  * Devanagari danda (`।`, `॥`), or an ellipsis (`…`) (optionally followed by
- * closing quotes or brackets) before whitespace or the end of the text. A
+ * closing quotes, brackets or Markdown emphasis closers) before whitespace or the end of the text. A
  * decimal such as "1.6" and the full stop in common abbreviations (e.g.
  * `e.g.`, `i.e.`, `Dr.`) do not end a sentence. Nor does a dotted initialism
  * such as `a.m.` or `U.S.` when the text goes on in lowercase.
@@ -137,7 +137,7 @@ export function keepCompleteSentences(text: string): string {
 
 const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
 
-const SENTENCE_END = /[.!?।॥…]["'”’)\]]*(?=\s|$)/g;
+const SENTENCE_END = /[.!?।॥…]["'”’)\]*_`~]*(?=\s|$)/g;
 
 /** A markdown heading, list item or table row. */
 const BLOCK_LINE = /^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)/;
@@ -167,10 +167,11 @@ function isAbbreviationEnd(line: string, index: number): boolean {
 const DOTTED_INITIALISM = /(?:^|[^A-Za-z.])(?:[A-Za-z]\.)+[A-Za-z]$/;
 
 /**
- * After the dot: optional closing quotes or brackets, whitespace, then a
- * lowercase word or a digit, which may sit inside an opening bracket or quote.
+ * After the dot: optional closing quotes, brackets or Markdown markers,
+ * whitespace, then a lowercase word or a digit, which may sit inside an
+ * opening bracket or quote.
  */
-const CONTINUES_LOWERCASE = /^["'”’)\]]*\s+[(\["'“‘]*[a-z0-9]/;
+const CONTINUES_LOWERCASE = /^["'”’)\]*_`~]*\s+[(\["'“‘]*[a-z0-9]/;
 
 /** Remove trailing headings, bare list markers and blank lines. */
 function tidyCutOff(kept: string): string {

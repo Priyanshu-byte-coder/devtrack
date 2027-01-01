@@ -112,6 +112,33 @@ describe("readGroqText", () => {
     );
   });
 
+  it.each(["9 a.m.", "**9 a.m.**", "_9 a.m._", "`9 a.m.`", "~~9 a.m.~~"])(
+    "drops an unfinished sentence containing %s",
+    (time) => {
+      expect(
+        readGroqText(
+          completion(
+            `Activity rose. The ${time} spike was driven by`,
+            "length"
+          ),
+          "test"
+        )
+      ).toBe("Activity rose.");
+    }
+  );
+
+  it.each(["**9 a.m.**", "_9 a.m._", "`9 a.m.`", "~~9 a.m.~~"])(
+    "keeps a genuine sentence ending with %s",
+    (time) => {
+      expect(
+        readGroqText(
+          completion(`Activity peaks at ${time} Try reviewing your`, "length"),
+          "test"
+        )
+      ).toBe(`Activity peaks at ${time}`);
+    }
+  );
+
   it("returns an empty string when a cut-off reply has no complete sentence", () => {
     expect(readGroqText(completion("", "length"), "test")).toBe("");
     expect(
@@ -121,6 +148,24 @@ describe("readGroqText", () => {
 });
 
 describe("keepCompleteSentences", () => {
+  it("keeps a sentence that ends inside bold Markdown", () => {
+    expect(
+      keepCompleteSentences("**Your streak is strong.** Keep going and")
+    ).toBe("**Your streak is strong.**");
+  });
+
+  it("keeps a sentence that ends inside italic Markdown", () => {
+    expect(
+      keepCompleteSentences("_Your streak is strong._ Keep going and")
+    ).toBe("_Your streak is strong._");
+  });
+
+  it("keeps a sentence that ends inside inline code", () => {
+    expect(
+      keepCompleteSentences("`Your streak is strong.` Keep going and")
+    ).toBe("`Your streak is strong.`");
+  });
+
   it("doesn't treat a decimal point as the end of a sentence", () => {
     expect(keepCompleteSentences("Average merge time is 1.6 days")).toBe("");
   });

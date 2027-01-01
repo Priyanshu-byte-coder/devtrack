@@ -4,7 +4,7 @@ import {
   renderRankBadge,
   type RankBadgeData,
 } from "@/lib/gamification/rank-badge";
-import { pixelTextPath, pixelTextWidth } from "@/lib/gamification/pixel-font";
+import { blockTextPath, blockTextWidth } from "@/lib/gamification/block-font";
 
 const ranked: RankBadgeData = {
   state: "ranked",
@@ -93,13 +93,14 @@ describe("renderRankBadge", () => {
 
 describe("pixel font", () => {
   it("measures text in font pixels times scale", () => {
-    // 3 glyphs: 3 x 6 advance - 1 trailing gap = 17, x2.
-    expect(pixelTextWidth("ABC", 2)).toBe(34);
-    expect(pixelTextWidth("", 2)).toBe(0);
+    // A, B and C are 8 wide with their gaps, minus the last gap, x2.
+    expect(blockTextWidth("ABC", 2)).toBe(46);
+    expect(blockTextWidth("1", 2)).toBeLessThan(blockTextWidth("8", 2));
+    expect(blockTextWidth("", 2)).toBe(0);
   });
 
   it("draws unknown characters as a visible fallback, not nothing", () => {
-    expect(pixelTextPath("~", 0, 0, 1).length).toBeGreaterThan(0);
+    expect(blockTextPath("~", 0, 0, 1)).toBe(blockTextPath("?", 0, 0, 1));
   });
 });
 
@@ -107,6 +108,7 @@ describe("pixel font", () => {
 
 const mocks = vi.hoisted(() => ({ getRankBadgeRow: vi.fn() }));
 vi.mock("@/lib/gamification/queries", () => ({
+  getPublicWidgetsForLogin: vi.fn(async () => ["contributions"]),
   getRankBadgeRow: mocks.getRankBadgeRow,
 }));
 

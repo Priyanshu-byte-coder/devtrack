@@ -78,6 +78,18 @@ function getRepoUrl(repoName: string): string {
   return `https://github.com/${repoName}`;
 }
 
+/** The item's own page: GitHub's link, else one built from its number. */
+function itemUrl(
+  repoName: string,
+  path: "pull" | "issues" | "discussions",
+  item?: { html_url?: string; number?: number }
+): string {
+  if (item?.html_url) return item.html_url;
+  return item?.number
+    ? `${getRepoUrl(repoName)}/${path}/${item.number}`
+    : getRepoUrl(repoName);
+}
+
 function capitalize(value: string): string {
   return value.length > 0 ? value[0].toUpperCase() + value.slice(1) : "Updated";
 }
@@ -92,7 +104,11 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
   if (event.type === "PushEvent") {
     const commitCount = event.payload?.commits?.length;
     const rawRef = event.payload?.ref ?? "";
-    const branch = rawRef.replace("refs/heads/", "") || "default branch";
+    const tagPrefix = "refs/tags/";
+    const tag = rawRef.startsWith(tagPrefix)
+      ? rawRef.slice(tagPrefix.length)
+      : "";
+    const branch = rawRef.replace(/^refs\/heads\//, "") || "default branch";
     const action =
       commitCount === undefined
         ? "Pushed"
@@ -102,7 +118,7 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
       id: event.id,
       type: "push",
       createdAt: event.created_at,
-      title: `${action} to ${branch}`,
+      title: tag ? `Pushed tag ${tag}` : `${action} to ${branch}`,
       subtitle: repoName,
       repo: repoName,
       url: event.payload?.head
@@ -125,7 +141,7 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
       title: `${actionText} pull request ${number}`,
       subtitle: pr?.title ?? repoName,
       repo: repoName,
-      url: pr?.html_url ?? getRepoUrl(repoName),
+      url: itemUrl(repoName, "pull", pr),
     };
   }
 
@@ -142,7 +158,7 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
       title: `${actionText} issue ${number}`,
       subtitle: issue?.title ?? repoName,
       repo: repoName,
-      url: issue?.html_url ?? getRepoUrl(repoName),
+      url: itemUrl(repoName, "issues", issue),
     };
   }
 
@@ -175,7 +191,7 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
       title: `${actionText} discussion ${number}`,
       subtitle: discussion?.title ?? repoName,
       repo: repoName,
-      url: discussion?.html_url ?? getRepoUrl(repoName),
+      url: itemUrl(repoName, "discussions", discussion),
     };
   }
 
@@ -190,7 +206,7 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
       title: `Commented on discussion ${number}`,
       subtitle: discussion?.title ?? repoName,
       repo: repoName,
-      url: discussion?.html_url ?? getRepoUrl(repoName),
+      url: itemUrl(repoName, "discussions", discussion),
     };
   }
 
@@ -216,7 +232,7 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
       title: `Reviewed PR ${number}`,
       subtitle: pr?.title ?? repoName,
       repo: repoName,
-      url: pr?.html_url ?? getRepoUrl(repoName),
+      url: itemUrl(repoName, "pull", pr),
     };
   }
 

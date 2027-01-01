@@ -20,11 +20,22 @@ import {
   cdnCacheControlFor,
   isCacheablePath,
 } from "@/lib/public-page-cache";
+import {
+  INTERNAL_RENDER_HEADER,
+  internalRenderToken,
+} from "@/lib/public-page-render-auth";
 import { parseDuelSlug } from "@/lib/duel";
 import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * What React streams in place of a part whose render threw. The status was
+ * sent before that, so it still says 200. Next's own signals (not found,
+ * client-only parts) use words here; an error has a number.
+ */
+const FAILED_RENDER = /data-dgst="\d+(?:@E\d+)?"/;
 
 /**
  * The site this renders from. Never taken from the request alone: the fetch
@@ -120,7 +131,7 @@ export async function GET(req: NextRequest) {
   // Only this site's own public pages: never a fetch the caller steers.
   if (target.origin !== ORIGIN || !isCacheablePath(target.pathname))
     return notFound();
-  // The marker keeps the proxy from sending this request back here.
+  // The marker and header keep the proxy from sending this request back here.
   target.searchParams.set(PUBLIC_CACHE_PARAM, "1");
   let pageUrl: string;
   try {
@@ -130,13 +141,20 @@ export async function GET(req: NextRequest) {
     return notFound();
   }
 
+  const renderHeaders: Record<string, string> = {
+    accept: "text/html",
+    "accept-language": "en",
+  };
+  const token = internalRenderToken();
+  if (token) renderHeaders[INTERNAL_RENDER_HEADER] = token;
+
   let page: Response;
   let body: string;
   try {
     page = await fetch(pageUrl, {
       redirect: "manual",
       cache: "no-store",
-      headers: { accept: "text/html", "accept-language": "en" },
+      headers: renderHeaders,
     });
     // Read the body here too: the render can drop the connection halfway
     // ("TypeError: terminated"), which must be a 502, not a crash.
@@ -165,9 +183,10 @@ export async function GET(req: NextRequest) {
   // Errors aren't cached, so a failed render can't stick for everyone, and a
   // "GitHub is busy" page is kept only briefly.
   const cacheable =
-    page.status === 200 ||
-    page.status === 404 ||
-    (page.status >= 301 && page.status <= 308);
+    (page.status === 200 ||
+      page.status === 404 ||
+      (page.status >= 301 && page.status <= 308)) &&
+    !FAILED_RENDER.test(body);
   const cacheControl = !cacheable
     ? "no-store"
     : body.includes(GITHUB_BUSY_MARKER)

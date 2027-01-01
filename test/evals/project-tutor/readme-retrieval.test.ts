@@ -26,6 +26,7 @@ import {
 } from "../../../src/lib/readme-retrieval";
 import {
   README_RETRIEVAL_CASES,
+  SINGLE_SECTION_RETRIEVAL_CASES,
   type FollowUpQuestion,
   type RetrievalQuestion,
 } from "./readme-retrieval-cases";
@@ -290,4 +291,65 @@ describe("README text for the analysis and the interview questions (offline)", (
     expect(unmatched).toContain("README (excerpt):");
     expect(unmatched).not.toContain(evidence);
   });
+});
+
+describe("README retrieval benchmark: single-section and headingless READMEs (offline)", () => {
+  it.each(SINGLE_SECTION_RETRIEVAL_CASES)(
+    "retrieves late answers and follow-ups for $name",
+    ({ readme, question, evidence, followUp, undocumentedQuestion }) => {
+      expect(readme.indexOf(evidence)).toBeGreaterThan(BUDGET);
+      expect(baselineExcerpt(readme)).not.toContain(evidence);
+
+      const excerpt = selectReadmeExcerpt(readme, question, BUDGET);
+      expect(excerpt.strategy).toBe("ranked");
+      expect(excerpt.sectionIndexes).toEqual([0]);
+      expect(excerpt.text.length).toBeLessThanOrEqual(BUDGET);
+      expect(excerpt.text).toContain(evidence);
+
+      const aloneFollowUp = selectReadmeExcerpt(
+        readme,
+        followUp.question,
+        BUDGET
+      );
+      expect(aloneFollowUp.strategy).toBe("start");
+      expect(aloneFollowUp.text).not.toContain(followUp.evidence);
+
+      const followUpExcerpt = selectReadmeExcerpt(
+        readme,
+        followUp.question,
+        BUDGET,
+        followUp.earlier
+      );
+      expect(followUpExcerpt.strategy).toBe("ranked");
+      expect(followUpExcerpt.text.length).toBeLessThanOrEqual(BUDGET);
+      expect(followUpExcerpt.text).toContain(followUp.evidence);
+
+      const unmatched = selectReadmeExcerpt(
+        readme,
+        undocumentedQuestion,
+        BUDGET
+      );
+      expect(unmatched).toEqual({
+        text: baselineExcerpt(readme),
+        strategy: "start",
+        sectionIndexes: [],
+      });
+
+      const repo = {
+        name: "fixture",
+        description: null,
+        topics: [],
+        languages: ["TypeScript"],
+        stars: 0,
+        readme,
+      };
+      const chatContext = buildRepoContext(repo, question);
+      expect(chatContext).toContain("sections that best match the question");
+      expect(chatContext).toContain(evidence);
+
+      const unmatchedContext = buildRepoContext(repo, undocumentedQuestion);
+      expect(unmatchedContext).toContain("README (excerpt):");
+      expect(unmatchedContext).not.toContain(evidence);
+    }
+  );
 });

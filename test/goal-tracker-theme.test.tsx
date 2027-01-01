@@ -9,10 +9,10 @@ vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { githubLogin: "octocat" } }),
 }));
 
-describe("GoalTracker theme tokens", () => {
+describe("GoalTracker states", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("uses semantic colors for category badges, goal statuses and progress", async () => {
+  it("marks each goal with its category and status", async () => {
     const day = (offset: number) =>
       new Date(Date.now() + offset * 86_400_000).toISOString();
     const base = {
@@ -66,50 +66,24 @@ describe("GoalTracker theme tokens", () => {
     const dsa = screen.getByRole("listitem", { name: /DSA fixture/ });
     const oss = screen.getByRole("listitem", { name: /OSS fixture/ });
 
-    expect(within(side).getByText("Side Project")).toHaveClass(
-      "[--goal-category-color:var(--chart-7)]",
-      "[[data-theme=synthwave]_&]:[--goal-category-color:var(--chart-4)]",
-      "text-[var(--goal-category-color)]",
-      "bg-[color-mix(in_srgb,var(--goal-category-color)_10%,transparent)]",
-      "border-[var(--goal-category-color)]"
-    );
-    expect(within(work).getByText("Work")).toHaveClass(
-      "text-accent",
-      "bg-accent/10",
-      "border-accent/30"
-    );
-    expect(within(dsa).getByText("DSA")).toHaveClass(
-      "text-warning",
-      "bg-warning/10",
-      "border-warning/30"
-    );
-    expect(within(oss).getByText("Open Source")).toHaveClass(
-      "text-success",
-      "bg-success/10",
-      "border-success/30"
-    );
-    expect(side.querySelector(".text-warning")).not.toBeNull();
-    expect(work.querySelector(".text-destructive")).not.toBeNull();
-    expect(dsa.querySelector(".text-success")).not.toBeNull();
+    expect(within(side).getByText("Side Project")).toBeInTheDocument();
+    expect(within(work).getByText("Work")).toBeInTheDocument();
+    expect(within(dsa).getByText("DSA")).toBeInTheDocument();
+    expect(within(oss).getByText("Open Source")).toBeInTheDocument();
+
+    expect(side.querySelector("[data-warn]")).not.toBeNull();
+    expect(work.querySelector("[data-bad]")).not.toBeNull();
+    expect(dsa.querySelector("[data-good]")).not.toBeNull();
+    expect(side).not.toHaveAttribute("data-done");
+    expect(dsa).toHaveAttribute("data-done");
+    expect(oss).toHaveAttribute("data-done");
     expect(within(side).getByRole("button", { name: /Increment/ })).toHaveClass(
-      "bg-accent",
-      "text-background",
-      "hover:bg-accent/90"
+      "nd-btn"
     );
-    expect(within(dsa).getByRole("progressbar")).toHaveClass("bg-success");
-    const surpassed = within(oss).getByRole("progressbar");
-    expect(surpassed).toHaveClass("bg-success");
-    expect(surpassed.className).not.toMatch(/\bshadow-/);
-    expect(surpassed.parentElement).toHaveClass("ring-success/40");
 
     const sideFilter = screen.getByRole("button", { name: "Side Project" });
     fireEvent.click(sideFilter);
     expect(sideFilter).toHaveAttribute("aria-pressed", "true");
-    expect(sideFilter).toHaveClass(
-      "[--goal-category-color:var(--chart-7)]",
-      "[[data-theme=synthwave]_&]:[--goal-category-color:var(--chart-4)]",
-      "bg-[color-mix(in_srgb,var(--goal-category-color)_20%,transparent)]"
-    );
     expect(screen.queryByRole("listitem", { name: /Work fixture/ })).toBeNull();
   });
 });
