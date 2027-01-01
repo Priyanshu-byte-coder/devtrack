@@ -101,7 +101,8 @@ export function openStage(
     renderer,
     light,
     software,
-    ratio: Math.min(devicePixelRatio || 1, software ? 0.75 : light ? 1 : 1.5),
+    // Software starts at its floor, so a slow one is found out in a second.
+    ratio: Math.min(devicePixelRatio || 1, software ? 0.5 : light ? 1 : 1.5),
     minRatio: software ? 0.5 : 0.65,
     tooSlow: () => {
       if (!software || gaveUp) return;

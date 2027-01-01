@@ -65,7 +65,7 @@ describe("openStage", () => {
     expect(stage.software).toBe(true);
     expect(stage.light).toBe(true);
     expect(stage.renderer.shadowMap.enabled).toBe(false);
-    expect(stage.ratio).toBe(0.75);
+    expect(stage.ratio).toBe(0.5);
     expect(stage.minRatio).toBe(0.5);
   });
 
