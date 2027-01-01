@@ -151,6 +151,12 @@ export default function NotificationBell() {
           localStorage.setItem("devtrack:unread-notification-count", "0");
         }
         fetch("/api/notifications", { method: "PATCH" })
+          .then((res) => {
+            if (!res.ok)
+              throw new Error(
+                `Failed to mark notifications as read (${res.status})`
+              );
+          })
           .catch(() => {
             setUnreadCount(previousUnreadCount);
 

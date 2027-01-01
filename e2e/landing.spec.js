@@ -73,40 +73,28 @@ test("[Leaderboard E2E] lookup rejects invalid usernames", async ({ page }) => {
   await expect(page).toHaveURL(/\/leaderboard$/);
 });
 
-test("[Landing E2E] score attack locks the rank until sign-up", async ({
-  page,
-}) => {
+test("[Landing E2E] hero lookup opens the public profile", async ({ page }) => {
   await page.goto("/");
   const attack = page
     .getByRole("search")
     .filter({ has: page.getByLabel("GitHub username") });
-  await attack.getByLabel("GitHub username").fill("playwright-guest");
+  await attack.getByLabel("GitHub username").fill("Playwright-Guest");
   await attack.getByRole("button", { name: "See score" }).click();
-  const card = page.getByRole("region", { name: "@playwright-guest's score" });
-  await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect(card).toContainText("Locked");
-  await expect(card).not.toContainText(/#\d/);
-  await expect(card).toContainText("Is this you?");
-  await expect(
-    card.getByRole("link", { name: /Sign in to see your rank/ })
-  ).toHaveAttribute("href", "/claim?login=playwright-guest");
-  await card.getByRole("button", { name: "Look up someone else" }).click();
-  await expect(attack).toBeVisible();
+  // The profile route may compile on first visit in dev.
+  await expect(page).toHaveURL(/\/u\/playwright-guest$/, { timeout: 15_000 });
 });
 
-test("[Landing E2E] score attack explains unknown players", async ({
+test("[Landing E2E] hero lookup rejects invalid usernames", async ({
   page,
 }) => {
   await page.goto("/");
   const attack = page
     .getByRole("search")
     .filter({ has: page.getByLabel("GitHub username") });
-  await attack.getByLabel("GitHub username").fill("nobody-here-12345");
+  await attack.getByLabel("GitHub username").fill("not a user!");
   await attack.getByRole("button", { name: "See score" }).click();
-  await expect(attack.getByRole("alert")).toContainText(
-    "No public GitHub user",
-    { timeout: 15_000 }
-  );
+  await expect(attack.getByRole("alert")).toHaveText(/valid GitHub username/);
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("[Landing E2E] features and FAQ sections are present", async ({

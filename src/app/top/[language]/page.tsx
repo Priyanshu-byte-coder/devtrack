@@ -22,8 +22,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { language: slug } = await params;
   const language = findTopLanguage(slug);
-  if (!language) return { title: "Top developers" };
-  const title = `Top ${language.name} developers on GitHub`;
+  if (!language) return { title: "Most followed developers" };
+  const title = `Most followed ${language.name} developers on GitHub`;
   const description = `The most-followed ${language.name} developers on GitHub, with their streaks, contributions and tier. Updated daily.`;
   return {
     title,
@@ -53,7 +53,7 @@ export default async function TopLanguagePage({
       board={{ kind: "language", slug: language.slug }}
       crumb={language.name}
       path={`/top/${language.slug}`}
-      title={`Top ${language.name} developers`}
+      title={`Most followed ${language.name} devs`}
       intro={
         <>
           The most-followed GitHub users who write {language.name}, refreshed

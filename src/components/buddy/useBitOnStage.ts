@@ -20,8 +20,9 @@ export function useBitOnStage({ once = false }: { once?: boolean } = {}) {
     const sceneReady = () =>
       document.querySelector(".nd-stage canvas[data-ready]") !== null;
     sendBuddyAway();
-    const timer = window.setTimeout(() => {
-      if (!sceneReady()) bringBuddyHome();
+    // More than once: he may be sent back here from the page (top/stage/guide).
+    const timer = window.setInterval(() => {
+      if (!sceneReady() && !getTrip().borrowed) bringBuddyHome();
     }, PATIENCE_MS);
     const onScroll = () => {
       // Well above where he comes home (Buddy.tsx), so he doesn't flicker.
@@ -34,7 +35,7 @@ export function useBitOnStage({ once = false }: { once?: boolean } = {}) {
     };
     if (!once) window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      window.clearTimeout(timer);
+      window.clearInterval(timer);
       window.removeEventListener("scroll", onScroll);
       bringBuddyHome();
     };
