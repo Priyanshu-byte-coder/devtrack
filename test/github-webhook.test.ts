@@ -7,14 +7,16 @@ const {
   mockInvalidateUserMetricsCache,
   mockInvalidatePublicProfile,
   mockGetUpstashConfig,
-  mockUpstashPipeline,
+  mockUpstashTryAcquireLock,
+  mockUpstashReleaseLock,
 } = vi.hoisted(() => ({
   mockFrom: vi.fn(),
   mockRevalidatePath: vi.fn(),
   mockInvalidateUserMetricsCache: vi.fn().mockResolvedValue(undefined),
   mockInvalidatePublicProfile: vi.fn(),
   mockGetUpstashConfig: vi.fn().mockReturnValue(null),
-  mockUpstashPipeline: vi.fn(),
+  mockUpstashTryAcquireLock: vi.fn().mockResolvedValue(null),
+  mockUpstashReleaseLock: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -38,7 +40,8 @@ vi.mock("@/lib/public-profile-tags", () => ({
 
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: mockGetUpstashConfig,
-  upstashPipeline: mockUpstashPipeline,
+  upstashTryAcquireLock: mockUpstashTryAcquireLock,
+  upstashReleaseLock: mockUpstashReleaseLock,
 }));
 
 import {
@@ -230,6 +233,8 @@ describe("POST /api/webhooks/github", () => {
     vi.clearAllMocks();
     process.env.GITHUB_WEBHOOK_SECRET = secret;
     mockGetUpstashConfig.mockReturnValue(null);
+    mockUpstashTryAcquireLock.mockResolvedValue(null);
+    mockUpstashReleaseLock.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -294,25 +299,31 @@ describe("POST /api/webhooks/github", () => {
       token: "token",
     });
 
-    mockUpstashPipeline.mockResolvedValueOnce([{ result: "OK" }]);
+    mockUpstashTryAcquireLock.mockResolvedValueOnce(true);
     const first = await POST(
       createSignedRequest(body, secret, { deliveryId, event: "ping" })
     );
     expect(first.status).toBe(200);
-    expect(mockUpstashPipeline).toHaveBeenCalledWith([
-      ["SET", `webhook:github:delivery:${deliveryId}`, "1", "NX", "EX", 300],
-    ]);
+    expect(mockUpstashTryAcquireLock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: `webhook:github:delivery:${deliveryId}`,
+        ttlSeconds: 300,
+      })
+    );
+    expect(mockUpstashTryAcquireLock.mock.calls[0][0].value).toEqual(
+      expect.any(String)
+    );
 
-    // Simulated duplicate on another serverless worker: SET NX returns null.
-    mockUpstashPipeline.mockResolvedValueOnce([{ result: null }]);
+    // A reservation already held by another worker is a replay.
+    mockUpstashTryAcquireLock.mockResolvedValueOnce(false);
     const replay = await POST(
       createSignedRequest(body, secret, { deliveryId, event: "ping" })
     );
     expect(replay.status).toBe(401);
 
-    // Redis outage falls back to in-memory replay tracking instead of failing closed.
+    // Redis outage falls back to in-memory replay tracking.
     const fallbackId = `delivery-fallback-${Date.now()}`;
-    mockUpstashPipeline.mockResolvedValue([]);
+    mockUpstashTryAcquireLock.mockResolvedValue(null);
     const third = await POST(
       createSignedRequest(body, secret, {
         deliveryId: fallbackId,
@@ -327,6 +338,147 @@ describe("POST /api/webhooks/github", () => {
       })
     );
     expect(fourth.status).toBe(401);
+  });
+
+  it("releases its reservation after a confirmed database failure so GitHub can retry", async () => {
+    const deliveryId = `delivery-retry-${Date.now()}`;
+    const body = JSON.stringify({ sender: { login: "octocat" } });
+
+    mockFrom
+      .mockImplementationOnce(() => ({
+        update: () => ({
+          ilike: () => ({
+            select: () => ({
+              maybeSingle: async () => ({
+                data: null,
+                error: { code: "23505" },
+              }),
+            }),
+          }),
+        }),
+      }))
+      .mockImplementationOnce(() => ({
+        update: () => ({
+          ilike: () => ({
+            select: () => ({
+              maybeSingle: async () => ({
+                data: {
+                  id: "uuid-primary-1",
+                  github_id: 101,
+                  github_login: "octocat",
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      }));
+
+    const first = await POST(
+      createSignedRequest(body, secret, { deliveryId, event: "push" })
+    );
+    expect(first.status).toBe(500);
+
+    const retry = await POST(
+      createSignedRequest(body, secret, { deliveryId, event: "push" })
+    );
+    expect(retry.status).toBe(200);
+    expect(mockFrom).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases a Redis reservation using the token acquired by the same request", async () => {
+    const deliveryId = `delivery-redis-owner-${Date.now()}`;
+    const body = JSON.stringify({ sender: { login: "octocat" } });
+    mockGetUpstashConfig.mockReturnValue({
+      url: "https://redis.example",
+      token: "token",
+    });
+    mockUpstashTryAcquireLock.mockResolvedValue(true);
+
+    mockFrom.mockImplementation(() => ({
+      update: () => ({
+        ilike: () => ({
+          select: () => ({
+            maybeSingle: async () => ({
+              data: null,
+              error: { code: "23505" },
+            }),
+          }),
+        }),
+      }),
+    }));
+
+    const response = await POST(
+      createSignedRequest(body, secret, { deliveryId, event: "push" })
+    );
+
+    expect(response.status).toBe(500);
+
+    const acquired = mockUpstashTryAcquireLock.mock.calls[0][0];
+    expect(mockUpstashReleaseLock).toHaveBeenCalledWith({
+      key: `webhook:github:delivery:${deliveryId}`,
+      value: acquired.value,
+    });
+  });
+
+  it.each(["08007", "40003", "08006"])(
+    "retains its reservation when the database reports uncertain transaction outcome (%s)",
+    async (code) => {
+      const deliveryId = `delivery-uncertain-${code}-${Date.now()}`;
+      const body = JSON.stringify({ sender: { login: "octocat" } });
+
+      mockFrom.mockImplementation(() => ({
+        update: () => ({
+          ilike: () => ({
+            select: () => ({
+              maybeSingle: async () => ({
+                data: null,
+                error: { code },
+              }),
+            }),
+          }),
+        }),
+      }));
+
+      const first = await POST(
+        createSignedRequest(body, secret, { deliveryId, event: "push" })
+      );
+      expect(first.status).toBe(500);
+
+      const retry = await POST(
+        createSignedRequest(body, secret, { deliveryId, event: "push" })
+      );
+      expect(retry.status).toBe(401);
+      expect(mockFrom).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("retains its reservation after an ambiguous database failure", async () => {
+    const deliveryId = `delivery-ambiguous-${Date.now()}`;
+    const body = JSON.stringify({ sender: { login: "octocat" } });
+
+    mockFrom.mockImplementation(() => ({
+      update: () => ({
+        ilike: () => ({
+          select: () => ({
+            maybeSingle: async () => {
+              throw new Error("Network connection lost");
+            },
+          }),
+        }),
+      }),
+    }));
+
+    const first = await POST(
+      createSignedRequest(body, secret, { deliveryId, event: "push" })
+    );
+    expect(first.status).toBe(500);
+
+    const retry = await POST(
+      createSignedRequest(body, secret, { deliveryId, event: "push" })
+    );
+    expect(retry.status).toBe(401);
+    expect(mockFrom).toHaveBeenCalledTimes(1);
   });
 
   it("invalidates primary UUID, github_id, login caches and normalized public profile on primary push", async () => {
