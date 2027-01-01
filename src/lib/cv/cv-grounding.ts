@@ -19,7 +19,8 @@ import type {
 } from "@/types/cv-types";
 
 type Kind = "prs" | "lines" | "commits" | "repos" | "reviews" | "other";
-type ClaimKind = Kind | "netLines";
+type LineCounts = Pick<RepositoryAnalysis, "totalAdditions" | "totalDeletions">;
+type ClaimKind = Kind | "netLines" | keyof LineCounts;
 
 interface QuotedQuantity {
   value: number;
@@ -29,6 +30,8 @@ interface QuotedQuantity {
 export interface GroundingFacts {
   prs: number[];
   lines: number[];
+  /** Keep the two sides of each diff together for explicit additions and removals. */
+  lineCounts: LineCounts[];
   /** Additions minus deletions, which only a "net" count can claim. */
   netLines: number[];
   commits: number[];
@@ -229,18 +232,29 @@ function spelledNumbers(text: string): SpelledNumber[] {
 }
 
 const PERCENT_SUFFIX = /^\s*(?:%|per\s*cent\b(?!-[a-z]))/i;
+// A scale word multiplies the digit just like a k/m suffix: "300 thousand"
+// is 300,000, not 300 with "thousand" as a describing word.
 const NUMBER =
-  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|per\s*cent\b(?!-[a-z]))|[x×](?![\w]))?/gi;
+  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z])|[\s-]*(?:hundred|thousand|million|billion)\b)?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|per\s*cent\b(?!-[a-z]))|[x×](?![\w]))?/gi;
 // Keep "net" local to one count. In "360 net lines from 420 additions"
 // it belongs to 360, as it does in "480 lines with net growth of 360 lines".
 const NET_BEFORE =
   /(?<![.\w])net(?:s|ted|ting)?(?:[\s-]+(?!(?:lines?|s?loc|with|and)\b)[a-z]+){0,3}\s+\+?$/i;
 // "360 net new lines", "360 lines net", "360 lines of net new code".
 const NET_AFTER = /^(?:\s+(?!(?:and|with|for)\b)[a-z]+){0,2}?\s+net\b/i;
+const SCALE_WORDS: Record<string, number> = {
+  hundred: 100,
+  thousand: 1_000,
+  million: 1_000_000,
+  billion: 1_000_000_000,
+};
+
 function toNumber(digits: string, suffix = ""): number {
   const n = Number(digits.replace(/,/g, ""));
-  const s = suffix.toLowerCase();
-  return s === "k" ? n * 1_000 : s === "m" ? n * 1_000_000 : n;
+  const s = suffix.toLowerCase().trim();
+  if (s === "k") return n * 1_000;
+  if (s === "m") return n * 1_000_000;
+  return n * (SCALE_WORDS[s] ?? 1);
 }
 
 /** Description numbers with no identifiable quantity unit (e.g. a version
@@ -305,6 +319,10 @@ export function buildGroundingFacts(
     ...tech,
     ...repos.flatMap((r) => r.languages.map((l) => l.toLowerCase())),
   ]);
+  const totals = {
+    totalAdditions: sum((r) => r.totalAdditions),
+    totalDeletions: sum((r) => r.totalDeletions),
+  };
 
   return {
     prs: [
@@ -318,13 +336,14 @@ export function buildGroundingFacts(
         r.totalDeletions,
         r.totalAdditions + r.totalDeletions,
       ]),
-      sum((r) => r.totalAdditions),
-      sum((r) => r.totalDeletions),
+      totals.totalAdditions,
+      totals.totalDeletions,
       scores.totalAdditions,
       scores.totalDeletions,
       scores.totalAdditions + scores.totalDeletions,
       ...(scores.avgPRSize > 0 ? [scores.avgPRSize] : []),
     ],
+    lineCounts: [...repos, totals, scores],
     // Absolute, since a cleanup is a net reduction.
     netLines: [...repos, scores].map((s) =>
       Math.abs(s.totalAdditions - s.totalDeletions)
@@ -349,6 +368,7 @@ export function buildProjectGroundingFacts(
   return {
     prs: [repo.prsMerged],
     lines: [totalAdditions, totalDeletions, totalAdditions + totalDeletions],
+    lineCounts: [repo],
     netLines: [Math.abs(totalAdditions - totalDeletions)],
     // Commit and review counts are only available for the whole profile.
     commits: [],
@@ -547,9 +567,21 @@ function resolveClaimKind(
   const after = text.slice(index + length);
 
   if (unit.kind === "lines") {
-    return NET_BEFORE.test(before) || NET_AFTER.test(after)
-      ? "netLines"
-      : "lines";
+    if (NET_BEFORE.test(before) || NET_AFTER.test(after)) return "netLines";
+    if (unit.unit === "addition") return "totalAdditions";
+    if (unit.unit === "deletion") return "totalDeletions";
+
+    // Only use a verb next to this count: "added 420 lines and removed 60 lines".
+    const verb =
+      before.match(
+        /\b(added|adding|removed|removing|deleted|deleting)(?:\s+(?:at least|over|about|roughly))?\s+\+?$/i
+      )?.[1] ??
+      after.match(/^\s+(added|removed|deleted)\s+(?:lines?|s?loc)\b/i)?.[1] ??
+      after.match(
+        /^\s+(?:lines?(?: of code)?|s?loc)\s+(?:were\s+)?(added|removed|deleted)\b/i
+      )?.[1];
+    if (verb) return /^add/i.test(verb) ? "totalAdditions" : "totalDeletions";
+    return "lines";
   }
 
   if (/\b(?:merged|merging)\s*$/i.test(before)) {
@@ -577,6 +609,11 @@ function grounded(
   quoteUnit: string | null
 ): boolean {
   switch (kind) {
+    case "totalAdditions":
+    case "totalDeletions":
+      return facts.lineCounts.some((diff) =>
+        covers(claim, diff[kind], abbreviated)
+      );
     case "repos":
       return Number.isInteger(claim) && claim >= 1 && claim <= facts.maxRepos;
     case "other":
@@ -633,7 +670,7 @@ export function findUngroundedClaims(
     )
       continue;
 
-    const abbreviated = Boolean(suffix);
+    const abbreviated = suffix?.length === 1;
     const claims = [toNumber(digits, suffix)];
     if (pairDigits) claims.push(toNumber(pairDigits));
 
@@ -644,6 +681,22 @@ export function findUngroundedClaims(
         : resolveClaimKind(unit, normalized, index, whole.length);
 
     if (!kind) continue;
+
+    // Both sides of a signed diff must come from the same repository or aggregate.
+    if (
+      unit?.kind === "lines" &&
+      kind !== "other" &&
+      pairDigits &&
+      /\/\s*-/.test(whole)
+    ) {
+      const supported = facts.lineCounts.some(
+        (diff) =>
+          covers(claims[0], diff.totalAdditions, abbreviated) &&
+          covers(claims[1], diff.totalDeletions, false)
+      );
+      if (!supported) ungrounded.push(whole.trim());
+      continue;
+    }
 
     const quoteUnit = currency ? null : quotedUnit(unit, ratio);
     const isGrounded = (claim: number) =>

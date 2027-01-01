@@ -125,6 +125,52 @@ describe("findUngroundedClaims", () => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
   });
 
+  it("reads a quoted scale word at its scaled value", () => {
+    const scaledFacts = buildGroundingFacts({
+      techStack: { languages: [], frameworks: [], tools: [] },
+      domains: [],
+      primaryDomain: "Frontend",
+      repositoryAnalyses: [
+        {
+          name: "devtrack",
+          nameWithOwner: "acme/devtrack",
+          url: "https://github.com/acme/devtrack",
+          description: "GitHub stats dashboard used by 300 thousand developers",
+          detectedDomains: [],
+          languages: ["TypeScript"],
+          topics: [],
+          complexity: "high",
+          prsMerged: 12,
+          totalAdditions: 1234,
+          totalDeletions: 210,
+          relevanceByRole: {},
+        },
+      ],
+      contributionScores: {
+        totalPRsMerged: 12,
+        totalCommits: 230,
+        totalAdditions: 1234,
+        totalDeletions: 210,
+        totalReposContributed: 1,
+        totalIssues: 4,
+        totalReviews: 6,
+        avgPRSize: 129,
+        topLanguages: ["TypeScript"],
+      },
+      generatedAt: "2026-12-01T00:00:00.000Z",
+    });
+
+    expect(
+      findUngroundedClaims("Used by 300 thousand developers.", scaledFacts)
+    ).toEqual([]);
+    expect(
+      findUngroundedClaims("Used by 300,000 developers.", scaledFacts)
+    ).toEqual([]);
+    expect(
+      findUngroundedClaims("Used by 300 developers.", scaledFacts)
+    ).toEqual(["300"]);
+  });
+
   it("rejects merged PR counts used as review counts", () => {
     expect(findUngroundedClaims("Reviewed 15 pull requests.", facts)).toEqual([
       "15",
@@ -170,7 +216,12 @@ describe("findUngroundedClaims", () => {
     // Audience and money units were missing, so these claims were never
     // checked at all (digit and spelled-out forms alike).
     ["Grew the project to 50,000 followers.", ["50,000"]],
-    ["Reached 2 million views.", ["2"]],
+    ["Reached 2 million views.", ["2 million"]],
+    // A digit followed by a scale word is the scaled quantity, not the
+    // digit at face value ("300 thousand" is not evidence of 300).
+    ["Used by 300 thousand developers.", ["300 thousand"]],
+    ["Merged 12 thousand pull requests.", ["12 thousand"]],
+    ["Added 2 hundred lines of code.", ["2 hundred"]],
     ["Project has 900 forks and 400 subscribers.", ["900", "400"]],
     ["Earned five thousand dollars from the tool.", ["five thousand"]],
     ["Saved 40,000 rupees in hosting costs.", ["40,000"]],
@@ -381,6 +432,35 @@ describe("findUngroundedClaims", () => {
         ratioFacts
       )
     ).toEqual([]);
+  });
+
+  describe("additions and deletions", () => {
+    it.each([
+      "Added 1,684 lines and removed 250 lines.",
+      "Deleted forty lines and added four hundred fifty lines.",
+      "450 lines added, 40 lines deleted.",
+      "Changed 490 lines with 450 additions and 40 deletions.",
+      "Shipped +1,684/-250 lines.",
+      "Added +450/-40 lines.",
+    ])("keeps supported counts: %s", (text) => {
+      expect(findUngroundedClaims(text, facts)).toEqual([]);
+    });
+
+    it.each([
+      ["Added 250 lines and removed 1,684 lines.", ["250", "1,684"]],
+      ["Deleted four hundred fifty lines.", ["four hundred fifty"]],
+      ["40 lines added, 450 lines deleted.", ["40", "450"]],
+      ["450 deletions and 40 additions.", ["450", "40"]],
+      ["40 added lines and 450 deleted lines.", ["40", "450"]],
+      ["Added 490 lines.", ["490"]],
+      ["Shipped +40/-450 lines.", ["40/-450"]],
+      ["Shipped +450/-210 lines.", ["450/-210"]],
+    ])(
+      "rejects a number borrowed from a different metric or diff: %s",
+      (text, expected) => {
+        expect(findUngroundedClaims(text, facts)).toEqual(expected);
+      }
+    );
   });
 
   describe("net line counts", () => {
