@@ -2,7 +2,14 @@
 
 import { registerDashboardRefresh } from "@/lib/dashboard-sync";
 import { parseGitHubRateLimit } from "@/lib/github-rate-limit-client";
-import { useCallback, useEffect, useState, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useRef,
+  type CSSProperties,
+} from "react";
+import { RefreshCw, Search, Trash2, X, Zap } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
@@ -16,14 +23,19 @@ import {
 } from "@/lib/goal-tracker";
 import ConfirmModal from "@/components/ConfirmModal";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
-import { nativeSelectClass } from "@/components/ui/select";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
 import { daysBetween, toLocalDateStr } from "@/lib/date-utils";
 import GoalHistory from "@/components/GoalHistory";
-import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
+import { serverMessage } from "@/i18n/server-message";
+import WidgetSkeleton from "./WidgetSkeleton";
+import Widget from "@/components/dashboard/Widget";
+import { goalScene, goalTone } from "@/components/dashboard/goals/goalScene";
+import { Field, Toggle } from "@/components/settings/SettingsParts";
+import "@/components/settings/settings.css";
+import "@/components/dashboard/parts.css";
+import "@/components/dashboard/goals/goals.css";
 
 type Recurrence = "none" | "weekly" | "monthly";
 type GoalCategory = "side-project" | "work" | "dsa" | "open-source";
@@ -50,15 +62,11 @@ interface Goal {
   } | null;
 }
 
-// Synthwave's chart-7 matches its accent, so use its distinct purple chart token.
-const SIDE_PROJECT_COLOR_CLASSES =
-  "[--goal-category-color:var(--chart-7)] [[data-theme=synthwave]_&]:[--goal-category-color:var(--chart-4)] text-[var(--goal-category-color)] border-[var(--goal-category-color)]";
-
-const CATEGORY_BADGE_CLASSES: Record<GoalCategory, string> = {
-  "side-project": `${SIDE_PROJECT_COLOR_CLASSES} bg-[color-mix(in_srgb,var(--goal-category-color)_10%,transparent)]`,
-  work: "bg-accent/10 text-accent border-accent/30",
-  dsa: "bg-warning/10 text-warning border-warning/30",
-  "open-source": "bg-success/10 text-success border-success/30",
+const CATEGORY_COLORS: Record<GoalCategory, string> = {
+  "side-project": "#d9a6ff",
+  work: "var(--c-cyan)",
+  dsa: "var(--c-gold)",
+  "open-source": "var(--c-green)",
 };
 
 const CATEGORY_OPTIONS: GoalCategory[] = [
@@ -77,6 +85,7 @@ function getDeadlineDaysLeft(deadline: string): number {
 
 export function useGoalTracker() {
   const t = useTranslations("goals");
+  const locale = useLocale();
   const [goals, setGoals] = useState<Goal[]>([]);
   const pendingIncrements = useRef(new Set<string>());
   const [incrementingIds, setIncrementingIds] = useState<ReadonlySet<string>>(
@@ -165,13 +174,15 @@ export function useGoalTracker() {
         if (res.status === 429) {
           // GitHub's limit comes with a code, not a message to show.
           const message = parseGitHubRateLimit(errData) ? null : errData.error;
-          setSyncError(message ?? t("errors.rateLimit"));
+          setSyncError(serverMessage(locale, message, t("errors.rateLimit")));
         } else if (res.status === 401) {
           setSyncError(t("errors.unauthorized"));
         } else if (res.status === 502) {
           setSyncError(t("errors.badGateway"));
         } else {
-          setSyncError(errData.error ?? t("errors.syncFailed"));
+          setSyncError(
+            serverMessage(locale, errData.error, t("errors.syncFailed"))
+          );
         }
         return;
       }
@@ -181,7 +192,7 @@ export function useGoalTracker() {
     } finally {
       setSyncing(false);
     }
-  }, [loadGoals, t]);
+  }, [loadGoals, locale, t]);
 
   useEffect(() => {
     const initial = loadGoals();
@@ -239,6 +250,7 @@ export function useGoalTracker() {
         },
         handleSync,
         loadGoals,
+        locale,
         messages: {
           createFailed: t("errors.createFailed"),
           refreshFailed: t("errors.refreshFailed"),
@@ -489,6 +501,9 @@ export default function GoalTracker() {
     );
   }, [goals, setSummary, t]);
 
+  // The launch site above shows the same list.
+  goalScene.useShare(goalsLoaded ? goals : null, loading);
+
   const filterVisibility = shouldShowGoalFilters(goals);
 
   // Reset hidden controls so the list is never filtered by something the user
@@ -521,10 +536,7 @@ export default function GoalTracker() {
   const [sharingGoalId, setSharingGoalId] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
 
-  // Animate the progress bars from 0% when they first appear. Each bar
-  // already has `transition-all duration-700`, but its width starts at the
-  // final value, so it snaps instead of filling. This flips on after the
-  // first render that shows goals, so the width change animates.
+  // The bars start at 0% and fill right after the first render with goals.
   const [barsAnimated, setBarsAnimated] = useState(false);
   useEffect(() => {
     if (goals.length > 0 && !barsAnimated) {
@@ -583,166 +595,78 @@ export default function GoalTracker() {
 
   if (loading) {
     return (
-      <WidgetSkeleton title={t("skeletonTitle")} className="h-full">
-        <div className="flex justify-between items-center mb-4">
-          <SkeletonBlock className="h-[35px] w-16" />
-          <SkeletonBlock className="h-[35px] w-20" />
+      <WidgetSkeleton title={t("skeletonTitle")}>
+        <div aria-hidden="true" className="grid gap-9 pt-4">
+          <div className="dash-wait h-24" />
+          <div className="dash-wait h-24" />
+          <div className="dash-wait h-24" />
         </div>
-        <SkeletonBlock className="mb-3 h-[26px]" />
-        <div aria-hidden="true">
-          <SkeletonBlock className="h-4 w-full mb-2" />
-          <SkeletonBlock className="h-[108px] w-full" />
-        </div>
-        <SkeletonBlock className="mt-2 h-4" />
-        <SkeletonBlock className="mt-6 h-[440px]" />
-        <SkeletonBlock className="mt-6 h-[37px]" />
       </WidgetSkeleton>
     );
   }
 
-  return (
-    <div className="h-full px-frame bg-[var(--card)] p-4 sm:p-6">
-      {/* ── Header ── */}
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <p
-            aria-hidden="true"
-            className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]"
-          >
-            {t("kicker")}
-          </p>
-          <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            {t("title")}
-          </h2>
-        </div>
+  const alert = (message: string | null, onDismiss: () => void) =>
+    message && (
+      <div className="dash-alert">
+        <p>{message}</p>
         <button
+          type="button"
+          onClick={onDismiss}
+          className="dash-close"
+          aria-label={t("dismissError")}
+        >
+          <X aria-hidden="true" />
+        </button>
+      </div>
+    );
+
+  return (
+    <Widget
+      title={t("title")}
+      controls={
+        <button
+          type="button"
           onClick={handleSync}
           disabled={syncing}
           title={t("refreshLabel")}
           aria-label={t("refreshLabel")}
-          className="px-btn px-btn-sm px-btn-ghost disabled:cursor-not-allowed disabled:opacity-50"
+          className="nd-line nd-chip"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-            className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`}
+          <RefreshCw
+            className={`h-5 w-5 ${syncing ? "motion-safe:animate-spin" : ""}`}
             aria-hidden="true"
-          >
-            <path
-              fillRule="evenodd"
-              d="M15.312 3.312a.75.75 0 011.06 1.06l-1.43 1.43A8 8 0 1118 10a.75.75 0 01-1.5 0 6.5 6.5 0 10-1.923 4.596l-1.43-1.43a.75.75 0 011.06-1.06l2.75 2.75a.75.75 0 010 1.06l-2.75 2.75a.75.75 0 01-1.06-1.06l1.43-1.43A8 8 0 012 10 8 8 0 0115.312 3.312z"
-              clipRule="evenodd"
-            />
-          </svg>
+          />
           {syncing ? t("refreshingButton") : t("refreshButton")}
         </button>
-      </div>
-
-      {/* Sync Error */}
-      {syncError && (
-        <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-[var(--destructive)]">
-          <span>⚠️ {syncError}</span>
-          <button
-            type="button"
-            onClick={() => setSyncError(null)}
-            className="text-[var(--destructive)] hover:opacity-70 font-semibold"
-            aria-label={t("dismissError")}
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
+      }
+    >
+      {alert(syncError, () => setSyncError(null))}
       {incrementError && (
-        <p role="alert" className="mb-4 text-sm text-[var(--destructive)]">
+        <p role="alert" className="dash-alert">
           {incrementError}
         </p>
       )}
-
-      {/* Delete Error */}
-      {deleteError && (
-        <div className="mb-4 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-[var(--destructive)] flex justify-between items-center">
-          <p>{deleteError}</p>
-          <button
-            onClick={() => setDeleteError(null)}
-            className="text-[var(--destructive)] hover:opacity-80 ml-2"
-            aria-label={t("dismissError")}
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Share Error */}
-      {shareError && (
-        <div className="mb-4 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-[var(--destructive)] flex justify-between items-center">
-          <p>{shareError}</p>
-          <button
-            type="button"
-            onClick={() => setShareError(null)}
-            className="text-[var(--destructive)] hover:opacity-80 ml-2"
-            aria-label={t("dismissError")}
-          >
-            ✕
-          </button>
-        </div>
-      )}
+      {alert(deleteError, () => setDeleteError(null))}
+      {alert(shareError, () => setShareError(null))}
 
       {goals.length === 0 ? (
         // Show the empty hint only after a successful load, and never while
         // an error banner is on screen. Refresh stays available either way.
-        goalsLoaded && !syncError ? (
-          <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
+        goalsLoaded &&
+        !syncError && (
+          <p className="max-w-[34ch] py-4 text-[clamp(22px,2.2vw,30px)] font-semibold leading-snug text-[var(--foreground)]">
             {t("empty")}
           </p>
-        ) : null
+        )
       ) : (
         <>
-          {goals.some((g) => g.category) && (
-            <div
-              role="group"
-              aria-label={t("filters.categoryAriaLabel")}
-              className="mb-3 flex flex-wrap gap-1.5"
-            >
-              <button
-                type="button"
-                onClick={() => setActiveCategoryFilter(null)}
-                aria-pressed={activeCategoryFilter === null}
-                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                  activeCategoryFilter === null
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                    : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
-                }`}
-              >
-                {t("filters.statuses.all")}
-              </button>
-              {CATEGORY_OPTIONS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() =>
-                    setActiveCategoryFilter((curr) => (curr === c ? null : c))
-                  }
-                  aria-pressed={activeCategoryFilter === c}
-                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                    activeCategoryFilter === c
-                      ? c === "side-project"
-                        ? `${SIDE_PROJECT_COLOR_CLASSES} bg-[color-mix(in_srgb,var(--goal-category-color)_20%,transparent)]`
-                        : CATEGORY_BADGE_CLASSES[c].replace("/10", "/20")
-                      : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
-                  }`}
-                >
-                  {t(`categories.${c}`)}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {(filterVisibility.search || filterVisibility.status) && (
-            <div className="mb-3 space-y-2">
+          {(filterVisibility.search ||
+            filterVisibility.status ||
+            goals.some((g) => g.category)) && (
+            <div className="mb-4 flex flex-wrap items-center gap-x-8 gap-y-4">
               {filterVisibility.search && (
-                <div className="relative">
+                <div className="nd-field dash-search">
+                  <Search aria-hidden="true" />
                   <input
                     type="search"
                     name="search"
@@ -752,16 +676,16 @@ export default function GoalTracker() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t("filters.searchPlaceholder")}
                     aria-label={t("filters.searchAriaLabel")}
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card-muted)] py-1.5 pl-3 pr-8 text-sm text-[var(--card-foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] [&::-webkit-search-cancel-button]:appearance-none"
+                    className="[&::-webkit-search-cancel-button]:appearance-none"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery("")}
                       aria-label={t("filters.clearSearchAriaLabel")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--card-foreground)]"
+                      className="dash-close"
                     >
-                      ×
+                      <X aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -770,7 +694,7 @@ export default function GoalTracker() {
                 <div
                   role="group"
                   aria-label={t("filters.statusAriaLabel")}
-                  className="flex flex-wrap gap-1.5"
+                  className="dash-choice"
                 >
                   {STATUS_FILTER_VALUES.map((value) => (
                     <button
@@ -778,13 +702,42 @@ export default function GoalTracker() {
                       type="button"
                       onClick={() => setStatusFilter(value)}
                       aria-pressed={statusFilter === value}
-                      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                        statusFilter === value
-                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                          : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
-                      }`}
+                      className="nd-line nd-chip"
+                      style={{ ["--line" as string]: "var(--c-gold)" }}
                     >
                       {t(`filters.statuses.${value}`)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {goals.some((g) => g.category) && (
+                <div
+                  role="group"
+                  aria-label={t("filters.categoryAriaLabel")}
+                  className="dash-choice"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveCategoryFilter(null)}
+                    aria-pressed={activeCategoryFilter === null}
+                    className="nd-line nd-chip"
+                  >
+                    {t("filters.statuses.all")}
+                  </button>
+                  {CATEGORY_OPTIONS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() =>
+                        setActiveCategoryFilter((curr) =>
+                          curr === c ? null : c
+                        )
+                      }
+                      aria-pressed={activeCategoryFilter === c}
+                      className="nd-line nd-chip"
+                      style={{ ["--line" as string]: CATEGORY_COLORS[c] }}
+                    >
+                      {t(`categories.${c}`)}
                     </button>
                   ))}
                 </div>
@@ -793,33 +746,18 @@ export default function GoalTracker() {
           )}
 
           {visibleGoals.length === 0 && (
-            <p
-              role="status"
-              className="rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]"
-            >
+            <p role="status" className="py-6 text-xl">
               {t("noMatches")}
             </p>
           )}
 
-          <ul className="space-y-4">
+          <ul className="dash-items">
             {visibleGoals.map((goal) => {
-              const pct =
-                goal.current > 0 && goal.target > 0
-                  ? Math.max(
-                      1,
-                      Math.min(
-                        Math.round((goal.current / goal.target) * 100),
-                        100
-                      )
-                    )
-                  : 0;
-              const progressWidth = Math.min(
-                (goal.current / Math.max(goal.target, 1)) * 100,
-                100
+              const progressWidth = Math.max(
+                0,
+                Math.min((goal.current / Math.max(goal.target, 1)) * 100, 100)
               );
-              const isDeleting = deletingId === goal.id;
               const completed = goal.current >= goal.target;
-              const isSurpassed = goal.current > goal.target;
               const completionLabel = getCompletionLabel(goal);
               const isOverdue =
                 !completed &&
@@ -843,7 +781,11 @@ export default function GoalTracker() {
               return (
                 <li
                   key={goal.id}
-                  className="relative rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)]"
+                  className="goal-row"
+                  data-done={completed || undefined}
+                  style={{
+                    ["--tone" as string]: goalTone(goals.indexOf(goal)),
+                  }}
                   tabIndex={0}
                   aria-label={t("goalAriaLabel", {
                     title: goal.title,
@@ -853,87 +795,67 @@ export default function GoalTracker() {
                     status: completionLabel || t("status.inProgress"),
                   })}
                   onKeyDown={(e) => {
+                    // Keys pressed on a button in the row belong to it.
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      // Focus the primary action button inside this card
-                      const primaryBtn =
-                        e.currentTarget.querySelector<HTMLButtonElement>(
+                      e.currentTarget
+                        .querySelector<HTMLButtonElement>(
                           "button:not([disabled])"
-                        );
-                      primaryBtn?.click();
+                        )
+                        ?.click();
                     }
                   }}
                 >
                   {activeConfettiGoalId === goal.id && <ConfettiBurst />}
-                  <div className="flex justify-between items-center text-sm mb-1">
-                    <div className="flex flex-col gap-0.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[var(--card-foreground)]">
-                          {goal.title}
-                        </span>
-                        {goal.category && (
-                          <span
-                            className={`text-xs font-medium px-2 py-0.5 rounded-full border ${CATEGORY_BADGE_CLASSES[goal.category]}`}
-                          >
-                            {t(`categories.${goal.category}`)}
-                          </span>
-                        )}
-                        {goal.recurrence !== "none" && (
-                          <span
-                            className={`text-xs font-medium px-2 py-0.5 rounded-full border ${
-                              goal.recurrence === "weekly"
-                                ? "bg-accent/10 text-[var(--accent)] border-accent/30"
-                                : "bg-[var(--card-muted)] text-[var(--muted-foreground)] border-[var(--border)]"
-                            }`}
-                          >
-                            {t(`recurrence.${goal.recurrence}`)}
-                          </span>
-                        )}
-                        {isAutoSynced && (
-                          <span
-                            title={
-                              goal.last_synced_at
-                                ? t("badges.lastSynced", {
-                                    time: format.dateTime(
-                                      new Date(goal.last_synced_at),
-                                      { hour: "numeric", minute: "2-digit" }
-                                    ),
-                                  })
-                                : t("badges.autoSyncedTooltip")
-                            }
-                            className="inline-flex items-center gap-0.5 rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
-                          >
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              viewBox="0 0 20 20"
-                              fill="currentColor"
-                              className="w-2.5 h-2.5"
-                              aria-hidden="true"
-                            >
-                              <path d="M11.983 1.907a.75.75 0 00-1.292-.657l-8.5 9.5A.75.75 0 002.75 12h6.572l-1.305 6.093a.75.75 0 001.292.657l8.5-9.5A.75.75 0 0017.25 8h-6.572l1.305-6.093z" />
-                            </svg>
-                            {t("badges.autoSynced")}
-                          </span>
-                        )}
-                      </div>
-                      {completed ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
-                          <span className="bg-success/15 px-1.5 py-0.5 font-pixel text-[10px] uppercase tracking-[0.12em]">
-                            {t("status.questComplete")}
-                          </span>
-                          {completionLabel}
-                        </span>
-                      ) : completionLabel ? (
+                  <div className="min-w-0">
+                    <p className="dash-name">{goal.title}</p>
+                    <div className="dash-tags">
+                      {completed && (
+                        <b data-good="">{t("status.questComplete")}</b>
+                      )}
+                      {completionLabel && (
                         <span
-                          className={`text-xs font-medium ${
-                            isOverdue ? "text-destructive" : "text-warning"
-                          }`}
+                          data-good={completed || undefined}
+                          data-bad={isOverdue || undefined}
+                          data-warn={(!completed && !isOverdue) || undefined}
                         >
                           {completionLabel}
                         </span>
-                      ) : null}
+                      )}
+                      {goal.category && (
+                        <span
+                          className="dash-ink"
+                          style={{
+                            ["--ink" as string]: CATEGORY_COLORS[goal.category],
+                          }}
+                        >
+                          {t(`categories.${goal.category}`)}
+                        </span>
+                      )}
+                      {goal.recurrence !== "none" && (
+                        <span>{t(`recurrence.${goal.recurrence}`)}</span>
+                      )}
+                      {isAutoSynced && (
+                        <span
+                          className="inline-flex items-center gap-1.5"
+                          title={
+                            goal.last_synced_at
+                              ? t("badges.lastSynced", {
+                                  time: format.dateTime(
+                                    new Date(goal.last_synced_at),
+                                    { hour: "numeric", minute: "2-digit" }
+                                  ),
+                                })
+                              : t("badges.autoSyncedTooltip")
+                          }
+                        >
+                          <Zap className="h-4 w-4" aria-hidden="true" />
+                          {t("badges.autoSynced")}
+                        </span>
+                      )}
                       {goal.recurrence === "weekly" && goal.week_start && (
-                        <span className="text-xs text-[var(--muted-foreground)]">
+                        <span>
                           {formatGoalWeek(goal.week_start, locale, (range) =>
                             t("weekRange", range)
                           )}
@@ -941,11 +863,7 @@ export default function GoalTracker() {
                       )}
                       {goal.last_period && (
                         <span
-                          className={`text-xs font-medium ${
-                            goal.last_period.completed
-                              ? "text-success"
-                              : "text-[var(--muted-foreground)]"
-                          }`}
+                          data-good={goal.last_period.completed || undefined}
                           title={t("lastPeriodTitle", {
                             date: format.dateTime(
                               new Date(goal.last_period.period_end),
@@ -966,72 +884,15 @@ export default function GoalTracker() {
                         </span>
                       )}
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="text-[var(--muted-foreground)]">
-                        {goal.current}/{goal.target} {unitLabel}
-                      </span>
-
-                      {!isAutoSynced && (
-                        <button
-                          type="button"
-                          onClick={() => void handleIncrement(goal)}
-                          disabled={
-                            goal.current >= goal.target ||
-                            incrementingIds.has(goal.id)
-                          }
-                          aria-busy={incrementingIds.has(goal.id)}
-                          aria-label={t("incrementAriaLabel", {
-                            title: goal.title,
-                          })}
-                          className="rounded bg-accent px-2 py-1 text-xs text-background hover:bg-accent/90 disabled:opacity-50"
-                        >
-                          +1
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setConfirmingId(goal.id)}
-                        disabled={isDeleting}
-                        className="text-[var(--muted-foreground)] hover:text-[var(--destructive)] transition-colors disabled:opacity-50"
-                        aria-label={t("deleteAriaLabel", {
-                          title: goal.title,
-                        })}
-                        title={t("deleteTitle")}
-                      >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          viewBox="0 0 20 20"
-                          fill="currentColor"
-                          className="w-4 h-4"
-                          aria-hidden="true"
-                        >
-                          <path
-                            fillRule="evenodd"
-                            d="M8.75 1A2.75 2.75 0 006 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 10.23 1.482l.149-.022.841 10.518A2.75 2.75 0 007.596 19h4.807a2.75 2.75 0 002.742-2.53l.841-10.52.149.023a.75.75 0 00.23-1.482A41.03 41.03 0 0014 4.193V3.75A2.75 2.75 0 0011.25 1h-2.5zM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4zM8.58 7.72a.75.75 0 00-1.5.06l.3 7.5a.75.75 0 101.5-.06l-.3-7.5zm4.34.06a.75.75 0 10-1.5-.06l-.3 7.5a.75.75 0 101.5.06l.3-7.5z"
-                            clipRule="evenodd"
-                          />
-                        </svg>
-                      </button>
-                    </div>
                   </div>
 
-                  <div
-                    className={`relative h-3 overflow-hidden bg-[var(--control)] ${isSurpassed ? "ring-1 ring-success/40" : ""}`}
-                  >
-                    {/* Notches split the bar into pixel segments. */}
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 z-10 bg-[repeating-linear-gradient(90deg,transparent_0_10px,var(--card)_10px_12px)]"
-                    />
+                  <p className="dash-count">
+                    {goal.current}/{goal.target} {unitLabel}
+                  </p>
+
+                  <div className="dash-meter">
                     <div
-                      className={`h-full transition-[width] duration-700 motion-reduce:transition-none ${
-                        completed ? "bg-success" : "bg-[var(--accent)]"
-                      }`}
-                      style={{
-                        width: `${barsAnimated ? Math.max(0, Math.min(progressWidth, 100)) : 0}%`,
-                      }}
+                      style={{ width: `${barsAnimated ? progressWidth : 0}%` }}
                       role="progressbar"
                       aria-valuenow={goal.current}
                       aria-valuemin={0}
@@ -1044,50 +905,59 @@ export default function GoalTracker() {
                     />
                   </div>
 
-                  <div className="mt-3 border border-[var(--border)] bg-[var(--control)] p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-medium text-[var(--card-foreground)]">
-                          {t("share.title")}
-                        </p>
-                        <p className="text-xs text-[var(--muted-foreground)]">
-                          {t("share.description")}
-                        </p>
-                      </div>
-
-                      <label className="inline-flex items-center gap-2 text-sm text-[var(--card-foreground)]">
-                        <input
-                          type="checkbox"
-                          name="is_public"
-                          checked={Boolean(goal.is_public)}
-                          disabled={sharingGoalId === goal.id}
-                          onChange={(event) =>
-                            toggleGoalSharing(
-                              goal.id,
-                              event.currentTarget.checked
-                            )
-                          }
-                          aria-label={t("share.publicAriaLabel", {
-                            title: goal.title,
-                          })}
-                        />
-                        {t("share.publicLabel")}
-                      </label>
-                    </div>
-
+                  <div className="nd-row">
+                    {!isAutoSynced && (
+                      <button
+                        type="button"
+                        onClick={() => void handleIncrement(goal)}
+                        disabled={completed || incrementingIds.has(goal.id)}
+                        aria-busy={incrementingIds.has(goal.id)}
+                        aria-label={t("incrementAriaLabel", {
+                          title: goal.title,
+                        })}
+                        className="nd-btn !min-h-11"
+                      >
+                        +1
+                      </button>
+                    )}
+                    <Toggle
+                      name="is_public"
+                      checked={Boolean(goal.is_public)}
+                      disabled={sharingGoalId === goal.id}
+                      onChange={(event) =>
+                        toggleGoalSharing(goal.id, event.currentTarget.checked)
+                      }
+                      aria-label={t("share.publicAriaLabel", {
+                        title: goal.title,
+                      })}
+                    >
+                      {t("share.publicLabel")}
+                    </Toggle>
                     {goal.is_public && (
                       <button
                         type="button"
                         onClick={() => copyGoalShareLink(goal.id)}
-                        className="secondary-button mt-3 rounded-lg px-3 py-1.5 text-sm"
+                        className="goal-link nd-line nd-chip !min-h-11"
                       >
                         <CopyFeedback
                           copied={isCopied(goal.id)}
                           label={t("share.copyLink")}
                           copiedLabel={t("share.copied")}
+                          copiedClassName=""
                         />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingId(goal.id)}
+                      disabled={deletingId === goal.id}
+                      className="nd-line dash-tool"
+                      style={{ ["--line" as string]: "var(--c-red)" }}
+                      aria-label={t("deleteAriaLabel", { title: goal.title })}
+                      title={t("deleteTitle")}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </button>
                   </div>
                 </li>
               );
@@ -1096,25 +966,19 @@ export default function GoalTracker() {
         </>
       )}
 
-      {updatedLabel && (
-        <p className="text-xs text-[var(--muted-foreground)] mt-2 text-right">
-          {updatedLabel}
-        </p>
-      )}
+      {updatedLabel && <p className="nd-note mt-4">{updatedLabel}</p>}
 
-      {/* Goal Creation Form */}
       <form
         id="create-goal-form"
         onSubmit={handleCreate}
-        className="mt-6 space-y-3 border-t border-[var(--border)] pt-4"
+        className="nd-panel dash-form mt-10 scroll-mt-24"
+        style={{ ["--line" as string]: "var(--c-red)" }}
       >
-        <div>
-          <label
-            htmlFor="goal-title"
-            className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
-          >
-            {t("form.titleLabel")}
-          </label>
+        <Field
+          label={t("form.titleLabel")}
+          htmlFor="goal-title"
+          className="wide"
+        >
           <input
             id="goal-title"
             name="title"
@@ -1127,65 +991,40 @@ export default function GoalTracker() {
             required
             disabled={creating}
             aria-label={t("form.titleLabel")}
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition placeholder:text-[var(--muted-foreground)] focus-visible:border-[var(--accent)]"
           />
-        </div>
-
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <label
-              htmlFor="goal-target"
-              className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
-            >
-              {t("form.targetLabel")}
-            </label>
-            <input
-              id="goal-target"
-              name="target"
-              type="number"
-              inputMode="numeric"
-              autoComplete="off"
-              min={1}
-              max={10000}
-              value={target}
-              onChange={(e) => setTarget(Number(e.target.value))}
-              disabled={creating}
-              aria-label={t("form.targetLabel")}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
-            />
-          </div>
-          <div className="flex-1">
-            <label
-              htmlFor="goal-unit"
-              className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
-            >
-              {t("form.unitLabel")}
-            </label>
-            <select
-              id="goal-unit"
-              name="unit"
-              aria-label={t("form.unitLabel")}
-              value={unit}
-              onChange={(e) => setUnit(e.target.value)}
-              disabled={creating}
-              className={`${nativeSelectClass} w-full px-3 py-2 text-sm`}
-            >
-              <option value="commits">{t("form.unitOptions.commits")}</option>
-              <option value="prs">{t("form.unitOptions.prs")}</option>
-              <option value="hours">{t("form.unitOptions.hours")}</option>
-              <option value="streak">{t("form.unitOptions.streak")}</option>
-              <option value="language">{t("form.unitOptions.language")}</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label
-            htmlFor="goal-category"
-            className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
+        </Field>
+        <Field label={t("form.targetLabel")} htmlFor="goal-target">
+          <input
+            id="goal-target"
+            name="target"
+            type="number"
+            inputMode="numeric"
+            autoComplete="off"
+            min={1}
+            max={10000}
+            value={target}
+            onChange={(e) => setTarget(Number(e.target.value))}
+            disabled={creating}
+            aria-label={t("form.targetLabel")}
+          />
+        </Field>
+        <Field label={t("form.unitLabel")} htmlFor="goal-unit">
+          <select
+            id="goal-unit"
+            name="unit"
+            aria-label={t("form.unitLabel")}
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
+            disabled={creating}
           >
-            {t("form.categoryLabel")}
-          </label>
+            <option value="commits">{t("form.unitOptions.commits")}</option>
+            <option value="prs">{t("form.unitOptions.prs")}</option>
+            <option value="hours">{t("form.unitOptions.hours")}</option>
+            <option value="streak">{t("form.unitOptions.streak")}</option>
+            <option value="language">{t("form.unitOptions.language")}</option>
+          </select>
+        </Field>
+        <Field label={t("form.categoryLabel")} htmlFor="goal-category">
           <select
             id="goal-category"
             name="category"
@@ -1193,7 +1032,6 @@ export default function GoalTracker() {
             value={category}
             onChange={(e) => setCategory(e.target.value as GoalCategory | "")}
             disabled={creating}
-            className={`${nativeSelectClass} w-full px-3 py-2 text-sm`}
           >
             <option value="">{t("form.noCategory")}</option>
             {CATEGORY_OPTIONS.map((c) => (
@@ -1202,16 +1040,9 @@ export default function GoalTracker() {
               </option>
             ))}
           </select>
-        </div>
-
+        </Field>
         {recurrence === "none" && (
-          <div>
-            <label
-              htmlFor="goal-deadline"
-              className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
-            >
-              {t("form.deadlineLabel")}
-            </label>
+          <Field label={t("form.deadlineLabel")} htmlFor="goal-deadline">
             <input
               id="goal-deadline"
               name="deadline"
@@ -1222,19 +1053,22 @@ export default function GoalTracker() {
               disabled={creating}
               min={toLocalDateStr()}
               aria-label={t("form.deadlineLabel")}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
             />
-          </div>
+          </Field>
         )}
 
-        <div role="group" aria-labelledby="recurrence-label">
+        <div
+          role="group"
+          aria-labelledby="recurrence-label"
+          className="wide set-field"
+        >
           <span
             id="recurrence-label"
-            className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
+            className="mb-2 block text-[17px] font-semibold text-[var(--foreground)]"
           >
             {t("form.recurrenceLabel")}
           </span>
-          <div className={arcadeTabGroupClass}>
+          <div className="dash-choice">
             {(["none", "weekly", "monthly"] as Recurrence[]).map((r) => (
               <button
                 key={r}
@@ -1242,14 +1076,15 @@ export default function GoalTracker() {
                 onClick={() => setRecurrence(r)}
                 disabled={creating}
                 aria-pressed={recurrence === r}
-                className={arcadeTabClass(recurrence === r, "px-2")}
+                className="nd-line nd-chip"
+                style={{ ["--line" as string]: "var(--c-gold)" }}
               >
                 {t(`recurrence.${r}`)}
               </button>
             ))}
           </div>
           {recurrence !== "none" && (
-            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+            <p className="nd-note mt-3">
               {recurrence === "weekly"
                 ? t("recurrence.weeklyHint")
                 : t("recurrence.monthlyHint")}
@@ -1258,31 +1093,20 @@ export default function GoalTracker() {
         </div>
 
         {(unit === "commits" || unit === "prs") && (
-          <p className="text-xs text-[var(--muted-foreground)] rounded-lg bg-accent/10 px-3 py-2">
-            {t("form.autoSyncHint")}
-          </p>
+          <p className="nd-note wide">{t("form.autoSyncHint")}</p>
         )}
-
+        {createError && (
+          <p className="wide text-[var(--destructive)]">{createError}</p>
+        )}
         <button
           type="submit"
           disabled={creating || !title.trim()}
-          className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
+          className="nd-btn wide justify-self-start"
         >
-          {creating ? (
-            <>
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              {t("form.submitting")}
-            </>
-          ) : (
-            t("form.submit")
-          )}
+          {creating ? t("form.submitting") : t("form.submit")}
         </button>
-        {createError && (
-          <p className="text-sm text-[var(--destructive)]">{createError}</p>
-        )}
       </form>
 
-      {/* 🎯 Reusable Project Confirmation Overlay Component */}
       <ConfirmModal
         isOpen={confirmingId !== null}
         title={t("deleteModal.title")}
@@ -1293,95 +1117,37 @@ export default function GoalTracker() {
           deletingId ? t("deleteModal.deleting") : t("deleteModal.confirm")
         }
         cancelLabel={t("deleteModal.cancel")}
+        confirmVariant="destructive"
         onConfirm={() => {
           if (confirmingId) handleDelete(confirmingId);
         }}
         onCancel={() => setConfirmingId(null)}
       />
 
-      {/* Goal History & Analytics */}
       <GoalHistory />
-    </div>
+    </Widget>
   );
 }
 
+/** Blocks that fly out of a goal the moment it's done. */
 function ConfettiBurst() {
-  const [particles, setParticles] = useState<
-    Array<{
-      id: number;
-      x: number;
-      y: number;
-      color: string;
-      rot: number;
-      scale: number;
-      speed: number;
-    }>
-  >([]);
-
-  useEffect(() => {
-    const colors = [
-      "var(--accent)",
-      "#10B981",
-      "#F59E0B",
-      "#EF4444",
-      "#8B5CF6",
-      "#EC4899",
-    ];
-    const newParticles: Array<{
-      id: number;
-      x: number;
-      y: number;
-      color: string;
-      rot: number;
-      scale: number;
-      speed: number;
-    }> = [];
-    for (let i = 0; i < 35; i++) {
+  const [blocks] = useState(() =>
+    Array.from({ length: 35 }, (_, i) => {
       const angle = Math.random() * Math.PI * 2;
-      const distance = 30 + Math.random() * 140;
-      newParticles.push({
-        id: i,
-        x: Math.cos(angle) * distance,
-        y: Math.sin(angle) * distance - 20,
-        color: colors[(Math.random() * colors.length) | 0],
-        rot: Math.random() * 360 + 180,
-        scale: 0.5 + Math.random() * 0.7,
-        speed: 0.8 + Math.random() * 0.6,
-      });
-    }
-    setParticles(newParticles);
-  }, []);
+      const distance = 60 + Math.random() * 220;
+      return {
+        background: goalTone(i),
+        "--tx": `${Math.cos(angle) * distance}px`,
+        "--ty": `${Math.sin(angle) * distance - 30}px`,
+        "--rot": `${Math.random() * 360 + 180}deg`,
+      } as CSSProperties;
+    })
+  );
 
   return (
-    <div className="absolute inset-0 pointer-events-none z-50 flex items-center justify-center overflow-visible">
-      <style>{`
-        @keyframes confettiBurstAnim {
-          0% {
-            transform: translate(0, 0) rotate(0deg) scale(0);
-            opacity: 1;
-          }
-          50% {
-            opacity: 1;
-          }
-          100% {
-            transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(var(--scale));
-            opacity: 0;
-          }
-        }
-      `}</style>
-      {particles.map((p) => (
-        <div
-          key={p.id}
-          className="absolute w-2.5 h-2.5 rounded-sm"
-          style={{
-            backgroundColor: p.color,
-            ["--tx" as string]: `${p.x}px`,
-            ["--ty" as string]: `${p.y}px`,
-            ["--rot" as string]: `${p.rot}deg`,
-            ["--scale" as string]: p.scale,
-            animation: `confettiBurstAnim ${p.speed}s cubic-bezier(0.25, 1, 0.5, 1) forwards`,
-          }}
-        />
+    <div className="goal-burst" aria-hidden="true">
+      {blocks.map((style, i) => (
+        <i key={i} style={style} />
       ))}
     </div>
   );

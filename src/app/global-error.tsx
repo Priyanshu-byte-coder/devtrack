@@ -1,24 +1,28 @@
 "use client";
 
 import * as Sentry from "@sentry/nextjs";
-import { useEffect } from "react";
-import {
-  DEFAULT_THEME,
-  getThemeDefinition,
-  LIGHT_THEME,
-  resolveThemeId,
-} from "@/lib/themes";
-import { Silkscreen } from "next/font/google";
-import "./globals.css";
+import { useEffect, useState } from "react";
+import Run from "@/components/run/Run";
+import { savedTheme } from "@/components/run/savedTheme";
 
-const pixel = Silkscreen({
-  subsets: ["latin"],
-  variable: "--font-pixel",
-  weight: ["400", "700"],
-  display: "swap",
-  adjustFontFallback: false,
-  fallback: ["Pixel Fallback", "ui-monospace", "monospace"],
-});
+/*
+ * Replaces the root layout when that fails, so the site's CSS and fonts may
+ * be missing: everything this screen needs is in here or in public/.
+ */
+const CSS = `
+@font-face { font-family: "Jersey 10"; src: url("/fonts/jersey-10.woff2") format("woff2"); }
+body { margin: 0; background: #020204; color: #f1f4ff; font: 500 17px/1.4 system-ui, sans-serif; }
+bit-run.run-view { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; box-sizing: border-box; min-height: 100svh; margin: 0; padding: 24px 18px; text-align: center; }
+h1 { margin: 0 0 22px; font: 400 clamp(52px, 7vw, 96px)/.8 "Jersey 10", system-ui, sans-serif; text-transform: uppercase; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
+.actions > * { --line: #2fdc6c; display: inline-flex; align-items: center; min-height: 54px; box-sizing: border-box; padding: 4px 26px 6px; border: 3px solid var(--line); background: var(--line); color: #021207; font: 400 29px/1 "Jersey 10", system-ui, sans-serif; text-transform: uppercase; text-decoration: none; cursor: pointer; }
+.actions > a { --line: #22d8ff; background: #0a0c14; color: #f1f4ff; }
+.actions > a:hover { background: var(--line); color: #05070f; }
+.actions > :focus-visible { outline: 3px solid #f1f4ff; outline-offset: 3px; }
+html[data-theme="light"] body { background: #eaf4ff; color: #0a0f22; }
+html[data-theme="light"] .actions > a:not(:hover) { border-color: #00a5c5; background: #fbfdff; color: #0a0f22; }
+html[data-theme="light"] .actions > :focus-visible { outline-color: #0a5fd6; }
+`;
 
 export default function GlobalError({
   error,
@@ -27,124 +31,31 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // The layout's head script is gone with the layout.
+  const [theme] = useState(savedTheme);
+
   useEffect(() => {
     Sentry.captureException(error);
-
-    // Restore the saved theme because the root layout is unavailable.
-    try {
-      const stored = resolveThemeId(localStorage.getItem("theme"));
-      const theme =
-        stored ??
-        (window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? DEFAULT_THEME
-          : LIGHT_THEME);
-      const isDark = getThemeDefinition(theme).mode === "dark";
-
-      document.documentElement.dataset.theme = theme;
-      document.documentElement.classList.toggle("dark", isDark);
-      document.documentElement.style.colorScheme = isDark ? "dark" : "light";
-    } catch {
-      // Keep the default CSS theme if localStorage is unavailable.
-    }
   }, [error]);
 
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body
-        className={`${pixel.variable} min-h-screen bg-background text-foreground antialiased`}
-      >
-        <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12">
-          {/* Decorative arcade background */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-30"
-            style={{
-              backgroundImage:
-                "radial-gradient(var(--accent) 1px, transparent 1px)",
-              backgroundSize: "28px 28px",
-            }}
-          />
-
-          <div className="relative z-10 w-full max-w-xl text-center">
-            {/* System status */}
-            <div
-              role="status"
-              className="mb-8 inline-flex items-center gap-2 border border-border bg-card px-4 py-2 font-mono text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground"
-            >
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 animate-pulse bg-destructive"
-              />
-              System failure detected
-            </div>
-
-            {/* Arcade heading */}
-            <div className="mb-8">
-              <p className="mb-4 font-mono text-sm font-semibold uppercase tracking-[0.3em] text-accent">
-                DevTrack // Critical Error
-              </p>
-
-              <h1 className="font-pixel text-4xl leading-tight text-foreground sm:text-5xl md:text-6xl">
-                GAME
-                <span className="mt-3 block text-destructive">OVER</span>
-              </h1>
-            </div>
-
-            {/* Error message card */}
-            <section
-              aria-labelledby="error-title"
-              className="border border-border bg-card p-6 shadow-[var(--shadow-medium)] sm:p-8"
-            >
-              <div
-                aria-hidden="true"
-                className="mx-auto mb-6 flex h-16 w-16 items-center justify-center border-2 border-destructive bg-destructive-muted font-pixel text-3xl text-destructive"
-              >
-                !
-              </div>
-
-              <h2
-                id="error-title"
-                className="mb-3 font-display text-xl font-bold sm:text-2xl"
-              >
-                Oops! Something broke.
-              </h2>
-
-              <p className="mx-auto mb-8 max-w-sm text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Looks like our system encountered an unexpected error. Do not
-                worry, your next run is just one click away.
-              </p>
-
-              {/* Recovery actions */}
-              <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={reset}
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 border border-accent bg-accent px-7 py-3 font-mono text-sm font-bold uppercase tracking-wider text-accent-foreground transition-opacity duration-200 hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:w-auto"
-                >
-                  <span aria-hidden="true">↻</span>
+    <html lang="en" data-theme={theme} suppressHydrationWarning>
+      <body>
+        <title>Something broke · DevTrack</title>
+        <style dangerouslySetInnerHTML={{ __html: CSS }} />
+        <main>
+          <Run scene="bump">
+            <div role="alert">
+              <h1>Something broke</h1>
+              <div className="actions">
+                <button type="button" onClick={reset}>
                   Try again
                 </button>
-
                 {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full reload after a crash */}
-                <a
-                  href="/"
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 border border-border bg-muted px-7 py-3 font-mono text-sm font-bold uppercase tracking-wider text-foreground transition-colors duration-200 hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:w-auto"
-                >
-                  <span aria-hidden="true">⌂</span>
-                  Home
-                </a>
+                <a href="/">Home</a>
               </div>
-            </section>
-
-            {/* Arcade footer */}
-            <p className="mt-8 font-mono text-xs tracking-widest text-muted-foreground">
-              INSERT COIN TO CONTINUE
-            </p>
-
-            <p className="mt-2 font-mono text-[10px] text-muted-foreground">
-              DEVTRACK © {new Date().getFullYear()} {"// ERROR 500"}
-            </p>
-          </div>
+            </div>
+          </Run>
         </main>
       </body>
     </html>

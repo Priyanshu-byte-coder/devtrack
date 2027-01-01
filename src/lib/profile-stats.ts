@@ -81,7 +81,7 @@ export function buildProfileStats(
   );
 
   const byDay: Record<string, number> = {};
-  const repos: TopRepo[] = [];
+  const repos: Required<TopRepo>[] = [];
   for (const entry of publicRepos) {
     let commits = 0;
     for (const node of entry.contributions.nodes) {

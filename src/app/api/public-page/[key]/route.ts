@@ -12,17 +12,25 @@ import { GET as renderPublicPage } from "../route";
 import {
   PUBLIC_PAGE_ROUTE,
   PUBLIC_PAGE_SOURCE_PARAM,
+  publicPageSource,
   publicPageSourceFromKey,
 } from "@/lib/public-page-cache";
 
 export const dynamic = "force-dynamic";
+
+function isCanonicalSource(source: string): boolean {
+  const url = new URL(source, "https://devtrack.live");
+  return publicPageSource(url.pathname, url.searchParams) === source;
+}
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ key: string }> }
 ) {
   const source = publicPageSourceFromKey((await params).key);
-  if (!source) {
+  // Only keys the proxy would make: a hand-built one carrying junk parameters
+  // would be a fresh render and cache entry every time.
+  if (!source || !isCanonicalSource(source)) {
     return new Response("Not found", {
       status: 404,
       headers: { "Cache-Control": "no-store" },

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { VARY_ON_QUERY } from "@/lib/cdn-vary";
+import { varyOnQuery } from "@/lib/cdn-vary";
 
 /**
  * README badges are fetched through GitHub's image proxy, which keeps an
@@ -9,6 +9,12 @@ import { VARY_ON_QUERY } from "@/lib/cdn-vary";
  */
 export const BADGE_CACHE_CONTROL =
   "public, max-age=300, s-maxage=1800, stale-while-revalidate=86400";
+
+/** Badges that read more of the query than `user`. */
+const BADGE_PARAMS: Record<string, string[]> = {
+  "/api/badge/rank": ["user", "board"],
+  "/api/badge/hall-of-fame": ["user", "style", "theme"],
+};
 
 export function svgBadgeResponse(
   svg: string,
@@ -30,7 +36,7 @@ export function svgBadgeResponse(
     ETag: etag,
     "X-Content-Type-Options": "nosniff",
     // The badge is drawn from ?user=…: without this every user gets one copy.
-    ...VARY_ON_QUERY,
+    ...varyOnQuery(...(BADGE_PARAMS[req.nextUrl.pathname] ?? ["user"])),
     // An SVG opened directly must not run anything.
     "Content-Security-Policy":
       "default-src 'none'; style-src 'unsafe-inline'; sandbox",
