@@ -85,9 +85,31 @@ describe("renderHallOfFameClassic", () => {
     expect(t).toContain("days");
     expect(t).toContain("Next: Legend #1");
     expect(t).toContain("All tiers reached");
-    expect(t).toContain("REVIEWS · 1Y");
+    expect(t).toContain("REVIEWS");
     expect(t).toContain("tensorflow");
     expect(t).toContain("Contributed to projects with 1,000+ stars");
+  });
+
+  it("drops the tracks a member hides and still fills the card", () => {
+    const { commits: _c, bestStreak: _s, ...stats } = member.stats;
+    const svg = renderHallOfFameClassic(
+      { ...member, stats },
+      { avatar: null, logos: {} }
+    );
+    parse(svg);
+    expect(svg).toContain("of 24 tiers");
+    expect(svg).not.toMatch(/Commits:|Best streak:/);
+    const t = texts(svg);
+    expect(t).not.toContain("COMMITS");
+    expect(t).not.toContain("BEST STREAK");
+    expect(t).toContain("PULL REQUESTS");
+    // Two rows of two, each as wide as the card allows.
+    const panels = [...parse(svg).getElementsByTagName("rect")].filter(
+      (r) => r.getAttribute("height") === "108"
+    );
+    expect(panels.map((r) => r.getAttribute("width"))).toEqual(
+      Array(4).fill("374")
+    );
   });
 
   it("fills each bar by progress towards the next tier", () => {

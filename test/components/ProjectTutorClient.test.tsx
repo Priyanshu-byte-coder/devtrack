@@ -154,7 +154,11 @@ describe("ProjectTutorClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Network connection lost");
+    // Never the browser's own words.
+    expect(alert).toHaveTextContent(
+      "Failed to analyze repository. Please try again."
+    );
+    expect(alert).not.toHaveTextContent("Network connection lost");
     expect(screen.getByRole("button", { name: "Analyze" })).not.toBeDisabled();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
@@ -303,6 +307,44 @@ describe("ProjectTutorClient", () => {
       "STRONG"
     );
     expect(screen.getByText("Should I use **useMemo**?")).toBeInTheDocument();
+  });
+
+  it("moves focus and selection between tabs without sending tutor requests", async () => {
+    fetchMock.mockImplementationOnce(() =>
+      mockResponse({ analysis: SAMPLE_ANALYSIS })
+    );
+    renderWithIntl();
+    fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+      target: { value: "https://github.com/facebook/react" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+
+    const overview = await screen.findByRole("tab", { name: "Overview" });
+    const questions = screen.getByRole("tab", { name: "Interview questions" });
+    const chat = screen.getByRole("tab", { name: "Ask the tutor" });
+    const tabs = [overview, questions, chat];
+
+    function expectActiveTab(active: HTMLElement) {
+      expect(active).toHaveFocus();
+      for (const tab of tabs) {
+        expect(tab).toHaveAttribute("aria-selected", String(tab === active));
+        expect(tab.tabIndex).toBe(tab === active ? 0 : -1);
+      }
+    }
+
+    overview.focus();
+    expectActiveTab(overview);
+    fireEvent.keyDown(overview, { key: "ArrowRight" });
+    expectActiveTab(questions);
+    fireEvent.keyDown(questions, { key: "End" });
+    expectActiveTab(chat);
+    fireEvent.keyDown(chat, { key: "ArrowRight" });
+    expectActiveTab(overview);
+    fireEvent.keyDown(overview, { key: "ArrowLeft" });
+    expectActiveTab(chat);
+    fireEvent.keyDown(chat, { key: "Home" });
+    expectActiveTab(overview);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("generates questions only on request and keeps them when changing tabs", async () => {

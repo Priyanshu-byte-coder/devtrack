@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
+import FlagStage from "@/components/claim/FlagStage";
+import PageHero from "@/components/nd/PageHero";
 import ClaimProfileButton from "@/components/profile/ClaimProfileButton";
-import { buttonVariants } from "@/components/ui/button";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "@/lib/server-session";
 import { supabaseAdmin } from "@/lib/supabase";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
+import "@/components/claim/claim.css";
 
 export const dynamic = "force-dynamic";
 
@@ -59,48 +60,37 @@ export default async function ClaimPage({
     wanted && myLogin && wanted.toLowerCase() !== myLogin.toLowerCase();
 
   return (
-    <ProfileThemeWrapper>
-      <div className="flex justify-center px-4 py-16 text-[var(--foreground)]">
-        <div className="w-full max-w-lg rounded-2xl border-2 border-[var(--accent)] bg-[var(--card)] p-6 sm:p-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">
-            {t("eyebrow")}
-          </p>
-          <h1 className="mt-2 font-display text-2xl font-bold sm:text-3xl">
+    <main className="nd-frame">
+      <PageHero
+        className="cl-hero"
+        stage={
+          <FlagStage
+            login={myLogin ?? "devtrack"}
+            githubId={session.githubId}
+          />
+        }
+        title={
+          <span className="cl-title">
             {myLogin
               ? t("headingWithLogin", { login: myLogin })
               : t("headingDefault")}
-          </h1>
-
-          {someoneElse && (
-            <p
-              role="status"
-              className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--control)] p-3 text-sm text-[var(--card-foreground)]"
-            >
-              {t("someoneElseNotice", { myLogin, wanted })}
-            </p>
-          )}
-
-          <p className="mt-4 text-sm leading-6 text-[var(--muted-foreground)]">
-            {t("explanation")}
+          </span>
+        }
+      >
+        {someoneElse && (
+          <p role="status" className="cl-note">
+            {t("someoneElseNotice", { myLogin, wanted })}
           </p>
-
-          <div className="mt-6 flex flex-wrap gap-2">
-            {myLogin ? (
-              <ClaimProfileButton login={myLogin} />
-            ) : (
-              <p className="text-sm text-[var(--muted-foreground)]">
-                {t("accountNotFound")}
-              </p>
-            )}
-            <Link
-              href="/dashboard"
-              className={buttonVariants({ variant: "outline" })}
-            >
-              {t("notNow")}
-            </Link>
-          </div>
+        )}
+        {!myLogin && <p className="cl-note">{t("accountNotFound")}</p>}
+        <div className="cl-actions">
+          {myLogin && <ClaimProfileButton login={myLogin} />}
+          <Link href="/dashboard" className="nd-btn nd-btn-alt">
+            {t("notNow")}
+          </Link>
         </div>
-      </div>
-    </ProfileThemeWrapper>
+        <p>{t("explanation")}</p>
+      </PageHero>
+    </main>
   );
 }

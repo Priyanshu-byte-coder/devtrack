@@ -58,6 +58,64 @@ export async function sendDiscordWebhook(
   return true;
 }
 
+/** The kit's colours, as Discord takes them. */
+const COLOUR = {
+  green: 0x2fdc6c,
+  orange: 0xff7a2a,
+  gold: 0xffbe2e,
+  cyan: 0x22d8ff,
+};
+
+/** Discord fetches the pictures itself, so they need the public address. */
+function siteUrl(): string {
+  const url = (process.env.NEXTAUTH_URL ?? "").replace(/\/+$/, "");
+  return url.startsWith("https://") ? url : "https://devtrack.live";
+}
+
+/** One message from Bit. The title and the line under the text open `path`. */
+function sendMessage(
+  webhookUrl: string,
+  {
+    title,
+    text,
+    colour,
+    path,
+    linkText,
+    fields,
+    image,
+  }: {
+    title: string;
+    text: string;
+    colour: number;
+    path: string;
+    linkText: string;
+    fields?: { name: string; value: string; inline: boolean }[];
+    /** A picture in public/email. */
+    image?: string;
+  }
+) {
+  const site = siteUrl();
+  const link = `${site}${path}`;
+  return sendDiscordWebhook(webhookUrl, {
+    username: "Bit from DevTrack",
+    avatar_url: `${site}/email/bit.png`,
+    embeds: [
+      {
+        title,
+        url: link,
+        description: `${text}\n\n**[${linkText}](${link})**`,
+        color: colour,
+        ...(fields && { fields }),
+        ...(image && { image: { url: `${site}/email/${image}` } }),
+        footer: { text: "DevTrack" },
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  });
+}
+
+const days = (count: number) => `${count} ${count === 1 ? "day" : "days"}`;
+
 /**
  * Sends a test notification to verify a newly linked Discord webhook.
  * @param webhookUrl - The Discord webhook URL.
@@ -68,23 +126,13 @@ export async function sendTestNotification(
   webhookUrl: string,
   username: string
 ) {
-  const payload = {
-    username: "DevTrack Bot",
-    avatar_url: "https://github.com/Priyanshu-byte-coder.png", // Or a devtrack logo
-    embeds: [
-      {
-        title: "✅ Discord Integration Successful!",
-        description: `Hello **${username}**, your Discord webhook has been successfully linked to DevTrack. You will now receive streak reminders and milestone alerts here.`,
-        color: 3900150, // Blue
-        footer: {
-          text: "DevTrack Notifications",
-        },
-        timestamp: new Date().toISOString(),
-      },
-    ],
-  };
-
-  return sendDiscordWebhook(webhookUrl, payload);
+  return sendMessage(webhookUrl, {
+    title: "Discord is connected!",
+    text: `Hey **${username}**, Bit here. Streak reminders, milestones and your weekly summary will land in this channel.`,
+    colour: COLOUR.green,
+    path: "/dashboard",
+    linkText: "Open DevTrack",
+  });
 }
 
 /**
@@ -99,22 +147,13 @@ export async function sendStreakAtRisk(
   username: string,
   currentStreak: number
 ) {
-  const payload = {
-    username: "DevTrack Bot",
-    embeds: [
-      {
-        title: "⚠️ Streak at Risk!",
-        description: `Hey **${username}**, you haven't made any commits today! Your current streak is **${currentStreak} days**. Commit now before midnight to keep it alive!`,
-        color: 16750848, // Orange
-        footer: {
-          text: "DevTrack Streak Reminder",
-        },
-        timestamp: new Date().toISOString(),
-      },
-    ],
-  };
-
-  return sendDiscordWebhook(webhookUrl, payload);
+  return sendMessage(webhookUrl, {
+    title: "Your streak ends at midnight!",
+    text: `Hey **${username}**, no commits yet today. Push one before midnight to keep your streak of **${days(currentStreak)}** alive.`,
+    colour: COLOUR.orange,
+    path: "/dashboard/activity",
+    linkText: "See your streak",
+  });
 }
 
 /**
@@ -129,25 +168,14 @@ export async function sendMilestoneReached(
   username: string,
   streak: number
 ) {
-  const payload = {
-    username: "DevTrack Bot",
-    embeds: [
-      {
-        title: "🎉 Milestone Reached!",
-        description: `Incredible work, **${username}**! You've just hit a **${streak}-day** streak! Keep up the amazing consistency! 🚀`,
-        color: 16761095, // Gold
-        thumbnail: {
-          url: "https://github.githubassets.com/images/modules/profile/achievements/pull-shark-default.png", // Just a placeholder fun image
-        },
-        footer: {
-          text: "DevTrack Milestone",
-        },
-        timestamp: new Date().toISOString(),
-      },
-    ],
-  };
-
-  return sendDiscordWebhook(webhookUrl, payload);
+  return sendMessage(webhookUrl, {
+    title: `${days(streak)} in a row!`,
+    text: `**${username}** just hit a **${streak}-day** streak. Keep it going.`,
+    colour: COLOUR.gold,
+    path: "/dashboard/activity",
+    linkText: "See your streak",
+    image: "trophy-gold.png",
+  });
 }
 
 /**
@@ -163,41 +191,21 @@ export async function sendWeeklySummary(
   username: string,
   stats: { commits: number; prs: number | null; activeDays: number }
 ) {
-  const payload = {
-    username: "DevTrack Bot",
-    embeds: [
-      {
-        title: "📊 Weekly Summary",
-        description: `Here is your coding activity summary for the past week, **${username}**:`,
-        color: 5814783, // Purple-ish
-        fields: [
-          {
-            name: "Commits",
-            value: `${stats.commits}`,
-            inline: true,
-          },
-          ...(stats.prs === null
-            ? []
-            : [
-                {
-                  name: "Pull Requests",
-                  value: `${stats.prs}`,
-                  inline: true,
-                },
-              ]),
-          {
-            name: "Active Days",
-            value: `${stats.activeDays} / 7`,
-            inline: true,
-          },
-        ],
-        footer: {
-          text: "DevTrack Weekly Summary",
-        },
-        timestamp: new Date().toISOString(),
-      },
+  const field = (name: string, value: string) => ({
+    name,
+    value: `**${value}**`,
+    inline: true,
+  });
+  return sendMessage(webhookUrl, {
+    title: "Your week on DevTrack",
+    text: `Here is your last week, **${username}**.`,
+    colour: COLOUR.cyan,
+    path: "/dashboard",
+    linkText: "Open your dashboard",
+    fields: [
+      field("Commits", `${stats.commits}`),
+      ...(stats.prs === null ? [] : [field("Pull Requests", `${stats.prs}`)]),
+      field("Active Days", `${stats.activeDays} / 7`),
     ],
-  };
-
-  return sendDiscordWebhook(webhookUrl, payload);
+  });
 }

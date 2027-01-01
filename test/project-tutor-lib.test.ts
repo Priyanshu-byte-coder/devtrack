@@ -439,6 +439,19 @@ describe("parseInterviewQuestionsStrict", () => {
     advanced: ["Advanced one?", "Advanced two?", "Advanced three?"],
   };
 
+  it("applies each parser’s own rules before choosing a candidate", () => {
+    const partial = { easy: ["a"], medium: ["b"], advanced: ["c"] };
+    const raw = [partial, valid].map((item) => JSON.stringify(item)).join("\n");
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(partial);
+  });
+
+  it("accepts questions wrapped in a JSON array", () => {
+    const raw = JSON.stringify([valid]);
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(valid);
+  });
+
   it("accepts valid 3/3/3 JSON", () => {
     expect(parseInterviewQuestionsStrict(JSON.stringify(valid))).toEqual(valid);
   });

@@ -30,6 +30,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { safeCompare } from "@/lib/crypto";
 
 /**
  * Validates the Authorization header on a cron / sync request.
@@ -59,7 +60,7 @@ export function validateCronRequest(req: Request): NextResponse | null {
 
   const authHeader = req.headers.get("authorization");
 
-  if (authHeader !== `Bearer ${cronSecret}`) {
+  if (!safeCompare(authHeader ?? "", `Bearer ${cronSecret}`)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

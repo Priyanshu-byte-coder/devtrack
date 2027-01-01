@@ -92,9 +92,7 @@ describe("PinnedReposWidget", () => {
     const { container } = renderWithIntl(<PinnedReposWidget />);
 
     expect(screen.getByText("Repository Spotlight 🚀")).toBeInTheDocument();
-    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(
-      0
-    );
+    expect(container.querySelectorAll(".dash-wait").length).toBeGreaterThan(0);
     expect(fetchMock).toHaveBeenCalledWith("/api/user/pinned-repos/details");
 
     resolveFetch(

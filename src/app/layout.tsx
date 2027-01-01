@@ -1,6 +1,13 @@
 import { headers } from "next/headers";
 import type { Metadata, Viewport } from "next";
-import { Inter, Syne, JetBrains_Mono, Silkscreen } from "next/font/google";
+import type { CSSProperties } from "react";
+import {
+  Chakra_Petch,
+  Jersey_10,
+  JetBrains_Mono,
+  Mukta,
+  Teko,
+} from "next/font/google";
 import AppNavbar from "@/components/AppNavbar";
 import Footer from "@/components/Footer";
 import ClarityScript from "@/components/analytics/ClarityScript";
@@ -8,8 +15,13 @@ import DeferredVercelMetrics from "@/components/DeferredVercelMetrics";
 import Providers from "./providers";
 import OfflineBanner from "@/components/OfflineBanner";
 import "./globals.css";
-import { Toaster } from "sonner";
+import "./new-design.css";
+import "@/components/nd/kit.css";
+import "@/components/shell/overlays.css";
+import RestoreTheme from "@/components/theme/RestoreTheme";
+import Toasts from "@/components/shell/Toasts";
 import { NextIntlClientProvider } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { getLocaleDirection } from "@/i18n/config";
 import { getRequestLocale } from "@/i18n/locale";
 import {
@@ -19,34 +31,52 @@ import {
 } from "@/i18n/messages";
 import { OG_DEFAULTS } from "@/lib/seo/metadata";
 
-const inter = Inter({ subsets: ["latin"], display: "swap" });
-const syne = Syne({
-  subsets: ["latin"],
-  variable: "--font-syne",
-  weight: ["700", "800"],
-  display: "swap",
-  preload: false,
-});
 const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains",
   weight: ["400", "500", "600", "700"],
   display: "optional",
   preload: false,
+  // Next's own fallback is a resized Arial: code would lose its columns.
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "Menlo", "Consolas", "monospace"],
 });
 
-// The arcade display face: headings, HUD labels and scores. Never body text.
-// Its fallback is "Pixel Fallback" in globals.css, not the generated one: that
-// is Arial at 150%, about 40% too wide for this uppercase text,
-// so the hero re-wrapped when the font arrived and the page jumped.
-const pixel = Silkscreen({
+// The site's two faces (new-design.css): Jersey 10 for anything big,
+// Chakra Petch for text. Every page opens with both, so they are preloaded.
+const game = Jersey_10({
   subsets: ["latin"],
-  variable: "--font-pixel",
-  weight: ["400", "700"],
+  variable: "--font-game",
+  weight: "400",
   display: "swap",
-  adjustFontFallback: false,
-  fallback: ["Pixel Fallback", "ui-monospace", "monospace"],
 });
+const body = Chakra_Petch({
+  subsets: ["latin"],
+  variable: "--font-body",
+  weight: ["500", "600"],
+  display: "swap",
+});
+
+// The same pair for Hindi, which neither of them has letters for. Only a page
+// in Hindi names these, so nobody else downloads them.
+const gameHindi = Teko({
+  subsets: ["devanagari"],
+  weight: "600",
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+const bodyHindi = Mukta({
+  subsets: ["devanagari"],
+  weight: ["500", "600"],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+const HINDI_FONTS = {
+  "--font-game": `${game.style.fontFamily}, ${gameHindi.style.fontFamily}`,
+  "--font-body": `${body.style.fontFamily}, ${bodyHindi.style.fontFamily}`,
+} as CSSProperties;
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -104,10 +134,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f8fc" },
-    { media: "(prefers-color-scheme: dark)", color: "#050816" },
-  ],
+  themeColor: "#020204",
+  colorScheme: "dark light",
 };
 
 export default async function RootLayout({
@@ -117,6 +145,7 @@ export default async function RootLayout({
 }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const locale = await getRequestLocale();
+  const t = await getTranslations({ locale, namespace: "common" });
   // Only what the shell needs; routes add their own with <IntlScope>.
   const messages = pickMessages(
     await getMessagesForLocale(locale),
@@ -127,6 +156,15 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={getLocaleDirection(locale)}
+      // Night, until the script below finds that this visitor chose day.
+      data-theme="dark"
+      className="dark"
+      // For the loading tags drawn in CSS (.dash-wait).
+      style={{
+        ["--wait-word" as string]: JSON.stringify(
+          t("loading").replace(/[.…\s]+$/, "")
+        ),
+      }}
       suppressHydrationWarning
     >
       <head>
@@ -143,29 +181,29 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
+                var root = document.documentElement;
                 try {
-                  const legacy = { 'classic-dark': 'arcade', 'nordic-frost': 'arcade', 'modern-light-blue': 'daylight', 'cyberpunk-matrix': 'terminal' };
-                  const stored = localStorage.getItem('theme');
-                  const validThemes = ['arcade', 'daylight', 'terminal', 'synthwave'];
-                  let theme = validThemes.includes(stored || '') ? stored : legacy[stored] || null;
-
-                  if (!theme) {
-                    const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                    theme = systemPrefersDark ? 'arcade' : 'daylight';
-                  }
-
-                  const isDark = theme !== 'daylight';
-
-                  document.documentElement.dataset.theme = theme;
-                  document.documentElement.classList.toggle('dark', isDark);
-                  document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
-                } catch (e) {}
-                // The landing page's boot intro plays once per session.
-                try {
-                  if (sessionStorage.getItem('devtrack:booted')) {
-                    document.documentElement.classList.add('booted');
+                  // The last two are what the light themes used to be called.
+                  if (/^(light|daylight|modern-light-blue)$/.test(localStorage.getItem('theme'))) {
+                    root.dataset.theme = 'light';
+                    root.classList.remove('dark');
+                    addEventListener('DOMContentLoaded', function() {
+                      var meta = document.querySelector('meta[name="theme-color"]');
+                      if (meta) meta.content = '#eaf4ff';
+                    });
                   }
                 } catch (e) {}
+
+                // Whether pages get their 3D stage (LandingStage, PropStage).
+                // Decided here, before first paint, because the page is laid
+                // out differently without it.
+                if (
+                  !navigator.webdriver &&
+                  !(navigator.connection && navigator.connection.saveData) &&
+                  window.WebGL2RenderingContext
+                ) {
+                  root.classList.add('stage-on');
+                }
               })();
             `,
           }}
@@ -173,19 +211,18 @@ export default async function RootLayout({
       </head>
 
       <body
-        className={`${inter.className} ${syne.variable} ${jetbrains.variable} ${pixel.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
+        className={`nd ${jetbrains.variable} ${game.variable} ${body.variable} min-h-screen bg-[var(--background)] text-[var(--foreground)]`}
+        style={locale === "hi" ? HINDI_FONTS : undefined}
       >
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-[var(--accent-foreground)] focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-        >
-          Skip to main content
+        <RestoreTheme />
+        <a href="#main-content" className="skip-link nd-btn">
+          {t("skipToContent")}
         </a>
-        <OfflineBanner />
 
         <div className="flex min-h-screen flex-col">
           <div className="flex-1">
             <NextIntlClientProvider locale={locale} messages={messages}>
+              <OfflineBanner />
               <Providers>
                 <AppNavbar />
                 {/* At least a screen tall, so the footer starts below the
@@ -203,7 +240,7 @@ export default async function RootLayout({
             </NextIntlClientProvider>
           </div>
 
-          <Toaster richColors position="top-right" />
+          <Toasts />
         </div>
         <ClarityScript nonce={nonce} />
         <DeferredVercelMetrics

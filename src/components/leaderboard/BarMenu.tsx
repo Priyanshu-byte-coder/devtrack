@@ -62,7 +62,7 @@ export default function BarMenu({
     cn(
       "flex w-full items-baseline justify-between gap-4 px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]",
       active
-        ? "bg-[var(--control)] text-[var(--accent)] shadow-[inset_4px_0_0_0_var(--accent)]"
+        ? "bg-[var(--control)] text-[var(--accent-ink)] shadow-[inset_4px_0_0_0_var(--accent)]"
         : "text-[var(--card-foreground)] hover:bg-[var(--control-hover)]"
     );
 
