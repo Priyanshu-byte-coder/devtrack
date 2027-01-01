@@ -18,6 +18,14 @@ import "./footer.css";
 
 const year = new Date().getFullYear();
 
+/** Pages that are one screen and don't scroll. */
+const FULL_SCREENS = new Set([
+  "/wrapped",
+  "/top",
+  "/top/languages",
+  "/top/countries",
+]);
+
 const PRODUCT_LINKS = [
   { label: "Leaderboard", href: "/leaderboard" },
   { label: "Compare developers", href: "/compare" },
@@ -155,7 +163,8 @@ export default function Footer() {
   const pathname = usePathname();
   const { status } = useSession();
 
-  if (pathname === "/wrapped" || pathname.startsWith("/dashboard")) return null;
+  if (FULL_SCREENS.has(pathname) || pathname.startsWith("/dashboard"))
+    return null;
 
   return (
     <footer className="site-footer" aria-label="Site footer">
