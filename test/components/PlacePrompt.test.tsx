@@ -2,6 +2,9 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
+import en from "../../messages/en.json";
 
 vi.mock("@/components/Link", () => ({
   default: ({
@@ -19,6 +22,13 @@ import PlacePrompt, {
   PLACE_PROMPT_KEY,
   promptFor,
 } from "../../src/components/dashboard/PlacePrompt";
+
+/** The page around the component gives it its messages. */
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    {children}
+  </NextIntlClientProvider>
+);
 
 const OLD_PLAYER = "2025-01-01T00:00:00.000Z";
 
@@ -96,7 +106,7 @@ describe("PlacePrompt", () => {
 
   it("shows the place filled from GitHub and remembers 'Looks right'", async () => {
     mockPlace({ ...empty, country: "IN", city: "Pune", source: "github" });
-    render(<PlacePrompt publicSince={OLD_PLAYER} />);
+    render(<PlacePrompt publicSince={OLD_PLAYER} />, { wrapper });
 
     expect(await screen.findByText("Pune, India")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute(
@@ -111,7 +121,7 @@ describe("PlacePrompt", () => {
 
   it("asks a player with no place to set one", async () => {
     mockPlace({ ...empty, suggestion: { country: "IN", region: "Gujarat" } });
-    render(<PlacePrompt publicSince={OLD_PLAYER} />);
+    render(<PlacePrompt publicSince={OLD_PLAYER} />, { wrapper });
 
     expect(
       await screen.findByRole("link", { name: "Set my place" })
@@ -128,13 +138,15 @@ describe("PlacePrompt", () => {
   it("doesn't ask the server again once dismissed", () => {
     localStorage.setItem(PLACE_PROMPT_KEY, "empty");
     const fetchMock = mockPlace(empty);
-    render(<PlacePrompt publicSince={OLD_PLAYER} />);
+    render(<PlacePrompt publicSince={OLD_PLAYER} />, { wrapper });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("stops for good once the player saved a place in Settings", async () => {
     const fetchMock = mockPlace({ ...empty, country: "IN", source: "user" });
-    const { container } = render(<PlacePrompt publicSince={OLD_PLAYER} />);
+    const { container } = render(<PlacePrompt publicSince={OLD_PLAYER} />, {
+      wrapper,
+    });
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await waitFor(() =>
       expect(localStorage.getItem(PLACE_PROMPT_KEY)).toBe("done")
@@ -144,13 +156,15 @@ describe("PlacePrompt", () => {
 
   it("waits while the new-player welcome banner is showing", () => {
     const fetchMock = mockPlace(empty);
-    render(<PlacePrompt publicSince={new Date().toISOString()} />);
+    render(<PlacePrompt publicSince={new Date().toISOString()} />, { wrapper });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("stays hidden when the request fails", async () => {
     const fetchMock = mockPlace({}, false);
-    const { container } = render(<PlacePrompt publicSince={OLD_PLAYER} />);
+    const { container } = render(<PlacePrompt publicSince={OLD_PLAYER} />, {
+      wrapper,
+    });
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });

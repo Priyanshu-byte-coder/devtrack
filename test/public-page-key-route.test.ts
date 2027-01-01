@@ -80,6 +80,12 @@ describe("GET /api/public-page/[key]", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("refuses a key carrying parameters the page doesn't read", async () => {
+    const res = await call(publicPageKey("/u/octocat?zz=1"));
+    expect(res.status).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("serves HEAD without a body", async () => {
     const res = await call(publicPageKey("/leaderboard"), "", "HEAD");
     expect(res.status).toBe(200);

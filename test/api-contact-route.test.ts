@@ -31,11 +31,7 @@ describe("POST /api/contact", () => {
       CONTACT_TO_EMAIL: "team@devtrack.test",
     };
     vi.mocked(getContactClientIp).mockReturnValue("127.0.0.1");
-    vi.mocked(checkContactRateLimit).mockReturnValue({
-      allowed: true,
-      remaining: 2,
-      reset: Math.ceil(Date.now() / 1000) + 3600,
-    });
+    vi.mocked(checkContactRateLimit).mockResolvedValue({ allowed: true });
   });
 
   afterEach(() => {
@@ -44,10 +40,9 @@ describe("POST /api/contact", () => {
   });
 
   it("returns 429 when the rate limiter says no", async () => {
-    vi.mocked(checkContactRateLimit).mockReturnValue({
+    vi.mocked(checkContactRateLimit).mockResolvedValue({
       allowed: false,
-      remaining: 0,
-      reset: Math.ceil(Date.now() / 1000) + 120,
+      retryAfter: 120,
     });
 
     const res = await POST(
@@ -91,6 +86,22 @@ describe("POST /api/contact", () => {
     expect(await invalidEmailRes.json()).toEqual({
       error: "Please enter a valid email address.",
     });
+  });
+
+  it.each([
+    [{ name: "a".repeat(101), message: "Hello" }, 400],
+    [{ name: "Ada", message: "a".repeat(5001) }, 400],
+    [{ name: "Ada", message: "a".repeat(40_000) }, 413],
+  ])("refuses over-long input", async (fields, status) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await POST(
+      makeRequest({ email: "ada@example.com", ...fields })
+    );
+
+    expect(res.status).toBe(status);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("silently succeeds when honeypot field is populated", async () => {

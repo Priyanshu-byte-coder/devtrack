@@ -8,6 +8,11 @@ export const dynamic = "force-dynamic";
 const GITHUB_API = "https://api.github.com";
 const SITE_URL = process.env.NEXTAUTH_URL ?? "https://devtrack.live";
 
+/** For ilike: the value matched literally, case-insensitively. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 function escapeXml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
@@ -68,7 +73,9 @@ export async function GET(
   const { data: user } = await supabaseAdmin
     .from("users")
     .select("id, github_login, is_public")
-    .eq("github_login", username)
+    // GitHub logins are case-insensitive, and the profile page canonicalises
+    // them to lowercase, so match the stored casing-insensitively.
+    .ilike("github_login", escapeLike(username))
     .single();
 
   if (!user?.is_public) {
@@ -104,7 +111,8 @@ export async function GET(
         published: new Date(item.createdAt).toISOString(),
       }));
 
-    const xml = buildAtomFeed(username, items);
+    // The stored login, so the feed id is the same whichever casing was requested.
+    const xml = buildAtomFeed(user.github_login, items);
 
     return new Response(xml, {
       status: 200,

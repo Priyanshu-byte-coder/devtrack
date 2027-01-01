@@ -1,11 +1,15 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { keepAliveResponse } from "@/lib/cron-keepalive";
 
 const later = <T>(ms: number, value: T) =>
   new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 
 describe("keepAliveResponse", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("answers a quick job normally, with its own status", async () => {
     const res = await keepAliveResponse(
       async () => ({ status: 409, body: { skipped: true } }),
@@ -55,5 +59,66 @@ describe("keepAliveResponse", () => {
     const text = await res.text();
     expect(text).not.toContain("secret detail");
     expect(JSON.parse(text)).toEqual({ error: "Job failed" });
+  });
+
+  it("stops heartbeats and skips final writes when the reader cancels before a slow job finishes", async () => {
+    vi.useFakeTimers();
+    let resolveJob!: (value: { status: number; body: unknown }) => void;
+    const jobDone = new Promise<{ status: number; body: unknown }>(
+      (resolve) => {
+        resolveJob = resolve;
+      }
+    );
+
+    const responsePromise = keepAliveResponse(() => jobDone, {
+      graceMs: 20,
+      beatMs: 10,
+    });
+    await vi.advanceTimersByTimeAsync(20);
+    const res = await responsePromise;
+    expect(res.status).toBe(200);
+
+    const reader = res.body!.getReader();
+    const first = await reader.read();
+    expect(first.done).toBe(false);
+    expect(new TextDecoder().decode(first.value)).toBe(" ");
+    expect(vi.getTimerCount()).toBe(1);
+
+    await reader.cancel();
+    expect(vi.getTimerCount()).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(50);
+    expect(vi.getTimerCount()).toBe(0);
+
+    resolveJob({ status: 200, body: { ok: true } });
+    await jobDone;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("completes cleanly when a slow job returns an error after the reader cancels", async () => {
+    vi.useFakeTimers();
+    let resolveJob!: (value: { status: number; body: unknown }) => void;
+    const jobDone = new Promise<{ status: number; body: unknown }>(
+      (resolve) => {
+        resolveJob = resolve;
+      }
+    );
+
+    const responsePromise = keepAliveResponse(() => jobDone, {
+      graceMs: 20,
+      beatMs: 10,
+    });
+    await vi.advanceTimersByTimeAsync(20);
+    const res = await responsePromise;
+    const reader = res.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    expect(vi.getTimerCount()).toBe(0);
+
+    resolveJob({ status: 500, body: { message: "boom" } });
+    await jobDone;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

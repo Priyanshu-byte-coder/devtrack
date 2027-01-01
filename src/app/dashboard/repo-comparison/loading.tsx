@@ -1,9 +1,7 @@
-"use client";
+import { getTranslations } from "next-intl/server";
+import RunLoader from "@/components/run/RunLoader";
 
-import { useTranslations } from "next-intl";
-import PixelLoader from "@/components/buddy/PixelLoader";
-
-export default function Loading() {
-  const t = useTranslations("repoComparison.loading");
-  return <PixelLoader label={t("label")} />;
+export default async function Loading() {
+  const t = await getTranslations("repoComparison.loading");
+  return <RunLoader label={t("label")} />;
 }

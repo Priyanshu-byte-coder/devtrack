@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
 import WrappedExperience from "@/components/WrappedExperience";
 import WrappedLanding from "@/components/wrapped/WrappedLanding";
-import WrappedSignInRedirect from "@/components/wrapped/WrappedSignInRedirect";
-import { resolveRecapYear, wrappedSignInHref } from "@/content/wrapped";
+import { resolveRecapYear } from "@/content/wrapped";
 import { authOptions } from "@/lib/auth";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 import { getServerSession } from "@/lib/server-session";
@@ -39,20 +37,8 @@ export default async function WrappedPage({ searchParams }: WrappedPageProps) {
   ]);
   const year = resolveRecapYear(requestedYear);
 
-  // Signed out: straight to sign-in, then back here. The landing is still
-  // rendered underneath for crawlers and link previews; a server redirect
-  // would hand them the sign-in page's title and image instead.
   if (!session || session.error === "TokenRevoked") {
-    const t = await getTranslations("wrapped");
-    return (
-      <>
-        <WrappedSignInRedirect
-          href={wrappedSignInHref(year)}
-          label={t("header.title")}
-        />
-        <WrappedLanding year={year} />
-      </>
-    );
+    return <WrappedLanding year={year} />;
   }
 
   return <WrappedExperience />;

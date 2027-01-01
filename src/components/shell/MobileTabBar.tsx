@@ -10,34 +10,42 @@ import {
   Trophy,
   type LucideIcon,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 const TABS: Array<{
   href: string;
   key: "hq" | "board" | "duel" | "goals";
-  label: string;
   icon: LucideIcon;
-  /** Also lights up on these routes. */
-  match?: (pathname: string) => boolean;
+  /** The button's colour when lit, a literal class so Tailwind sees it. */
+  tone: string;
+  /** Lights up on this page only, not on the ones under it. */
+  exact?: boolean;
 }> = [
   {
     href: "/dashboard",
     key: "hq",
-    label: "HQ",
     icon: LayoutDashboard,
-    match: (p) => p === "/dashboard",
+    tone: "[--nav-c:#ffbe2e]",
+    exact: true,
   },
-  { href: "/leaderboard", key: "board", label: "Board", icon: Trophy },
-  { href: "/compare", key: "duel", label: "Duel", icon: Swords },
-  { href: "/dashboard/goals", key: "goals", label: "Goals", icon: Target },
+  {
+    href: "/leaderboard",
+    key: "board",
+    icon: Trophy,
+    tone: "[--nav-c:#22d8ff]",
+  },
+  { href: "/compare", key: "duel", icon: Swords, tone: "[--nav-c:#ff8495]" },
+  {
+    href: "/dashboard/goals",
+    key: "goals",
+    icon: Target,
+    tone: "[--nav-c:#2fdc6c]",
+  },
 ];
 
-const tabClass =
-  "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 font-pixel text-[10px] uppercase tracking-[0.1em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] active:translate-y-px";
-
 /**
- * Bottom tab bar for the signed-in app on phones and tablets: the four
- * places people go most, one thumb away, and Menu for the rest (the drawer).
+ * The signed-in app's bottom bar on phones and tablets, built like a control
+ * panel: the four places people go most, and Menu for the rest. The page
+ * you're on is a lit button.
  */
 export default function MobileTabBar({
   pathname,
@@ -53,33 +61,20 @@ export default function MobileTabBar({
   return (
     <nav
       aria-label={t("tabs.quickNavAria")}
-      className="mobile-tabbar fixed inset-x-0 bottom-0 z-40 flex border-t-4 border-[var(--border)] bg-[color-mix(in_srgb,var(--card)_94%,transparent)] pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      className="mobile-tabbar dash-tabs"
     >
-      {TABS.map(({ href, key, label, icon: Icon, match }) => {
-        const active = match
-          ? match(pathname)
-          : pathname === href || pathname.startsWith(`${href}/`);
+      {TABS.map(({ href, key, icon: Icon, tone, exact }) => {
+        const active =
+          pathname === href || (!exact && pathname.startsWith(`${href}/`));
         return (
           <Link
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={cn(
-              tabClass,
-              active
-                ? "text-[var(--accent)]"
-                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            )}
+            className={tone}
           >
-            {/* The current tab gets a pixel bar along the top edge. */}
-            {active && (
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-4 -top-1 h-1 bg-[var(--accent)]"
-              />
-            )}
-            <Icon className="h-5 w-5" aria-hidden="true" />
-            {t(`tabs.${key}`) || label}
+            <Icon aria-hidden="true" />
+            {t(`tabs.${key}`)}
           </Link>
         );
       })}
@@ -88,12 +83,9 @@ export default function MobileTabBar({
         onClick={onMenu}
         aria-expanded={menuOpen}
         aria-label={t("tabs.openMenuAria")}
-        className={cn(
-          tabClass,
-          "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-        )}
+        className="[--nav-c:#d9a6ff]"
       >
-        <Menu className="h-5 w-5" aria-hidden="true" />
+        <Menu aria-hidden="true" />
         {t("tabs.menu")}
       </button>
     </nav>

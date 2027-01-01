@@ -596,6 +596,7 @@ describe("/api/daily-note route", () => {
       );
     });
     it("saves the note under the supplied local date", async () => {
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-09T01:00:00Z"));
       mocks.getServerSession.mockResolvedValue({
         githubId: "12345",
         githubLogin: "testuser",
@@ -660,6 +661,22 @@ describe("/api/daily-note route", () => {
 
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
     });
+  });
+
+  it("rejects a write far outside the current date", async () => {
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "12345",
+      githubLogin: "testuser",
+    });
+    mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+    mocks.supabaseFrom.mockClear();
+
+    const res = await POST(
+      makeRequest("POST", { note: "x", date: "0001-01-01" })
+    );
+
+    expect(res.status).toBe(400);
+    expect(mocks.supabaseFrom).not.toHaveBeenCalled();
   });
 
   describe("DELETE /api/daily-note", () => {
