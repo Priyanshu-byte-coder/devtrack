@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { GET } from "@/app/api/cron/open-source/route";
 import { validateCronRequest } from "@/lib/cron-auth";
@@ -47,17 +47,67 @@ describe("GET /api/cron/open-source", () => {
     expect(body).toMatchObject({ syncedUsers: 25, hasMore: true });
   });
 
-  it("stops calling for this run once GitHub rate-limits the sync", async () => {
-    vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
-      syncedUsers: 2,
-      failedUsers: 0,
-      nextCursor: "user-27",
-      rateLimited: true,
+  describe("when GitHub rate-limits the sync", () => {
+    const now = Date.parse("2026-12-30T00:40:00.000Z");
+    const limited = async (
+      secondsToReset: number | null,
+      nextCursor: string | null = "user-27"
+    ) => {
+      vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
+        syncedUsers: 2,
+        failedUsers: 0,
+        nextCursor,
+        rateLimited: true,
+        ...(secondsToReset === null
+          ? {}
+          : {
+              rateLimitResetAt: new Date(
+                now + secondsToReset * 1000
+              ).toISOString(),
+            }),
+      });
+      return (await GET(req())).json();
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now, toFake: ["Date"] });
     });
-    const body = await (await GET(req())).json();
-    // The cursor is kept, so tomorrow's run starts where this one stopped.
-    expect(finish).toHaveBeenCalledWith("user-27");
-    expect(body.hasMore).toBe(false);
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("asks to be called again once a short limit has reset", async () => {
+      const body = await limited(40);
+      expect(finish).toHaveBeenCalledWith("user-27");
+      expect(body).toMatchObject({ hasMore: true, retryAfterSeconds: 42 });
+    });
+
+    it("still waits a moment when the limit has just reset", async () => {
+      expect(await limited(-5)).toMatchObject({
+        hasMore: true,
+        retryAfterSeconds: 1,
+      });
+    });
+
+    it("continues when the first member of a pass hits the limit", async () => {
+      // A null cursor usually means the pass is done. Here it hasn't started.
+      expect(await limited(40, null)).toMatchObject({ hasMore: true });
+    });
+
+    it.each([
+      ["resets too late", 89],
+      ["has no known reset time", null],
+    ])("ends the run when the limit %s", async (_, secondsToReset) => {
+      const body = await limited(secondsToReset);
+      // The cursor is kept, so tomorrow's run starts where this one stopped.
+      expect(finish).toHaveBeenCalledWith("user-27");
+      expect(body.hasMore).toBe(false);
+      expect(body).not.toHaveProperty("retryAfterSeconds");
+    });
+
+    it("waits up to 90 seconds", async () => {
+      expect(await limited(88)).toMatchObject({ retryAfterSeconds: 90 });
+    });
   });
 
   it("fails the call and keeps the cursor when no GitHub token is available", async () => {

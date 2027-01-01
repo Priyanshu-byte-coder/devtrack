@@ -59,7 +59,7 @@ test("production pages hydrate with fresh CSP nonces and worker permission", asy
     document.addEventListener("securitypolicyviolation", (event) =>
       (window as any).cspViolations.push(event.violatedDirective)
     );
-    // A theme id saved before the 2026-11 rework; the boot script migrates it.
+    // What a light theme used to be called: day now.
     localStorage.setItem("theme", "modern-light-blue");
   });
   const response = await page.goto("/");
@@ -88,7 +88,7 @@ test("production pages hydrate with fresh CSP nonces and worker permission", asy
   expect(inlineNonces.every((value) => value === nonce)).toBeTruthy();
   expect(
     await page.evaluate(() => document.documentElement.dataset.theme)
-  ).toBe("daylight");
+  ).toBe("light");
   expect(
     await page.evaluate(() =>
       (window as any).cspViolations.filter(
@@ -188,11 +188,25 @@ test("worker cleans legacy private caches and never serves an API response offli
   expect(seeded.caches).not.toContain("legacy-private-api");
   expect(seeded.databases).not.toContain("keyval-store");
   await page.reload();
+  // The page registers /sw.js again and that worker replaces the one above.
+  // Going offline in the middle of the swap leaves the next navigation hanging,
+  // so wait until the new worker is in control and nothing is installing.
   await expect
-    .poll(() =>
-      page.evaluate(() => Boolean(navigator.serviceWorker.controller))
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          const { controller } = navigator.serviceWorker;
+          return (
+            controller?.state === "activated" &&
+            controller.scriptURL.endsWith("/sw.js") &&
+            !registration?.installing &&
+            !registration?.waiting
+          );
+        }),
+      { timeout: 20_000 }
     )
-    .toBeTruthy();
+    .toBe(true);
   await context.addCookies([
     {
       name: "next-auth.session-token",
@@ -230,10 +244,18 @@ test("worker cleans legacy private caches and never serves an API response offli
   });
   expect(result).not.toContain("private-cache-canary");
   expect(result).not.toContain("private-idb-canary");
+  // The game stands still under the suite's reduced motion.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/dashboard");
   await expect(page).toHaveTitle("DevTrack Offline");
   expect(await page.locator("body").innerText()).not.toContain(
     "private-session-canary"
   );
+  // The game's script comes from the precache, so it runs with no network.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "You're offline" })
+  ).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(page.locator("bit-run .got")).toHaveText(/^\+\d+$/);
   await context.setOffline(false);
 });

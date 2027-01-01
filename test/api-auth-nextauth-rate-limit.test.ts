@@ -64,4 +64,53 @@ describe("POST /api/auth/[...nextauth] rate-limit IP trust", () => {
     );
     expect(mocks.nextAuthHandler).toHaveBeenCalledTimes(10);
   });
+
+  /** The 11th POST from one address, with the form signIn() sends. */
+  async function blocked(form: Record<string, string>) {
+    const { POST } = await import("@/app/api/auth/[...nextauth]/route");
+    const ctx = {
+      params: Promise.resolve({ nextauth: ["signin", "github"] }),
+    };
+    const post = () =>
+      POST(
+        new NextRequest("http://localhost/api/auth/signin/github", {
+          method: "POST",
+          headers: {
+            "x-nf-client-connection-ip": "198.51.100.43",
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams(form).toString(),
+        }),
+        ctx
+      );
+    for (let i = 0; i < 10; i++) await post();
+    return post();
+  }
+
+  it("answers signIn() with JSON it can follow, keeping the way back", async () => {
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost");
+    const res = await blocked({
+      json: "true",
+      callbackUrl: "/compare/ann-vs-bob#rounds-heading",
+    });
+    expect(res.status).toBe(429);
+    const url = new URL((await res.json()).url);
+    expect(url.origin + url.pathname).toBe("http://localhost/auth/signin");
+    expect(url.searchParams.get("error")).toBe("RateLimitError");
+    expect(url.searchParams.get("callbackUrl")).toBe(
+      "/compare/ann-vs-bob#rounds-heading"
+    );
+  });
+
+  it.each(["https://evil.example/x", "//evil.example", "/x/..//evil.example"])(
+    "doesn't pass on a callbackUrl to %s",
+    async (callbackUrl) => {
+      vi.stubEnv("NEXTAUTH_URL", "http://localhost");
+      const page = await blocked({ callbackUrl });
+      expect(page.status).toBe(303);
+      expect(page.headers.get("location")).toBe(
+        "http://localhost/auth/signin?error=RateLimitError&callbackUrl=%2Fdashboard"
+      );
+    }
+  );
 });

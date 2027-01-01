@@ -1,5 +1,5 @@
-import { ImageResponse } from "next/og";
-import { SHARE_CARD_SIZE } from "@/lib/gamification/share-card";
+import { cardArt } from "@/lib/og/card-files";
+import { cardResponse } from "@/lib/og/card-response";
 import { SiteCard } from "@/lib/og/site-card";
 
 /**
@@ -9,6 +9,6 @@ import { SiteCard } from "@/lib/og/site-card";
  */
 export const dynamic = "force-static";
 
-export function GET() {
-  return new ImageResponse(<SiteCard />, SHARE_CARD_SIZE);
+export async function GET() {
+  return cardResponse(<SiteCard art={await cardArt("bit")} />);
 }

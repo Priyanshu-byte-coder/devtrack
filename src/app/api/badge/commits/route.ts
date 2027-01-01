@@ -1,6 +1,6 @@
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { renderCommitsBadge } from "@/lib/gamification/stat-badge";
 import { svgBadgeResponse } from "@/lib/gamification/badge-response";
 import {
@@ -86,17 +86,22 @@ export async function GET(req: NextRequest) {
   const rateLimit = checkBadgeRateLimit(ip);
 
   if (!rateLimit.allowed) {
-    return new NextResponse("Rate limit exceeded", {
-      status: 429,
-      headers: {
-        "Retry-After": String(
-          Math.max(rateLimit.reset - Math.floor(Date.now() / 1000), 1)
-        ),
-        "X-RateLimit-Limit": "20",
-        "X-RateLimit-Remaining": "0",
-        "X-RateLimit-Reset": String(rateLimit.reset),
-      },
-    });
+    // A 200, because GitHub's image proxy shows a broken icon for anything else.
+    return svgBadgeResponse(
+      renderCommitsBadge({ state: "rate-limited" }),
+      req,
+      {
+        cacheControl: "no-store",
+        extraHeaders: {
+          "Retry-After": String(
+            Math.max(rateLimit.reset - Math.floor(Date.now() / 1000), 1)
+          ),
+          "X-RateLimit-Limit": "20",
+          "X-RateLimit-Remaining": "0",
+          "X-RateLimit-Reset": String(rateLimit.reset),
+        },
+      }
+    );
   }
 
   // ── 2. Input validation ─────────────────────────────────────────────────────
