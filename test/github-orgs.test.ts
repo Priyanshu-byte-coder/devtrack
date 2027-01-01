@@ -250,7 +250,10 @@ describe("PATCH /api/user/github-orgs", () => {
   });
 
   it("updates include_in_metrics and returns ok:true", async () => {
-    const eqOrgMock = vi.fn().mockResolvedValue({ error: null });
+    const selectMock = vi
+      .fn()
+      .mockResolvedValue({ data: [{ org_id: "12345" }], error: null });
+    const eqOrgMock = vi.fn().mockReturnValue({ select: selectMock });
     const eqUserMock = vi.fn().mockReturnValue({ eq: eqOrgMock });
     const updateMock = vi.fn().mockReturnValue({ eq: eqUserMock });
     mocks.supabaseFrom.mockReturnValue({ update: updateMock });
@@ -299,10 +302,30 @@ describe("PATCH /api/user/github-orgs", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 404 when no stored org matches the update", async () => {
+    const selectMock = vi.fn().mockResolvedValue({ data: [], error: null });
+    const eqOrgMock = vi.fn().mockReturnValue({ select: selectMock });
+    const eqUserMock = vi.fn().mockReturnValue({ eq: eqOrgMock });
+    const updateMock = vi.fn().mockReturnValue({ eq: eqUserMock });
+    mocks.supabaseFrom.mockReturnValue({ update: updateMock });
+
+    const { PATCH } = await import("@/app/api/user/github-orgs/route");
+    const res = await PATCH(
+      makeRequest("PATCH", "http://localhost/api/user/github-orgs", {
+        orgId: "99999",
+        includeInMetrics: true,
+      })
+    );
+    expect(res.status).toBe(404);
+    expect(selectMock).toHaveBeenCalledWith("org_id");
+  });
+
   it("returns 500 when the Supabase update fails", async () => {
-    const eqOrgMock = vi.fn().mockResolvedValue({
+    const selectMock = vi.fn().mockResolvedValue({
+      data: null,
       error: { message: "db error" },
     });
+    const eqOrgMock = vi.fn().mockReturnValue({ select: selectMock });
     const eqUserMock = vi.fn().mockReturnValue({ eq: eqOrgMock });
     const updateMock = vi.fn().mockReturnValue({ eq: eqUserMock });
     mocks.supabaseFrom.mockReturnValue({ update: updateMock });

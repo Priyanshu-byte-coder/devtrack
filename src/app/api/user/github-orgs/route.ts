@@ -146,19 +146,27 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  const { error } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("user_github_orgs")
     .update({
       include_in_metrics: includeInMetrics,
       updated_at: new Date().toISOString(),
     })
     .eq("user_id", user.id)
-    .eq("org_id", orgId.trim());
+    .eq("org_id", orgId.trim())
+    .select("org_id");
 
   if (error) {
     return NextResponse.json(
       { error: "Failed to update org preference" },
       { status: 500 }
+    );
+  }
+
+  if (!data || data.length === 0) {
+    return NextResponse.json(
+      { error: "Organization not found" },
+      { status: 404 }
     );
   }
 
