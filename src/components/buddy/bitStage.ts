@@ -13,9 +13,13 @@ export interface BuddyPose {
 
 /** The canvas is square, this many times as tall as Bit, so he can flip. */
 export const CANVAS_RATIO = 1.5;
-const FOV = 24;
-const DISTANCE =
+/** How he's seen on a page: here, and out of his corner (top/stage/guide.ts). */
+export const FOV = 24;
+export const DISTANCE =
   (BIT_HEIGHT * CANVAS_RATIO) / 2 / Math.tan((FOV * Math.PI) / 360);
+/** From a little above: so much of the distance is up, and so much is back. */
+const [UP, BACK] = [0.22, 0.975];
+export const PITCH = Math.atan2(UP, BACK);
 /** Seconds he celebrates after landing. */
 const LANDED = 0.9;
 
@@ -25,6 +29,19 @@ export interface BitStage {
   /** While he's away he keeps moving but isn't drawn: nobody would see it. */
   setAway(away: boolean): void;
   dispose(): void;
+}
+
+/** The light he's in on a page. */
+export function lightBit(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  const key = new THREE.DirectionalLight("#fff4e6", 2.7);
+  key.position.set(-6, 10, 14);
+  const cyan = new THREE.DirectionalLight("#22d8ff", 2.4);
+  cyan.position.set(-10, 3, -6);
+  const orange = new THREE.DirectionalLight("#ff7a2b", 2.4);
+  orange.position.set(10, 4, -6);
+  scene.add(key, cyan, orange, new THREE.HemisphereLight("#c9d8ff", "#33245c"));
 }
 
 /**
@@ -55,22 +72,14 @@ export function mountBit(
     software = true;
   }
   renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.1;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, software ? 1 : 2));
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 200);
-  camera.position.set(0, DISTANCE * 0.22, DISTANCE * 0.975);
+  camera.position.set(0, DISTANCE * UP, DISTANCE * BACK);
   camera.lookAt(0, 0, 0);
-  const key = new THREE.DirectionalLight("#fff4e6", 2.7);
-  key.position.set(-6, 10, 14);
-  const cyan = new THREE.DirectionalLight("#22d8ff", 2.4);
-  cyan.position.set(-10, 3, -6);
-  const orange = new THREE.DirectionalLight("#ff7a2b", 2.4);
-  orange.position.set(10, 4, -6);
-  scene.add(key, cyan, orange, new THREE.HemisphereLight("#c9d8ff", "#33245c"));
+  lightBit(renderer, scene);
 
   let seed = 11;
   const bit = createBit(
