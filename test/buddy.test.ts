@@ -51,6 +51,18 @@ describe("scriptFor", () => {
   });
 });
 
+describe("what Bit says", () => {
+  it.each(["/", "/leaderboard", "/compare", "/u/octocat", "/dashboard", "/x"])(
+    "is short enough to read before it goes on %s",
+    (path) => {
+      const { lines, greeting = "" } = scriptFor(path);
+      for (const line of [...lines, greeting]) {
+        expect(line.length).toBeLessThan(60);
+      }
+    }
+  );
+});
+
 describe("fillLine", () => {
   it("names the player, or says player", () => {
     expect(fillLine("Hi {name}!", "octocat")).toBe("Hi @octocat!");

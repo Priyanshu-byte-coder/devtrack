@@ -48,18 +48,18 @@ function RepoHealthRadar({ data, grade }: Props) {
   }, [data, t]);
 
   return (
-    <ResponsiveContainer width="100%" height={230}>
+    <ResponsiveContainer width="100%" height={290}>
       <RadarChart
         data={localizedData}
-        margin={{ top: 10, right: 30, bottom: 10, left: 30 }}
+        margin={{ top: 10, right: 44, bottom: 10, left: 44 }}
         aria-label={t("radar.ariaLabel")}
       >
-        <PolarGrid stroke="var(--border)" />
+        <PolarGrid stroke="#2b3350" />
         <PolarAngleAxis
           dataKey="metric"
           tick={{
-            fontSize: 12,
-            fill: "var(--muted-foreground)",
+            fontSize: 16,
+            fill: "#d5daea",
           }}
         />
         <Radar
@@ -67,9 +67,9 @@ function RepoHealthRadar({ data, grade }: Props) {
           dataKey="value"
           stroke={color}
           fill={color}
-          fillOpacity={0.18}
-          strokeWidth={2}
-          dot={{ r: 3, fill: color, strokeWidth: 0 }}
+          fillOpacity={0.45}
+          strokeWidth={4}
+          dot={{ r: 5, fill: color, strokeWidth: 0 }}
         />
       </RadarChart>
     </ResponsiveContainer>

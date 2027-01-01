@@ -6,21 +6,14 @@ import en from "../messages/en.json";
 import es from "../messages/es.json";
 import AppNavbar from "@/components/AppNavbar";
 
-vi.mock("next-auth/react", () => ({
-  useSession: () => ({ data: null, status: "unauthenticated" }),
+const mocks = vi.hoisted(() => ({
+  pathname: "/guides",
+  session: { data: null as object | null, status: "unauthenticated" },
 }));
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
-}));
+vi.mock("next-auth/react", () => ({ useSession: () => mocks.session }));
 
-vi.mock("@/components/ThemeToggle", () => ({
-  default: () => null,
-}));
-
-vi.mock("@/components/landing/arcade/DevLookup", () => ({
-  default: () => null,
-}));
+vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
 
 function renderNavbar(locale: string, messages: Record<string, unknown>) {
   return render(
@@ -50,13 +43,11 @@ describe("AppNavbar mobile menu", () => {
     const menu = messages.navigation.mobileMenu;
     const text = openMenu(messages);
 
-    expect(text).toContain(menu.selectStage);
     for (const stage of Object.values(menu.stages)) {
       expect(text).toContain(stage.label);
       expect(text).toContain(stage.blurb);
     }
-    expect(text).toContain(menu.signInWithGitHub);
-    expect(text).toContain(menu.theme);
+    expect(text).toContain(messages.navigation.signInCta);
     expect(text).toContain(menu.starOnGitHub);
     expect(
       screen.getByRole("button", { name: messages.navigation.closeMenu })
@@ -68,10 +59,83 @@ describe("AppNavbar mobile menu", () => {
     renderNavbar("es", es);
     const text = openMenu(es);
 
-    expect(text).toContain("Elige un nivel");
-    expect(text).not.toContain("Select stage");
     expect(text).not.toContain("Sign in with GitHub");
     expect(text).not.toContain("Star on GitHub");
     expect(text).not.toContain("Global ranks");
+  });
+});
+
+describe("AppNavbar sign-in link", () => {
+  afterEach(() => {
+    cleanup();
+    mocks.pathname = "/guides";
+    mocks.session = { data: null, status: "unauthenticated" };
+    window.history.replaceState(null, "", "/");
+  });
+
+  function signInLinks(pathname: string) {
+    mocks.pathname = pathname;
+    renderNavbar("en", en);
+    return screen
+      .getAllByRole("link", { name: "Sign in" })
+      .map((link) => link.getAttribute("href"));
+  }
+
+  it.each([
+    ["/leaderboard", "%2Fleaderboard"],
+    ["/compare/ann-vs-bob", "%2Fcompare%2Fann-vs-bob"],
+    ["/u/octocat", "%2Fclaim"],
+    ["/wrapped", "%2Fwrapped"],
+  ])("on %s is in the header twice (desktop, phone)", (pathname, back) => {
+    const href = `/auth/signin?callbackUrl=${back}`;
+    expect(signInLinks(pathname)).toEqual([href, href]);
+  });
+
+  it("leaves the landing's phone header to the page's own button", () => {
+    expect(signInLinks("/")).toEqual(["/auth/signin?callbackUrl=%2Fdashboard"]);
+  });
+
+  it("keeps where the sign-in page was going, on this site only", () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/auth/signin?callbackUrl=%2Fclaim%3Flogin%3Dann"
+    );
+    expect(signInLinks("/auth/signin")[0]).toBe(
+      "/auth/signin?callbackUrl=%2Fclaim%3Flogin%3Dann"
+    );
+    cleanup();
+    window.history.replaceState(
+      null,
+      "",
+      "/auth/signin?callbackUrl=//evil.example"
+    );
+    expect(signInLinks("/auth/signin")[0]).toBe(
+      "/auth/signin?callbackUrl=%2Fdashboard"
+    );
+  });
+
+  it.each([
+    [`${window.location.origin}/claim?login=ann`, "%2Fclaim%3Flogin%3Dann"],
+    ["https://evil.example/claim?login=ann", "%2Fdashboard"],
+  ])("reads the full URL NextAuth leaves after an error: %s", (url, back) => {
+    window.history.replaceState(
+      null,
+      "",
+      `/auth/signin?callbackUrl=${encodeURIComponent(url)}&error=OAuthCallback`
+    );
+    const href = `/auth/signin?callbackUrl=${back}`;
+    expect(signInLinks("/auth/signin")).toEqual([href, href]);
+  });
+
+  it("is replaced by the dashboard once signed in", () => {
+    mocks.session = { data: { user: {} }, status: "authenticated" };
+    mocks.pathname = "/u/octocat";
+    renderNavbar("en", en);
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open dashboard" })).toHaveProperty(
+      "pathname",
+      "/dashboard"
+    );
   });
 });

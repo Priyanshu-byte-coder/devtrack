@@ -51,6 +51,15 @@ describe("badge-rate-limit", () => {
       expect(r2.remaining).toBe(18);
     });
 
+    it("gives badges drawn from stored data their own, larger limit", () => {
+      const ip = "5.6.7.8";
+      for (let i = 0; i < 20; i++) checkBadgeRateLimit(ip);
+      expect(checkBadgeRateLimit(ip).allowed).toBe(false);
+      for (let i = 0; i < 120; i++)
+        expect(checkBadgeRateLimit(ip, "stored").allowed).toBe(true);
+      expect(checkBadgeRateLimit(ip, "stored").allowed).toBe(false);
+    });
+
     it("verify reset time points to the end of the current window", () => {
       const ip = "3.4.5.6";
       // t=1000ms falls in the window [0, 60000), so it ends at 60000ms = epoch second 60.

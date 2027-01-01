@@ -2,7 +2,14 @@ import { NextRequest } from "next/server";
 import { getClientIp } from "@/lib/rate-limit";
 
 const WINDOW_MS = 60 * 1000;
-const BADGE_LIMIT = 20;
+
+/**
+ * Requests per minute per IP. "live" badges call the GitHub API, so the limit
+ * protects its quota. "stored" ones only read DevTrack's own data, and every
+ * README view reaches us from a few GitHub proxy addresses, so they get room.
+ */
+const LIMITS = { live: 20, stored: 120 } as const;
+export type BadgeSource = keyof typeof LIMITS;
 
 // Sliding window counter entry — O(1) per client instead of O(N) timestamps.
 type Entry = {
@@ -31,7 +38,11 @@ function pruneStore(now: number): void {
   }
 }
 
-export function checkBadgeRateLimit(ip: string): BadgeRateLimitResult {
+export function checkBadgeRateLimit(
+  ip: string,
+  source: BadgeSource = "live"
+): BadgeRateLimitResult {
+  const limit = LIMITS[source];
   const now = Date.now();
   pruneStore(now);
 
@@ -39,12 +50,12 @@ export function checkBadgeRateLimit(ip: string): BadgeRateLimitResult {
   const reset = Math.ceil((windowStart + WINDOW_MS) / 1000);
 
   // Skip throttling when TRUSTED_PROXY=none resolves all visitors to "unknown";
-  // otherwise one caller's 20 requests would block badges globally.
+  // otherwise one caller's requests would block badges globally.
   if (!ip || ip === "unknown") {
-    return { allowed: true, remaining: BADGE_LIMIT, reset };
+    return { allowed: true, remaining: limit, reset };
   }
 
-  const key = `badge:${ip}`;
+  const key = `badge:${source}:${ip}`;
 
   let entry = store.get(key);
 
@@ -58,7 +69,7 @@ export function checkBadgeRateLimit(ip: string): BadgeRateLimitResult {
   const prevWeight = 1 - elapsed / WINDOW_MS;
   const estimate = Math.floor(entry.prevCount * prevWeight) + entry.currCount;
 
-  if (estimate >= BADGE_LIMIT) {
+  if (estimate >= limit) {
     store.set(key, entry);
     return { allowed: false, remaining: 0, reset };
   }
@@ -67,7 +78,7 @@ export function checkBadgeRateLimit(ip: string): BadgeRateLimitResult {
   store.set(key, entry);
   const remaining = Math.max(
     0,
-    BADGE_LIMIT - Math.floor(entry.prevCount * prevWeight) - entry.currCount
+    limit - Math.floor(entry.prevCount * prevWeight) - entry.currCount
   );
   return { allowed: true, remaining, reset };
 }
