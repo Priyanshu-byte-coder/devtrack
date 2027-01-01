@@ -231,7 +231,9 @@ function spelledNumbers(text: string): SpelledNumber[] {
   return numbers;
 }
 
-const PERCENT_SUFFIX = /^\s*(?:%|per\s*cent\b(?!-[a-z]))/i;
+// "twenty percent" and the hyphenated "twenty-percent" are the same claim,
+// so the separator before "percent" may be a hyphen as well as whitespace.
+const PERCENT_SUFFIX = /^[\s-]*(?:%|per\s*cent\b(?!-[a-z]))/i;
 const NUMBER =
   /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|per\s*cent\b(?!-[a-z]))|[x×](?![\w]))?/gi;
 // Keep "net" local to one count. In "360 net lines from 420 additions"
