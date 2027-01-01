@@ -175,7 +175,7 @@ export async function fetchPublicTopRepos(
 
   return Object.entries(repoMap)
     .map(([name, info]) => ({ name, ...info }))
-    .sort((a, b) => b.commits - a.commits)
+    .sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name))
     .slice(0, 6);
 }
 

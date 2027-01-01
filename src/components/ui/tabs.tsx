@@ -96,13 +96,54 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
     const { activeTab, setActiveTab } = useTabsContext();
     const isActive = activeTab === value;
 
+    // WAI-ARIA tabs: arrow keys, Home and End move between the tabs of one
+    // list, and only the selected tab sits in the page tab order, so the
+    // keyboard does not have to step through every tab to reach the panel.
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      const { key } = event;
+      if (
+        key !== "ArrowRight" &&
+        key !== "ArrowLeft" &&
+        key !== "Home" &&
+        key !== "End"
+      ) {
+        return;
+      }
+
+      const list = event.currentTarget.closest('[role="tablist"]');
+      const tabs = list
+        ? Array.from(list.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+        : [];
+      const currentIndex = tabs.indexOf(event.currentTarget);
+      if (currentIndex === -1) return;
+
+      const lastIndex = tabs.length - 1;
+      const nextIndex =
+        key === "Home"
+          ? 0
+          : key === "End"
+            ? lastIndex
+            : key === "ArrowRight"
+              ? (currentIndex + 1) % tabs.length
+              : (currentIndex - 1 + tabs.length) % tabs.length;
+
+      event.preventDefault();
+      const next = tabs[nextIndex];
+      next.focus();
+      const nextValue = next.dataset.value;
+      if (nextValue !== undefined) setActiveTab(nextValue);
+    };
+
     return (
       <button
         ref={ref}
         role="tab"
         type="button"
         aria-selected={isActive}
+        tabIndex={isActive ? 0 : -1}
         data-state={isActive ? "active" : "inactive"}
+        data-value={value}
+        onKeyDown={handleKeyDown}
         onClick={() => setActiveTab(value)}
         className={cn(
           "relative inline-flex items-center justify-center whitespace-nowrap min-h-[44px] px-3 py-2 text-base font-semibold transition-colors",

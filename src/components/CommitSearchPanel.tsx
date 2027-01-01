@@ -51,13 +51,6 @@ export default function CommitSearchPanel({
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Auto-expand when user starts typing
-  useEffect(() => {
-    if (searchQuery.length > 0 && !isOpen) {
-      setIsOpen(true);
-    }
-  }, [searchQuery, isOpen]);
-
   // Reset visible count when query changes
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
@@ -108,7 +101,12 @@ export default function CommitSearchPanel({
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              const query = e.target.value;
+              setSearchQuery(query);
+              // Expand on typing without overriding a manual collapse.
+              if (query.length > 0) setIsOpen(true);
+            }}
             placeholder={t("commitSearch.placeholder")}
             aria-label={t("commitSearch.searchAria")}
           />

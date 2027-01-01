@@ -95,7 +95,7 @@ export default function DailyNoteWidget() {
     });
   }, []);
 
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  useEffect(() => () => savePendingEdit(), [savePendingEdit]);
 
   function editNote(value: string) {
     if (value.length > 280) return;
