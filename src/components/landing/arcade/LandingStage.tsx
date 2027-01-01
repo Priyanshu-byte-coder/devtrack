@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { early } from "@/components/nd/stage/early";
+import { loadFonts } from "@/components/nd/stage/loadFonts";
 import { takeTurn } from "@/components/nd/stage/turn";
 
 const loadStage = early(() =>
@@ -36,7 +37,7 @@ export default function LandingStage() {
         const [[{ mountStage }, { openStage }]] = await Promise.all([
           loadStage(),
           // The tapes are drawn with this font, so it has to be there first.
-          document.fonts.load(`40px ${font}`),
+          loadFonts("40px", font),
         ]);
         if (cancelled || !canvas.current) return;
         if (!bitButton.current || !bubble.current) return;
