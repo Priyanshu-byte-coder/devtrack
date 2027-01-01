@@ -505,15 +505,19 @@ export default function GoalTracker() {
   goalScene.useShare(goalsLoaded ? goals : null, loading);
 
   const filterVisibility = shouldShowGoalFilters(goals);
+  const showCategoryFilter = goals.some((goal) => goal.category);
 
   // Reset hidden controls so the list is never filtered by something the user
   // can no longer see.
   useEffect(() => {
+    if (!showCategoryFilter) setActiveCategoryFilter(null);
     if (!filterVisibility.search) setSearchQuery("");
     if (!filterVisibility.status) setStatusFilter("all");
   }, [
+    showCategoryFilter,
     filterVisibility.search,
     filterVisibility.status,
+    setActiveCategoryFilter,
     setSearchQuery,
     setStatusFilter,
   ]);
@@ -521,7 +525,7 @@ export default function GoalTracker() {
   const visibleGoals = filterGoals(goals, {
     query: filterVisibility.search ? searchQuery : "",
     status: filterVisibility.status ? statusFilter : "all",
-    category: activeCategoryFilter,
+    category: showCategoryFilter ? activeCategoryFilter : null,
   });
 
   const { data: session } = useSession();
@@ -662,7 +666,7 @@ export default function GoalTracker() {
         <>
           {(filterVisibility.search ||
             filterVisibility.status ||
-            goals.some((g) => g.category)) && (
+            showCategoryFilter) && (
             <div className="mb-4 flex flex-wrap items-center gap-x-8 gap-y-4">
               {filterVisibility.search && (
                 <div className="nd-field dash-search">
@@ -710,7 +714,7 @@ export default function GoalTracker() {
                   ))}
                 </div>
               )}
-              {goals.some((g) => g.category) && (
+              {showCategoryFilter && (
                 <div
                   role="group"
                   aria-label={t("filters.categoryAriaLabel")}
