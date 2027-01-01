@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { early } from "@/components/nd/stage/early";
 import { loadFonts } from "@/components/nd/stage/loadFonts";
+import { reportStageError } from "@/components/nd/stage/reportStageError";
 import { takeTurn } from "@/components/nd/stage/turn";
 
 const loadStage = early(() =>
@@ -54,8 +55,9 @@ export default function LandingStage() {
           bubble: bubble.current,
           onReady: done,
         });
-      } catch {
+      } catch (error) {
         // No WebGL after all, or the chunk didn't load: the flat page.
+        reportStageError("landing", error);
         if (!cancelled) html.classList.remove("stage-on");
         done();
       }
