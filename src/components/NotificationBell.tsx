@@ -109,6 +109,19 @@ export default function NotificationBell() {
     void refetch();
   }, [refetch]);
 
+  // Escape closes the panel and hands focus back to the bell, the way the
+  // account and leaderboard menus already do.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (
@@ -221,6 +234,8 @@ export default function NotificationBell() {
         onClick={handleOpen}
         className="nd-line dash-key ![--line:#ffbe2e]"
         aria-label={t("bellAria")}
+        aria-expanded={open}
+        aria-haspopup="dialog"
         title={t("bellTitle")}
         suppressHydrationWarning
       >
