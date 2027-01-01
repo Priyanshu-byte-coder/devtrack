@@ -34,7 +34,9 @@ function Skeleton({ tall = false }: { tall?: boolean }) {
       aria-busy="true"
       className="border-t-8 border-[var(--control-hover)] pt-5"
     >
-      <div className="mb-5 h-8 w-52 animate-pulse bg-[var(--control)]" />
+      <div className="mb-5">
+        <div className="dash-wait h-8 w-52" />
+      </div>
       <div className={`dash-wait ${tall ? "h-[300px]" : "h-32"}`} />
     </div>
   );

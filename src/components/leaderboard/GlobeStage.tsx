@@ -1,5 +1,6 @@
 "use client";
 
+import { useBitOnStage } from "@/components/buddy/useBitOnStage";
 import PropStage from "@/components/nd/PropStage";
 import { early } from "@/components/nd/stage/early";
 import type { GlobeCountry } from "./stage/globe";
@@ -12,5 +13,7 @@ export default function GlobeStage({
 }: {
   countries: GlobeCountry[];
 }) {
+  // Bit stands on the globe while it's in view, not in the corner as well.
+  useBitOnStage();
   return <PropStage load={load} data={countries} />;
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, memo, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, memo, useMemo } from "react";
+import { useSession } from "next-auth/react";
 import { useLocale, useTranslations } from "next-intl";
 import { serverMessage } from "@/i18n/server-message";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@/hooks/useUserSettings";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { useAccount } from "@/components/AccountContext";
+import { BOOKMARKS_KEY, readUserItem } from "@/components/user-storage";
 import type { RepoHealthScore } from "@/types/repo-health";
 import RepoHealthPanel from "@/components/RepoHealthPanel";
 import RepoActivityDrawer from "@/components/RepoActivityDrawer";
@@ -355,18 +357,21 @@ export default function TopRepos() {
   const [activeTab, setActiveTab] = useState<"all" | "saved">("all");
 
   // --- PERSISTENCE LOGIC ---
-  const [bookmarkedRepos, setBookmarkedRepos] = useState<string[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const stored = window.localStorage.getItem("devtrack_bookmarked_repos");
-        return stored ? JSON.parse(stored) : [];
-      } catch (err) {
-        console.error("Failed to parse bookmarked repos", err);
-        return [];
-      }
+  const [bookmarkedRepos, setBookmarkedRepos] = useState<string[]>([]);
+  const userId = useSession().data?.githubId;
+  // A ref because memoized rows keep the first toggle handler they were given.
+  const bookmarksKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    bookmarksKey.current = userId ? `${BOOKMARKS_KEY}:${userId}` : null;
+    if (!bookmarksKey.current) return;
+    try {
+      const stored = readUserItem(bookmarksKey.current, BOOKMARKS_KEY);
+      setBookmarkedRepos(stored ? JSON.parse(stored) : []);
+    } catch (err) {
+      console.error("Failed to parse bookmarked repos", err);
     }
-    return [];
-  });
+  }, [userId]);
 
   const { data: userSettings } = useUserSettings();
 
@@ -387,21 +392,23 @@ export default function TopRepos() {
     localStorage.setItem("devtrack_dashboard_range", String(days));
   }, [days]);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(
-        "devtrack_bookmarked_repos",
-        JSON.stringify(bookmarkedRepos)
-      );
-    }
-  }, [bookmarkedRepos]);
-
   const handleToggleBookmark = useCallback((repoName: string) => {
-    setBookmarkedRepos((prev) =>
-      prev.includes(repoName)
+    setBookmarkedRepos((prev) => {
+      const next = prev.includes(repoName)
         ? prev.filter((name) => name !== repoName)
-        : [...prev, repoName]
-    );
+        : [...prev, repoName];
+      if (bookmarksKey.current) {
+        try {
+          window.localStorage.setItem(
+            bookmarksKey.current,
+            JSON.stringify(next)
+          );
+        } catch {
+          // Storage full or blocked: the bookmark lasts for this page view.
+        }
+      }
+      return next;
+    });
   }, []);
 
   const togglePin = useCallback(

@@ -12,7 +12,7 @@ import { compileScene } from "./compileScene";
 import { createComposer } from "./composer";
 import { createDaylight } from "./daylight";
 import { createRoomLight } from "./roomLight";
-import type { OpenStage } from "./openStage";
+import { SLOW_FRAME, type OpenStage } from "./openStage";
 import { releaseRenderer } from "./releaseRenderer";
 
 const FOV = 32;
@@ -85,7 +85,14 @@ function seededRandom(seed: number) {
  * Takes the stage over, and returns a cleanup.
  */
 export function mountProp<D>(
-  { renderer, light }: OpenStage,
+  {
+    renderer,
+    light,
+    software,
+    ratio: startRatio,
+    minRatio,
+    tooSlow,
+  }: OpenStage,
   create: CreateProp<D>,
   data: D,
   onReady?: () => void
@@ -96,7 +103,7 @@ export function mountProp<D>(
   const on = { signal: abort.signal, passive: true } as const;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  let ratio = Math.min(devicePixelRatio || 1, light ? 1 : 1.5);
+  let ratio = startRatio;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 160);
@@ -125,7 +132,7 @@ export function mountProp<D>(
   const floor = createFloor(light ? 384 : 768);
   scene.add(key, rimCyan, rimOrange, backdrop.mesh, floor.mesh);
 
-  const composer = createComposer(renderer, light ? 2 : 4);
+  const composer = createComposer(renderer, software ? 0 : light ? 2 : 4);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.7, 1);
   const setBloomSize = bloom.setSize.bind(bloom);
   bloom.setSize = (w, h) => setBloomSize(w / 2, h / 2); // blur needs no detail
@@ -231,10 +238,11 @@ export function mountProp<D>(
       sampleFrames++;
       sampleTime += elapsed;
       if (sampleTime > 1) {
-        if (sampleTime / sampleFrames > 0.027 && ratio > 0.65) {
-          ratio = Math.max(0.65, ratio * 0.82);
+        const average = sampleTime / sampleFrames;
+        if (average > 0.027 && ratio > minRatio) {
+          ratio = Math.max(minRatio, ratio * 0.82);
           resize();
-        }
+        } else if (average > SLOW_FRAME) tooSlow();
         sampleTime = sampleFrames = 0;
       }
     }

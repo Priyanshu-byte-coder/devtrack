@@ -32,7 +32,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/github-request", () => ({ githubRequest: mocks.githubRequest }));
-vi.mock("@/lib/crypto", () => ({ decryptToken: vi.fn(() => null) }));
+vi.mock("@/lib/crypto", () => ({
+  decryptToken: vi.fn(() => null),
+  safeCompare: (a: string, b: string) => a === b,
+}));
 vi.mock("next/cache", () => ({
   unstable_cache: (fn: unknown) => fn,
   revalidateTag: vi.fn(),

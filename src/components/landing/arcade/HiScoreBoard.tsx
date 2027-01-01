@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type CSSProperties } from "react";
 import Link from "@/components/Link";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
 import type { LandingBoard } from "./types";
@@ -113,7 +113,11 @@ export default function HiScoreBoard({
                   className="lp-scores__row"
                 >
                   <span>{i + 1}</span>
-                  <span>{leader.username}</span>
+                  <span
+                    style={{ "--len": leader.username.length } as CSSProperties}
+                  >
+                    {leader.username}
+                  </span>
                   <span
                     style={{
                       color: `oklch(from ${tier.accent} min(l, var(--text-l)) c h)`,

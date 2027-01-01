@@ -306,7 +306,7 @@ export default async function PublicProfilePage({
     progressRead,
     globalRank,
     scoreHistoryRead,
-    hallOfFame,
+    storedRecords,
   ] = await Promise.all([
     getPublicProfileForPage(username),
     getViewerLogin(),
@@ -326,6 +326,19 @@ export default async function PublicProfilePage({
   const profileUrl = getProfileUrl(username);
 
   if (!profile) notFound();
+
+  // GitHub's calendar can hold a longer streak than the ones DevTrack saw.
+  const bestStreak = storedRecords?.stats.bestStreak;
+  const hallOfFame =
+    storedRecords && typeof bestStreak === "number"
+      ? {
+          ...storedRecords,
+          stats: {
+            ...storedRecords.stats,
+            bestStreak: Math.max(bestStreak, profile.streak.longest),
+          },
+        }
+      : storedRecords;
 
   const canonicalUsername = profile.username.toLowerCase();
   if (username !== canonicalUsername) {
@@ -364,13 +377,14 @@ export default async function PublicProfilePage({
   const days = showContributions
     ? fillDays(profile.contributions.data ?? {}, profile.contributions.days)
     : [];
-  const tier = progress?.tier ?? globalRank?.tier ?? null;
+  // The rank row comes first: it also holds the score shown next to the tier.
+  const tier = globalRank?.tier ?? progress?.tier ?? null;
   // Only the owner gets the share studio. Hidden numbers stay out of it too:
   // a card is public whoever makes it.
   const studio = isOwner
     ? {
         card: globalRank
-          ? rankedCard(canonicalUsername, globalRank, widgets, hallOfFame)
+          ? rankedCard(profile.username, globalRank, widgets, hallOfFame)
           : { state: "unranked" as const, login: canonicalUsername },
         hidden: CARD_STATS.filter((stat) => !isCardStatPublic(stat, widgets)),
         counting: membership !== "out",

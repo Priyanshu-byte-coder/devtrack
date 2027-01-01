@@ -102,6 +102,17 @@
   line-height: 1.5;
 }
 
+/* The last lines stay clear of Bit and the back-to-top block. */
+.ft-small {
+  padding-bottom: 72px;
+}
+
+@media (min-width: 768px) {
+  .ft-small {
+    padding: 0 200px 0 0;
+  }
+}
+
 .ft-small a {
   text-decoration: underline;
   text-underline-offset: 3px;

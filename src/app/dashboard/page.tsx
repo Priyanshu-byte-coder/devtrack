@@ -92,7 +92,9 @@ export default async function DashboardPage() {
         {/* Same height as the card, so nothing moves when it streams in. */}
         <Suspense
           fallback={
-            <div aria-hidden="true" className="hq-rank nd-bleed" data-wait="" />
+            <div aria-hidden="true" className="hq-rank nd-bleed" data-wait="">
+              <div className="dash-wait" />
+            </div>
           }
         >
           <RankCard githubId={githubId} />
@@ -101,7 +103,9 @@ export default async function DashboardPage() {
 
       <Suspense
         fallback={
-          <div aria-hidden="true" className="badge-strip" data-wait="" />
+          <div aria-hidden="true" className="badge-strip" data-wait="">
+            <div className="dash-wait h-80" />
+          </div>
         }
       >
         <BadgeStrip githubId={githubId} />

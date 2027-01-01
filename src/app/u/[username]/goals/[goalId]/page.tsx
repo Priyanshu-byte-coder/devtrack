@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { notFound } from "next/navigation";
 import Link from "@/components/Link";
 import PageHero from "@/components/nd/PageHero";
 import ProfileNotice from "@/components/profile/ProfileNotice";
@@ -23,6 +25,33 @@ interface PublicGoal {
   updated_at?: string | null;
 }
 
+/** The goal and whose it is, or null when nobody may see it. */
+const readGoal = cache(async (username: string, goalId: string) => {
+  const { data: user, error: userError } = await supabaseAdmin
+    .from("users")
+    .select("id,github_login,is_public")
+    // Escaped so `%` and `_` from the URL match literally, not as wildcards.
+    .ilike("github_login", username.replace(/[\\%_]/g, "\\$&"))
+    .single();
+  if (userError || !user) return null;
+
+  // Same rule as the profile page: a private account shows nothing.
+  if (!user.is_public) notFound();
+
+  const { data: goal, error: goalError } = await supabaseAdmin
+    .from("goals")
+    .select(
+      "id,user_id,title,target,current,unit,recurrence,deadline,is_public,created_at,updated_at"
+    )
+    .eq("id", goalId)
+    .eq("user_id", user.id)
+    .eq("is_public", true)
+    .single();
+  if (goalError || !goal) return null;
+
+  return { user, goal: goal as PublicGoal };
+});
+
 function formatDate(date: string | null) {
   if (!date) return "No deadline";
 
@@ -38,7 +67,9 @@ export async function generateMetadata({
 }: {
   params: Promise<{ username: string; goalId: string }>;
 }) {
-  const { username } = await params;
+  const { username, goalId } = await params;
+  if (!(await readGoal(username, goalId)))
+    return { title: "Goal not found", robots: { index: false } };
 
   return {
     title: `${username}'s shared goal`,
@@ -53,31 +84,10 @@ export default async function PublicGoalPage({
 }) {
   const { username, goalId } = await params;
 
-  const { data: user, error: userError } = await supabaseAdmin
-    .from("users")
-    .select("id,github_login")
-    .ilike("github_login", username)
-    .single();
+  const shared = await readGoal(username, goalId);
+  if (!shared) return <GoalUnavailable username={username} />;
 
-  if (userError || !user) {
-    return <GoalUnavailable username={username} />;
-  }
-
-  const { data: goal, error: goalError } = await supabaseAdmin
-    .from("goals")
-    .select(
-      "id,user_id,title,target,current,unit,recurrence,deadline,is_public,created_at,updated_at"
-    )
-    .eq("id", goalId)
-    .eq("user_id", user.id)
-    .eq("is_public", true)
-    .single();
-
-  if (goalError || !goal) {
-    return <GoalUnavailable username={username} />;
-  }
-
-  const sharedGoal = goal as PublicGoal;
+  const { user, goal: sharedGoal } = shared;
   const progress = getGoalProgressPercent(
     sharedGoal.current,
     sharedGoal.target

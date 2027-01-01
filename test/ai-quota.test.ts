@@ -1,6 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ getRedisClient: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  getRedisClient: vi.fn(),
+  userRow: vi.fn(async (_githubId: string) => ({
+    data: { created_at: "2020-01-01T00:00:00Z" } as {
+      created_at: string;
+    } | null,
+    error: null as { message: string } | null,
+  })),
+}));
+vi.mock("@/lib/supabase", () => ({
+  supabaseAdmin: {
+    from: () => ({
+      select: () => ({
+        eq: (_column: string, githubId: string) => ({
+          maybeSingle: () => mocks.userRow(githubId),
+        }),
+      }),
+    }),
+  },
+}));
 vi.mock("@/lib/metrics-cache", () => ({
   getRedisClient: mocks.getRedisClient,
 }));
@@ -312,5 +331,84 @@ describe("refundAiQuota without Redis", () => {
     // Refunds with nothing charged must not add extra allowance.
     for (let i = 0; i < 10; i++) expect(await checkAiQuota("42")).toBeNull();
     expect((await checkAiQuota("42"))?.status).toBe(429);
+  });
+});
+
+describe("AI quota pools by account age", () => {
+  const redis = { eval: vi.fn(), get: vi.fn(), set: vi.fn() };
+  const fresh = () => ({
+    data: { created_at: new Date().toISOString() },
+    error: null,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    redis.eval.mockResolvedValue([1, 0]);
+    redis.get.mockResolvedValue(null);
+    mocks.getRedisClient.mockReturnValue(redis);
+  });
+
+  it("charges and refunds a new account in the small pool", async () => {
+    mocks.userRow.mockResolvedValueOnce(fresh()).mockResolvedValueOnce(fresh());
+    const { checkAiQuota, refundAiQuota } = await loadQuota();
+    await checkAiQuota("new");
+    await refundAiQuota("new");
+
+    expect(redis.eval.mock.calls[0][1]).toEqual([
+      "ai:user:new",
+      "ai:global:new",
+    ]);
+    expect(redis.eval.mock.calls[0][2]).toEqual([3600, 10, 100]);
+    expect(redis.eval.mock.calls[1][1]).toEqual([
+      "ai:user:new",
+      "ai:global:new",
+    ]);
+  });
+
+  it("uses the cached creation date without querying", async () => {
+    redis.get.mockResolvedValue("2020-01-01T00:00:00Z");
+    const { checkAiQuota } = await loadQuota();
+    await checkAiQuota("old");
+
+    expect(mocks.userRow).not.toHaveBeenCalled();
+    expect(redis.eval.mock.calls[0][1]).toEqual(["ai:user:old", "ai:global"]);
+  });
+
+  it("caches the creation date for a day", async () => {
+    const { checkAiQuota } = await loadQuota();
+    await checkAiQuota("old");
+
+    expect(redis.set).toHaveBeenCalledWith(
+      "ai:created:old",
+      "2020-01-01T00:00:00Z",
+      { ex: 86400 }
+    );
+  });
+
+  it("keeps the main pool when the lookup fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.userRow.mockResolvedValueOnce({
+      data: null,
+      error: { message: "down" },
+    });
+    const { checkAiQuota } = await loadQuota();
+    await checkAiQuota("42");
+
+    expect(redis.eval.mock.calls[0][1]).toEqual(["ai:user:42", "ai:global"]);
+  });
+
+  it("new accounts cannot use up the pool of established ones", async () => {
+    mocks.getRedisClient.mockReturnValue(null);
+    mocks.userRow.mockImplementation(async (githubId) =>
+      githubId.startsWith("new")
+        ? fresh()
+        : { data: { created_at: "2020-01-01T00:00:00Z" }, error: null }
+    );
+    const { checkAiQuota } = await loadQuota();
+    for (let u = 0; u < 10; u++)
+      for (let i = 0; i < 10; i++) await checkAiQuota(`new-${u}`);
+
+    expect((await checkAiQuota("new-last"))?.status).toBe(429);
+    expect(await checkAiQuota("veteran")).toBeNull();
   });
 });

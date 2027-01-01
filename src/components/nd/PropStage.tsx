@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { CreateProp } from "./stage/mountProp";
 import { early } from "./stage/early";
+import { reportStageError } from "./stage/reportStageError";
 import { takeTurn } from "./stage/turn";
 
 const loadStage = early(() =>
@@ -49,13 +50,20 @@ export default function PropStage<D = undefined>({
         ]);
         if (cancelled || !canvas.current) return;
         dispose = mountProp(
-          openStage(canvas.current),
+          // A software renderer that can't keep up: the page without it.
+          openStage(canvas.current, () => {
+            if (cancelled) return;
+            dispose?.();
+            dispose = undefined;
+            delete canvas.current?.dataset.ready;
+          }),
           create,
           latest.current.data as D,
           done
         );
-      } catch {
+      } catch (error) {
         // No WebGL after all, or the chunk didn't load: the page works without.
+        reportStageError("prop", error);
         done();
       }
     };

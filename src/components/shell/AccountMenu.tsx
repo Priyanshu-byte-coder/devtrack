@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "@/components/Link";
+import { clearUserStorage } from "@/components/user-storage";
 import { ExternalLink, LogOut, Settings, UserRound } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
@@ -67,7 +68,10 @@ export default function AccountMenu({
         </Link>
         <button
           type="button"
-          onClick={() => void signOut({ callbackUrl: "/" })}
+          onClick={() => {
+            clearUserStorage();
+            void signOut({ callbackUrl: "/" });
+          }}
         >
           <LogOut aria-hidden="true" />
           {t("accountMenu.signOut")}

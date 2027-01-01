@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useBitOnStage } from "@/components/buddy/useBitOnStage";
 import PropStage from "@/components/nd/PropStage";
 import { early } from "@/components/nd/stage/early";
 import type { WheelData } from "./stage/wheel";
@@ -23,6 +24,7 @@ function gauge(fraction: number) {
  * "?" for a page that isn't there, or filled as far as a goal has come.
  */
 export default function StillWheel({ progress }: { progress?: number }) {
+  useBitOnStage();
   const [data] = useState((): WheelData => ({
     levels: gauge(progress ?? 0),
     color: progress === undefined ? "#4b86ff" : "#ffbe2e",

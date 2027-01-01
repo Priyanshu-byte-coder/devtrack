@@ -197,15 +197,17 @@ export default async function DuelPage({
             session ? undefined : signInHref(`${canonical}#rounds-heading`)
           }
         />
-        <p className="cmp-round cmp-languages nd-bleed">
-          <span className="cmp-round__side" data-side="left">
-            <FitText>{left.topLanguage ?? "—"}</FitText>
-          </span>
-          <span className="cmp-round__label">Main language</span>
-          <span className="cmp-round__side" data-side="right">
-            <FitText>{right.topLanguage ?? "—"}</FitText>
-          </span>
-        </p>
+        {(left.topLanguage || right.topLanguage) && (
+          <p className="cmp-round cmp-languages nd-bleed">
+            <span className="cmp-round__side" data-side="left">
+              <FitText>{left.topLanguage ?? "—"}</FitText>
+            </span>
+            <span className="cmp-round__label">Main language</span>
+            <span className="cmp-round__side" data-side="right">
+              <FitText>{right.topLanguage ?? "—"}</FitText>
+            </span>
+          </p>
+        )}
       </section>
 
       <section

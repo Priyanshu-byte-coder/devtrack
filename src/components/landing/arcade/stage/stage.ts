@@ -19,7 +19,7 @@ import { createTapeMaker, type Tape, type TapeOptions } from "./tape";
 import { createTokens } from "./tokens";
 import { compileScene } from "@/components/nd/stage/compileScene";
 import { createDaylight } from "@/components/nd/stage/daylight";
-import type { OpenStage } from "@/components/nd/stage/openStage";
+import { SLOW_FRAME, type OpenStage } from "@/components/nd/stage/openStage";
 import { createComposer } from "@/components/nd/stage/composer";
 import { createRoomLight } from "@/components/nd/stage/roomLight";
 import { releaseRenderer } from "@/components/nd/stage/releaseRenderer";
@@ -130,7 +130,7 @@ interface Block {
  * plain server-rendered HTML; this only draws behind it. Returns a cleanup.
  */
 export function mountStage({
-  stage: { renderer, light },
+  stage: { renderer, light, software, ratio: startRatio, minRatio, tooSlow },
   root,
   bubble,
   bitButton,
@@ -145,7 +145,7 @@ export function mountStage({
   ];
 
   /* ---------------------------------------------------------- renderer */
-  let ratio = Math.min(devicePixelRatio || 1, light ? 1 : 1.5);
+  let ratio = startRatio;
   renderer.setPixelRatio(ratio);
 
   const scene = new THREE.Scene();
@@ -187,7 +187,7 @@ export function mountStage({
     tokens.group
   );
 
-  const composer = createComposer(renderer, light ? 2 : 4);
+  const composer = createComposer(renderer, software ? 0 : light ? 2 : 4);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.7, 1);
   const setBloomSize = bloom.setSize.bind(bloom);
   bloom.setSize = (w, h) => setBloomSize(w / 2, h / 2); // blur needs no detail
@@ -942,12 +942,13 @@ export function mountStage({
     sampleFrames++;
     sampleTime += frame;
     if (sampleTime < 1) return;
-    if (sampleTime / sampleFrames > 0.027 && ratio > 0.65) {
-      ratio = Math.max(0.65, ratio * 0.82);
+    const average = sampleTime / sampleFrames;
+    if (average > 0.027 && ratio > minRatio) {
+      ratio = Math.max(minRatio, ratio * 0.82);
       renderer.setPixelRatio(ratio);
       renderer.setSize(vw, vh, false);
       composer.setPixelRatio(ratio);
-    }
+    } else if (average > SLOW_FRAME) tooSlow();
     sampleTime = sampleFrames = 0;
   };
 
