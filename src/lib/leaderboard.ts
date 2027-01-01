@@ -941,6 +941,11 @@ async function loadUserTokens(userIds: string[]): Promise<Map<string, string>> {
 
 /** Last stats a full lookup returned, kept so one failed lookup can't sink a rank. */
 const LAST_GOOD_SECONDS = 14 * 24 * 60 * 60;
+/**
+ * How old saved week or month stats may get while the player's own token
+ * fails. Those boards cover 7 and 30 days, so older numbers are wrong there.
+ */
+const PERIOD_STATS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const lastGoodKey = (login: string, period: LeaderboardPeriod) =>
   `leaderboard:player:last-good:${period}:${login.toLowerCase()}`;
 
@@ -1013,7 +1018,7 @@ function refreshAfterMs(login: string): number {
  * their token, then the shared token (contribution data is public), then
  * their last good stats, and only then the search counts. A player whose
  * own token fails gets their last good stats before the shared token's
- * public-only view.
+ * public-only view, for up to a day on the week and month boards.
  */
 async function playerStats(
   login: string,
@@ -1045,8 +1050,13 @@ async function playerStats(
     // The shared token can't see private-repo work, so for a player with
     // their own token its view is a partial one: saving it as good cut one
     // player's lifetime commits from 2,560 to 1,775 when their token failed
-    // once. Their last good stats are the better answer.
-    if (!stats && ownToken && saved) return null;
+    // once. Their last good stats are the better answer, unless they are too
+    // old for a week or month board (#5654).
+    const savedIsUsable =
+      saved &&
+      (period === "all" ||
+        Date.now() - saved.savedAt < PERIOD_STATS_MAX_AGE_MS);
+    if (!stats && ownToken && savedIsUsable) return null;
     if (!stats && sharedToken && sharedToken !== token)
       stats = await fetchUserStats(login, sharedToken, periodStart, timeZone);
     return stats;
