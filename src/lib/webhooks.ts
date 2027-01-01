@@ -42,7 +42,9 @@ export function isValidWebhookEvent(event: string): event is WebhookEvent {
   return (WEBHOOK_EVENTS as readonly string[]).includes(event);
 }
 
-export function isActivityAlertEvent(event: string): event is ActivityAlertEvent {
+export function isActivityAlertEvent(
+  event: string
+): event is ActivityAlertEvent {
   return (ACTIVITY_ALERT_EVENTS as readonly string[]).includes(event);
 }
 
@@ -58,16 +60,55 @@ export function generateSecretKey(): string {
   return randomBytes(32).toString("hex");
 }
 
-export function encryptSecretKey(secret: string): { encrypted: string; iv: string } {
+export function encryptSecretKey(secret: string): {
+  encrypted: string;
+  iv: string;
+} {
   return encryptToken(secret);
 }
 
-export function decryptSecretKey(encrypted: string, iv: string | null): string | null {
+export function decryptSecretKey(
+  encrypted: string,
+  iv: string | null
+): string | null {
   return iv ? decryptToken(encrypted, iv) : null;
 }
 
 export function signPayload(payload: string, secret: string): string {
   return createHmac("sha256", secret).update(payload).digest("hex");
+}
+
+const DELIVERY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_DELIVERIES_PER_WEBHOOK = 100;
+
+/** Keeps the delivery log bounded. Best effort: a failure never fails a send. */
+async function pruneDeliveries(webhookId: string): Promise<void> {
+  try {
+    const { data: oldestKept } = await supabaseAdmin
+      .from("webhook_deliveries")
+      .select("delivered_at")
+      .eq("webhook_id", webhookId)
+      .order("delivered_at", { ascending: false })
+      .range(MAX_DELIVERIES_PER_WEBHOOK - 1, MAX_DELIVERIES_PER_WEBHOOK - 1)
+      .maybeSingle();
+
+    const ageCutoff = new Date(Date.now() - DELIVERY_RETENTION_MS).getTime();
+    const countCutoff = oldestKept?.delivered_at
+      ? new Date(oldestKept.delivered_at).getTime()
+      : 0;
+
+    const { error } = await supabaseAdmin
+      .from("webhook_deliveries")
+      .delete()
+      .eq("webhook_id", webhookId)
+      .lt(
+        "delivered_at",
+        new Date(Math.max(ageCutoff, countCutoff)).toISOString()
+      );
+    if (error) throw error;
+  } catch (error) {
+    console.error("[webhook-dispatcher] Failed to prune deliveries:", error);
+  }
 }
 
 export async function dispatchWebhook(
@@ -107,7 +148,8 @@ export async function dispatchWebhook(
   const { isSafeUrl } = await import("./ssrf-protection");
   const safe = await isSafeUrl(webhook.url);
   if (!safe) {
-    const errorMessage = "SSRF protection: blocked request to private/internal address";
+    const errorMessage =
+      "SSRF protection: blocked request to private/internal address";
     await supabaseAdmin.from("webhook_deliveries").insert({
       id: deliveryId,
       webhook_id: webhookId,
@@ -116,6 +158,7 @@ export async function dispatchWebhook(
       success: false,
       error_message: errorMessage,
     });
+    await pruneDeliveries(webhookId);
     return { success: false, error: errorMessage };
   }
 
@@ -166,6 +209,7 @@ export async function dispatchWebhook(
       success,
       error_message: success ? null : `HTTP ${statusCode}`,
     });
+    await pruneDeliveries(webhookId);
 
     return { success, statusCode };
   } catch (err) {
@@ -179,6 +223,7 @@ export async function dispatchWebhook(
       success: false,
       error_message: errorMessage,
     });
+    await pruneDeliveries(webhookId);
 
     return { success: false, error: errorMessage };
   }

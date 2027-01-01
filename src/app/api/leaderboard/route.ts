@@ -109,6 +109,20 @@ function getLeaderboardBuildLockCacheKey(cacheKey: string): string {
   return `${LEADERBOARD_BUILD_LOCK_KEY}:${cacheKey}`;
 }
 
+/** The board as visitors get it: without players' internal user ids. */
+function boardResponse(
+  board: LeaderboardPayload,
+  init?: { headers: Record<string, string> }
+): NextResponse {
+  const leaders = Object.fromEntries(
+    Object.entries(board.leaders).map(([metric, entries]) => [
+      metric,
+      entries.map(({ id: _id, ...entry }) => entry),
+    ])
+  );
+  return NextResponse.json({ ...board, leaders }, init);
+}
+
 export async function GET(req: NextRequest) {
   const ip = getRateLimitKey(req);
   const rateLimit =
@@ -160,7 +174,7 @@ export async function GET(req: NextRequest) {
   if (!bypass && !hasPlaceFilter(place)) {
     const cached = await cacheGet<LeaderboardPayload>(cacheKey);
     if (cached && isFresh(cached)) {
-      return NextResponse.json(cached, {
+      return boardResponse(cached, {
         headers: { "x-devtrack-leaderboard-cache": "memory" },
       });
     }
@@ -176,7 +190,7 @@ export async function GET(req: NextRequest) {
 
       if (locked === false) {
         if (cached) {
-          return NextResponse.json(cached, {
+          return boardResponse(cached, {
             headers: { "x-devtrack-leaderboard-cache": "stale" },
           });
         }
@@ -203,7 +217,7 @@ export async function GET(req: NextRequest) {
     if (!baseLeaderboard) {
       const stale = await cacheGet<LeaderboardPayload>(cacheKey);
       if (stale) {
-        return NextResponse.json(stale, {
+        return boardResponse(stale, {
           headers: { "x-devtrack-leaderboard-cache": "error-stale" },
         });
       }
@@ -236,14 +250,14 @@ export async function GET(req: NextRequest) {
       await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
     }
 
-    return NextResponse.json(payload);
+    return boardResponse(payload);
   } catch (error) {
     console.error("Leaderboard API Error:", error);
     console.error("Stack:", error instanceof Error ? error.stack : error);
 
     const cached = await cacheGet<LeaderboardPayload>(cacheKey);
     if (cached) {
-      return NextResponse.json(cached, {
+      return boardResponse(cached, {
         headers: { "x-devtrack-leaderboard-cache": "error-stale" },
       });
     }

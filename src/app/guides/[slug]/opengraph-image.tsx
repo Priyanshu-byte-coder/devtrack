@@ -1,11 +1,12 @@
-import { ImageResponse } from "next/og";
 import { notFound } from "next/navigation";
 import { GUIDES, findGuide } from "@/content/guides";
 import { SHARE_CARD_SIZE } from "@/lib/gamification/share-card";
+import { cardArt } from "@/lib/og/card-files";
+import { cardResponse } from "@/lib/og/card-response";
 import { TitledCard } from "@/lib/og/site-card";
 
 /**
- * A guide's share card: its title on the arcade frame, so a shared guide
+ * A guide's share card: its title in the site's look, so a shared guide
  * reads as that guide in a feed, not as the generic site card. One per guide,
  * drawn at build time.
  */
@@ -26,12 +27,11 @@ export default async function Image({
   const { slug } = await params;
   const guide = findGuide(slug);
   if (!guide) notFound();
-  return new ImageResponse(
+  return cardResponse(
     <TitledCard
-      eyebrow="DEVTRACK GUIDE"
       title={guide.title}
-      footer="DEVTRACK.LIVE/GUIDES"
-    />,
-    size
+      where="DEVTRACK.LIVE/GUIDES"
+      art={await cardArt("climb")}
+    />
   );
 }

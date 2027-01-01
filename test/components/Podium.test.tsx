@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import Podium, {
-  type PodiumChase,
   type PodiumPlace,
 } from "../../src/components/leaderboard/Podium";
 
@@ -16,24 +15,23 @@ function place(
     profileUrl: `/u/${username}`,
     value,
     valueLabel: "score",
+    stats: [{ value: "1,204", label: "commits" }],
     tier: "gold",
-    scoreV2: 500,
     isYou: false,
     ...extra,
   };
 }
 
-function render(
+const render = (
   places: PodiumPlace[],
-  chase: PodiumChase = { kind: "signed-out" }
-) {
-  return renderToString(
-    <Podium places={places} caption="Overall · all time" chase={chase} />
+  invite?: { place?: string; returnTo: string }
+) =>
+  renderToString(
+    <Podium places={places} caption="Overall · all time" invite={invite} />
   );
-}
 
 describe("Podium", () => {
-  it("keeps rank order in the DOM and lays it out 2nd, 1st, 3rd", () => {
+  it("lists the top three in rank order", () => {
     const html = render([
       place("ada", "929"),
       place("linus", "794"),
@@ -42,7 +40,7 @@ describe("Podium", () => {
     const order = ["ada", "linus", "grace"].map((n) => html.indexOf(`/u/${n}`));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(html).toContain("1st place");
-    expect(html.indexOf("order-2")).toBeLessThan(html.indexOf("order-1"));
+    expect(html).toContain("3rd place");
   });
 
   it("marks the viewer and handles a board shorter than three", () => {
@@ -66,23 +64,25 @@ describe("Podium", () => {
     expect(html).toContain(">929<");
   });
 
-  it("tells a chasing viewer how far they are from third place", () => {
-    const html = render(
-      [place("ada", "929"), place("linus", "794"), place("grace", "710")],
-      { kind: "chasing", rank: 42, value: 690, target: 710, unit: "points" }
-    );
-    expect(html).toContain("#<!-- -->42");
-    expect(html).toContain(">21<");
-    // React marks text-node boundaries with <!-- --> in SSR output.
-    expect(html.replace(/<!-- -->/g, "")).toMatch(/points\s+to #3/);
-    expect(html).toContain('role="meter"');
-    expect(html).toContain('href="#you"');
+  it("shows what makes up the score, and the tier", () => {
+    const html = render([place("ada", "929")]);
+    expect(html).toContain("1,204");
+    expect(html).toContain(">Gold<");
+    // What picking a tier filters by.
+    expect(html).toContain('data-tier="gold"');
   });
 
-  it("invites signed-out visitors and congratulates a viewer on the podium", () => {
-    expect(render([place("ada", "929")])).toContain("Press start");
-    expect(
-      render([place("ada", "929")], { kind: "on-podium", rank: 1 })
-    ).toContain("defend your spot");
+  it("invites signed-out visitors, naming the open board", () => {
+    const places = [place("ada", "929")];
+    const html = render(places, {
+      place: "Pune",
+      returnTo: "/leaderboard?city=Pune",
+    }).replace(/<!-- -->/g, "");
+    expect(html).toContain("where you&#x27;d land in Pune.");
+    expect(html).toContain("Sign in with GitHub</a>");
+    expect(html).toContain(
+      'href="/auth/signin?callbackUrl=%2Fleaderboard%3Fcity%3DPune"'
+    );
+    expect(render(places)).not.toContain("Sign in with GitHub");
   });
 });

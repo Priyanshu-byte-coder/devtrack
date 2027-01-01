@@ -1,6 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "../messages/en.json";
 
 type Result = { data?: unknown; error: unknown };
 
@@ -113,7 +115,12 @@ const PROGRESS_ROW = {
 /** No earlier snapshot, so the card shows no rank movement. */
 const NO_BASELINE = { data: [], error: null };
 
-const renderCard = async () => render(await RankCard({ githubId: "42" }));
+const renderCard = async () =>
+  render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      {await RankCard({ githubId: "42" })}
+    </NextIntlClientProvider>
+  );
 
 beforeEach(() => {
   mocks.results = {};
