@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { bitIsOut, hostBit } from "@/components/buddy/flight";
 import type { CreateProp } from "@/components/nd/stage/mountProp";
 import { BIT_HEIGHT, createBit } from "@/components/landing/arcade/stage/bit";
 import {
@@ -14,6 +15,7 @@ import { FLAG_ICONS } from "@/components/pixel/top-icons";
 import type { TopCountry, TopLanguage } from "@/lib/top-developers";
 import { flagColors } from "../flags";
 import { LANGUAGE_LOOKS } from "../glyphs";
+import { sightOf } from "./sight";
 
 export type MonumentData = {
   /** The list's best, most followed first. The top three stand on it. */
@@ -26,6 +28,8 @@ export type MonumentData = {
 /** Terraces around the summit, and the drop from one to the next. */
 const RINGS = 7;
 const DROP = 0.75;
+/** Bit's speed on his laps, in blocks a second. */
+const PACE = 5;
 const MEDALS = ["#ffc52e", "#cdd8ee", "#f0883e"];
 /** Where the champions stand on the summit, from its back left corner. */
 const SPOTS: Record<MonumentData["kind"], Array<[number, number]>> = {
@@ -208,6 +212,13 @@ export const createMonument: CreateProp<MonumentData> = (
   });
   const bit = createBit(random);
   object.add(bit.root);
+  // He may still be on his way here from the list of lists (guide.ts).
+  const leaveHill = hostBit({
+    sight: () => view && sightOf(bit.root, view, canvas),
+    // On the side of the hill that's in the picture, whatever its width.
+    expect: (seconds) =>
+      void (ahead = lapX * 0.45 - (performance.now() / 1000 + seconds) * PACE),
+  });
 
   const font = getComputedStyle(document.body).getPropertyValue("--font-game");
   const tapes = createTapeMaker(font.trim() || "monospace", 8);
@@ -268,6 +279,9 @@ export const createMonument: CreateProp<MonumentData> = (
   });
 
   // Bit's lap: a rectangle one terrace below the summit.
+  let ahead = 0;
+  /** He came on his own feet, so he doesn't grow out of the ground as well. */
+  let met = false;
   const lapX = midX + 3;
   const lapZ = midZ + 3;
   const lap = 4 * (lapX + lapZ);
@@ -378,9 +392,12 @@ export const createMonument: CreateProp<MonumentData> = (
         u.to.value = easeOut(clamp01((age - 1.8) / 1.4));
       }
 
-      const run = lapAt(reduced ? lapX * 0.5 : t * 5);
+      const run = lapAt(reduced ? lapX * 0.5 : t * PACE + ahead);
       const stride = Math.sin(t * 9) * 0.8;
-      const born = clamp01((age - 1.4) / 0.4);
+      const away = bitIsOut();
+      met ||= away;
+      const born = met ? 1 : clamp01((age - 1.4) / 0.4);
+      bit.root.visible = !away;
       bit.root.scale.setScalar(
         ((wide ? 6.4 : 7.6) / BIT_HEIGHT) * born || 0.001
       );
@@ -398,6 +415,7 @@ export const createMonument: CreateProp<MonumentData> = (
       bit.eyes.forEach((eye) => (eye.scale.y = shut ? 0.1 : 1));
     },
     dispose() {
+      leaveHill();
       figures.forEach((figure) => figure.dispose());
       tags.dispose();
       tapes.dispose();
