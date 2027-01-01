@@ -3,20 +3,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAccount } from "./AccountContext";
-import { useTheme } from "./ThemeContext";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import Facts from "@/components/dashboard/Facts";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import "@/components/dashboard/repos/repos.css";
+
+const COLORS = [
+  "var(--c-cyan)",
+  "var(--c-gold)",
+  "var(--c-purple)",
+  "var(--c-green)",
+  "var(--c-orange)",
+  "var(--c-blue)",
+  "var(--c-red)",
+  "#8fa0d8",
+];
 
 type RepoChartItem = {
   name: string;
@@ -140,14 +141,10 @@ function ChartTooltip({
   const repo = payload[0].payload;
 
   return (
-    <div className="border-2 border-[var(--border)] bg-[var(--card)] p-3 text-sm">
-      <p className="font-medium text-[var(--card-foreground)]">{repo.name}</p>
-      <p className="text-[var(--muted-foreground)]">
-        {t("tooltipCommits", { count: repo.commits })}
-      </p>
-      <p className="text-[var(--muted-foreground)]">
-        {t("tooltipShare", { percentage: repo.percentage })}
-      </p>
+    <div className="repo-tip">
+      <p className="font-semibold">{repo.name}</p>
+      <p>{t("tooltipCommits", { count: repo.commits })}</p>
+      <p>{t("tooltipShare", { percentage: repo.percentage })}</p>
     </div>
   );
 }
@@ -160,38 +157,6 @@ export default function RepoContributionDistribution({
   const t = useTranslations("repositories.contributionDistribution");
   const { selectedAccount } = useAccount();
   const unknownRepositoryName = t("unknownRepository");
-  const { theme } = useTheme();
-  const [colors, setColors] = useState<string[]>([]);
-
-  useEffect(() => {
-    const style = getComputedStyle(document.documentElement);
-    const resolvedColors = [
-      style.getPropertyValue("--accent").trim() || "var(--accent)",
-      style.getPropertyValue("--chart-2").trim() || "var(--chart-2)",
-      style.getPropertyValue("--chart-3").trim() || "var(--chart-3)",
-      style.getPropertyValue("--chart-4").trim() || "var(--chart-4)",
-      style.getPropertyValue("--chart-5").trim() || "var(--chart-5)",
-      style.getPropertyValue("--chart-6").trim() || "var(--chart-6)",
-      style.getPropertyValue("--chart-7").trim() || "var(--chart-7)",
-      style.getPropertyValue("--chart-8").trim() || "var(--chart-8)",
-    ];
-    setColors(resolvedColors);
-  }, [theme]);
-
-  const activeColors =
-    colors.length > 0
-      ? colors
-      : [
-          "var(--accent)",
-          "var(--chart-2)",
-          "var(--chart-3)",
-          "var(--chart-4)",
-          "var(--chart-5)",
-          "var(--chart-6)",
-          "var(--chart-7)",
-          "var(--chart-8)",
-        ];
-
   const [data, setData] = useState<RepoChartItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -248,161 +213,111 @@ export default function RepoContributionDistribution({
   );
 
   return (
-    <section className="px-frame bg-[var(--card)] p-5">
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            {t("title")}
-          </h2>
-          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            {t("description")}
-          </p>
-        </div>
-
+    <Widget
+      title={t("title")}
+      tone="var(--c-gold)"
+      controls={
         <div
-          className={arcadeTabGroupClass}
+          className="dash-choice"
           role="group"
           aria-label={t("chartTypeAria")}
         >
-          <button
-            type="button"
-            onClick={() => setChartType("pie")}
-            aria-pressed={chartType === "pie"}
-            className={arcadeTabClass(chartType === "pie")}
-          >
-            {t("pie")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setChartType("bar")}
-            aria-pressed={chartType === "bar"}
-            className={arcadeTabClass(chartType === "bar")}
-          >
-            {t("bar")}
-          </button>
+          {(["pie", "bar"] as const).map((type) => (
+            <button
+              key={type}
+              type="button"
+              onClick={() => setChartType(type)}
+              aria-pressed={chartType === type}
+              className="nd-line nd-chip"
+            >
+              {t(type)}
+            </button>
+          ))}
         </div>
-      </div>
-
+      }
+    >
       {loading ? (
-        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
-          {t("loading")}
+        <div>
+          <span className="sr-only">{t("loading")}</span>
+          <div aria-hidden="true" className="dash-wait h-72" />
         </div>
       ) : error ? (
-        <div className="border border-[var(--destructive)] bg-[var(--card)] p-4 text-sm text-[var(--destructive)]">
-          {t("failedToLoad")}
-        </div>
+        <WidgetMessage error>{t("failedToLoad")}</WidgetMessage>
       ) : data.length === 0 ? (
-        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
-          {t("empty")}
-        </div>
+        <WidgetMessage>{t("empty")}</WidgetMessage>
       ) : (
         <>
-          <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
-            <div className="border border-[var(--border)] bg-[var(--control)] p-3">
-              <p className="text-xs text-[var(--muted-foreground)]">
-                {t("statRepositories")}
-              </p>
-              <p className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] sm:text-xl">
-                {data.length}
-              </p>
-            </div>
-            <div className="border border-[var(--border)] bg-[var(--control)] p-3">
-              <p className="text-xs text-[var(--muted-foreground)]">
-                {t("statTotalCommits")}
-              </p>
-              <p className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] sm:text-xl">
-                {totalCommits}
-              </p>
-            </div>
-            <div className="min-w-0 border border-[var(--border)] bg-[var(--control)] p-3">
-              <p className="text-xs text-[var(--muted-foreground)]">
-                {t("statTopRepo")}
-              </p>
-              <p
-                className="truncate font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] sm:text-xl"
-                title={data[0]?.name}
-              >
-                {data[0]?.name.split("/").pop()}
-              </p>
-            </div>
-          </div>
-
-          <div className={chartType === "pie" ? "h-64 w-full" : "h-80 w-full"}>
-            <ResponsiveContainer width="100%" height="100%">
-              {chartType === "pie" ? (
-                <PieChart>
-                  <Pie
-                    data={data}
-                    dataKey="commits"
-                    nameKey="name"
-                    innerRadius="55%"
-                    outerRadius="85%"
-                    paddingAngle={2}
-                  >
-                    {data.map((_, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={activeColors[index % activeColors.length]}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<ChartTooltip />} />
-                </PieChart>
-              ) : (
-                <BarChart data={data}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                  <XAxis
-                    dataKey="name"
-                    tick={{ fontSize: 12 }}
-                    interval={0}
-                    angle={-20}
-                    textAnchor="end"
-                    height={70}
-                  />
-                  <YAxis allowDecimals={false} />
-                  <Tooltip content={<ChartTooltip />} />
-                  <Bar dataKey="commits">
-                    {data.map((_, index) => (
-                      <Cell
-                        key={`bar-${index}`}
-                        fill={activeColors[index % activeColors.length]}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              )}
-            </ResponsiveContainer>
-          </div>
-          {chartType === "pie" && (
-            <ul className="mt-4 space-y-2" aria-label={t("listAria")}>
+          <Facts
+            facts={[
+              { label: t("statRepositories"), value: data.length },
+              {
+                label: t("statTotalCommits"),
+                value: totalCommits,
+                color: "var(--c-gold)",
+              },
+              {
+                label: t("statTopRepo"),
+                value: data[0]?.name.split("/").pop(),
+              },
+            ]}
+          />
+          <div
+            className="repo-shares"
+            data-pie={chartType === "pie" || undefined}
+          >
+            {chartType === "pie" && (
+              <div className="h-64 w-full" aria-hidden="true">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={data}
+                      dataKey="commits"
+                      nameKey="name"
+                      innerRadius="55%"
+                      outerRadius="98%"
+                      paddingAngle={2}
+                      stroke="none"
+                    >
+                      {data.map((repo, index) => (
+                        <Cell
+                          key={repo.name}
+                          fill={COLORS[index % COLORS.length]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<ChartTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+            <ul aria-label={t("listAria")}>
               {data.map((repo, index) => (
                 <li
                   key={repo.name}
-                  className="flex min-w-0 items-center gap-3 text-sm"
+                  style={{
+                    ["--tone" as string]: COLORS[index % COLORS.length],
+                  }}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="h-3 w-3 shrink-0"
-                    style={{
-                      backgroundColor:
-                        activeColors[index % activeColors.length],
-                    }}
-                  />
-                  <span
-                    className="min-w-0 flex-1 truncate text-[var(--card-foreground)]"
-                    title={repo.name}
-                  >
-                    {repo.name}
-                  </span>
-                  <span className="shrink-0 tabular-nums text-[var(--muted-foreground)]">
+                  <i aria-hidden="true" />
+                  <span title={repo.name}>{repo.name}</span>
+                  <b>
                     {repo.commits} · {repo.percentage}%
-                  </span>
+                  </b>
+                  {chartType === "bar" && (
+                    <div className="dash-meter" aria-hidden="true">
+                      <span
+                        style={{
+                          width: `${(repo.commits / data[0].commits) * 100}%`,
+                        }}
+                      />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
-          )}
+          </div>
         </>
       )}
-    </section>
+    </Widget>
   );
 }

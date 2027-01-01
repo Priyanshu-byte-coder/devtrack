@@ -11,7 +11,7 @@
  *
  * The module under test is src/lib/auth-rate-limit.ts, which wraps the shared
  * createMemoryFixedWindowRateLimiter factory with an auth-specific namespace
- * and a 15-minute / 5-request policy.
+ * and a 15-minute / 60-request policy.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,6 +81,12 @@ describe("isAuthSensitivePath", () => {
 // ─── checkAuthRateLimit — basic behaviour ────────────────────────────────────
 
 describe("checkAuthRateLimit — basic behaviour", () => {
+  it("lets a classroom of 60 behind one address sign in, and no more", async () => {
+    const { checkAuthRateLimit: check } = await freshLimiter();
+    for (let i = 0; i < 60; i++) expect(check("10.0.0.9").allowed).toBe(true);
+    expect(check("10.0.0.9").allowed).toBe(false);
+  });
+
   it("allows the first request and returns correct remaining count", async () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const result = check("1.2.3.4");

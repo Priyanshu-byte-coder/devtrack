@@ -6,6 +6,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser, AppUser } from "@/lib/resolve-user";
 import { encryptToken } from "@/lib/crypto";
+import { upstashRateLimitFixedWindow } from "@/lib/upstash-rest";
 
 export const dynamic = "force-dynamic";
 
@@ -146,6 +147,22 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+  // Each attempt tries a credential against Atlassian from our servers.
+  const limit = await upstashRateLimitFixedWindow({
+    key: `jira-credentials:${result.user.id}`,
+    limit: 5,
+    windowSeconds: 10 * 60,
+  });
+  if (!limit.allowed) {
+    return Response.json(
+      { error: "Too many attempts. Please try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfter ?? 600) },
+      }
+    );
+  }
+
   const valid = await testJiraConnection(jiraDomain, email, apiToken);
   if (!valid) {
     return Response.json(

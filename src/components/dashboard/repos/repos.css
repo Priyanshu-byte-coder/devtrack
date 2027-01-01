@@ -1,0 +1,321 @@
+/* The repositories page: harbour blue. */
+.repos-hero,
+.repos-hero ~ .dash-stack {
+  --nav-c: #5b95ff;
+}
+
+@media (min-width: 900px) {
+  .nd .repos-hero h1 {
+    font-size: clamp(70px, 6.9vw, 108px);
+  }
+}
+
+@media (max-width: 639px) {
+  .repos-hero .nd-stats {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 14px;
+  }
+
+  .nd .repos-hero .nd-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .nd .repos-hero .nd-btn {
+    min-height: 48px;
+    padding-inline: 6px;
+    white-space: nowrap;
+  }
+
+  .repos-hero .nd-btn svg {
+    display: none;
+  }
+}
+
+/* ── Repositories side by side, without boxes: the tone is the language ── */
+.repo-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 52px clamp(28px, 3.6vw, 56px);
+}
+
+.repo-tiles > article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nd .repo-tiles .dash-name {
+  color: var(--foreground);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.repo-tiles > article > :last-child {
+  margin-top: auto;
+}
+
+.nd .repo-tiles .nd-stats b {
+  font-size: 48px;
+}
+
+/* A week: a bar for each day. */
+.repo-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  height: 112px;
+  margin: 18px 0 20px;
+}
+
+.repo-days li {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  text-align: center;
+}
+
+.repo-days i,
+.repo-weeks i {
+  flex-shrink: 1;
+  min-height: 8px;
+  background: var(--control-hover);
+  mask: repeating-linear-gradient(0deg, #000 0 10px, transparent 10px 13px);
+}
+
+:is(.repo-days, .repo-weeks) i[data-on] {
+  background: var(--tone, var(--nav-c));
+}
+
+.repo-weeks {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(2px, 0.5vw, 5px);
+  width: 100%;
+  height: 150px;
+}
+
+.repo-weeks i {
+  flex: 1;
+}
+
+/* ── One repository to a row, with its commits as a bar ── */
+.nd .repo-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 32px;
+  align-items: start;
+  --tone: var(--c-cyan);
+}
+
+.repo-row > .dash-meter,
+.repo-row > .nd-row {
+  grid-column: 1 / -1;
+}
+
+.nd .repo-row .repo-name {
+  min-height: 44px;
+  text-align: left;
+}
+
+.nd .repo-row .repo-name:is(:hover, :focus-visible) {
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+@media (max-width: 639px) {
+  .nd .repo-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .repo-row .dash-count {
+    order: -1;
+    font-size: 48px;
+  }
+}
+
+/* The health score: a solid block with the number in it. */
+.nd .repo-health {
+  display: inline-grid;
+  place-items: center;
+  min-width: 60px;
+  height: 44px;
+  padding: 0 12px 3px;
+  background: var(--control-hover);
+  color: #05070f;
+  font: 400 32px / 1 var(--font-game);
+}
+
+.nd span.repo-health {
+  color: var(--muted-foreground);
+}
+
+.nd button.repo-health:is(:hover, :focus-visible) {
+  background: var(--foreground) !important;
+  color: var(--pit);
+}
+
+/* ── Shares: a ring with its list, or a bar for each ── */
+.repo-shares {
+  display: grid;
+  gap: 28px 40px;
+  margin-top: 32px;
+}
+
+.repo-shares > * {
+  min-width: 0;
+}
+
+.repo-shares li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 6px 14px;
+  align-items: center;
+  padding-block: 7px;
+}
+
+.repo-shares i,
+.repo-langs i {
+  width: 16px;
+  height: 16px;
+  background: var(--tone);
+}
+
+.repo-shares li > span {
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.repo-shares li > .dash-meter {
+  grid-column: 1 / -1;
+}
+
+.repo-tip {
+  padding: 8px 14px;
+  background: var(--foreground);
+  color: var(--pit);
+  font-size: 16px;
+}
+
+.repo-langs {
+  display: grid;
+  gap: 14px;
+  margin-top: 26px;
+}
+
+.repo-langs li {
+  display: grid;
+  grid-template-columns: 16px 104px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.nd .repo-langs b {
+  color: var(--foreground);
+  font: 400 36px / 0.9 var(--font-game);
+}
+
+.repo-langs span {
+  color: var(--foreground);
+  font-size: 18px;
+}
+
+.repo-how {
+  margin-top: 26px;
+}
+
+.repo-how summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+
+.repo-how p {
+  max-width: 60ch;
+  margin-top: 10px;
+}
+
+/* ── Repositories that went quiet ── */
+.repo-quiet a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 28px;
+  align-items: center;
+  padding: 16px 0;
+}
+
+.repo-quiet li + li {
+  border-top: 2px solid var(--control-hover);
+}
+
+.nd .repo-quiet strong {
+  color: var(--foreground);
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+
+.nd .repo-quiet b {
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
+  font: 400 34px / 1 var(--font-game);
+}
+
+.repo-quiet a > :nth-child(even) {
+  justify-self: end;
+}
+
+.nd .repo-quiet a:is(:hover, :focus-visible) strong {
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+@media (max-width: 639px) {
+  .repo-quiet a {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .repo-quiet a > :nth-child(even) {
+    justify-self: start;
+  }
+
+  .repo-quiet b {
+    order: -1;
+  }
+}
+
+/* ── The panel about one repository ── */
+.nd .repo-sheet {
+  width: min(620px, calc(100vw - 28px));
+}
+
+.repo-heat {
+  display: grid;
+  grid-template-rows: repeat(7, auto);
+  gap: 3px;
+}
+
+.repo-heat > span {
+  padding-right: 8px;
+  line-height: 1;
+}
+
+.repo-heat > div {
+  aspect-ratio: 1;
+}
+
+.dash-sheet .dash-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

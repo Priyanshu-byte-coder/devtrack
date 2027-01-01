@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-test("the top developers hub links every language", async ({ page }) => {
+test("the most followed hub links every language", async ({ page }) => {
   await page.goto("/top");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Top developers"
+    "Most followed devs"
   );
   await expect(page.getByRole("link", { name: /Rust/ })).toHaveAttribute(
     "href",
@@ -16,7 +16,7 @@ test("a language page ranks developers and links to their profiles", async ({
 }) => {
   await page.goto("/top/rust");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Top Rust developers"
+    "Most followed Rust devs"
   );
   await expect(
     page.getByRole("link", { name: "@playwright-user", exact: true })
@@ -24,6 +24,13 @@ test("a language page ranks developers and links to their profiles", async ({
   await expect(
     page.getByRole("link", { name: "Duel @playwright-user" })
   ).toHaveAttribute("href", "/compare?vs=playwright-user");
+});
+
+test("readers can look themselves up from the list", async ({ page }) => {
+  await page.goto("/top/rust");
+  await page.getByLabel("And you?").fill("octocat");
+  await page.getByRole("button", { name: "See my tier" }).click();
+  await expect(page).toHaveURL(/\/u\/octocat$/);
 });
 
 test("unknown languages are not found", async ({ page }) => {
@@ -34,7 +41,7 @@ test("unknown languages are not found", async ({ page }) => {
 test("a country page ranks developers by location", async ({ page }) => {
   await page.goto("/top/country/india");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Top developers in India"
+    "Most followed devs in India"
   );
   await expect(
     page.getByRole("link", { name: "@playwright-user", exact: true })

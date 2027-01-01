@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useGoalTracker } from "@/components/GoalTracker";
 import { syncDashboard } from "@/lib/dashboard-sync";
 import messages from "../../messages/en.json";
+import es from "../../messages/es.json";
 
 function wrapper({ children }: { children: ReactNode }) {
   return (
@@ -54,4 +55,27 @@ it("keeps dashboard sync pending until a newer goal request settles", async () =
   expect(result.current.loading).toBe(false);
   expect(result.current.lastUpdated).toBeInstanceOf(Date);
   expect(pending).toHaveLength(3);
+});
+
+it.each([
+  [429, es.goals.errors.rateLimit],
+  [500, es.goals.errors.syncFailed],
+])("translates a failed sync (%i) in Spanish", async (status, expected) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url === "/api/goals"
+        ? Response.json({ goals: [] })
+        : Response.json({ error: "English from the API" }, { status })
+    )
+  );
+  const { result } = renderHook(() => useGoalTracker(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <NextIntlClientProvider locale="es" messages={es}>
+        {children}
+      </NextIntlClientProvider>
+    ),
+  });
+  await act(() => result.current.handleSync());
+  expect(result.current.syncError).toBe(expected);
 });

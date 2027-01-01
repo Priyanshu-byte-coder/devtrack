@@ -1,0 +1,19 @@
+/* Colours of the charts (chart.tsx). */
+.nd,
+.night {
+  --chart-grid: #1d2335;
+  --chart-axis: #3a4260;
+  --chart-tick: #b9bece;
+  --chart-cursor: #161b2c;
+  --chart-tip: #f1f4ff;
+  --chart-tip-ink: #05070f;
+}
+
+html[data-theme="light"] .nd {
+  --chart-grid: #c3d1ea;
+  --chart-axis: #8d9dc0;
+  --chart-tick: #353d5c;
+  --chart-cursor: #d3e0f6;
+  --chart-tip: #0a0f22;
+  --chart-tip-ink: #f1f4ff;
+}

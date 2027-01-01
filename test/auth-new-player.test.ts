@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   addPlayerToBoards: vi.fn(),
   invalidatePublicProfile: vi.fn(),
   submitToIndexNow: vi.fn(),
+  syncAchievements: vi.fn(),
   afterCallbacks: [] as Array<() => unknown>,
 }));
 
@@ -44,7 +45,7 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 vi.mock("@/lib/github-achievements", () => ({
-  syncGitHubAchievementsForUser: vi.fn(),
+  syncGitHubAchievementsForUser: mocks.syncAchievements,
 }));
 vi.mock("@/lib/leaderboard", () => ({
   clearLeaderboardCache: mocks.clearLeaderboardCache,
@@ -122,5 +123,38 @@ describe("first sign-in", () => {
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.clearLeaderboardCache).not.toHaveBeenCalled();
     expect(mocks.afterCallbacks).toHaveLength(0);
+  });
+});
+
+describe("GitHub achievements at sign-in", () => {
+  const signInWithToken = () =>
+    signIn({
+      account: { provider: "github", access_token: "token" },
+      profile: { id: 4242, login: "NewDev" },
+      user: {},
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.afterCallbacks.length = 0;
+    mocks.existing = { id: "user-1" };
+  });
+
+  it("sync after the response, so nobody waits for them", async () => {
+    mocks.syncAchievements.mockResolvedValue({});
+    expect(await signInWithToken()).toBe(true);
+    expect(mocks.syncAchievements).not.toHaveBeenCalled();
+
+    expect(mocks.afterCallbacks).toHaveLength(1);
+    await mocks.afterCallbacks[0]();
+    expect(mocks.syncAchievements).toHaveBeenCalledWith(
+      expect.objectContaining({ githubLogin: "NewDev", force: true })
+    );
+  });
+
+  it("don't break anything when they fail", async () => {
+    mocks.syncAchievements.mockRejectedValue(new Error("GitHub down"));
+    await signInWithToken();
+    await expect(mocks.afterCallbacks[0]()).resolves.toBeUndefined();
   });
 });

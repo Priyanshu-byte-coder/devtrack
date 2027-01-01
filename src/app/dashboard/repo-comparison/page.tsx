@@ -2,42 +2,25 @@
 
 import { openIssueCountUrl, readOpenIssueCount } from "@/lib/open-issue-count";
 import { useState } from "react";
+import { X } from "lucide-react";
 import { toast } from "sonner";
-import { useLocale, useTranslations } from "next-intl";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
-
-type RepoComparisonRow = {
-  name: string;
-  stars: number;
-  forks: number;
-  watchers: number;
-  issues: number | null;
-};
+import { useTranslations } from "next-intl";
+import { WidgetMessage } from "@/components/dashboard/Widget";
+import Car from "@/components/repo-comparison/Car";
+import Races, {
+  type RepoComparisonRow,
+} from "@/components/repo-comparison/Races";
+import { MAX_REPOS, laneColor } from "@/components/repo-comparison/lanes";
+import PageHeader from "@/components/shell/PageHeader";
+import "@/components/repo-comparison/races.css";
 
 export default function RepoComparisonPage() {
   const t = useTranslations("repoComparison");
-  const locale = useLocale();
-  const numberFormatter = new Intl.NumberFormat(locale);
 
   const [input, setInput] = useState("");
   const [repos, setRepos] = useState<string[]>([]);
   const [repoData, setRepoData] = useState<RepoComparisonRow[]>([]);
   const [unavailable, setUnavailable] = useState<string[]>([]);
-  const chartData = repoData?.length
-    ? repoData.map((repo) => ({
-        name: repo.name.split("/")[1],
-        stars: repo.stars,
-        forks: repo.forks,
-        watchers: repo.watchers,
-      }))
-    : [];
   const [loading, setLoading] = useState(false);
 
   const addRepo = async () => {
@@ -64,7 +47,7 @@ export default function RepoComparisonPage() {
     if (repos.some((name) => name.toLowerCase() === trimmed.toLowerCase()))
       return;
 
-    if (repos.length >= 5) {
+    if (repos.length >= MAX_REPOS) {
       toast.error(t("errors.maxRepos"));
       return;
     }
@@ -81,7 +64,7 @@ export default function RepoComparisonPage() {
 
       const name: string = data.full_name;
       setRepos((current) =>
-        current.length >= 5 ||
+        current.length >= MAX_REPOS ||
         current.some((repo) => repo.toLowerCase() === name.toLowerCase())
           ? current
           : [...current, name]
@@ -108,7 +91,7 @@ export default function RepoComparisonPage() {
 
     try {
       const results = await Promise.allSettled(
-        repos.map(async (fullName): Promise<RepoComparisonRow> => {
+        repos.map(async (fullName, lane): Promise<RepoComparisonRow> => {
           const res = await fetch(`https://api.github.com/repos/${fullName}`);
           if (!res.ok) throw new Error("Repository lookup failed");
 
@@ -122,6 +105,7 @@ export default function RepoComparisonPage() {
 
           return {
             name: data.full_name,
+            lane,
             stars: data.stargazers_count,
             forks: data.forks_count,
             watchers: data.subscribers_count,
@@ -144,144 +128,91 @@ export default function RepoComparisonPage() {
     }
   };
 
-  return (
-    <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">{t("title")}</h1>
-
-      {/* INPUT */}
-      <div className="flex gap-2">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={t("inputPlaceholder")}
-          aria-label={t("inputAria")}
-          className="border p-2 rounded w-80"
-        />
-
-        <button
-          onClick={addRepo}
-          aria-label={t("addRepoAria")}
-          className="bg-accent text-accent-foreground px-4 py-2 rounded"
-        >
-          {t("addRepo")}
-        </button>
-      </div>
-
-      {/* REPO TAGS */}
-      <div className="flex gap-2 flex-wrap">
-        {repos.map((repo) => (
-          <div
-            key={repo}
-            className="bg-card-muted px-3 py-1 rounded flex gap-2 items-center"
-          >
-            <span>{repo}</span>
-            <button
-              onClick={() => removeRepo(repo)}
-              aria-label={t("removeRepoAria", { repo })}
-            >
-              <span aria-hidden="true">❌</span>
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {/* COMPARE BUTTON */}
-      <button
-        onClick={fetchRepoData}
-        className="bg-success text-accent-foreground px-4 py-2 rounded"
-        disabled={loading}
-        aria-label={t("compareAria")}
-      >
-        {loading ? t("comparing") : t("compareRepos")}
-      </button>
-
-      {/* EMPTY STATE */}
-      {repos.length === 0 && (
-        <div className="text-muted-foreground">{t("emptyState")}</div>
-      )}
-
-      {unavailable.length > 0 && (
-        <div role="status" className="text-sm text-muted-foreground">
-          <p>{t("errors.unavailableRepos")}</p>
-          <ul className="list-disc pl-5">
-            {unavailable.map((repo) => (
-              <li key={repo}>{repo}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* RESULTS */}
-      {repoData.length > 0 && (
-        <div className="border rounded p-4">
-          <h2 className="font-bold mb-3">{t("resultsHeading")}</h2>
-
-          {repoData.map((repo) => (
-            <div key={repo.name} className="mb-3 p-2 border rounded">
-              <p className="font-semibold">{repo.name}</p>
-              <p>
-                {t("metrics.stars", {
-                  count: numberFormatter.format(repo.stars),
-                })}
-              </p>
-              <p>
-                {t("metrics.forks", {
-                  count: numberFormatter.format(repo.forks),
-                })}
-              </p>
-              <p>
-                {t("metrics.watchers", {
-                  count: numberFormatter.format(repo.watchers),
-                })}
-              </p>
-              <p>
-                {t("metrics.issues", {
-                  count:
-                    repo.issues === null
-                      ? "—"
-                      : numberFormatter.format(repo.issues),
-                })}
-              </p>
-            </div>
+  const notice = unavailable.length > 0 && (
+    <div role="status">
+      <WidgetMessage error>
+        <p>{t("errors.unavailableRepos")}</p>
+        <ul>
+          {unavailable.map((repo) => (
+            <li key={repo} className="break-all font-semibold">
+              {repo}
+            </li>
           ))}
-        </div>
-      )}
-      {/* CHART */}
-      {repoData.length > 0 && (
-        <div className="w-full h-96 border rounded p-4 mt-6">
-          <h2 className="font-bold mb-3">📊 {t("chartHeading")}</h2>
-
-          <ResponsiveContainer
-            width="100%"
-            height="100%"
-            aria-label={t("chartAria")}
-          >
-            <BarChart data={chartData} aria-label={t("chartAria")}>
-              <XAxis
-                dataKey="name"
-                tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-              />
-              <YAxis />
-              <Tooltip />
-              <Bar
-                dataKey="stars"
-                fill="var(--accent)"
-                name={t("chartSeries.stars")}
-              />
-              <Bar
-                dataKey="forks"
-                fill="var(--success)"
-                name={t("chartSeries.forks")}
-              />
-              <Bar
-                dataKey="watchers"
-                fill="var(--warning)"
-                name={t("chartSeries.watchers")}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      )}
+        </ul>
+      </WidgetMessage>
     </div>
+  );
+
+  return (
+    <>
+      <PageHeader title={t("title")} />
+      <div className="race-page" aria-busy={loading}>
+        <form
+          className="race-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void addRepo();
+          }}
+        >
+          <span className="nd-field">
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={t("inputPlaceholder")}
+              aria-label={t("inputAria")}
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </span>
+          <button
+            type="submit"
+            aria-label={t("addRepoAria")}
+            className="nd-btn nd-btn-alt"
+          >
+            {t("addRepo")}
+          </button>
+        </form>
+        {repos.length === 0 && <p className="text-lg">{t("emptyState")}</p>}
+
+        <ul className="race-grid">
+          {repos.map((repo, lane) => (
+            <li key={repo} style={{ ["--tone" as string]: laneColor(lane) }}>
+              <Car />
+              <strong>{repo}</strong>
+              <button
+                type="button"
+                onClick={() => removeRepo(repo)}
+                aria-label={t("removeRepoAria", { repo })}
+                className="dash-close"
+              >
+                <X aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+          {Array.from({ length: MAX_REPOS - repos.length }, (_, i) => (
+            <li key={i} aria-hidden="true" />
+          ))}
+        </ul>
+
+        <div>
+          <button
+            type="button"
+            onClick={fetchRepoData}
+            className="nd-btn"
+            disabled={loading}
+            aria-label={t("compareAria")}
+          >
+            {loading ? t("comparing") : t("compareRepos")}
+          </button>
+        </div>
+
+        {repoData.length > 0 ? (
+          <Races rows={repoData} notice={notice} />
+        ) : (
+          notice
+        )}
+      </div>
+    </>
   );
 }
