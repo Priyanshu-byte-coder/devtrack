@@ -1940,6 +1940,7 @@ describe("syncAllMembersOpenSourceContributions", () => {
       failedUsers: 0,
       nextCursor: "u1",
       rateLimited: true,
+      rateLimitResetAt: "2026-12-07T01:00:00.000Z",
     });
     expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
     consoleWarnSpy.mockRestore();
