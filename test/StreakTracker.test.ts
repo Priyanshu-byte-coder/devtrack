@@ -551,6 +551,10 @@ describe("StreakTracker - useStreakTracker Hook & Utils", () => {
     });
 
     it("calculates positive and negative percentage trends correctly", () => {
+      // Pin to month-end so both months have fully elapsed (31 days each)
+      // and the rate comparison equals the raw-count comparison.
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 0, 31, 12));
       const now = new Date();
       const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-15`;
 
@@ -590,6 +594,39 @@ describe("StreakTracker - useStreakTracker Hook & Utils", () => {
       expect(trendNeg.isValid).toBe(true);
       expect(trendNeg.text).toBe("↓50% vs last month");
       expect(trendNeg.colorClass).toContain("destructive");
+      vi.useRealTimers();
+    });
+
+    it("does not show a false decline early in the month", () => {
+      // Active every day in December and in January so far: the trend is
+      // flat, not the raw-count comparison's steep drop.
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 0, 10, 12));
+      const data: Record<string, number> = {};
+      for (let day = 1; day <= 31; day++) {
+        data[`2025-12-${String(day).padStart(2, "0")}`] = 1;
+      }
+      for (let day = 1; day <= 10; day++) {
+        data[`2026-01-${String(day).padStart(2, "0")}`] = 1;
+      }
+      const result = calculateMonthlyTrend({ days: 365, total: 41, data });
+      expect(result.isValid).toBe(true);
+      expect(result.text).toBe("=0% vs last month");
+      vi.useRealTimers();
+    });
+
+    it("compares active-day rates, not partial vs full month counts", () => {
+      // Jan 2: active 2/2 days this month vs 20/31 last month is an
+      // improvement, not a 90% drop.
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 0, 2, 12));
+      const data: Record<string, number> = { "2026-01-01": 1, "2026-01-02": 1 };
+      for (let day = 1; day <= 20; day++) {
+        data[`2025-12-${String(day).padStart(2, "0")}`] = 1;
+      }
+      const result = calculateMonthlyTrend({ days: 365, total: 22, data });
+      expect(result.text).toBe("↑55% vs last month");
+      vi.useRealTimers();
     });
   });
 });

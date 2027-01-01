@@ -807,11 +807,20 @@ export function calculateMonthlyTrend(
   let text = "";
   let colorClass = "";
 
+  // This month is only partly over, so compare active-day rates rather than
+  // raw counts: days elapsed this month vs the whole of last month. Raw
+  // counts show a steep false decline early in every month (active every
+  // day in both months still read as down ~68% on the 10th).
+  const daysElapsedThisMonth = now.getDate();
+  const daysInLastMonth = new Date(prevYear, prevMonth + 1, 0).getDate();
+
   if (lastMonth === 0) {
     text = t ? t("streakTracker.firstMonthTracked") : "First month tracked!";
     colorClass = "text-[var(--accent-ink)] font-medium";
   } else {
-    const deltaCalc = ((thisMonth - lastMonth) / lastMonth) * 100;
+    const thisRate = thisMonth / daysElapsedThisMonth;
+    const lastRate = lastMonth / daysInLastMonth;
+    const deltaCalc = ((thisRate - lastRate) / lastRate) * 100;
     const formatted = new Intl.NumberFormat(locale, {
       maximumFractionDigits: 0,
     }).format(Math.abs(deltaCalc));
