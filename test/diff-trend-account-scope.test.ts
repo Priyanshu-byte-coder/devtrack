@@ -45,7 +45,6 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 const NOW = new Date("2026-11-13T12:00:00Z");
-const CURRENT = diffTrendWeekStarts(NOW).at(-1)!;
 
 type RepoFixture = {
   repo: string;
@@ -197,7 +196,7 @@ describe("Diff Trend account scoping", () => {
               author: { login },
               weeks: [
                 {
-                  w: CURRENT,
+                  w: diffTrendWeekStarts(new Date()).at(-1)!,
                   a: repo.additions,
                   d: repo.deletions,
                   c: 1,
@@ -289,6 +288,30 @@ describe("Diff Trend account scoping", () => {
     ]);
 
     expect(getAllAccounts).toHaveBeenCalledWith(primary, "app-user-1");
+  });
+
+  it("keeps combined statistics to 12 weeks when cached accounts span a Sunday rollover", async () => {
+    vi.setSystemTime(new Date("2026-12-26T23:59:00Z"));
+
+    // Populate the primary account cache before the Sunday rollover.
+    const primaryResponse = await GET(request());
+    expect(primaryResponse.status).toBe(200);
+
+    const primaryBody = await primaryResponse.json();
+    expect(primaryBody.weeks).toHaveLength(12);
+    expect(primaryBody.weeks[0].weekStart).toBe("2026-10-04");
+
+    // The primary cache is still valid, but the linked account is fetched
+    // using the new Sunday-based window.
+    vi.setSystemTime(new Date("2026-12-27T00:01:00Z"));
+
+    const combinedResponse = await GET(request("combined"));
+    const combinedBody = await combinedResponse.json();
+
+    expect(combinedResponse.status).toBe(200);
+    expect(combinedBody.weeks).toHaveLength(12);
+    expect(combinedBody.weeks[0].weekStart).toBe("2026-10-11");
+    expect(combinedBody.weeks.at(-1).weekStart).toBe("2026-12-27");
   });
 
   it("filters repositories for an organization-scoped linked account", async () => {

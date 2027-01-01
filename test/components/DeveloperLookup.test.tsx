@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DevLookup from "@/components/landing/arcade/DevLookup";
 import HeroStage from "@/components/landing/arcade/ScoreAttack";
+import { SCORE_EVENT } from "@/components/landing/arcade/types";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -11,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 describe("landing developer lookup", () => {
   beforeEach(() => {
     push.mockClear();
-    // Keep the score request pending; this tests input handling, not results.
+    // Neither lookup should call the network; they only navigate.
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise(() => {}))
@@ -58,27 +59,51 @@ describe("landing developer lookup", () => {
     "  @OctoCat  ",
     "https://github.com/OctoCat/",
     "www.github.com/OctoCat",
-  ])("requests a score using only the username from %s", (value) => {
-    render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
+  ])("hero opens the public profile for %s", (value) => {
+    const celebrate = vi.fn();
+    window.addEventListener(SCORE_EVENT, celebrate, { once: true });
+    render(<HeroStage heading={<h1>Hi</h1>} links={null} />);
     submit(value);
-    expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      "/api/score-preview?user=OctoCat"
+    expect(push).toHaveBeenCalledExactlyOnceWith("/u/octocat");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(celebrate).toHaveBeenCalledOnce();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Opening @OctoCat's profile"
     );
-    expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Play ▶" })).toBeDisabled();
+    // The headline stays; no score card replaces it.
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
   });
 
   it.each([
     "https://github.com/octocat/repo",
     "https://example.com/octocat",
     "github.com/octocat/repo",
-  ])("rejects %s before requesting a score", (value) => {
-    render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
+  ])("hero rejects %s without navigating", (value) => {
+    render(<HeroStage heading={<h1>Hi</h1>} links={null} />);
     submit(value);
     expect(fetch).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "That isn't a valid GitHub username."
     );
+    expect(screen.getByRole("textbox")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("hero recovers from an invalid entry on the next submission", () => {
+    render(<HeroStage heading={<h1>Hi</h1>} links={null} />);
+    submit("not a user!");
+    expect(push).not.toHaveBeenCalled();
+    submit("octocat");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/u/octocat");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("doesn't promise a rank that guests can't see", () => {
+    render(<DevLookup />);
+    expect(
+      screen.getByText("No sign-up needed: see their streak, tier and level.")
+    ).toBeInTheDocument();
   });
 });

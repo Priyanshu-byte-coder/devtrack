@@ -43,6 +43,12 @@ const WRITTEN_NUMBER = new RegExp(
   "g"
 );
 
+function roundedPercentages(now: number, before: number): number[] {
+  if (before <= 0) return [];
+  const percentage = (Math.abs(now - before) / before) * 100;
+  return [Math.round(percentage), Math.round(percentage * 10) / 10];
+}
+
 /**
  * Every number a summary may state: inputs sent to the prompt and simple
  * differences of them. Excludes `prs.lastWeek.opened` because `buildUserMessage`
@@ -74,11 +80,8 @@ function supportedNumbers({
       .add(now)
       .add(before)
       .add(Math.abs(now - before));
-    if (before > 0) {
-      const percentage = (Math.abs(now - before) / before) * 100;
-      supported
-        .add(Math.round(percentage))
-        .add(Math.round(percentage * 10) / 10);
+    for (const percentage of roundedPercentages(now, before)) {
+      supported.add(percentage);
     }
   }
   return supported;
@@ -207,10 +210,52 @@ function metricMismatches(text: string, metrics: WeeklyMetrics): string[] {
 }
 
 /**
+ * Validate explicit current-week percentage claims for metrics with a prior
+ * value in the prompt. Leave ambiguous and historical wording alone.
+ */
+function metricTrendMismatches(text: string, metrics: WeeklyMetrics): string[] {
+  const failures: string[] = [];
+  const rules: Array<[string, string, number, number]> = [
+    ["commits", "commits", metrics.commits.current, metrics.commits.previous],
+    [
+      "merged PRs",
+      "merged (?:PRs?|pull requests?)",
+      metrics.prs.thisWeek.merged,
+      metrics.prs.lastWeek.merged,
+    ],
+    [
+      "active days",
+      "active days",
+      metrics.activeDays.thisWeek,
+      metrics.activeDays.lastWeek,
+    ],
+  ];
+
+  for (const [metric, subject, now, before] of rules) {
+    const pattern = new RegExp(
+      String.raw`\b${subject}\s+(?:(rose|increased|grew|went up)|fell|decreased|dropped|declined|went down)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:%|percent\b)\s+this week\b`,
+      "gi"
+    );
+
+    for (const [, increase, amount] of text.matchAll(pattern)) {
+      const delta = now - before;
+      if (
+        (increase ? delta <= 0 : delta >= 0) ||
+        !roundedPercentages(now, before).includes(Number(amount))
+      ) {
+        failures.push(`metric mismatch: ${metric} trend`);
+      }
+    }
+  }
+
+  return failures;
+}
+
+/**
  * Grades a weekly summary against the rules in the system prompt.
  * Returns one message per broken rule; an empty list means it passed.
  *
- * Metric attribution checks cover explicit current-week count patterns.
+ * Metric attribution checks cover explicit current-week counts and percentage trends.
  * Ambiguous phrasing may escape detection, and invented repository
  * names are only detected when quoted.
  */
@@ -252,5 +297,6 @@ export function gradeSummary(
     if (!supported.has(n)) failures.push(`unsupported number: ${n}`);
   }
   failures.push(...metricMismatches(withoutRepo, metrics));
+  failures.push(...metricTrendMismatches(withoutRepo, metrics));
   return failures;
 }

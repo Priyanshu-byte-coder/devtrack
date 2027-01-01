@@ -16,7 +16,8 @@ const TabsContext = React.createContext<TabsContextValue | null>(null);
 
 function useTabsContext() {
   const ctx = React.useContext(TabsContext);
-  if (!ctx) throw new Error("Tabs compound components must be used within <Tabs>");
+  if (!ctx)
+    throw new Error("Tabs compound components must be used within <Tabs>");
   return ctx;
 }
 
@@ -34,7 +35,10 @@ export interface TabsProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const Tabs = React.forwardRef<HTMLDivElement, TabsProps>(
-  ({ className, defaultValue, value, onValueChange, children, ...props }, ref) => {
+  (
+    { className, defaultValue, value, onValueChange, children, ...props },
+    ref
+  ) => {
     const [internalValue, setInternalValue] = React.useState(defaultValue);
 
     const activeTab = value ?? internalValue;
@@ -82,8 +86,7 @@ TabsList.displayName = "TabsList";
 /*  TabsTrigger                                                        */
 /* ------------------------------------------------------------------ */
 
-export interface TabsTriggerProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface TabsTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /** The value that identifies this tab. */
   value: string;
 }
@@ -93,33 +96,66 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
     const { activeTab, setActiveTab } = useTabsContext();
     const isActive = activeTab === value;
 
+    // WAI-ARIA tabs: arrow keys, Home and End move between the tabs of one
+    // list, and only the selected tab sits in the page tab order, so the
+    // keyboard does not have to step through every tab to reach the panel.
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      const { key } = event;
+      if (
+        key !== "ArrowRight" &&
+        key !== "ArrowLeft" &&
+        key !== "Home" &&
+        key !== "End"
+      ) {
+        return;
+      }
+
+      const list = event.currentTarget.closest('[role="tablist"]');
+      const tabs = list
+        ? Array.from(list.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+        : [];
+      const currentIndex = tabs.indexOf(event.currentTarget);
+      if (currentIndex === -1) return;
+
+      const lastIndex = tabs.length - 1;
+      const nextIndex =
+        key === "Home"
+          ? 0
+          : key === "End"
+            ? lastIndex
+            : key === "ArrowRight"
+              ? (currentIndex + 1) % tabs.length
+              : (currentIndex - 1 + tabs.length) % tabs.length;
+
+      event.preventDefault();
+      const next = tabs[nextIndex];
+      next.focus();
+      const nextValue = next.dataset.value;
+      if (nextValue !== undefined) setActiveTab(nextValue);
+    };
+
     return (
       <button
         ref={ref}
         role="tab"
         type="button"
         aria-selected={isActive}
+        tabIndex={isActive ? 0 : -1}
         data-state={isActive ? "active" : "inactive"}
+        data-value={value}
+        onKeyDown={handleKeyDown}
         onClick={() => setActiveTab(value)}
         className={cn(
-          "relative inline-flex items-center justify-center whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors",
-          "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]",
+          "relative inline-flex items-center justify-center whitespace-nowrap min-h-[44px] px-3 py-2 text-base font-semibold transition-colors",
           "disabled:pointer-events-none disabled:opacity-50",
           isActive
-            ? "text-[var(--accent)]"
+            ? "text-[var(--accent-ink)]"
             : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]",
           className
         )}
         {...props}
       >
         {children}
-        {/* Active underline */}
-        <span
-          className={cn(
-            "absolute bottom-0 left-0 right-0 h-0.5 rounded-full transition-opacity duration-200",
-            isActive ? "bg-[var(--accent)]" : "bg-transparent"
-          )}
-        />
       </button>
     );
   }
@@ -130,8 +166,7 @@ TabsTrigger.displayName = "TabsTrigger";
 /*  TabsContent                                                        */
 /* ------------------------------------------------------------------ */
 
-export interface TabsContentProps
-  extends React.HTMLAttributes<HTMLDivElement> {
+export interface TabsContentProps extends React.HTMLAttributes<HTMLDivElement> {
   /** The value that identifies which tab this content belongs to. */
   value: string;
 }
@@ -147,11 +182,7 @@ const TabsContent = React.forwardRef<HTMLDivElement, TabsContentProps>(
         ref={ref}
         role="tabpanel"
         data-state="active"
-        className={cn(
-          "mt-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]",
-          "animate-in fade-in-0 duration-200",
-          className
-        )}
+        className={cn("mt-2", "animate-in fade-in-0 duration-200", className)}
         {...props}
       >
         {children}

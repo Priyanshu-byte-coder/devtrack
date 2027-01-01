@@ -1,10 +1,15 @@
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
-import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { GUIDES, findGuide } from "@/content/guides";
 import { JsonLd, SITE_URL, organizationRef } from "@/lib/seo/json-ld";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import GuideContents from "@/components/guides/GuideContents";
+import GuideIcon from "@/components/guides/GuideIcon";
+import GuideRow from "@/components/guides/GuideRow";
+import { withHeadingIds } from "@/components/guides/headings";
+import { guideLook } from "@/components/guides/looks";
 
 export const dynamicParams = false;
 
@@ -57,10 +62,16 @@ export default async function GuidePage({
   if (!guide) notFound();
 
   const path = `/guides/${guide.slug}`;
-  const others = GUIDES.filter((g) => g.slug !== guide.slug);
+  const at = GUIDES.indexOf(guide);
+  // The next guide first, then the rest in order.
+  const others = [...GUIDES.slice(at + 1), ...GUIDES.slice(0, at)];
+  const { body, headings } = withHeadingIds(guide.body());
 
   return (
-    <article className="mx-auto max-w-3xl pb-12">
+    <article
+      className="gd-article"
+      style={{ "--c": guideLook(guide.slug).color } as CSSProperties}
+    >
       <JsonLd
         data={[
           {
@@ -91,69 +102,62 @@ export default async function GuidePage({
         ]}
       />
 
-      <Breadcrumbs
-        items={[
-          { name: "Guides", path: "/guides" },
-          { name: guide.title, path },
-        ]}
-      />
-      <h1 className="mt-3 font-pixel text-[clamp(1.6rem,4vw,2.5rem)] uppercase leading-tight text-[var(--foreground)]">
-        {guide.title}
-      </h1>
-      <p className="mt-3 text-sm text-[var(--muted-foreground)]">
-        Updated{" "}
-        <time dateTime={guide.updated}>
-          {dateFmt.format(new Date(guide.updated))}
-        </time>
-      </p>
+      <header className="gd-head">
+        <div>
+          <Breadcrumbs
+            items={[
+              { name: "Guides", path: "/guides" },
+              { name: guide.title, path },
+            ]}
+          />
+          <h1>{guide.title}</h1>
+          <p>
+            Updated{" "}
+            <time dateTime={guide.updated}>
+              {dateFmt.format(new Date(guide.updated))}
+            </time>
+          </p>
+        </div>
+        <div className="gd-plate" aria-hidden="true">
+          {String(at + 1).padStart(2, "0")}
+          <GuideIcon slug={guide.slug} />
+        </div>
+      </header>
 
-      <div className="mt-8 text-[15px] leading-7 text-[var(--foreground)] [&_code]:bg-[var(--control)] [&_code]:px-1 [&_code]:font-mono [&_code]:text-[13px] [&_h2]:mt-10 [&_h2]:font-pixel [&_h2]:text-sm [&_h2]:uppercase [&_h2]:tracking-[0.12em] [&_h2]:text-[var(--accent)] [&_li]:mt-1.5 [&_p]:mt-4 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ol]:mt-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6">
-        {guide.body()}
+      <div className="gd-read">
+        <GuideContents
+          headings={[...headings, { id: "faq-heading", text: "Quick answers" }]}
+        />
+        <div className="gd-text">
+          {body}
+          <section aria-labelledby="faq-heading" className="gd-faq">
+            <h2 id="faq-heading">Quick answers</h2>
+            <dl>
+              {guide.faq.map((item) => (
+                <div key={item.q}>
+                  <dt>{item.q}</dt>
+                  <dd>{item.a}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
       </div>
 
-      <section
-        aria-labelledby="faq-heading"
-        className="px-frame mt-12 bg-[var(--card)] p-6"
-      >
-        <h2
-          id="faq-heading"
-          className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]"
-        >
-          Quick answers
-        </h2>
-        <dl className="mt-4 space-y-4">
-          {guide.faq.map((item) => (
-            <div key={item.q}>
-              <dt className="font-semibold text-[var(--card-foreground)]">
-                {item.q}
-              </dt>
-              <dd className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">
-                {item.a}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section aria-labelledby="more-guides" className="mt-12">
-        <h2
-          id="more-guides"
-          className="font-pixel text-sm uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-        >
+      <section aria-labelledby="more-guides" className="nd-section pb-0">
+        <h2 id="more-guides" className="nd-h2 mb-6">
           More guides
         </h2>
-        <ul className="mt-4 space-y-2">
-          {others.map((g) => (
-            <li key={g.slug}>
-              <Link
-                href={`/guides/${g.slug}`}
-                className="text-[var(--accent)] hover:underline"
-              >
-                {g.title}
-              </Link>
-            </li>
+        <ol className="gd-list gd-more">
+          {others.map((g, i) => (
+            <GuideRow
+              key={g.slug}
+              guide={g}
+              chapter={GUIDES.indexOf(g) + 1}
+              next={i === 0}
+            />
           ))}
-        </ul>
+        </ol>
       </section>
     </article>
   );

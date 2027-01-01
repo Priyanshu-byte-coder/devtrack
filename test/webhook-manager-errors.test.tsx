@@ -13,6 +13,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { toast } from "sonner";
 import WebhookManager from "@/components/webhook/WebhookManager";
 import enMessages from "../messages/en.json";
+import esMessages from "../messages/es.json";
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -68,10 +69,10 @@ describe("WebhookManager when a request fails", () => {
     vi.unstubAllGlobals();
   });
 
-  async function renderManager() {
+  async function renderManager(locale = "en", messages = enMessages) {
     await act(async () => {
       render(
-        <NextIntlClientProvider locale="en" messages={enMessages}>
+        <NextIntlClientProvider locale={locale} messages={messages}>
           <WebhookManager />
         </NextIntlClientProvider>
       );
@@ -193,6 +194,31 @@ describe("WebhookManager when a request fails", () => {
     await click(screen.getByRole("button", { name: "Send Test" }));
 
     expect(screen.getByText("Test delivery successful")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["en", enMessages],
+    ["es", esMessages],
+  ])("says so when the test never reached the host (%s)", async (locale, m) => {
+    replies[`POST ${LIST}/wh-a/test`] = () =>
+      Promise.resolve(Response.json({ success: false, error: "fetch failed" }));
+    await renderManager(locale, m);
+    const t = m.settings.webhooks;
+    await clickInRow(t.viewDetails, 0);
+    await click(screen.getByRole("button", { name: t.sendTest }));
+
+    expect(screen.getByText(t.testFailed)).toBeInTheDocument();
+    expect(screen.queryByText(/fetch failed|HTTP/)).not.toBeInTheDocument();
+  });
+
+  it("shows the status when the host refused the test", async () => {
+    replies[`POST ${LIST}/wh-a/test`] = () =>
+      Promise.resolve(Response.json({ success: false, statusCode: 503 }));
+    await renderManager();
+    await clickInRow("View details", 0);
+    await click(screen.getByRole("button", { name: "Send Test" }));
+
+    expect(screen.getByText("Failed (HTTP 503)")).toBeInTheDocument();
   });
 
   it("shows no error when every request works", async () => {
