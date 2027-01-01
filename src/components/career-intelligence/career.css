@@ -1,0 +1,529 @@
+/* The resume page: gold, with real paper coming out of a printer. */
+.cv-page,
+.dash-header:has(~ .cv-page) {
+  --nav-c: var(--c-gold);
+}
+
+@media (max-width: 639px) {
+  .dash-header:has(~ .cv-page) {
+    gap: 16px;
+    margin-bottom: 26px;
+  }
+
+  .dash-header:has(~ .cv-page) .nd-h1 {
+    font-size: 46px;
+  }
+}
+
+.cv-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 52px 72px;
+  align-items: start;
+}
+
+.cv-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px;
+}
+
+.cv-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .cv-page {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  }
+}
+
+.cv-page p {
+  font-size: 17px;
+}
+
+.nd .cv-step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+  font: 400 clamp(30px, 2.8vw, 42px) / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+/* A step's number: outlined until the step is done. */
+.cv-step > span {
+  flex: none;
+  min-width: 44px;
+  padding: 7px 10px 11px;
+  box-shadow: inset 0 0 0 3px oklch(from var(--nav-c) min(l, var(--edge-l)) c h);
+  color: oklch(from var(--nav-c) min(l, var(--text-l)) c h);
+  text-align: center;
+}
+
+.cv-step[data-done] > span {
+  background: var(--nav-c);
+  color: #05070f;
+}
+
+.nd .cv-page .cv-lead {
+  color: var(--foreground);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.nd .cv-domain {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 8px;
+}
+
+.nd .cv-domain strong {
+  color: var(--foreground);
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+.nd .cv-domain b {
+  color: oklch(from var(--tone, var(--nav-c)) min(l, var(--text-l)) c h);
+  font: 400 40px / 0.8 var(--font-game);
+}
+
+.nd .cv-group {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--foreground);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.cv-tech {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  font-size: 17px;
+}
+
+.nd .cv-tech strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* ── Roles: a row each, the chosen one in solid gold ── */
+.cv-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 8px;
+}
+
+.nd .cv-roles button {
+  display: flex;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--control);
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.nd .cv-roles button:disabled {
+  opacity: 0.6;
+}
+
+.cv-roles svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: oklch(from var(--nav-c) min(l, var(--text-l)) c h);
+}
+
+.nd .cv-roles strong {
+  display: block;
+  color: var(--foreground);
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.nd .cv-roles button:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--control-hover);
+}
+
+.nd .cv-roles button[aria-pressed="true"] {
+  background: var(--nav-c);
+  color: #05070f;
+}
+
+.nd .cv-roles button[aria-pressed="true"] :is(strong, svg) {
+  color: inherit;
+}
+
+.cv-custom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.nd .cv-custom .nd-field {
+  --line: var(--nav-c);
+  flex: 1 1 220px;
+  min-height: 52px;
+}
+
+.nd .cv-page :is(.nd-btn-alt, .cv-export .nd-chip, .cv-bar .nd-chip) {
+  --line: var(--nav-c);
+}
+
+/* ── Downloads ── */
+.cv-export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 30px;
+}
+
+.nd :is(.cv-export, .cv-bar) .nd-chip {
+  min-height: 48px;
+}
+
+.cv-export > p {
+  flex-basis: 100%;
+}
+
+.cv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-bottom: 18px;
+}
+
+.nd .cv-bar p {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* ── The parts of the resume, like dividers sticking out of the printer ── */
+.nd .cv-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 14px;
+  border: 0;
+}
+
+@media (min-width: 640px) {
+  .nd .cv-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.nd .cv-tabs button {
+  min-height: 52px;
+  padding: 6px 10px;
+  background: var(--control);
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.nd .cv-tabs button:is(:hover, :focus-visible) {
+  background: var(--control-hover);
+}
+
+.nd .cv-tabs button[aria-selected="true"] {
+  background: var(--nav-c);
+  color: #05070f;
+}
+
+/* ── The printer ── */
+.cv-printer {
+  min-width: 0;
+}
+
+.cv-slot {
+  position: relative;
+  z-index: 1;
+  height: 34px;
+  background: #1c2136;
+  border-top: 6px solid var(--nav-c);
+  clip-path: var(--step);
+}
+
+.cv-slot::after {
+  position: absolute;
+  right: 14px;
+  bottom: 7px;
+  left: 14px;
+  height: 7px;
+  background: #000;
+  content: "";
+}
+
+.cv-slot i {
+  position: absolute;
+  top: 5px;
+  right: 18px;
+  width: 8px;
+  height: 8px;
+  background: var(--c-green);
+}
+
+.cv-tray {
+  margin: -14px 22px 0;
+  overflow: hidden;
+}
+
+@media (max-width: 639px) {
+  .cv-tray {
+    margin-inline: 8px;
+  }
+}
+
+.cv-paper {
+  padding: 40px clamp(18px, 3vw, 44px) 48px;
+  background: #f6f2e6;
+  color: #1a1b22;
+  animation: cv-print 1.3s steps(18) backwards;
+}
+
+@keyframes cv-print {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+.cv-blank {
+  display: grid;
+  gap: 14px;
+  height: 380px;
+  padding-block: 44px;
+}
+
+.cv-blank span {
+  height: 14px;
+  background: #d8d2bf;
+}
+
+[data-printing] .cv-blank {
+  animation: cv-feed 2.4s steps(24) infinite;
+}
+
+[data-printing] .cv-slot i {
+  animation: cv-lamp 0.5s steps(2) infinite;
+}
+
+@keyframes cv-feed {
+  from {
+    transform: translateY(-92%);
+  }
+}
+
+@keyframes cv-lamp {
+  to {
+    background: var(--nav-c);
+  }
+}
+
+@media (max-width: 1199px) {
+  .cv-blank {
+    height: 190px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-paper,
+  [data-printing] :is(.cv-blank, .cv-slot i) {
+    animation: none;
+  }
+}
+
+/* ── Ink on paper ── */
+.nd .cv-paper :is(p, li, h3, h4, a, strong) {
+  color: #1a1b22;
+}
+
+.nd .cv-paper :is(p, li) {
+  font-size: 17px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.cv-part {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+  border-bottom: 3px solid #1a1b22;
+}
+
+.nd .cv-part h3 {
+  font: 400 32px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd .cv-paper h4 {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.cv-paper h4 a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.nd .cv-part button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #1a1b22;
+}
+
+.nd .cv-paper button:is(:hover, :focus-visible) {
+  background: #1a1b22;
+  color: #f6f2e6;
+}
+
+.cv-rows {
+  display: grid;
+  gap: 24px;
+}
+
+* + .cv-rows {
+  margin-top: 20px;
+}
+
+.cv-rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.cv-rows > li + li {
+  padding-top: 22px;
+  border-top: 2px solid #d8d2bf;
+}
+
+.cv-dot {
+  padding-left: 20px;
+  background: linear-gradient(#1a1b22, #1a1b22) 0 0.62em / 8px 8px no-repeat;
+}
+
+.nd .cv-paper .cv-tags,
+.nd .cv-paper .cv-tags > * {
+  color: #4b4c57;
+  font-size: 16px;
+}
+
+.cv-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+}
+
+.cv-techs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nd .cv-paper .cv-techs li {
+  padding: 2px 10px;
+  background: #e4dec9;
+  font-size: 16px;
+}
+
+.nd .cv-paper :is(input, textarea) {
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 13px;
+  border: 2px solid #8a8570;
+  background: #fff;
+  color: #1a1b22;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.nd .cv-paper textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.nd .cv-paper :is(input, textarea):focus-visible {
+  outline: 3px solid #1a1b22;
+}
+
+.nd :is(.cv-add, .cv-delete) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 14px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.nd .cv-delete {
+  justify-self: start;
+  padding-left: 0;
+  color: #b3132f;
+}
+
+.nd .cv-add {
+  width: 100%;
+  margin-top: 24px;
+  border: 2px dashed #1a1b22;
+  color: #1a1b22;
+}
+
+:is(.cv-add, .cv-delete) svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ── Small phones: one row for each set of buttons, so the paper is near ── */
+@media (max-width: 639px) {
+  .nd .dash-header:has(~ .cv-page) .nd-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .nd :is(.dash-header:has(~ .cv-page), .cv-export) .nd-chip {
+    padding-inline: 12px;
+    white-space: nowrap;
+  }
+
+  :is(.dash-header:has(~ .cv-page), .cv-export) .nd-chip svg {
+    display: none;
+  }
+
+  .cv-export {
+    gap: 8px;
+    margin-bottom: 22px;
+  }
+
+  .cv-export > .nd-btn {
+    flex-basis: 100%;
+  }
+
+  .cv-bar > p {
+    flex: 1 1 130px;
+  }
+
+  .cv-paper {
+    padding-top: 30px;
+  }
+}

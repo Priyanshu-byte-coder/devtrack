@@ -72,6 +72,25 @@ describe("submitGoalWithRefresh", () => {
     expect(loadGoals).not.toHaveBeenCalled();
   });
 
+  it("replaces the API's English message in other languages", async () => {
+    const result = await submitGoalWithRefresh({
+      fetchImpl: vi.fn().mockResolvedValue({
+        ok: false,
+        json: async () => ({ error: "Task with this title already exists" }),
+      }),
+      payload: basePayload,
+      handleSync: vi.fn(),
+      loadGoals: vi.fn(),
+      locale: "es",
+      messages: { createFailed: "No se pudo crear la meta." },
+    });
+
+    expect(result).toEqual({
+      created: false,
+      error: "No se pudo crear la meta.",
+    });
+  });
+
   it("keeps the goal created and returns a refresh error when sync fails", async () => {
     const fetchImpl = vi.fn().mockResolvedValue({ ok: true });
     const handleSync = vi.fn().mockRejectedValue(new Error("sync failed"));

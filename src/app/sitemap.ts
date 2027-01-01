@@ -17,6 +17,16 @@ const STATIC_ROUTES: MetadataRoute.Sitemap = [
   { url: `${BASE_URL}/compare`, changeFrequency: "weekly", priority: 0.7 },
   { url: `${BASE_URL}/sponsor`, changeFrequency: "monthly", priority: 0.4 },
   { url: `${BASE_URL}/top`, changeFrequency: "weekly", priority: 0.7 },
+  {
+    url: `${BASE_URL}/top/languages`,
+    changeFrequency: "weekly",
+    priority: 0.6,
+  },
+  {
+    url: `${BASE_URL}/top/countries`,
+    changeFrequency: "weekly",
+    priority: 0.6,
+  },
   ...TOP_LANGUAGES.map((l) => ({
     url: `${BASE_URL}/top/${l.slug}`,
     changeFrequency: "daily" as const,

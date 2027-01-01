@@ -5,6 +5,10 @@ import TopRepos from "@/components/TopRepos";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../messages/en.json";
 
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({ data: { githubId: "42" }, status: "authenticated" }),
+}));
+
 describe("fetch response.ok checks (Issue #3888)", () => {
   afterEach(() => {
     vi.restoreAllMocks();

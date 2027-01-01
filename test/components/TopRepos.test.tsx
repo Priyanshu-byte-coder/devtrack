@@ -14,6 +14,10 @@ import es from "../../messages/es.json";
 import TopRepos from "@/components/TopRepos";
 import { clearUserSettingsCache } from "@/hooks/useUserSettings";
 
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({ data: { githubId: "42" }, status: "authenticated" }),
+}));
+
 function renderTopRepos(locale = "en", messages = en) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
@@ -299,19 +303,31 @@ describe("TopRepos", () => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/api/metrics/repo-health")) {
         return reply(200, {
-          repos: [{
-            ...mockHealth.repos[0],
-            signals: { ...mockHealth.repos[0].signals, avgPrOpenTimeHours: null },
-          }],
+          repos: [
+            {
+              ...mockHealth.repos[0],
+              signals: {
+                ...mockHealth.repos[0].signals,
+                avgPrOpenTimeHours: null,
+              },
+            },
+          ],
         });
       }
-      if (url.includes("/api/metrics/repos")) return reply(200, { repos: mockRepos });
-      if (url.includes("/api/user/settings")) return reply(200, { pinned_repos: [] });
+      if (url.includes("/api/metrics/repos"))
+        return reply(200, { repos: mockRepos });
+      if (url.includes("/api/user/settings"))
+        return reply(200, { pinned_repos: [] });
       return reply(404, {});
     });
     renderTopRepos();
-    const badge = await screen.findByRole("button", { name: /view health.*alpha-repo/i });
-    expect(badge).toHaveAttribute("title", expect.stringContaining("Avg PR Time: — |"));
+    const badge = await screen.findByRole("button", {
+      name: /view health.*alpha-repo/i,
+    });
+    expect(badge).toHaveAttribute(
+      "title",
+      expect.stringContaining("Avg PR Time: — |")
+    );
     expect(badge.getAttribute("title")).not.toContain("—h");
   });
 
@@ -455,6 +471,10 @@ describe("TopRepos", () => {
 
     const savedTab = screen.getByRole("button", { name: /Saved Projects/i });
     fireEvent.click(savedTab);
+
+    expect(localStorage.getItem("devtrack_bookmarked_repos:42")).toBe(
+      JSON.stringify(["owner/alpha-repo"])
+    );
 
     // Only alpha-repo should be visible in Saved Projects tab
     expect(screen.getByText("alpha-repo")).toBeInTheDocument();

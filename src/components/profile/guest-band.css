@@ -1,0 +1,52 @@
+/* A dark tape across the page, with the gold lines printed on it. */
+.pf-join {
+  display: grid;
+  gap: 32px clamp(28px, 5vw, 80px);
+  margin-block: clamp(20px, 3vw, 40px);
+  padding: 40px var(--bleed) 44px;
+  background: var(--plate);
+  box-shadow:
+    inset 0 6px var(--c-gold),
+    inset 0 -6px var(--c-gold);
+}
+
+.pf-join__rank {
+  display: none;
+  color: oklch(from var(--c-gold) min(l, var(--text-l)) c h);
+  font: 400 clamp(150px, 15vw, 220px) / 0.66 var(--font-game);
+}
+
+.nd .pf-join .nd-h2 {
+  margin-bottom: 22px;
+  color: oklch(from var(--c-gold) min(l, var(--text-l)) c h);
+}
+
+.pf-join > div > .nd-btn {
+  width: 100%;
+}
+
+.pf-join .nd-field {
+  width: 100%;
+}
+
+@media (min-width: 700px) {
+  .pf-join {
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+  }
+
+  .pf-join > div > .nd-btn {
+    width: auto;
+  }
+}
+
+@media (min-width: 1100px) {
+  .pf-join {
+    grid-template-columns: auto 1fr minmax(0, 440px);
+    align-items: center;
+  }
+
+  .pf-join__rank {
+    display: block;
+  }
+}

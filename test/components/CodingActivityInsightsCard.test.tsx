@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 import CodingActivityInsightsCard from "../../src/components/CodingActivityInsightsCard";
 import {
   AccountContext,
@@ -394,6 +395,25 @@ describe("CodingActivityInsightsCard", () => {
     const callUrl = fetchMock.mock.calls[0][0] as string;
     expect(callUrl).toContain("accountId=github-acc-999");
   });
+
+  it("reads the productivity level out in the page's language", async () => {
+    fetchMock.mockImplementation(async () =>
+      createJsonResponse(200, realisticInsightFixture)
+    );
+
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <AccountProvider>
+          <CodingActivityInsightsCard />
+        </AccountProvider>
+      </NextIntlClientProvider>
+    );
+
+    expect(
+      await screen.findByLabelText("Nivel de productividad: Muy bueno")
+    ).toBeInTheDocument();
+  });
+
   it("appends refresh=true when the refresh button is clicked", async () => {
     fetchMock.mockImplementation(async () =>
       createJsonResponse(200, realisticInsightFixture)

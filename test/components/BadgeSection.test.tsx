@@ -24,6 +24,7 @@ vi.mock("next-intl", () => ({
       addBadgesToReadme: "Add badges to your README",
       allBadges: "All badges",
       copyAll: "Copy all",
+      copyFailed: "Couldn't copy it. Try again.",
     };
     return translations[key] ?? key;
   },
@@ -110,16 +111,16 @@ describe("BadgeSection", () => {
     render(<BadgeSection username="Alice" />);
     const origin = window.location.origin;
 
-    const globalBtn = screen.getByRole("button", { name: "Global" });
-    const seasonBtn = screen.getByRole("button", { name: "Season" });
-    const weekBtn = screen.getByRole("button", { name: "This week" });
+    const globalBtn = screen.getByRole("radio", { name: "Global" });
+    const seasonBtn = screen.getByRole("radio", { name: "Season" });
+    const weekBtn = screen.getByRole("radio", { name: "This week" });
 
-    expect(globalBtn).toHaveAttribute("aria-pressed", "true");
-    expect(seasonBtn).toHaveAttribute("aria-pressed", "false");
+    expect(globalBtn).toBeChecked();
+    expect(seasonBtn).not.toBeChecked();
 
     fireEvent.click(seasonBtn);
-    expect(seasonBtn).toHaveAttribute("aria-pressed", "true");
-    expect(globalBtn).toHaveAttribute("aria-pressed", "false");
+    expect(seasonBtn).toBeChecked();
+    expect(globalBtn).not.toBeChecked();
     expect(screen.getByAltText("Your DevTrack rank badge")).toHaveAttribute(
       "src",
       "/api/badge/rank?user=Alice&board=month"
@@ -131,7 +132,7 @@ describe("BadgeSection", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(weekBtn);
-    expect(weekBtn).toHaveAttribute("aria-pressed", "true");
+    expect(weekBtn).toBeChecked();
     expect(screen.getByAltText("Your DevTrack rank badge")).toHaveAttribute(
       "src",
       "/api/badge/rank?user=Alice&board=week"
@@ -193,9 +194,7 @@ describe("BadgeSection", () => {
       fireEvent.click(copyButtons[0]);
     });
 
-    expect(toastErrorMock).toHaveBeenCalledWith(
-      "Failed to copy badge markdown."
-    );
+    expect(toastErrorMock).toHaveBeenCalledWith("Couldn't copy it. Try again.");
     expect(screen.getByRole("status").firstElementChild).toHaveClass(
       "opacity-0"
     );

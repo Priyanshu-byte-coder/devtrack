@@ -547,7 +547,7 @@ describe("StreakTracker - useStreakTracker Hook & Utils", () => {
       const result = calculateMonthlyTrend(contrib);
       expect(result.isValid).toBe(true);
       expect(result.text).toBe("First month tracked!");
-      expect(result.colorClass).toContain("text-[var(--accent)]");
+      expect(result.colorClass).toContain("text-[var(--accent-ink)]");
     });
 
     it("calculates positive and negative percentage trends correctly", () => {

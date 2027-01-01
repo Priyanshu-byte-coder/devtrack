@@ -1,0 +1,708 @@
+/*
+ * The arcade design. `.nd` sits on <body> with every colour token: night by
+ * default, day with html[data-theme="light"]. Inside `.night` it's always
+ * night, for screens that are dark whatever the page is.
+ *
+ * Type: --font-game (Jersey 10) for headings, numbers and buttons, always
+ * large; --font-body (Chakra Petch) for everything you read.
+ */
+.nd,
+.night {
+  --background: #020204;
+  --foreground: #f1f4ff;
+  --muted: #0a0c14;
+  --muted-foreground: #d3d7e4;
+  --card: #08090f;
+  --card-foreground: #f1f4ff;
+  --card-muted: #0e1019;
+  --border: #20232f;
+  --accent: #2fdc6c;
+  --accent-secondary: #8df7b0;
+  --accent-foreground: #021207;
+  --accent-soft: rgba(47, 220, 108, 0.16);
+  --ring: #22d8ff;
+  --focus-ring: #22d8ff;
+  --success: #2fdc6c;
+  --warning: #ffbe2e;
+  --destructive: #ff7d8c;
+  --destructive-foreground: #020204;
+  --control: #13151f;
+  --control-hover: #1e2130;
+
+  /* The dark plate inside a coloured outline, and anything sunk into the page. */
+  --plate: #0a0c14;
+  --pit: #05070f;
+  /* How light a neon colour may be as text or as a thin line on the page:
+     color: oklch(from var(--c) min(l, var(--text-l)) c h). */
+  --text-l: 1;
+  --edge-l: 1;
+}
+
+.nd,
+.nd .night {
+  /* The accent as text. */
+  --accent-ink: oklch(from var(--accent) min(l, var(--text-l)) c h);
+}
+
+/* By day the same neon blocks stand on pale paper. */
+html[data-theme="light"] .nd {
+  --background: #eaf4ff;
+  --foreground: #0a0f22;
+  --muted: #dfeafb;
+  --muted-foreground: #353d5c;
+  --card: #fbfdff;
+  --card-foreground: #0a0f22;
+  --card-muted: #eef4ff;
+  --border: #b4c4e2;
+  --accent-soft: rgba(16, 150, 66, 0.16);
+  --ring: #0a5fd6;
+  --focus-ring: #0a5fd6;
+  --success: #0b7a35;
+  --warning: #8a5300;
+  --destructive: #c01238;
+  --destructive-foreground: #ffffff;
+  --control: #dce7fa;
+  --control-hover: #c8d8f4;
+  --plate: #fbfdff;
+  --pit: #dbe7fa;
+  --text-l: 0.47;
+  --edge-l: 0.66;
+}
+
+.nd {
+  /* Corners stepped like a sprite's: clip-path: var(--step). */
+  --step: polygon(
+    0 6px,
+    6px 6px,
+    6px 0,
+    calc(100% - 6px) 0,
+    calc(100% - 6px) 6px,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    6px calc(100% - 6px),
+    0 calc(100% - 6px)
+  );
+
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-weight: 500;
+}
+
+.nd,
+.night {
+  color-scheme: dark;
+}
+
+html[data-theme="light"] .nd {
+  color-scheme: light;
+}
+
+html[data-theme="light"] .nd .night {
+  color-scheme: dark;
+  color: var(--foreground);
+}
+
+.nd :is(b, strong) {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.nd :focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.nd .nd-title {
+  font: 400 34px / 0.9 var(--font-game);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+/* ── Buttons ── */
+.nd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 4px 26px 6px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font: 400 29px / 1 var(--font-game);
+  letter-spacing: 0;
+  text-transform: uppercase;
+  white-space: nowrap;
+  clip-path: var(--step);
+  transition:
+    background 0.12s steps(2),
+    transform 0.12s steps(2);
+}
+
+.nd-btn:hover {
+  background: var(--accent-secondary);
+}
+
+.nd-btn:active {
+  transform: translateY(4px);
+}
+
+.nd-btn:disabled {
+  background: #14552e;
+  color: #a5e8bd;
+}
+
+html[data-theme="light"] .nd-btn:disabled:not(.nd-btn-cyan) {
+  background: #b9dcc6;
+  color: #2c5a3d;
+}
+
+/* An outline would be clipped away with the corners. */
+.nd .nd-btn:focus-visible {
+  outline: 0;
+  background: var(--focus-ring);
+  color: #020204;
+}
+
+/* The button inside a cyan field. */
+.nd .nd-btn-cyan {
+  background: #22d8ff;
+}
+
+.nd .nd-btn-cyan:hover {
+  background: #9beeff;
+}
+
+/* The ring's own colour is cyan too. */
+.nd .nd-btn-cyan:focus-visible {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.nd .nd-btn-cyan:disabled {
+  background: #0d5566;
+  color: #9beeff;
+}
+
+/* ── Coloured outline: secondary buttons, chips and fields. The colour is
+      the background, with a dark plate over all but its edge, because the
+      stepped corners would cut a real border off. Hover lights it up. ── */
+.nd .nd-line,
+.nd .nd-btn-alt,
+.nd-field {
+  --line: #22d8ff;
+  position: relative;
+  isolation: isolate;
+  background: oklch(from var(--line) min(l, var(--edge-l)) c h);
+  color: var(--foreground);
+  clip-path: var(--step);
+}
+
+.nd .nd-line::before,
+.nd .nd-btn-alt::before,
+.nd-field::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  background: var(--plate);
+  clip-path: var(--step);
+}
+
+.nd :is(.nd-line, .nd-btn-alt):is(:hover, :focus-visible) {
+  outline: 0;
+  background: var(--line);
+  color: #05070f;
+}
+
+.nd :is(.nd-line, .nd-btn-alt):is(:hover, :focus-visible)::before {
+  opacity: 0;
+}
+
+.nd .nd-line:focus-visible,
+.nd .nd-btn-alt:focus-visible {
+  --line: var(--focus-ring);
+}
+
+/* The focus blue is a dark one by day. */
+html[data-theme="light"] .nd :is(.nd-btn, .nd-line, .nd-btn-alt):focus-visible {
+  color: #f1f4ff;
+}
+
+.nd .nd-btn-sm {
+  min-height: 44px;
+  padding: 2px 18px 4px;
+  font-size: 24px;
+}
+
+/* ── Text field, with an optional button at its end ── */
+.nd-field {
+  display: flex;
+  width: min(100%, 500px);
+  min-width: 0;
+}
+
+.nd-field:focus-within {
+  --line: var(--foreground);
+}
+
+.nd .nd-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 20px;
+  background: none;
+  outline: 0;
+  font-size: 18px;
+}
+
+.nd-field input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.nd .nd-note {
+  color: var(--muted-foreground);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.nd .nd-note[data-error] {
+  color: var(--destructive);
+}
+
+/* ── Header ── */
+.nd .site-navbar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -30px;
+  z-index: -1;
+  background: linear-gradient(
+    color-mix(in srgb, var(--background) 92%, transparent),
+    transparent
+  );
+  pointer-events: none;
+}
+
+/* Page text passes under the header: keep that from showing through. */
+.nd .site-navbar[data-scrolled]::before {
+  background: linear-gradient(var(--background) 70%, transparent);
+}
+
+/* Laid over the page's own opening screen instead of above it. */
+.nd .site-navbar[data-over] {
+  position: fixed;
+  inset-inline: 0;
+}
+
+.nd .nd-nav-row {
+  max-width: none;
+  height: 78px;
+  gap: 34px;
+  padding-inline: clamp(18px, 5vw, 84px);
+}
+
+/* The page keeps score: the stage counts it up as you scroll the landing. */
+.nd-score {
+  --c: #d9955c;
+  position: relative;
+  display: none;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 10px;
+  margin-right: auto;
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
+  font: 400 34px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+html.stage-on .nd-score {
+  display: grid;
+}
+
+.nd-score [data-value] {
+  min-width: 2.1em;
+  color: var(--foreground);
+}
+
+.nd-score [data-name] {
+  min-width: 4.2em;
+  font-size: 24px;
+}
+
+.nd-score::after,
+.nd-score [data-bar] {
+  content: "";
+  position: absolute;
+  inset: auto 0 -11px;
+  height: 5px;
+  background: var(--border);
+}
+
+.nd-score [data-bar] {
+  z-index: 1;
+  background: var(--c);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+
+.nd-score[data-tier="silver"] {
+  --c: #c3cede;
+}
+
+.nd-score[data-tier="gold"] {
+  --c: #ffbe2e;
+}
+
+.nd-score[data-tier="platinum"] {
+  --c: #4fd1c5;
+}
+
+.nd-score[data-tier="diamond"] {
+  --c: #7aa2ff;
+}
+
+.nd-score[data-tier="legend"] {
+  --c: #c77dff;
+}
+
+@media (max-width: 1100px) {
+  .nd .nd-nav-row {
+    gap: 18px;
+  }
+
+  .nd .nd-nav-row nav {
+    gap: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .nd .nd-field input {
+    padding: 0 12px;
+    font-size: 17px;
+  }
+}
+
+/* The tier's name goes first when the row gets tight: its colour stays. */
+@media (max-width: 400px), (min-width: 768px) and (max-width: 900px) {
+  .nd-score [data-name] {
+    display: none;
+  }
+}
+
+/* Logo, score, links and buttons all fit on an upright tablet. */
+@media (min-width: 768px) and (max-width: 900px) {
+  .nd .nd-nav-row {
+    gap: 14px;
+    padding-inline: 20px;
+  }
+
+  .nd .nd-nav-row nav a {
+    padding-inline: 7px;
+  }
+}
+
+@media (max-width: 767px) {
+  .nd .nd-nav-row {
+    height: 64px;
+    gap: 16px;
+  }
+
+  .nd-nav-menu {
+    top: 64px;
+  }
+
+  .nd .nd-nav-row .nd-title,
+  .nd-score {
+    font-size: 27px;
+  }
+
+  .nd-score [data-name] {
+    min-width: 3.9em;
+    font-size: 19px;
+  }
+}
+
+.nd .nd-menu-btn {
+  height: 44px;
+  padding: 0 14px 2px;
+  font: 400 25px / 1 var(--font-game);
+}
+
+/* ── Phone menu: each page is a strip of tape (StripMenu.tsx) ── */
+.nd .nd-nav-menu .mobile-menu-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-x: hidden;
+  padding: 0;
+  border: 0;
+  background: var(--background);
+}
+
+.nd-strips {
+  padding: 26px 0 18px;
+}
+
+.nd-strips ul {
+  display: grid;
+  gap: 5px;
+  transform: rotate(-3deg);
+}
+
+.nd-strips li {
+  margin-inline: -16px;
+  animation: nd-strip-in 0.32s steps(8) backwards;
+}
+
+.nd-strips li:nth-child(even) {
+  --from: 100%;
+}
+
+.nd-strips a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: clamp(50px, 9.4vh, 78px);
+  padding: 0 36px;
+  background: var(--stage-c);
+  /* The two printed lines of Bit's tapes. */
+  box-shadow:
+    inset 0 4px var(--stage-c),
+    inset 0 6px #0a0f22,
+    inset 0 -4px var(--stage-c),
+    inset 0 -6px #0a0f22;
+  color: #0a0f22;
+}
+
+.nd-strips a:is(:active, :hover, :focus-visible, [aria-current]) {
+  outline: 0;
+  --stage-c: #eef3ff;
+}
+
+.nd-strips svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.6;
+}
+
+.nd .nd-strips b {
+  color: inherit;
+  font: 400 clamp(33px, 5.4vh, 46px) / 1 var(--font-game);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.nd-strips span {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: right;
+}
+
+.nd-strips-foot {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px max(18px, env(safe-area-inset-bottom));
+}
+
+.nd-strips-foot > div {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.nd-strips-foot a:not(.nd-btn) {
+  padding: 6px 2px;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+.nd-strips-foot > svg {
+  flex: none;
+  width: auto;
+  height: min(17vh, 150px);
+}
+
+@keyframes nd-strip-in {
+  from {
+    transform: translateX(var(--from, -100%));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nd-strips li {
+    animation: none;
+  }
+}
+
+/* ── Footer: covers the landing's fixed stage as it scrolls in ── */
+.nd .site-footer {
+  z-index: 3;
+  border-color: var(--border);
+  background: var(--background);
+}
+
+/* ── Day and night: the switch, and the wave of blocks (theme/reveal.ts) ── */
+.nd .theme-switch {
+  --line: #ffbe2e;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 44px;
+  height: 44px;
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
+}
+
+html[data-theme="light"] .nd .theme-switch {
+  --line: #7f5bff;
+}
+
+.theme-switch__sun,
+.theme-switch__moon {
+  transition: transform 0.16s steps(4);
+}
+
+.theme-switch:hover :is(.theme-switch__sun, .theme-switch__moon) {
+  transform: rotate(90deg);
+}
+
+html[data-theme="light"] .theme-switch__sun,
+html:not([data-theme="light"]) .theme-switch__moon {
+  display: none;
+}
+
+.theme-wave {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  view-transition-name: theme-wave;
+}
+
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-group(theme-wave),
+::view-transition-new(theme-wave) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 0;
+}
+
+::view-transition-new(root) {
+  z-index: 1;
+}
+
+/*
+ * ── Loading ──
+ * .dash-wait holds the place of a chart or list: blocks with a wave of light
+ * running through them, and a tag that says so. Give it a height. The word
+ * comes from the root layout, in the page's language.
+ */
+.dash-wait {
+  --wait: var(--tone, var(--nav-c, var(--c-cyan)));
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  container-type: size;
+  place-items: center;
+}
+
+.dash-wait::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in oklab, var(--wait) 85%, transparent) 50%,
+      transparent 70%
+    )
+    0 0 / 250% 100% color-mix(in oklab, var(--wait) 20%, var(--background));
+  mask:
+    repeating-linear-gradient(90deg, #000 0 26px, transparent 26px 30px),
+    repeating-linear-gradient(0deg, #000 0 13px, transparent 13px 16px);
+  mask-composite: intersect;
+  animation: wait-wave 1.6s steps(24) infinite;
+}
+
+/* Only where there's room, and once for a stack of them. */
+@container (min-width: 200px) and (min-height: 80px) {
+  .dash-wait::after {
+    content: var(--wait-word, "Loading");
+    position: relative;
+    padding: 6px 18px 10px;
+    background: var(--wait);
+    box-shadow: 0 0 0 6px var(--background);
+    color: #05070f;
+    font: 400 30px / 1 var(--font-game);
+    text-transform: uppercase;
+  }
+
+  .dash-wait + .dash-wait::after {
+    content: none;
+  }
+}
+
+/* A number: three blocks as tall as its digits, lighting up in turn. */
+.num-wait {
+  display: inline-flex;
+  gap: 0.07em;
+  vertical-align: baseline;
+}
+
+.num-wait i {
+  width: 0.24em;
+  height: 0.56em;
+  background: currentColor;
+  opacity: 0.22;
+  animation: wait-blink 1.2s steps(1) infinite;
+}
+
+.num-wait i:nth-child(2) {
+  animation-delay: 0.3s;
+}
+
+.num-wait i:nth-child(3) {
+  animation-delay: 0.6s;
+}
+
+@keyframes wait-wave {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes wait-blink {
+  0% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0.22;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-wait::before,
+  .num-wait i {
+    animation: none;
+  }
+
+  .num-wait i {
+    opacity: 0.5;
+  }
+}

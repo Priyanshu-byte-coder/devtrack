@@ -4,71 +4,47 @@ import { useTranslations } from "next-intl";
 
 interface GitHubAchievementsProps {
   achievements: GitHubAchievement[];
-  loading?: boolean;
   error?: string | null;
 }
 
 export default function GitHubAchievements({
   achievements,
-  loading = false,
   error = null,
 }: GitHubAchievementsProps) {
   const t = useTranslations("achievements");
 
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
+    <section className="nd-section" aria-labelledby="achievements-heading">
+      <h2 id="achievements-heading" className="nd-h2">
         {t("title")}
       </h2>
-
-      {loading ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
-        >
-          <span className="sr-only">{t("loading")}</span>
-          {[1, 2, 3, 4, 5, 6].map((item) => (
-            <div
-              key={item}
-              aria-hidden="true"
-              className="h-28 rounded-lg skeleton-shimmer"
-            />
-          ))}
-        </div>
-      ) : error && achievements.length === 0 ? (
-        <p className="text-sm text-[var(--muted-foreground)]">
-          {t("loadFailed")}
-        </p>
-      ) : achievements.length === 0 ? (
-        <p className="text-sm text-[var(--muted-foreground)]">{t("empty")}</p>
+      {achievements.length === 0 ? (
+        <p className="pf-empty">{t(error ? "loadFailed" : "empty")}</p>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        <ul className="pf-medals">
           {achievements.map((achievement) => (
-            <a
-              key={achievement.slug}
-              href={achievement.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={achievement.description}
-              className="group border border-[var(--border)] bg-[var(--control)] p-3 text-center transition-colors hover:border-[var(--accent)]"
-            >
-              <Image
-                src={achievement.imageUrl}
-                alt={t("badgeAlt", { title: achievement.title })}
-                width={56}
-                height={56}
-                className="mx-auto h-14 w-14 object-contain"
-                loading="lazy"
-              />
-              <span className="mt-2 block text-xs font-medium text-[var(--card-foreground)]">
-                {achievement.title}
-              </span>
-            </a>
+            <li key={achievement.slug}>
+              <a
+                href={achievement.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Image
+                  src={achievement.imageUrl}
+                  alt={t("badgeAlt", { title: achievement.title })}
+                  width={120}
+                  height={120}
+                  loading="lazy"
+                />
+                <b>{achievement.title}</b>
+                {t.has(`about.${achievement.slug}`) && (
+                  <span>{t(`about.${achievement.slug}`)}</span>
+                )}
+              </a>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </section>
   );
 }

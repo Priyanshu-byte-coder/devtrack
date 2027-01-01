@@ -1,7 +1,10 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { setSent, setText } from "@/components/contact/said";
+import { serverMessage } from "@/i18n/server-message";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 type FormValues = {
   name: string;
@@ -44,6 +47,7 @@ function validate(values: FormValues, t: (key: string) => string): FieldErrors {
 
 export default function ContactForm() {
   const t = useTranslations("contact.form");
+  const locale = useLocale();
   const nameId = useId();
   const emailId = useId();
   const messageId = useId();
@@ -81,22 +85,24 @@ export default function ContactForm() {
       };
 
       if (!response.ok) {
-        throw new Error(data.error || t("errorFallback"));
+        throw new ShownError(
+          serverMessage(locale, data.error, t("errorFallback"))
+        );
       }
 
       setStatus("success");
       setFeedback(t("successMessage"));
       setValues(initialValues);
+      setSent();
     } catch (error) {
       setStatus("error");
-      setFeedback(
-        error instanceof Error ? error.message : t("errorRetryFallback")
-      );
+      setFeedback(shownMessage(error, t("errorRetryFallback")));
     }
   }
 
   function handleChange(field: keyof FormValues, value: string) {
     setValues((current) => ({ ...current, [field]: value }));
+    if (field === "name" || field === "message") setText(value);
 
     if (errors[field]) {
       setErrors((current) => {
@@ -113,42 +119,13 @@ export default function ContactForm() {
   }
 
   const isSubmitting = status === "submitting";
-  const statusTone =
-    status === "error" ? "destructive" : status === "success" ? "success" : "";
+  const tone = status === "error" || status === "success" ? status : undefined;
 
   return (
-    <form
-      className="px-frame px-frame-accent bg-[var(--card)] p-6 sm:p-8"
-      onSubmit={handleSubmit}
-      noValidate
-    >
-      <div className="space-y-2">
-        <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-          {t("eyebrow")}
-        </p>
-        <h2 className="font-pixel text-xl uppercase text-[var(--card-foreground)] sm:text-2xl">
-          {t("heading")}
-        </h2>
-        <p className="max-w-xl text-sm leading-6 text-[var(--muted-foreground)]">
-          {t("description")}
-        </p>
-      </div>
+    <form className="ct-form" onSubmit={handleSubmit} noValidate>
+      <h2 className="nd-h3">{t("heading")}</h2>
 
-      <div
-        aria-live="polite"
-        id={statusId}
-        className={`mt-6 border px-4 py-3 text-sm ${
-          statusTone === "destructive"
-            ? "border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] text-[var(--destructive)]"
-            : statusTone === "success"
-              ? "border-[var(--success)] bg-[var(--card-muted)] text-[var(--success)]"
-              : "border-[var(--border)] bg-[var(--card-muted)] text-[var(--muted-foreground)]"
-        }`}
-      >
-        {feedback || t("allFieldsRequired")}
-      </div>
-
-      <div className="mt-6 grid gap-5">
+      <div className="ct-fields">
         {/* Honeypot field - completely hidden from human users */}
         <div style={{ display: "none" }} aria-hidden="true">
           <label htmlFor="website">{t("websiteLabel")}</label>
@@ -164,98 +141,94 @@ export default function ContactForm() {
         </div>
 
         <div>
-          <label
-            htmlFor={nameId}
-            className="mb-2 block text-sm font-medium text-[var(--card-foreground)]"
-          >
-            {t("nameLabel")}
-          </label>
-          <input
-            id={nameId}
-            name="name"
-            type="text"
-            autoComplete="name"
-            required
-            value={values.name}
-            onChange={(event) => handleChange("name", event.target.value)}
-            aria-invalid={Boolean(errors.name)}
-            aria-describedby={errors.name ? `${nameId}-error` : undefined}
-            className="w-full border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)] transition-colors placeholder:text-[var(--muted-foreground)] hover:border-[var(--accent)] focus:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            placeholder={t("namePlaceholder")}
-          />
+          <label htmlFor={nameId}>{t("nameLabel")}</label>
+          <div className="nd-field">
+            <input
+              id={nameId}
+              name="name"
+              maxLength={100}
+              type="text"
+              autoComplete="name"
+              required
+              value={values.name}
+              onChange={(event) => handleChange("name", event.target.value)}
+              aria-invalid={Boolean(errors.name)}
+              aria-describedby={errors.name ? `${nameId}-error` : undefined}
+              placeholder={t("namePlaceholder")}
+            />
+          </div>
           {errors.name ? (
-            <p id={`${nameId}-error`} className="mt-2 text-sm text-[var(--destructive)]">
+            <p id={`${nameId}-error`} className="ct-error">
               {errors.name}
             </p>
           ) : null}
         </div>
 
         <div>
-          <label
-            htmlFor={emailId}
-            className="mb-2 block text-sm font-medium text-[var(--card-foreground)]"
-          >
-            {t("emailLabel")}
-          </label>
-          <input
-            id={emailId}
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            value={values.email}
-            onChange={(event) => handleChange("email", event.target.value)}
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? `${emailId}-error` : undefined}
-            className="w-full border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)] transition-colors placeholder:text-[var(--muted-foreground)] hover:border-[var(--accent)] focus:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            placeholder={t("emailPlaceholder")}
-          />
+          <label htmlFor={emailId}>{t("emailLabel")}</label>
+          <div className="nd-field">
+            <input
+              id={emailId}
+              name="email"
+              maxLength={254}
+              type="email"
+              autoComplete="email"
+              required
+              value={values.email}
+              onChange={(event) => handleChange("email", event.target.value)}
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? `${emailId}-error` : undefined}
+              placeholder={t("emailPlaceholder")}
+            />
+          </div>
           {errors.email ? (
-            <p id={`${emailId}-error`} className="mt-2 text-sm text-[var(--destructive)]">
+            <p id={`${emailId}-error`} className="ct-error">
               {errors.email}
             </p>
           ) : null}
         </div>
 
-        <div>
-          <label
-            htmlFor={messageId}
-            className="mb-2 block text-sm font-medium text-[var(--card-foreground)]"
-          >
-            {t("messageLabel")}
-          </label>
-          <textarea
-            id={messageId}
-            name="message"
-            required
-            rows={6}
-            value={values.message}
-            onChange={(event) => handleChange("message", event.target.value)}
-            aria-invalid={Boolean(errors.message)}
-            aria-describedby={errors.message ? `${messageId}-error` : undefined}
-            className="w-full border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)] transition-colors placeholder:text-[var(--muted-foreground)] hover:border-[var(--accent)] focus:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            placeholder={t("messagePlaceholder")}
-          />
+        <div className="ct-wide">
+          <label htmlFor={messageId}>{t("messageLabel")}</label>
+          <div className="nd-field">
+            <textarea
+              id={messageId}
+              name="message"
+              maxLength={5000}
+              required
+              rows={6}
+              value={values.message}
+              onChange={(event) => handleChange("message", event.target.value)}
+              aria-invalid={Boolean(errors.message)}
+              aria-describedby={
+                errors.message ? `${messageId}-error` : undefined
+              }
+              placeholder={t("messagePlaceholder")}
+            />
+          </div>
           {errors.message ? (
-            <p
-              id={`${messageId}-error`}
-              className="mt-2 text-sm text-[var(--destructive)]"
-            >
+            <p id={`${messageId}-error`} className="ct-error">
               {errors.message}
             </p>
           ) : null}
         </div>
       </div>
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-[var(--muted-foreground)]">{t("privacyNote")}</p>
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="px-btn disabled:cursor-not-allowed disabled:opacity-70"
-        >
+      {/* Next to the button, so a phone shows the answer where you tapped. */}
+      <div
+        aria-live="polite"
+        id={statusId}
+        className="ct-status"
+        data-tone={tone}
+      >
+        {feedback || t("allFieldsRequired")}
+      </div>
+
+      <div className="ct-send">
+        <button type="submit" disabled={isSubmitting} className="nd-btn">
           {isSubmitting ? t("submittingButton") : t("submitButton")}
         </button>
+        <p>{t("privacyNote")}</p>
       </div>
     </form>
   );

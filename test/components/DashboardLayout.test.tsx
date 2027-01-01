@@ -46,18 +46,27 @@ function renderLayout(
 ) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <DashboardLayout>
+      <DashboardLayout loading={<p>Loading your HQ</p>}>
         <div data-testid="dashboard-child">Child Content</div>
       </DashboardLayout>
     </NextIntlClientProvider>
   );
 }
 
+/** Sign in, then back to the page set up in beforeEach. */
+const SIGN_IN_AGAIN =
+  "/auth/signin?callbackUrl=%2Fdashboard%2Fsettings%3Ftab%3Demail%23digest";
+
 describe("DashboardLayout banners and toasts", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState(
+      null,
+      "",
+      "/dashboard/settings?tab=email#digest"
+    );
     mocks.useSession.mockReturnValue({
       data: { user: { name: "Octocat" } },
       status: "authenticated",
@@ -67,9 +76,17 @@ describe("DashboardLayout banners and toasts", () => {
 
   afterEach(() => {
     cleanup();
+    window.history.replaceState(null, "", "/");
     globalThis.fetch = originalFetch;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("shows the loading screen, not a blank one, until the session is known", () => {
+    mocks.useSession.mockReturnValue({ data: null, status: "loading" });
+    renderLayout();
+    expect(screen.getByText("Loading your HQ")).toBeInTheDocument();
+    expect(screen.queryByTestId("dashboard-child")).not.toBeInTheDocument();
   });
 
   it("displays translated TokenRevokedBanner text and button label, and signs out on click", async () => {
@@ -91,7 +108,7 @@ describe("DashboardLayout banners and toasts", () => {
     fireEvent.click(button);
     await waitFor(() => {
       expect(mocks.signOut).toHaveBeenCalledWith({ redirect: false });
-      expect(mocks.push).toHaveBeenCalledWith("/auth/signin");
+      expect(mocks.push).toHaveBeenCalledWith(SIGN_IN_AGAIN);
     });
 
     unmount();
@@ -192,7 +209,65 @@ describe("DashboardLayout banners and toasts", () => {
         enMessages.dashboard.layoutBanners.sessionExpired
       );
       expect(mocks.signOut).toHaveBeenCalledWith({ redirect: false });
-      expect(mocks.push).toHaveBeenCalledWith("/auth/signin");
+      expect(mocks.push).toHaveBeenCalledWith(SIGN_IN_AGAIN);
+    });
+  });
+
+  describe("when several requests find the session expired", () => {
+    beforeEach(() => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) =>
+          String(input) === "/api/auth/session"
+            ? Response.json({})
+            : Response.json({ error: "Unauthorized" }, { status: 401 })
+        )
+      );
+      mocks.push.mockImplementation((href: string) =>
+        window.history.replaceState(null, "", href)
+      );
+    });
+
+    afterEach(() => {
+      mocks.push.mockReset();
+      mocks.signOut.mockReset();
+    });
+
+    it("signs out once and keeps the page that was open", async () => {
+      // The second sign-out would end after the first one has navigated.
+      mocks.signOut
+        .mockResolvedValueOnce(undefined)
+        .mockImplementationOnce(
+          () => new Promise((resolve) => setTimeout(resolve, 20))
+        );
+
+      renderLayout();
+      const responses = await Promise.all([
+        window.fetch("/api/goals"),
+        window.fetch("/api/streak"),
+      ]);
+
+      expect(responses.map((res) => res.status)).toEqual([401, 401]);
+      expect(mocks.push.mock.calls).toEqual([[SIGN_IN_AGAIN]]);
+      expect(mocks.signOut).toHaveBeenCalledTimes(1);
+      expect(mocks.toastError).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns to the page open when the 401 came, not a later one", async () => {
+      mocks.signOut.mockImplementationOnce(async () => {
+        window.history.replaceState(null, "", "/auth/signin");
+      });
+      renderLayout();
+      await window.fetch("/api/goals");
+      expect(mocks.push.mock.calls).toEqual([[SIGN_IN_AGAIN]]);
+    });
+
+    it("tries again on the next 401 if signing out failed", async () => {
+      mocks.signOut.mockRejectedValueOnce(new Error("offline"));
+      renderLayout();
+      await expect(window.fetch("/api/goals")).rejects.toThrow("offline");
+      await window.fetch("/api/goals");
+      expect(mocks.push.mock.calls).toEqual([[SIGN_IN_AGAIN]]);
     });
   });
 

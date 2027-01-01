@@ -88,13 +88,6 @@ const config: Config = {
         ],
       },
       fontFamily: {
-        pixel: ["var(--font-pixel)", "ui-monospace", "monospace"],
-        display: [
-          "var(--font-syne)",
-          "ui-sans-serif",
-          "system-ui",
-          "sans-serif",
-        ],
         mono: [
           "var(--font-jetbrains)",
           "ui-monospace",
