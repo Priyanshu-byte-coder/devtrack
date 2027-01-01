@@ -80,6 +80,19 @@ describe("gradeResumeContent", () => {
     ).toEqual([]);
   });
 
+  it("allows lowercase i in abbreviations such as i.e.", () => {
+    expect(
+      gradeResumeContent(
+        {
+          ...CLEAN_RESUME,
+          professionalSummary:
+            "Full Stack Developer building tooling, i.e. TypeScript and Python services.",
+        },
+        PRIMARY_CASE.classification
+      )
+    ).toEqual([]);
+  });
+
   it("passes a fully grounded resume with versions and description numbers", () => {
     expect(
       gradeResumeContent(CLEAN_RESUME, PRIMARY_CASE.classification)
