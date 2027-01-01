@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { early } from "@/components/nd/stage/early";
+import { reportStageError } from "@/components/nd/stage/reportStageError";
 import { pageStageSettled } from "@/components/nd/stage/turn";
 import type { BitStage, BuddyPose } from "./bitStage";
 
@@ -41,7 +42,11 @@ export default function BitCanvas({
         stage.current.setAway(latestAway.current);
         onReady(true);
       })
-      .catch(() => !cancelled && onReady(false));
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        reportStageError("bit", error);
+        onReady(false);
+      });
     return () => {
       cancelled = true;
       stage.current?.dispose();

@@ -1064,6 +1064,8 @@ export async function syncAllMembersOpenSourceContributions(
   hasMore?: boolean;
   /** True when GitHub refused more requests; the cursor is kept for later. */
   rateLimited?: boolean;
+  /** When GitHub accepts requests again, if it said. */
+  rateLimitResetAt?: string;
   /** True when no server GitHub token could be resolved; the cursor is kept. */
   noToken?: boolean;
 }> {
@@ -1093,6 +1095,7 @@ export async function syncAllMembersOpenSourceContributions(
   let failedUsers = 0;
   let lastId: string | null = null;
   let hitRateLimit = false;
+  let rateLimitResetAt: string | null = null;
   let outOfTime = false;
   let missingToken = false;
 
@@ -1129,6 +1132,7 @@ export async function syncAllMembersOpenSourceContributions(
           err.message
         );
         hitRateLimit = true;
+        rateLimitResetAt = err.details.resetAt;
         break;
       }
       failedUsers += 1;
@@ -1150,6 +1154,7 @@ export async function syncAllMembersOpenSourceContributions(
     nextCursor,
     ...(outOfTime ? { hasMore: true } : {}),
     ...(hitRateLimit ? { rateLimited: true } : {}),
+    ...(rateLimitResetAt ? { rateLimitResetAt } : {}),
     ...(missingToken ? { noToken: true } : {}),
   };
 }
