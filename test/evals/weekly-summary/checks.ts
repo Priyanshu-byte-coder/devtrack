@@ -1,5 +1,5 @@
 import type { WeeklyMetrics } from "../../../src/lib/anthropic";
-import { asciiHyphens } from "../text";
+import { asciiHyphens, withoutRepoReferences } from "../text";
 
 const NUMBER_WORDS = [
   "one",
@@ -237,16 +237,13 @@ export function gradeSummary(
   if (!/\byou(r|'re|'ve)?\b/i.test(text))
     failures.push("does not address the developer as 'you'");
 
-  const allowedRepos = new Set(repoTokens(metrics.topRepo));
+  const allowedRepos = repoTokens(metrics.topRepo);
   for (const [, name] of text.matchAll(/[`"“]([\w./-]+)[`"”]/g)) {
-    if (!allowedRepos.has(name)) failures.push(`unknown repository: ${name}`);
+    if (!allowedRepos.includes(name))
+      failures.push(`unknown repository: ${name}`);
   }
 
-  // Digits inside the repository name (full or short owner/repo form) are not claims about activity.
-  let withoutRepo = text;
-  for (const token of repoTokens(metrics.topRepo)) {
-    withoutRepo = withoutRepo.split(token).join(" ");
-  }
+  const withoutRepo = withoutRepoReferences(text, allowedRepos);
   const supported = supportedNumbers(metrics);
   for (const n of statedNumbers(withoutRepo)) {
     if (!supported.has(n)) failures.push(`unsupported number: ${n}`);

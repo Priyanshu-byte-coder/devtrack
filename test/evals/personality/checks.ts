@@ -3,7 +3,7 @@ import {
   type PersonalityReportPromptParams,
 } from "../../../src/lib/ai-prompts";
 import { parsePersonalityAiReport } from "../../../src/lib/personality-ai-report";
-import { asciiHyphens } from "../text";
+import { asciiHyphens, withoutRepoReferences } from "../text";
 
 const NUMBER_WORDS = [
   "two",
@@ -136,7 +136,7 @@ export function gradePersonalityReport(
   }
 
   const withoutRepo = params.topRepoName
-    ? combinedProse.split(params.topRepoName).join(" ")
+    ? withoutRepoReferences(combinedProse, [asciiHyphens(params.topRepoName)])
     : combinedProse;
   const supported = supportedNumbers(params);
   for (const n of statedNumbers(withoutRepo)) {

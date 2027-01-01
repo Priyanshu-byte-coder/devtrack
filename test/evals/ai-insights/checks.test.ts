@@ -18,6 +18,15 @@ const GOOD =
   "You built strong momentum with 96 commits across 24 active days and a 14-day streak. Your 12 merged PRs in devtrack averaged 1.4 days to merge while keeping 2 PRs open. Try wrapping up those open reviews early next week to sustain your +35% pace.";
 
 describe("gradeMentorSummary", () => {
+  it("distinguishes a numeric repository from a commit count", () => {
+    const params = { ...SAMPLE_PARAMS, topRepoName: "99" };
+    const summary = GOOD.replace("devtrack", "99");
+    expect(gradeMentorSummary(summary, params)).toEqual([]);
+    expect(
+      gradeMentorSummary(summary.replace("96 commits", "99 commits"), params)
+    ).toContain("unsupported number: 99");
+  });
+
   it("passes a grounded 3-sentence mentor summary", () => {
     expect(gradeMentorSummary(GOOD, SAMPLE_PARAMS)).toEqual([]);
   });
