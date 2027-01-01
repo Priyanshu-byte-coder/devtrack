@@ -252,7 +252,7 @@ describe("GET /api/metrics/issues", () => {
       currentlyOpen: 1,
       avgCloseTimeDays: 0,
       trend: 1,
-      mostActiveRepo: "app",
+      mostActiveRepo: "alice/app",
     });
     consoleSpy.mockRestore();
   });
@@ -335,14 +335,14 @@ describe("GET /api/metrics/issues", () => {
     const body = await res.json();
 
     // True weighted avgCloseTimeDays = round((1.2 + 1.4 + 2.4) / 3) = round(1.67) = 2
-    // True mostActiveRepo = "shared" (1 + 1 + 1 = 3 vs repo-a = 2)
+    // True mostActiveRepo = "o/shared" (1 + 1 + 1 = 3 vs o/repo-a = 2)
     expect(body).toEqual({
       opened: 7,
       closed: 3,
       currentlyOpen: 4,
       avgCloseTimeDays: 2,
       trend: 3, // +2 + (-3) + 4
-      mostActiveRepo: "shared",
+      mostActiveRepo: "o/shared",
     });
     expect(Object.keys(body).sort()).toEqual([
       "avgCloseTimeDays",
@@ -379,7 +379,7 @@ describe("GET /api/metrics/issues", () => {
       currentlyOpen: 1,
       avgCloseTimeDays: 0,
       trend: -1,
-      mostActiveRepo: "service",
+      mostActiveRepo: "work/service",
     });
   });
 
@@ -426,7 +426,7 @@ describe("GET /api/metrics/issues", () => {
       currentlyOpen: 1,
       avgCloseTimeDays: 4,
       trend: -1,
-      mostActiveRepo: "api",
+      mostActiveRepo: "work/api",
       complete: false,
       partialReason: "Issue metrics loaded for 2 of 3 linked accounts",
     });

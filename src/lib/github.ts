@@ -388,7 +388,7 @@ export async function fetchIssuesMetricsDetails(
   const repoCounts: Record<string, number> = {};
 
   for (const item of items) {
-    const repo = item.repository_url.split("/").pop() ?? "";
+    const repo = /\/repos\/([^/]+\/[^/]+)$/.exec(item.repository_url)?.[1];
     if (!repo) continue;
     repoCounts[repo] = (repoCounts[repo] ?? 0) + 1;
   }

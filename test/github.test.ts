@@ -401,6 +401,55 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    {
+      scope: "single-account",
+      accounts: [
+        [
+          "acme/api",
+          "acme/api",
+          "other/api",
+          "other/api",
+          "acme/web",
+          "acme/web",
+          "acme/web",
+        ],
+      ],
+    },
+    {
+      scope: "combined-account",
+      accounts: [
+        ["acme/api", "acme/api", "acme/web", "acme/web"],
+        ["other/api", "other/api", "acme/web"],
+      ],
+    },
+  ])(
+    "ranks distinct repositories separately in $scope metrics",
+    async ({ accounts }) => {
+      const details: IssuesMetricsDetails[] = [];
+      for (const repos of accounts) {
+        vi.mocked(fetch).mockImplementation(async (url) =>
+          new URL(String(url)).searchParams.get("per_page") === "100"
+            ? Response.json({
+                total_count: repos.length,
+                items: repos.map((repo) => ({
+                  state: "open",
+                  repository_url: `https://api.github.com/repos/${repo}`,
+                })),
+              })
+            : Response.json({ total_count: 0 })
+        );
+        details.push(await fetchIssuesMetricsDetails("token", "alice"));
+      }
+
+      const metrics =
+        details.length === 1
+          ? details[0].metrics
+          : combineIssuesMetrics(details);
+      expect(metrics?.mostActiveRepo).toBe("acme/web");
+    }
+  );
+
   it("includes excludedOrgs filters and returns public-only shape from fetchIssuesMetrics", async () => {
     const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
       const url = String(rawUrl);
@@ -444,11 +493,11 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
         currentlyOpen: 1,
         avgCloseTimeDays: 2,
         trend: 0,
-        mostActiveRepo: "core-app",
+        mostActiveRepo: "org/core-app",
       },
       totalCloseTimeMs: 2 * DAY_MS,
       closedSampleCount: 1,
-      repoCounts: { "core-app": 1 },
+      repoCounts: { "org/core-app": 1 },
     });
 
     const calledUrls = mockFetch.mock.calls.map(([u]) => String(u));
@@ -505,7 +554,7 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
         closed: 25,
         currentlyOpen: 75,
         avgCloseTimeDays: 2,
-        mostActiveRepo: "app",
+        mostActiveRepo: "org/app",
       });
       if (total > items.length) {
         expect(details.metrics).toMatchObject({
