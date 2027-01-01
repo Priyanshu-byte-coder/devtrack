@@ -513,7 +513,11 @@ Do not copy files from `supabase/legacy-migrations/`; they are an archive.
 - **Symptom:** Starting the server fails with an `EADDRINUSE: address already in use :::3000` error, or the app is served on a fallback port like `3001`.
 - **Likely Cause:** Another server or process is already listening on port `3000`.
 - **Solution:** Free up port `3000` or run the dev server on a custom port.
-  - To run on a custom port, execute: `pnpm dev -p 3001`
+  - To run the regular dev server on a custom port, execute: `pnpm dev -p 3001`
+  - To keep using credential-free demo mode on a custom port, set `PORT` instead:
+    - Bash (macOS/Linux): `PORT=3001 pnpm dev:demo`
+    - PowerShell (Windows): `$env:PORT = "3001"; pnpm dev:demo`
+    - Open `http://localhost:3001`. The demo launcher uses `PORT` for both its server and app URLs.
   - To kill the existing process on Windows (PowerShell):
     ```powershell
     Stop-Process -Id (Get-NetTCPConnection -LocalPort 3000).OwningProcess -Force
