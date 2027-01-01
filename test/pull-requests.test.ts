@@ -148,6 +148,46 @@ describe("summarizePullRequests", () => {
     });
   });
 
+  it("takes the oldest eight open PRs across accounts before rounding ages", () => {
+    const later = Array.from({ length: 8 }, (_, i) =>
+      pr(i + 2, { createdAt: `2026-11-05T0${i + 1}:00:00Z` })
+    );
+    const first = raw({ openNow: later, openTotal: 8 });
+    const second = raw({
+      login: "other",
+      openNow: [pr(1, { createdAt: "2026-11-05T00:00:00Z" })],
+      openTotal: 1,
+    });
+
+    for (const accounts of [
+      [first, second],
+      [second, first],
+    ]) {
+      const { openList, openNow } = summarizePullRequests(accounts, "7d", NOW);
+      expect(openNow).toBe(9);
+      expect(openList.map((entry) => entry.number)).toEqual([
+        1, 2, 3, 4, 5, 6, 7, 8,
+      ]);
+      expect(openList.every((entry) => entry.ageDays === 0)).toBe(true);
+    }
+  });
+
+  it("breaks identical creation times by URL regardless of account order", () => {
+    const a = raw({ openNow: [pr(1)], openTotal: 1 });
+    const b = raw({ login: "other", openNow: [pr(2)], openTotal: 1 });
+
+    for (const accounts of [
+      [a, b],
+      [b, a],
+    ]) {
+      const { openList } = summarizePullRequests(accounts, "7d", NOW);
+      expect(openList.map((entry) => entry.url)).toEqual([
+        pr(1).url,
+        pr(2).url,
+      ]);
+    }
+  });
+
   it("counts drafts across linked accounts without changing the oldest-PR list", () => {
     const oldest = Array.from({ length: 30 }, (_, i) => pr(i + 10));
     const result = summarizePullRequests(
