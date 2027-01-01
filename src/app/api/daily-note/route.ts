@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { resolveAppUser } from "@/lib/resolve-user";
+import { isWritableDate } from "@/lib/daily-date";
 
 export const dynamic = "force-dynamic";
 
@@ -167,6 +168,13 @@ export async function POST(req: NextRequest) {
     if (typeof targetDate !== "string" || validateDate(targetDate)) {
       return NextResponse.json(
         { error: "Date must be a valid YYYY-MM-DD value" },
+        { status: 400 }
+      );
+    }
+
+    if (!isWritableDate(targetDate)) {
+      return NextResponse.json(
+        { error: "Date is out of the allowed range" },
         { status: 400 }
       );
     }

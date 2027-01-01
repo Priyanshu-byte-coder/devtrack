@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { duelPath } from "@/lib/duel";
-import { parseGitHubLookup } from "@/lib/parse-github-lookup";
+import { useEffect, useId } from "react";
+import type { Side } from "@/lib/duel";
+import { corners } from "./corners";
+import { useDuelForm } from "./useDuelForm";
 
 /** Start a duel from two GitHub usernames or profile links. */
 export default function RematchForm({
@@ -15,84 +15,56 @@ export default function RematchForm({
   defaultRight?: string;
   submitLabel?: string;
 }) {
-  const router = useRouter();
   const id = useId();
-  const [left, setLeft] = useState(defaultLeft);
-  const [right, setRight] = useState(defaultRight);
-  const [error, setError] = useState<string | null>(null);
+  const { left, setLeft, right, setRight, error, submit } = useDuelForm(
+    defaultLeft,
+    defaultRight
+  );
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const a = parseGitHubLookup(left);
-    const b = parseGitHubLookup(right);
-    if (!a || !b) {
-      setError("Enter a GitHub username or profile link for each player.");
-      return;
-    }
-    if (a.toLowerCase() === b.toLowerCase()) {
-      setError("Pick two different developers.");
-      return;
-    }
-    setError(null);
-    router.push(duelPath(a, b));
-  };
+  // The towers behind the form light up as the names are typed.
+  useEffect(() => {
+    corners.left = left;
+    corners.right = right;
+  }, [left, right]);
 
   const field = (
+    side: Side,
     label: string,
     value: string,
-    set: (v: string) => void,
-    color: string
+    set: (v: string) => void
   ) => (
-    <label className="min-w-0 flex-1">
-      <span
-        className="font-pixel text-[10px] uppercase tracking-[0.14em]"
-        style={{ color }}
-      >
-        {label}
-      </span>
-      <span className="px-frame mt-2 flex items-center bg-[var(--card)]">
-        <span
-          aria-hidden="true"
-          className="pl-3 font-pixel text-sm"
-          style={{ color }}
-        >
-          @
-        </span>
-        <input
-          value={value}
-          onChange={(e) => set(e.target.value)}
-          placeholder="github-username"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          aria-describedby={`${id}-hint`}
-          className="w-0 min-w-0 flex-1 bg-transparent px-2 py-3 font-mono text-sm text-[var(--card-foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none"
-        />
-      </span>
+    <label className="nd-field cmp-field" data-side={side}>
+      <span className="cmp-field__label">{label}</span>
+      <input
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        placeholder="github-username"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        aria-describedby={`${id}-hint`}
+        aria-invalid={error ? true : undefined}
+      />
     </label>
   );
 
   return (
-    <form onSubmit={submit} aria-label="Start a duel">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        {field("Player 1", left, setLeft, "var(--accent)")}
-        <span
-          aria-hidden="true"
-          className="self-center font-pixel text-lg text-[var(--muted-foreground)] sm:pb-3"
-        >
-          VS
-        </span>
-        {field("Player 2", right, setRight, "#fb7185")}
-        <button type="submit" className="px-btn shrink-0">
-          {submitLabel}
-        </button>
-      </div>
+    <form onSubmit={submit} aria-label="Start a duel" className="cmp-form">
+      {field("left", "Player 1", left, setLeft)}
+      <span aria-hidden="true" className="cmp-vs">
+        VS
+      </span>
+      {field("right", "Player 2", right, setRight)}
+      <button type="submit" className="nd-btn">
+        {submitLabel}
+      </button>
       <p
         id={`${id}-hint`}
         role={error ? "alert" : undefined}
-        className={`mt-2 text-xs ${error ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"}`}
+        className="nd-note"
+        data-error={error ? "" : undefined}
       >
-        {error ?? "Enter GitHub usernames or profile links. No sign-up needed."}
+        {error ?? "GitHub username or profile link"}
       </p>
     </form>
   );

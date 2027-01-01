@@ -12,9 +12,7 @@ import React, {
 import {
   DEFAULT_THEME,
   getThemeDefinition,
-  LIGHT_THEME,
   nextThemeId,
-  resolveThemeId,
   THEME_STORAGE_KEY,
   type ThemeId,
 } from "@/lib/themes";
@@ -37,24 +35,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [theme, updateTheme] = useState<ThemeId | undefined>(undefined);
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(THEME_STORAGE_KEY);
-      const stored = resolveThemeId(raw);
-      if (stored) {
-        // Save the migrated id so legacy values only need resolving once.
-        if (stored !== raw) localStorage.setItem(THEME_STORAGE_KEY, stored);
-        updateTheme(stored);
-        return;
-      }
-      const systemPrefersDark = window.matchMedia(
-        "(prefers-color-scheme: dark)"
-      ).matches;
-      updateTheme(systemPrefersDark ? DEFAULT_THEME : LIGHT_THEME);
-    } catch {
-      updateTheme(DEFAULT_THEME);
-    }
-  }, []);
+  // The new design is dark only.
+  useEffect(() => updateTheme(DEFAULT_THEME), []);
 
   const applied = useRef<ThemeId | undefined>(undefined);
 

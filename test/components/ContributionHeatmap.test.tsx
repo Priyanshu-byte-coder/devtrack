@@ -614,7 +614,7 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
 
     const defaultBtn = screen.getByRole("button", { name: "Default" });
     const colourBlindBtn = screen.getByRole("button", { name: "Colour-blind" });
-    const themeBtn = screen.getByRole("button", { name: "Theme" });
+    const themeBtn = screen.getByRole("button", { name: "Purple" });
 
     fireEvent.click(colourBlindBtn);
     expect(colourBlindBtn).toBeInTheDocument();

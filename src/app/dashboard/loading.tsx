@@ -1,5 +1,7 @@
-import PixelLoader from "@/components/buddy/PixelLoader";
+import { useTranslations } from "next-intl";
+import RunLoader from "@/components/run/RunLoader";
 
 export default function Loading() {
-  return <PixelLoader label="Loading your HQ" className="min-h-[60vh]" />;
+  const t = useTranslations("hq");
+  return <RunLoader label={t("loading")} />;
 }

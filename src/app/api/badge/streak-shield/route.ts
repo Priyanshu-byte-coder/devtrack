@@ -1,8 +1,8 @@
-import { fetchPublicContributionDays } from "@/lib/contribution-days";
+import { countPublicStreak } from "@/lib/public-streak";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import {
   lastSevenDays,
   renderStreakBadge,
@@ -14,8 +14,6 @@ import {
   setLastGoodBadge,
 } from "@/lib/gamification/badge-last-good";
 import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
-import { calculateStreakFromDates } from "@/lib/streak";
-import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { logError } from "@/lib/error-handler";
 import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
@@ -56,8 +54,8 @@ async function fetchGitHubWithToken(
 }
 
 /**
- * The member's streak as the profile and leaderboard count it: contribution
- * days (shared with fetchPublicStreak), their freezes and their timezone.
+ * The member's streak as their profile and the leaderboard count it (see
+ * lib/public-streak), and which of the last seven days were part of it.
  */
 async function fetchStreak(
   username: string
@@ -68,15 +66,10 @@ async function fetchStreak(
     .ilike("github_login", username)
     .single();
   if (error || !user) throw new Error("Badge user unavailable");
-  const { data: freezes, error: freezeError } = await supabaseAdmin
-    .from("streak_freezes")
-    .select("freeze_date")
-    .eq("user_id", user.id);
-  if (freezeError) throw new Error("Badge freezes unavailable");
-  const dates = await fetchPublicContributionDays(username);
-  const timeZone = resolveStreakTimeZone(user.timezone, null);
-  const freezeDates = new Set((freezes ?? []).map((row) => row.freeze_date));
-  const streak = calculateStreakFromDates(dates, freezeDates, timeZone);
+  const { streak, dates, freezes, timeZone } = await countPublicStreak(
+    username,
+    user
+  );
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -87,7 +80,7 @@ async function fetchStreak(
     ...streak,
     complete: dates.complete,
     lastWeek: lastSevenDays(today).map(
-      (day) => dates.has(day) || freezeDates.has(day)
+      (day) => dates.has(day) || freezes.has(day)
     ),
   };
 }
@@ -98,9 +91,10 @@ export async function GET(req: NextRequest) {
   const rateLimit = checkBadgeRateLimit(ip);
 
   if (!rateLimit.allowed) {
-    return new NextResponse("Rate limit exceeded", {
-      status: 429,
-      headers: {
+    // A 200, because GitHub's image proxy shows a broken icon for anything else.
+    return svgBadgeResponse(renderStreakBadge({ state: "rate-limited" }), req, {
+      cacheControl: "no-store",
+      extraHeaders: {
         "Retry-After": String(
           Math.max(rateLimit.reset - Math.floor(Date.now() / 1000), 1)
         ),

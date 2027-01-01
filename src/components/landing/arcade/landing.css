@@ -1,0 +1,986 @@
+/*
+ * The landing page (ArcadeLanding.tsx). Two layouts share the markup:
+ *
+ * - `html.stage-on`: the 3D stage is fixed behind the page. Sections are
+ *   taller than the screen and their copy stays pinned while it plays.
+ * - otherwise: a plain page of ordinary-height sections.
+ *
+ * "Narrow" is any window no wider than 6:5, the same line the stage draws:
+ * the object stands in the free space above, the copy sits at the bottom.
+ */
+.lp {
+  --pad: clamp(18px, 5vw, 84px);
+  font-size: 18px;
+  line-height: 1.55;
+
+  --dim: #b9bece;
+  --rule: #1a1d28;
+}
+
+html[data-theme="light"] .lp {
+  --dim: var(--muted-foreground);
+  --rule: #8fa6cd;
+  --bit-name: var(--accent);
+  /* Text stands on the sky, which is darker than paper. */
+  --muted-foreground: #2a3150;
+  --destructive: #8a0026;
+  --text-l: 0.38;
+}
+
+.lp-stage canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+.lp-stage canvas[data-ready] {
+  opacity: 1;
+}
+
+.lp-stage button {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 4;
+}
+
+html:not(.stage-on) .lp-stage {
+  display: none;
+}
+
+.lp-bubble {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 5;
+  max-width: 230px;
+  padding: 9px 15px 11px;
+  background: var(--foreground);
+  color: #0a0f22;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  clip-path: var(--step);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s steps(3);
+}
+
+html[data-theme="light"] :is(.lp-bubble, .lp .lp-faq details p) {
+  color: #f1f4ff;
+}
+
+.lp-bubble.is-on {
+  opacity: 1;
+}
+
+/* ── Sections ── */
+.lp > section {
+  position: relative;
+  z-index: 2;
+}
+
+/* Clicks fall through the empty parts to Bit. */
+html.stage-on .lp > section {
+  pointer-events: none;
+}
+
+html.stage-on .lp :is(a, button, input, details, form) {
+  pointer-events: auto;
+}
+
+.lp-pin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 72px var(--pad);
+}
+
+html.stage-on .lp-pin {
+  position: sticky;
+  top: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding-block: 104px;
+}
+
+.lp h1,
+.lp h2 {
+  font-family: var(--font-game);
+  font-size: clamp(60px, 7.6vw, 138px);
+  font-weight: 400;
+  line-height: 0.78;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.lp h1 {
+  font-size: clamp(64px, min(9vw, 14.8vh), 168px);
+}
+
+.lp h1 span {
+  display: block;
+  animation: lp-rise 0.7s steps(9) both;
+}
+
+@keyframes lp-rise {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(-10% -10% -10% 0);
+  }
+}
+
+.lp p {
+  max-width: 50ch;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.lp-copy {
+  width: min(600px, 47vw);
+}
+
+.lp-copy > * + * {
+  margin-top: 24px;
+}
+
+.lp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.lp-plain {
+  display: inline-block;
+  padding-block: 4px;
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: #5b6072;
+  text-underline-offset: 6px;
+}
+
+.lp-row .lp-plain {
+  padding: 10px 4px;
+}
+
+.lp-plain:hover {
+  text-decoration-color: var(--accent);
+}
+
+/* Big numbers with a small label under each. */
+.lp-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px clamp(20px, 3vw, 46px);
+}
+
+.lp-stats li {
+  color: var(--muted-foreground);
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.lp-stats b {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--foreground);
+  font: 400 clamp(48px, 5vw, 84px) / 0.8 var(--font-game);
+}
+
+.lp-xp b {
+  color: var(--success);
+}
+
+.lp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lp-chips a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 7px 13px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.lp-chips a:nth-child(6n + 2) {
+  --line: #ffbe2e;
+}
+
+.lp-chips a:nth-child(6n + 3) {
+  --line: #2fdc6c;
+}
+
+.lp-chips a:nth-child(6n + 4) {
+  --line: #b061ff;
+}
+
+.lp-chips a:nth-child(6n + 5) {
+  --line: #ff7a2b;
+}
+
+.lp-chips a:nth-child(6n + 6) {
+  --line: #ff4f6d;
+}
+
+/* ── Hero ── */
+html.stage-on .lp-hero {
+  height: 135vh;
+}
+
+.lp-hero .lp-copy {
+  width: min(760px, 53vw);
+}
+
+.lp-flat-bit {
+  position: absolute;
+  top: 50%;
+  right: 8vw;
+  width: 26vw;
+  height: auto;
+  translate: 0 -50%;
+}
+
+html:not(.stage-on) .lp-hero .lp-pin {
+  min-height: 100vh;
+  min-height: 100svh;
+  padding-top: 110px;
+}
+
+html.stage-on .lp-flat-bit {
+  display: none;
+}
+
+/* ── A year is 365 squares ── */
+html.stage-on .lp-graph {
+  height: 210vh;
+}
+
+html.stage-on .lp-graph .lp-pin {
+  justify-content: flex-end;
+}
+
+.lp-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 24px 3vw;
+  width: 100%;
+  padding-right: 270px;
+}
+
+.lp-split .lp-copy {
+  width: auto;
+}
+
+/* ── Tiers ── */
+html.stage-on .lp-tiers {
+  height: 330vh;
+}
+
+html.stage-on .lp-tiers .lp-pin {
+  justify-content: flex-start;
+  padding-top: 15vh;
+}
+
+.lp-tiers .lp-copy {
+  width: min(620px, 52vw);
+}
+
+.lp-mix {
+  display: flex;
+  gap: 4px;
+}
+
+.lp-mix li {
+  flex: 1 1 82px;
+  color: var(--foreground);
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.lp-mix li::before {
+  content: "";
+  display: block;
+  height: 16px;
+  margin-bottom: 8px;
+  background: var(--c);
+}
+
+.lp-mix b {
+  display: block;
+  color: var(--foreground);
+  font: 400 30px / 1 var(--font-game);
+}
+
+.lp-ladder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 40px;
+  margin-top: 40px;
+}
+
+.lp-ladder li {
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.lp-ladder b {
+  display: block;
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
+  font: 400 clamp(22px, 2.3vw, 34px) / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+/* Under the towers; the stage sets each label's `left`. */
+html.stage-on .lp-ladder {
+  position: absolute;
+  inset: auto 0 10px;
+  height: 52px;
+  margin: 0;
+}
+
+html.stage-on .lp-ladder li {
+  position: absolute;
+  bottom: 0;
+  text-align: center;
+  translate: -50% 0;
+}
+
+html.stage-on .lp-ladder li:not(.is-on) b {
+  color: var(--muted-foreground);
+}
+
+/* ── Duel ── */
+html.stage-on .lp-duel {
+  height: 210vh;
+}
+
+.lp-duel .lp-pin {
+  align-items: center;
+  text-align: center;
+}
+
+.lp-duel .lp-copy {
+  width: min(500px, 36vw);
+}
+
+.lp-duel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-duel caption {
+  padding-bottom: 6px;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+
+.lp-duel :is(td, th) {
+  padding: 5px 0;
+  border-bottom: 2px solid var(--rule);
+}
+
+.lp-duel th {
+  color: var(--muted-foreground);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.lp-duel td {
+  width: 24%;
+  color: var(--dim);
+  font: 400 27px / 1 var(--font-game);
+}
+
+.lp-duel td:first-child {
+  text-align: left;
+}
+
+.lp-duel td:last-child {
+  text-align: right;
+}
+
+.lp-duel td[data-win]:first-child {
+  color: #ff8a3d;
+}
+
+/* This dark, a full orange would turn red. */
+html[data-theme="light"] .lp-duel td[data-win]:first-child {
+  color: #7a2b00;
+}
+
+.lp-duel td[data-win]:last-child {
+  color: oklch(from #22d8ff min(l, var(--text-l)) c h);
+}
+
+.lp-versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.lp-versus .nd-field {
+  width: 100%;
+  height: 52px;
+}
+
+/* The players' colours: the V and the S. */
+.lp-versus .nd-field:first-child {
+  --line: #ff7a2b;
+}
+
+.lp-versus > :is(button, p) {
+  grid-column: 1 / -1;
+}
+
+.lp-versus > p {
+  max-width: none;
+}
+
+/* ── Leaderboard ── */
+html.stage-on .lp-board {
+  height: 200vh;
+}
+
+.lp-scores {
+  container-type: inline-size;
+  font: 400 clamp(32px, 3.2vw, 46px) / 1 var(--font-game);
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-scores__row {
+  display: grid;
+  grid-template-columns: 0.8em minmax(0, 1fr) auto 2.2em;
+  align-items: baseline;
+  gap: 0.35em;
+  padding: 4px 0 6px;
+}
+
+.lp-scores__row > :first-child {
+  color: var(--dim);
+}
+
+.lp-scores__row > :nth-child(2) {
+  /* A long name gets smaller letters before it's cut off. */
+  font-size: max(
+    0.6em,
+    min(1em, (100cqw - 4.2em - 72px) / var(--len, 1) / 0.44)
+  );
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-scores__row > :nth-child(3) {
+  font: 500 17px var(--font-body);
+}
+
+.lp-scores__row > :last-child {
+  text-align: right;
+}
+
+.lp-scores li:first-child .lp-scores__row > :not(:nth-child(3)) {
+  color: oklch(from #ffbe2e min(l, var(--text-l)) c h);
+}
+
+.lp-scores a:hover {
+  background: var(--control);
+}
+
+.lp-scores__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.lp .lp-scores__empty {
+  font: 400 clamp(32px, 3.2vw, 46px) / 1 var(--font-game);
+}
+
+/* ── Power-ups ── */
+html.stage-on .lp-features {
+  height: 520vh;
+}
+
+.lp-features h2 {
+  font-size: clamp(54px, min(6vw, 9vh), 104px);
+}
+
+.lp-features button {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  font: 400 clamp(30px, min(3.3vw, 5.1vh), 50px) / 1 var(--font-game);
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.lp-features li p {
+  padding-bottom: 10px;
+  color: var(--foreground);
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+/* The open one is lit up like the selected line of an arcade menu. */
+html.stage-on .lp-features button {
+  width: auto;
+  transition: transform 0.16s steps(4);
+}
+
+html.stage-on .lp-features .is-on button {
+  padding: 2px 16px 4px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  transform: translateX(8px);
+}
+
+html.stage-on .lp-features .is-on p {
+  padding: 8px 0 10px 24px;
+}
+
+/* Collapsed rather than removed: still read out, in place. */
+html.stage-on .lp-features li:not(.is-on) p {
+  height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+html.stage-on .lp-features li:not(.is-on) p a {
+  visibility: hidden;
+}
+
+/* ── Badges ── */
+html.stage-on .lp-flex,
+html.stage-on .lp-coop {
+  height: 190vh;
+}
+
+.lp-badges {
+  display: grid;
+  gap: 12px;
+}
+
+.lp-badges svg {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 64px;
+}
+
+/* ── Co-op ── */
+.lp-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 48px;
+}
+
+.lp-faces img {
+  clip-path: var(--step);
+}
+
+.lp-faces a {
+  display: block;
+}
+
+.lp-faces a:hover {
+  transform: translateY(-3px);
+}
+
+/* ── FAQ ── */
+html.stage-on .lp-faq .lp-pin {
+  position: relative;
+}
+
+.lp-faq summary {
+  position: relative;
+  width: fit-content;
+  padding: 3px 0 5px 1.1em;
+  font: 400 clamp(25px, 3.6vh, 38px) / 1 var(--font-game);
+  text-transform: uppercase;
+  list-style: none;
+  cursor: pointer;
+}
+
+.lp-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The arcade menu's pointer. */
+.lp-faq summary::before {
+  content: ">";
+  position: absolute;
+  left: 0.2em;
+  color: oklch(from var(--accent) min(l, var(--text-l)) c h);
+}
+
+.lp-faq summary:hover {
+  color: oklch(from var(--accent) min(l, var(--text-l)) c h);
+}
+
+.lp-faq details[open] summary {
+  padding-right: 14px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.lp-faq details[open] summary::before {
+  color: inherit;
+}
+
+/* Bit's answer, in a game's dialogue box. */
+.lp .lp-faq details p {
+  max-width: none;
+  margin: 10px 0 18px;
+  padding: 18px 22px 20px;
+  background: var(--foreground);
+  color: #0a0f22;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.45;
+  clip-path: var(--step);
+}
+
+.lp-faq details p::before {
+  content: "Bit";
+  display: block;
+  color: var(--bit-name, #0b7a3b);
+  font: 400 28px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+/* With room for it: one screen, the questions as a menu, and the open answer
+   in a box along the bottom with Bit standing next to it (see stage.ts). */
+@media (min-aspect-ratio: 6 / 5) and (min-height: 600px) {
+  html.stage-on .lp-faq {
+    height: 170vh;
+  }
+
+  html.stage-on .lp-faq .lp-pin {
+    position: sticky;
+    justify-content: flex-end;
+    padding-block: 84px 33vh;
+  }
+
+  html.stage-on .lp-faq .lp-copy {
+    width: 66vw;
+  }
+
+  html.stage-on .lp-faq h2 {
+    font-size: clamp(44px, 9vh, 104px);
+  }
+
+  html.stage-on .lp-faq .lp-copy > * + * {
+    margin-top: 2vh;
+  }
+
+  /* One answer is always up. */
+  html.stage-on .lp-faq details[open] summary {
+    pointer-events: none;
+  }
+
+  html.stage-on .lp-faq details p {
+    position: absolute;
+    right: 28vh;
+    bottom: 9.5vh;
+    left: var(--pad);
+    min-height: 21vh;
+    margin: 0;
+    padding: 2.4vh 32px;
+    font-size: clamp(17px, 2.4vh, 22px);
+    animation: lp-say 0.3s steps(6);
+  }
+
+  html.stage-on .lp-faq .lp-chips {
+    position: absolute;
+    bottom: 1.8vh;
+    left: var(--pad);
+  }
+}
+
+@keyframes lp-say {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* ── Continue? ── */
+html.stage-on .lp-continue {
+  height: 170vh;
+}
+
+.lp-continue h2 {
+  font-size: clamp(72px, 9.6vw, 176px);
+}
+
+.lp-continue .lp-copy {
+  width: min(620px, 52vw);
+}
+
+/* ── Narrow ── */
+@media (min-aspect-ratio: 6 / 5) {
+  /* The copy ends above the tape that crosses the lower third. */
+  html.stage-on .lp-hero .lp-pin {
+    padding-block: 88px 32vh;
+  }
+
+  html.stage-on .lp-hero h1 {
+    font-size: clamp(56px, min(7.6vw, 12.4vh), 138px);
+  }
+
+  html.stage-on .lp-hero .lp-copy > * + * {
+    margin-top: 2.6vh;
+  }
+}
+
+@media (max-aspect-ratio: 6 / 5) {
+  .lp .lp-copy {
+    width: 100%;
+    max-width: 640px;
+  }
+
+  .lp .lp-board .lp-copy {
+    max-width: 720px;
+  }
+
+  .lp .lp-copy > * + * {
+    margin-top: 16px;
+  }
+
+  .lp h1 {
+    font-size: clamp(58px, min(12.5vw, 10.5vh), 118px);
+  }
+
+  .lp h2 {
+    font-size: clamp(50px, min(10vw, 8.4vh), 92px);
+  }
+
+  .lp .lp-features h2 {
+    font-size: clamp(42px, 6vh, 70px);
+  }
+
+  .lp-features button {
+    font-size: clamp(25px, 3.6vh, 38px);
+  }
+
+  /* Two columns, with the open description on its own line underneath. */
+  html.stage-on .lp-features ul {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+    padding-bottom: 104px;
+  }
+
+  html.stage-on .lp-features .is-on button {
+    padding-inline: 8px;
+    transform: translateX(-8px);
+  }
+
+  html.stage-on .lp-features .is-on p {
+    position: absolute;
+    inset: auto 0 0;
+    height: 92px;
+    padding: 0;
+  }
+
+  .lp-split {
+    grid-template-columns: 1fr;
+    padding-right: 0;
+  }
+
+  .lp-scores {
+    font-size: clamp(27px, 3.6vh, 38px);
+  }
+
+  .lp-duel :is(td, th) {
+    padding: 2px 0;
+  }
+
+  .lp-duel th {
+    font-size: 15px;
+  }
+
+  .lp-duel td {
+    font-size: 22px;
+  }
+
+  .lp-badges svg {
+    height: 50px;
+  }
+
+  .lp-flat-bit {
+    position: static;
+    order: -1;
+    width: 34vw;
+    margin: 0 0 24px auto;
+    translate: none;
+  }
+
+  /* Bit keeps the bottom right corner, so most copy stops above him. */
+  html.stage-on .lp-pin {
+    justify-content: flex-end;
+    padding-block: 0 max(122px, 20vh);
+  }
+
+  html.stage-on .lp-hero .lp-pin {
+    padding-bottom: 40px;
+  }
+
+  html.stage-on .lp-continue .lp-pin {
+    padding-bottom: 90px;
+  }
+
+  html.stage-on .lp-tiers .lp-pin {
+    padding-top: 100px;
+  }
+
+  html.stage-on .lp-faq .lp-pin {
+    padding-top: 52vh;
+    padding-bottom: 130px;
+  }
+
+  html.stage-on .lp-graph .lp-pin {
+    padding-bottom: max(150px, 21vh);
+  }
+}
+
+/* Short laptops: a shorter duel, so the form stays above the track. */
+@media (min-aspect-ratio: 6 / 5) and (max-height: 760px) {
+  .lp-duel tr:nth-child(n + 6),
+  .lp-duel caption {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .lp {
+    font-size: 16px;
+  }
+
+  .lp-hero .lp-row {
+    gap: 4px 14px;
+  }
+
+  .lp .lp-stats {
+    gap: 14px 24px;
+  }
+
+  .lp .lp-stats li {
+    font-size: 15px;
+  }
+
+  .lp .lp-stats b {
+    margin-bottom: 4px;
+    font-size: 46px;
+  }
+
+  .lp-badges svg {
+    height: 42px;
+  }
+
+  .lp-ladder b {
+    font-size: 22px;
+  }
+
+  /* Six names don't fit in one row at a readable size: every other one is
+     a row up. */
+  html.stage-on .lp-ladder li:nth-child(odd) {
+    bottom: 46px;
+  }
+
+  /* These stand on their towers. */
+  html[data-theme="light"].stage-on .lp-ladder li:nth-child(odd),
+  html[data-theme="light"].stage-on .lp-ladder li:nth-child(odd) b {
+    color: var(--foreground);
+  }
+
+  .lp-chips a {
+    padding: 5px 10px;
+  }
+
+  .lp-bubble {
+    max-width: 200px;
+  }
+
+  .lp-mix li {
+    font-size: 15px;
+  }
+
+  .lp-faq summary {
+    padding-block: 9px 10px;
+  }
+
+  .lp-coop .lp-row {
+    gap: 8px;
+  }
+
+  .lp-coop .nd-btn {
+    min-height: 46px;
+    padding: 2px 9px 4px;
+    font-size: 21px;
+  }
+
+  .lp-faces li:nth-child(n + 7) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp h1 span,
+  html.stage-on .lp-faq details p {
+    animation: none;
+  }
+}
+
+/* Short phones: less copy, so the object above it keeps its room. */
+@media (max-aspect-ratio: 6 / 5) and (max-height: 740px) {
+  html.stage-on .lp-pin {
+    padding-bottom: 122px;
+  }
+
+  .lp .lp-copy > * + * {
+    margin-top: 12px;
+  }
+
+  .lp h2 {
+    font-size: 46px;
+  }
+
+  .lp .lp-features h2 {
+    font-size: 38px;
+  }
+
+  .lp-duel tr:nth-child(n + 5),
+  .lp-duel caption,
+  .lp-faces,
+  .lp-chips a:nth-child(n + 4) {
+    display: none;
+  }
+
+  .lp-faq .lp-chips a {
+    display: block;
+  }
+
+  .lp-scores__row {
+    padding: 2px 0;
+  }
+}

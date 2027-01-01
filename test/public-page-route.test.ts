@@ -7,6 +7,7 @@ import {
   invalidatePublicProfile,
   publicProfileTag,
 } from "@/lib/public-profile-tags";
+import { isInternalRender } from "@/lib/public-page-render-auth";
 
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 
@@ -92,6 +93,8 @@ describe("public page cache route", () => {
     expect(url.searchParams.get("tab")).toBe("x");
     expect(url.searchParams.get("_pub")).toBe("1");
     expect(new Headers(init?.headers).has("cookie")).toBe(false);
+    // What lets the proxy trust the marker.
+    expect(isInternalRender(new Headers(init?.headers))).toBe(true);
 
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("<html>profile</html>");
@@ -207,6 +210,25 @@ describe("public page cache route", () => {
     const res = await call("/u/octocat");
     expect(res.status).toBe(500);
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("never caches a page whose content failed after the 200 was sent", async () => {
+    for (const digest of ["1700905415", "3617480780@E394"]) {
+      vi.mocked(fetch).mockResolvedValue(
+        new Response(`<html><template data-dgst="${digest}"></template></html>`)
+      );
+      const res = await call("/u/octocat");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("netlify-cdn-cache-control")).toBe("no-store");
+    }
+    // Not an error: a part that only renders in the browser.
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(
+        '<html><template data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"></template></html>'
+      )
+    );
+    const fine = await call("/u/octocat");
+    expect(fine.headers.get("cache-control")).toContain("s-maxage");
   });
 
   it("answers 502 when the render drops the connection mid-body", async () => {
