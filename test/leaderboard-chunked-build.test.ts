@@ -32,7 +32,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/github-request", () => ({ githubRequest: mocks.githubRequest }));
-vi.mock("@/lib/crypto", () => ({ decryptToken: vi.fn(() => null) }));
+vi.mock("@/lib/crypto", () => ({
+  decryptToken: vi.fn(() => null),
+  safeCompare: (a: string, b: string) => a === b,
+}));
 vi.mock("next/cache", () => ({
   unstable_cache: (fn: unknown) => fn,
   revalidateTag: vi.fn(),
@@ -125,6 +128,7 @@ function contributionsFor(login: string) {
       : [];
   return {
     user: {
+      readme3: { commitContributionsByRepository: readme },
       year: {
         contributionYears: [2025, 2026],
         contributionCalendar: {
@@ -137,7 +141,6 @@ function contributionsFor(login: string) {
             },
           ],
         },
-        commitContributionsByRepository: readme,
       },
       period: {
         totalCommitContributions: (k * 37) % 101,

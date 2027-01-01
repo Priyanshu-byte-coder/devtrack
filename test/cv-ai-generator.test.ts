@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { classifyContributions } from "@/lib/cv/cv-classifier";
+import {
+  analyzeRepository,
+  classifyContributions,
+} from "@/lib/cv/cv-classifier";
 import {
   cvBulletPointPrompt,
   cvProjectDescriptionPrompt,
@@ -544,6 +547,43 @@ describe("generateResumeContent", () => {
     );
   });
 
+  it.each([
+    { counts: [0, 1, 0], average: 0, expected: "Merged 1 pull request." },
+    {
+      counts: [2, 0, 1],
+      average: 42,
+      expected:
+        "Merged 3 pull requests with an average size of 42 changed lines.",
+    },
+  ])(
+    "keeps commit-only repositories out of the merged PR claim for $counts",
+    async ({ counts, average, expected }) => {
+      const result = await generateResumeContent(
+        {
+          ...classification,
+          repositoryAnalyses: counts.map((prsMerged, i) => ({
+            ...classification.repositoryAnalyses[0],
+            name: `repo-${i}`,
+            prsMerged,
+          })),
+          contributionScores: {
+            ...classification.contributionScores,
+            totalReposContributed: counts.length,
+            totalPRsMerged: counts.reduce((sum, n) => sum + n, 0),
+            avgPRSize: average,
+          },
+        },
+        role,
+        undefined,
+        { useAi: false }
+      );
+
+      expect(result.bulletPoints.map((bullet) => bullet.text)).toContain(
+        expected
+      );
+    }
+  );
+
   it("gives only partial line totals as a minimum in the fallback", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("GROQ_API_KEY", "");
@@ -944,6 +984,22 @@ function projectEvidence(prompt: string): string[] {
 describe("CV repository evidence selection", () => {
   beforeEach(() => {
     mocks.groqChatCompletion.mockImplementation(async () => modelReply(""));
+  });
+
+  it.each([
+    ["Jupyter Data Scientist", "Jupyter Notebook"],
+    ["Docker Platform Engineer", "Dockerfile"],
+  ])("keeps %s evidence inside both prompt limits", (title, language) => {
+    const profile = makeClassification();
+    profile.repositoryAnalyses.push(
+      analyzeRepository(makeRepository("match", [language], [], "Example"))
+    );
+
+    const bullets = cvBulletPointPrompt(profile, title);
+    const projects = cvProjectDescriptionPrompt(profile, title);
+    expect(bulletEvidence(bullets)[0]).toBe("match");
+    expect(projectEvidence(projects)[0]).toBe("match");
+    expect(bullets).toContain(`LANGUAGES: ${language}\n`);
   });
 
   it("places the Kubernetes operator first in the custom-role experience-bullet prompt", () => {

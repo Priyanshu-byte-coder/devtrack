@@ -145,6 +145,11 @@ export interface Trend {
    * activity" rather than showing `percentage` (which is 0 in this case).
    */
   fromZero?: boolean;
+  /**
+   * True when the window holds no commits at all. There is no trend to show
+   * yet, so the widget leaves the line out instead of claiming a 0% rise.
+   */
+  noData?: boolean;
 }
 
 export function computeTrends(
@@ -153,7 +158,6 @@ export function computeTrends(
   timeZone: string = "UTC"
 ): Trend {
   const commits = metrics.commits;
-  if (commits.length === 0) return { direction: "up", percentage: 0 };
 
   // Compare two 45-day periods ending on the user's local date. The source can
   // also include the date 90 days ago, which falls outside both periods.
@@ -168,6 +172,10 @@ export function computeTrends(
     .filter((d) => d.date > split && d.date <= today)
     .reduce((s, d) => s + d.count, 0);
 
+  // Nothing to compare: no commits at all, or none in either period.
+  if (firstHalf === 0 && secondHalf === 0) {
+    return { direction: "up", percentage: 0, noData: true };
+  }
   if (firstHalf === 0 && secondHalf > 0) {
     return { direction: "up", percentage: 0, fromZero: true };
   }

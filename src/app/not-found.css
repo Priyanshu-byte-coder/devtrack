@@ -1,0 +1,3 @@
+.run-copy > [role="search"] {
+  width: min(100%, 500px);
+}

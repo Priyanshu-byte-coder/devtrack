@@ -1,107 +1,164 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DevTrack Offline</title>
-
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      min-height: 100dvh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: system-ui, sans-serif;
-      background: #0f172a;
-      color: white;
-      text-align: center;
-      padding: 24px;
-    }
-
-    .card {
-      max-width: 420px;
-      padding: 32px;
-      border-radius: 24px;
-      background: #111827;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
-    }
-
-    h1 {
-      margin-bottom: 12px;
-      font-size: 28px;
-    }
-
-    p {
-      color: #cbd5e1;
-      line-height: 1.6;
-    }
-
-    button {
-      margin-top: 20px;
-      padding: 10px 18px;
-      border: none;
-      border-radius: 999px;
-      background: white;
-      color: #0f172a;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    button:focus-visible {
-      outline: 3px solid #38bdf8;
-      outline-offset: 4px;
-    }
-
-    .status {
-      margin-top: 14px;
-      font-size: 14px;
-      color: #94a3b8;
-      min-height: 20px;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      * {
-        scroll-behavior: auto;
-        transition: none !important;
-        animation: none !important;
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#020204" />
+    <title>DevTrack Offline</title>
+    <!--
+      Shown by the service worker for any page that can't be reached. It may
+      only use files the worker precaches: this one, the game and the font.
+    -->
+    <script>
+      // The same choice as on the rest of the site (src/app/layout.tsx).
+      try {
+        if (
+          /^(light|daylight|modern-light-blue)$/.test(
+            localStorage.getItem("theme")
+          )
+        ) {
+          document.documentElement.dataset.theme = "light";
+          document.querySelector('meta[name="theme-color"]').content =
+            "#eaf4ff";
+        }
+      } catch {
+        // Storage blocked: night.
       }
-    }
-  </style>
-</head>
-<body>
-  <main class="card">
-    <h1>You are offline</h1>
-    <p>
-      DevTrack is installed, but this page needs internet.
-      Please reconnect and try again.
-    </p>
-
-    <button id="retryBtn" type="button">
-      Retry
-    </button>
-
-    <div id="statusMessage" class="status" aria-live="polite"></div>
-  </main>
-
-  <script>
-    const retryBtn = document.getElementById("retryBtn");
-    const statusMessage = document.getElementById("statusMessage");
-
-    retryBtn.addEventListener("click", () => {
-      if (navigator.onLine) {
-        window.location.reload();
-      } else {
-        statusMessage.textContent =
-          "Still offline. Please check your internet connection.";
+    </script>
+    <style>
+      @font-face {
+        font-family: "Jersey 10";
+        src: url("/fonts/jersey-10.woff2") format("woff2");
       }
-    });
 
-    window.addEventListener("online", () => {
-      statusMessage.textContent = "Connection restored. Reloading...";
-      window.location.reload();
-    });
-  </script>
-</body>
+      body {
+        margin: 0;
+        background: #020204;
+        color: #f1f4ff;
+        font:
+          500 17px / 1.4 system-ui,
+          sans-serif;
+      }
+
+      html[data-theme="light"] body {
+        background: #eaf4ff;
+        color: #0a0f22;
+      }
+
+      bit-run {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 30px;
+        box-sizing: border-box;
+        min-height: 100vh;
+        min-height: 100dvh;
+        padding: 24px 18px;
+        text-align: center;
+        touch-action: manipulation;
+      }
+
+      h1 {
+        margin: 0 0 22px;
+        font:
+          400 clamp(52px, 7vw, 96px) / 0.8 "Jersey 10",
+          system-ui,
+          sans-serif;
+        text-transform: uppercase;
+      }
+
+      .row {
+        display: grid;
+        justify-items: center;
+        gap: 18px;
+      }
+
+      p {
+        margin: 0;
+      }
+
+      #retry {
+        min-height: 54px;
+        padding: 4px 26px 6px;
+        border: 0;
+        background: #2fdc6c;
+        color: #021207;
+        font:
+          400 29px / 1 "Jersey 10",
+          system-ui,
+          sans-serif;
+        text-transform: uppercase;
+        cursor: pointer;
+        pointer-events: auto;
+        clip-path: polygon(
+          0 6px,
+          6px 6px,
+          6px 0,
+          calc(100% - 6px) 0,
+          calc(100% - 6px) 6px,
+          100% 6px,
+          100% calc(100% - 6px),
+          calc(100% - 6px) calc(100% - 6px),
+          calc(100% - 6px) 100%,
+          6px 100%,
+          6px calc(100% - 6px),
+          0 calc(100% - 6px)
+        );
+      }
+
+      #retry:hover {
+        background: #8df7b0;
+      }
+
+      #retry:focus-visible {
+        outline: 0;
+        background: #22d8ff;
+      }
+
+      html[data-theme="light"] #retry:focus-visible {
+        background: #0a5fd6;
+        color: #fff;
+      }
+    </style>
+    <script async src="/bit-run.js"></script>
+  </head>
+  <body>
+    <main>
+      <bit-run>
+        <div>
+          <h1>You're offline</h1>
+          <div class="row">
+            <button id="retry" type="button">Retry</button>
+            <p id="status" role="status">Tap or press space to jump</p>
+          </div>
+        </div>
+      </bit-run>
+    </main>
+
+    <script>
+      const status = document.getElementById("status");
+      // The game stands still for people who asked for less motion.
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+        status.textContent = "";
+
+      document.getElementById("retry").addEventListener("click", () => {
+        if (navigator.onLine) location.reload();
+        else status.textContent = "Still no connection.";
+      });
+      addEventListener("online", () => location.reload());
+
+      // The browser only notices its own network coming back, not a router
+      // or a site that was down. robots.txt is never served from the cache.
+      if (location.pathname !== "/offline.html")
+        setInterval(async () => {
+          try {
+            if ((await fetch("/robots.txt", { cache: "no-store" })).ok)
+              location.reload();
+          } catch {
+            // Still offline.
+          }
+        }, 10000);
+    </script>
+  </body>
 </html>

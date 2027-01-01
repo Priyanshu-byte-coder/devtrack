@@ -498,6 +498,49 @@ describe("WeeklySummaryCard", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("asks to sign in again when the session has expired", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) =>
+      input.toString().includes("/api/ai/weekly-summary")
+        ? reply(401, { error: "Unauthorized" })
+        : reply(200, mockSummaryData)
+    );
+    renderWithIntl(<WeeklySummaryCard />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: en.activity.weeklySummary.generateAria,
+      })
+    );
+
+    expect(
+      await screen.findByText("You're signed out. Sign in and try again.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Unauthorized")).not.toBeInTheDocument();
+  });
+
+  it("does not show the API's English error in another language", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) =>
+      input.toString().includes("/api/ai/weekly-summary")
+        ? reply(500, { error: "Internal server error" })
+        : reply(200, mockSummaryData)
+    );
+
+    render(
+      <NextIntlClientProvider locale="es" messages={es}>
+        <WeeklySummaryCard />
+      </NextIntlClientProvider>
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: es.activity.weeklySummary.generateAria,
+      })
+    );
+
+    expect(
+      await screen.findByText(es.activity.weeklySummary.generateFailed)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Internal server error")).not.toBeInTheDocument();
+  });
+
   it("copies AI summary to clipboard when copy button is clicked", async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, {
@@ -636,7 +679,8 @@ describe("WeeklySummaryCard", () => {
     expect(await screen.findByText("Commits")).toBeInTheDocument();
   });
 
-  it("handles token_expired error by presenting reconnect action", async () => {
+  it("reconnects an expired GitHub token and returns to the open page", async () => {
+    window.history.replaceState(null, "", "/dashboard/activity?range=30");
     fetchMock.mockReturnValue(reply(200, { error: "token_expired" }));
 
     renderWithIntl(<WeeklySummaryCard />);
@@ -657,9 +701,10 @@ describe("WeeklySummaryCard", () => {
     });
     await waitFor(() => {
       expect(signIn).toHaveBeenCalledWith("github", {
-        callbackUrl: "/dashboard",
+        callbackUrl: "/dashboard/activity?range=30",
       });
     });
+    window.history.replaceState(null, "", "/");
   });
 
   it("does not show a previous account's AI summary after switching accounts", async () => {

@@ -9,7 +9,7 @@ import {
   getClientIp,
 } from "@/lib/rate-limit";
 import type { ScorePreview } from "@/lib/score-preview";
-import { VARY_ON_QUERY } from "@/lib/cdn-vary";
+import { varyOnQuery } from "@/lib/cdn-vary";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,10 @@ const limiter = createMemoryFixedWindowRateLimiter({ windowMs: 60_000 });
 const LIMIT_PER_MINUTE = 12;
 
 /**
- * The landing page's "score attack": where any GitHub user would land,
- * without signing up. Same data and privacy rules as compare duels.
+ * The landing page's "score attack": any GitHub user's tier, level and stats,
+ * without signing up. Same data and privacy rules as compare duels. Members
+ * get their board rank; for everyone else the rank is null, because seeing it
+ * is what signing up unlocks.
  */
 export async function GET(req: NextRequest) {
   const login = normalizeGitHubUsername(
@@ -70,7 +72,7 @@ export async function GET(req: NextRequest) {
       headers: {
         "Cache-Control":
           "public, max-age=300, s-maxage=1800, stale-while-revalidate=86400",
-        ...VARY_ON_QUERY,
+        ...varyOnQuery("user"),
       },
     });
   } catch (error) {

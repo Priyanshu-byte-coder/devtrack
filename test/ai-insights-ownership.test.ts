@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   metrics: vi.fn(),
 }));
 
+// The AI routes record usage through Sentry. Loading the real SDK is slow enough
+// to time out the first test that imports one on a busy machine.
+vi.mock("@sentry/nextjs", () => ({ logger: { info: vi.fn() } }));
 vi.mock("@/lib/server-session", () => ({
   getServerSession: mocks.getServerSession,
 }));

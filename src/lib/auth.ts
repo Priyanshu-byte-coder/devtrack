@@ -195,16 +195,23 @@ export const authOptions: NextAuthOptions = {
                   tokenError.code
                 );
             }
+            const achievements = {
+              userId: user.id,
+              githubId: String(p.id),
+              githubLogin: p.login,
+              token: account.access_token,
+              force: true,
+            };
+            const syncAchievements = () =>
+              syncGitHubAchievementsForUser(achievements).catch((error) =>
+                console.error("[auth] GitHub achievements sync failed:", error)
+              );
             try {
-              await syncGitHubAchievementsForUser({
-                userId: user.id,
-                githubId: String(p.id),
-                githubLogin: p.login,
-                token: account.access_token,
-                force: true,
-              });
-            } catch (error) {
-              console.error("[auth] GitHub achievements sync failed:", error);
+              // After the response: nobody should wait on it to get in.
+              after(syncAchievements);
+            } catch {
+              // Outside a request scope there is no "after".
+              await syncAchievements();
             }
           }
         } catch (error) {

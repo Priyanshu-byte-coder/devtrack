@@ -32,6 +32,7 @@ function makeRequest(
 
 describe("daily focus input validation", () => {
   beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-07-17T12:00:00Z"));
     vi.clearAllMocks();
     mocks.getServerSession.mockResolvedValue({
       githubId: "gh-123",

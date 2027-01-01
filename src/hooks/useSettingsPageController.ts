@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useLocale, useTranslations } from "next-intl";
 import { type AppLocale } from "@/i18n/config";
 import { getStatusMessage } from "@/components/settings/statusMessages";
+import { serverMessage } from "@/i18n/server-message";
 import type { LinkedAccount, UserSettings } from "@/components/settings/types";
 
 interface AccountsResponse {
@@ -22,8 +23,10 @@ interface AccountsResponse {
  */
 export function useSettingsPageController() {
   const t = useTranslations("settings");
-  const common = useTranslations("common");
+  const hq = useTranslations("hq.settings");
   const activeLocale = useLocale() as AppLocale;
+  const apiError = (message: unknown, fallback: string) =>
+    serverMessage(activeLocale, message, fallback);
   const { data: session, status } = useSession();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -37,7 +40,9 @@ export function useSettingsPageController() {
   const [webhookSaving, setWebhookSaving] = useState(false);
   const { copy: copyText, isCopied } = useCopyToClipboard();
   const [removeError, setRemoveError] = useState<string | null>(null);
-  const [accountsError, setAccountsError] = useState<string | null>(null);
+  const [accountsError, setAccountsError] = useState<
+    "link.rate_limited" | "accounts.loadFailed" | null
+  >(null);
   const [removingAccountId, setRemovingAccountId] = useState<string | null>(
     null
   );
@@ -235,7 +240,7 @@ export function useSettingsPageController() {
         router.refresh();
       } else {
         const err = await res.json();
-        toast.error(err.error || t("languageSaveFailed"));
+        toast.error(apiError(err.error, t("languageSaveFailed")));
       }
     } catch {
       toast.error(t("languageSaveFailed"));
@@ -280,14 +285,14 @@ export function useSettingsPageController() {
       if (res.ok) {
         setOrgsConfig(newConfig);
         toast.success(
-          `Organization ${orgLogin} sync ${enabled ? "enabled" : "disabled"}.`
+          hq(enabled ? "orgs.enabled" : "orgs.disabled", { org: orgLogin })
         );
       } else {
-        toast.error("Failed to update organization sync settings.");
+        toast.error(hq("orgs.updateFailed"));
       }
     } catch (err) {
       console.error(err);
-      toast.error("Error updating organization settings.");
+      toast.error(hq("orgs.updateFailed"));
     } finally {
       orgSaveInFlight.current = false;
       setSavingOrgs(false);
@@ -323,13 +328,13 @@ export function useSettingsPageController() {
       if (res.ok) {
         const updated = await res.json();
         setSettings(updated);
-        toast.success("Spotlight repositories updated successfully!");
+        toast.success(hq("spotlight.updated"));
       } else {
-        toast.error("Failed to update spotlight repositories.");
+        toast.error(hq("spotlight.updateFailed"));
       }
     } catch (err) {
       console.error(err);
-      toast.error("Error updating spotlight repositories.");
+      toast.error(hq("spotlight.updateFailed"));
     } finally {
       setSaving(false);
     }
@@ -340,7 +345,7 @@ export function useSettingsPageController() {
     const currentPins = settings.pinned_repos || [];
     if (currentPins.includes(repoName)) return;
     if (currentPins.length >= 3) {
-      toast.error("Maximum 3 pinned repositories allowed!");
+      toast.error(hq("spotlight.max"));
       return;
     }
 
@@ -379,16 +384,12 @@ export function useSettingsPageController() {
       try {
         const res = await fetch("/api/user/github-accounts");
         if (res.status === 403) {
-          setAccountsError(
-            "GitHub API rate limit reached. Please try again in a few minutes."
-          );
+          setAccountsError("link.rate_limited");
           setLinkedAccounts([]);
           return;
         }
         if (!res.ok) {
-          setAccountsError(
-            "Failed to load linked accounts. Please refresh the page."
-          );
+          setAccountsError("accounts.loadFailed");
           setLinkedAccounts([]);
           return;
         }
@@ -397,9 +398,7 @@ export function useSettingsPageController() {
         setLinkedAccounts(data.accounts ?? []);
       } catch (error) {
         console.error("Failed to load linked accounts:", error);
-        setAccountsError(
-          "Failed to load linked accounts. Please refresh the page."
-        );
+        setAccountsError("accounts.loadFailed");
         setLinkedAccounts([]);
       } finally {
         setAccountsLoading(false);
@@ -425,11 +424,11 @@ export function useSettingsPageController() {
         setSettings(updated);
       } else {
         console.error("Failed to update settings");
-        toast.error("Failed to update public profile setting");
+        toast.error(hq("toasts.publicFailed"));
       }
     } catch (error) {
       console.error("Error updating settings:", error);
-      toast.error("Failed to update public profile setting");
+      toast.error(hq("toasts.publicFailed"));
     } finally {
       setSaving(false);
     }
@@ -454,7 +453,7 @@ export function useSettingsPageController() {
       }
     } catch (error) {
       console.error("Error updating leaderboard setting:", error);
-      toast.error("Failed to update leaderboard setting");
+      toast.error(hq("toasts.leaderboardFailed"));
     } finally {
       setSaving(false);
     }
@@ -507,12 +506,12 @@ export function useSettingsPageController() {
           updated.public_widgets ?? ["streak", "contributions", "opensource"]
         );
         setIsDirty(false);
-        toast.success("Widget visibility saved!");
+        toast.success(hq("toasts.widgetsSaved"));
       } else {
-        toast.error("Failed to save widget settings.");
+        toast.error(hq("toasts.widgetsFailed"));
       }
     } catch {
-      toast.error("Failed to save widget settings.");
+      toast.error(hq("toasts.widgetsFailed"));
     } finally {
       setSavingWidgets(false);
     }
@@ -534,14 +533,14 @@ export function useSettingsPageController() {
         setSettings(updated);
         setBioDraft(updated.bio ?? "");
         setIsDirty(false);
-        toast.success("Bio saved successfully!");
+        toast.success(hq("toasts.bioSaved"));
       } else {
         const errorData = await res.json();
-        toast.error(errorData.error || "Failed to update bio");
+        toast.error(apiError(errorData.error, hq("toasts.bioFailed")));
       }
     } catch (error) {
       console.error("Error updating bio:", error);
-      toast.error("Failed to update bio");
+      toast.error(hq("toasts.bioFailed"));
     } finally {
       setSavingBio(false);
     }
@@ -565,17 +564,15 @@ export function useSettingsPageController() {
         setSettings(updated);
         setIsDirty(false);
         toast.success(
-          discordWebhook === ""
-            ? "Discord Webhook removed"
-            : "Discord settings saved successfully!"
+          discordWebhook === "" ? hq("discord.removed") : hq("discord.saved")
         );
       } else {
         const errorData = await res.json();
-        toast.error(errorData.error || "Failed to update Discord settings");
+        toast.error(apiError(errorData.error, hq("discord.saveFailed")));
       }
     } catch (error) {
       console.error("Error updating Discord settings:", error);
-      toast.error("Failed to update Discord settings");
+      toast.error(hq("discord.saveFailed"));
     } finally {
       setSavingDiscord(false);
     }
@@ -583,7 +580,7 @@ export function useSettingsPageController() {
 
   const handleTestDiscord = async () => {
     if (!discordWebhook) {
-      toast.error("Please enter a Webhook URL first");
+      toast.error(hq("discord.needUrl"));
       return;
     }
     setTestingDiscord(true);
@@ -594,14 +591,14 @@ export function useSettingsPageController() {
         body: JSON.stringify({ webhookUrl: discordWebhook }),
       });
       if (res.ok) {
-        toast.success("Test notification sent! Check your Discord server.");
+        toast.success(hq("discord.testSent"));
       } else {
         const errorData = await res.json();
-        toast.error(errorData.error || "Failed to send test notification");
+        toast.error(apiError(errorData.error, hq("discord.testFailed")));
       }
     } catch (error) {
       console.error("Error sending test notification:", error);
-      toast.error("Failed to send test notification");
+      toast.error(hq("discord.testFailed"));
     } finally {
       setTestingDiscord(false);
     }
@@ -609,7 +606,6 @@ export function useSettingsPageController() {
 
   const handleMuteDiscord = async () => {
     if (!settings) return;
-    const dayLabel = muteDuration === 1 ? "day" : "days";
     const mutedUntil = new Date();
     mutedUntil.setDate(mutedUntil.getDate() + muteDuration);
     setSavingDiscord(true);
@@ -624,16 +620,14 @@ export function useSettingsPageController() {
         setSettings(updated);
         setDiscordMutedUntil(updated.discord_muted_until);
         setIsDirty(false);
-        toast.success(
-          "Discord notifications muted for " + muteDuration + " " + dayLabel
-        );
+        toast.success(hq("discord.muted", { count: muteDuration }));
       } else {
         const err = await res.json();
-        toast.error(err.error || "Failed to mute notifications");
+        toast.error(apiError(err.error, hq("discord.muteFailed")));
       }
     } catch (_err) {
       console.error("mute error", _err);
-      toast.error("Failed to mute notifications");
+      toast.error(hq("discord.muteFailed"));
     } finally {
       setSavingDiscord(false);
     }
@@ -650,16 +644,16 @@ export function useSettingsPageController() {
       });
       const updated = await res.json();
       if (!res.ok) {
-        toast.error(updated.error || "Failed to unmute notifications");
+        toast.error(apiError(updated.error, hq("discord.unmuteFailed")));
         return;
       }
       setSettings(updated);
       setDiscordMutedUntil(null);
       setIsDirty(false);
-      toast.success("Discord notifications unmuted");
+      toast.success(hq("discord.unmuted"));
     } catch (_err) {
       console.error("unmute error", _err);
-      toast.error("Failed to unmute notifications");
+      toast.error(hq("discord.unmuteFailed"));
     } finally {
       setSavingDiscord(false);
     }
@@ -669,9 +663,9 @@ export function useSettingsPageController() {
     if (!profileUrl) return;
 
     if (await copyText(profileUrl)) {
-      toast.success("Link copied successfully!");
+      toast.success(hq("toasts.linkCopied"));
     } else {
-      toast.error("Failed to copy profile URL");
+      toast.error(hq("toasts.linkCopyFailed"));
     }
   };
 
@@ -686,7 +680,7 @@ export function useSettingsPageController() {
 
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
-        setRemoveError(data.error ?? "Failed to remove account");
+        setRemoveError(apiError(data.error, hq("accounts.removeFailed")));
         return;
       }
 
@@ -695,8 +689,8 @@ export function useSettingsPageController() {
       );
     } catch (error) {
       console.error("Failed to remove account:", error);
-      setRemoveError("Failed to remove account");
-      toast.error("Failed to remove account");
+      setRemoveError(hq("accounts.removeFailed"));
+      toast.error(hq("accounts.removeFailed"));
     } finally {
       setRemovingAccountId(null);
     }
@@ -711,7 +705,7 @@ export function useSettingsPageController() {
     setLoading,
     setSettingsLoadAttempt,
     statusMessage,
-    accountsError,
+    accountsError: accountsError && hq(accountsError),
     accountsLoading,
     bioDraft,
     copyShareLink,
