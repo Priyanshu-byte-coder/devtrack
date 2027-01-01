@@ -2,43 +2,21 @@ import { describe, expect, it } from "vitest";
 import {
   BADGE_HEIGHT,
   BG,
-  BEVEL_LIGHT,
-  BEVEL_DARK,
-  DOWN,
-  MUTED,
-  PANEL_EDGE,
-  UP,
-  WHITE,
+  bar,
+  cells,
   escapeXml,
   frame,
   gem,
+  messageBadge,
   sheen,
   text,
   wrap,
 } from "@/lib/gamification/pixel-badge";
 
 describe("pixel badge exports", () => {
-  it("exports the shared badge palette and dimensions", () => {
+  it("stays 64px tall on the site's near-black", () => {
     expect(BADGE_HEIGHT).toBe(64);
-    expect([
-      BG,
-      PANEL_EDGE,
-      BEVEL_LIGHT,
-      BEVEL_DARK,
-      MUTED,
-      WHITE,
-      UP,
-      DOWN,
-    ]).toEqual([
-      "#0b1020",
-      "#000000",
-      "#2b3a5c",
-      "#05070f",
-      "#8a9bc0",
-      "#f5f7fb",
-      "#4ade80",
-      "#fb7185",
-    ]);
+    expect(BG).toBe("#020204");
   });
 
   it("escapes all XML-sensitive characters and leaves plain text alone", () => {
@@ -60,12 +38,35 @@ describe("pixel badge exports", () => {
     expect(sparkling).toContain('repeatCount="3"');
   });
 
-  it("creates pixel text paths and a beveled frame", () => {
+  it("draws text as shapes inside a lit outline with stepped corners", () => {
     expect(text("A", 3, 9, 2, "white")).toMatch(/^<path d="M/);
-    const panel = frame(100, 64);
-    expect(panel).toContain('<rect x="0" y="0" width="100" height="64"');
-    expect(panel).toContain(`fill="${BEVEL_LIGHT}"`);
-    expect(panel).toContain(`fill="${BEVEL_DARK}"`);
+    const panel = frame(100, 64, "#ff0000");
+    // Starts 6px in, so the corner itself is left empty on any README colour.
+    expect(panel).toMatch(/^<path d="M6 0h88v3h3v3h3v52/);
+    expect(panel).toContain('fill="#ff0000"');
+    expect(panel).toContain(`fill="${BG}"`);
+  });
+
+  it("ends every animation on the finished picture", () => {
+    const row = cells([true, false, true], 0, 0, 8, 2, "#ff0000");
+    expect(row.match(/fill="#ff0000"><animate/g)).toHaveLength(2);
+    expect(row.match(/values="0;0;1"/g)).toHaveLength(2);
+    expect(bar(0, 0, 100, 3, 0.4, "#ff0000")).toContain(
+      'width="40" height="3" fill="#ff0000"'
+    );
+    expect(bar(0, 0, 100, 3, 7, "#ff0000")).not.toContain('width="700"');
+    expect(bar(0, 0, 100, 3, -1, "#ff0000")).toContain('to="2"');
+  });
+
+  it("says what is wrong in the same frame as every other badge", () => {
+    const svg = messageBadge({
+      message: "USER NOT FOUND",
+      title: "DevTrack: user not found",
+    });
+    expect(svg).toMatch(/^<svg [^>]*height="64"/);
+    expect(svg).toContain("<title>DevTrack: user not found</title>");
+    expect(svg).toContain(`fill="${BG}"`);
+    expect(svg).not.toMatch(/<text|href|<image/);
   });
 
   it("creates a clipped sheen and safely wraps the SVG title", () => {

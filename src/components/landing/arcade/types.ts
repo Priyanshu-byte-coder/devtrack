@@ -1,4 +1,5 @@
 import type { Tier } from "@/lib/gamification/scoring";
+import { signInHref } from "@/lib/sign-in-href";
 
 export type RepoStats = {
   stars: number;
@@ -32,5 +33,8 @@ export interface LandingBoard {
   unavailable?: boolean;
 }
 
-export const SIGN_IN_HREF = "/api/auth/signin/github?callbackUrl=/dashboard";
+export const SIGN_IN_HREF = signInHref("/dashboard");
 export const REPO_URL = "https://github.com/Priyanshu-byte-coder/devtrack";
+
+/** Fired on window when the hero's lookup finds a player; Bit celebrates. */
+export const SCORE_EVENT = "devtrack:score";

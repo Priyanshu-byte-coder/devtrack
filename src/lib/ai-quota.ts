@@ -1,9 +1,15 @@
 import "server-only";
 import { getRedisClient } from "@/lib/metrics-cache";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { supabaseAdmin } from "@/lib/supabase";
 const WINDOW_SECONDS = 60 * 60;
 const USER_LIMIT = 10;
 const GLOBAL_LIMIT = 500;
+// New accounts share their own smaller pool, so a batch of fresh sign-ups
+// cannot use up the pool established users draw from.
+const NEW_ACCOUNT_GLOBAL_LIMIT = 100;
+const NEW_ACCOUNT_MS = 7 * 24 * 60 * 60 * 1000;
+const CREATED_AT_TTL_SECONDS = 24 * 60 * 60;
 const local = createMemoryFixedWindowRateLimiter({
   windowMs: WINDOW_SECONDS * 1000,
 });
@@ -45,6 +51,47 @@ for i = 1, #KEYS do
   end
 end
 return 1`;
+/** When the DevTrack account was created, cached for a day. */
+async function accountCreatedAt(githubId: string): Promise<string | null> {
+  const redis = getRedisClient();
+  const key = `ai:created:${githubId}`;
+  try {
+    const cached = await redis?.get<string>(key);
+    if (cached) return cached;
+  } catch {
+    // Fall through to the database.
+  }
+  const { data, error } = await supabaseAdmin
+    .from("users")
+    .select("created_at")
+    .eq("github_id", githubId)
+    .maybeSingle();
+  if (error) throw error;
+  const createdAt = data?.created_at ?? null;
+  if (createdAt) {
+    try {
+      await redis?.set(key, createdAt, { ex: CREATED_AT_TTL_SECONDS });
+    } catch {
+      // Only costs another lookup next time.
+    }
+  }
+  return createdAt;
+}
+
+async function globalPool(githubId: string) {
+  try {
+    const createdAt = await accountCreatedAt(githubId);
+    // No row yet counts as new.
+    if (!createdAt || Date.now() - Date.parse(createdAt) < NEW_ACCOUNT_MS) {
+      return { key: "ai:global:new", limit: NEW_ACCOUNT_GLOBAL_LIMIT };
+    }
+  } catch (error) {
+    // A database hiccup must not push established users into the small pool.
+    console.warn("[ai-quota] account age lookup failed", error);
+  }
+  return { key: "ai:global", limit: GLOBAL_LIMIT };
+}
+
 function limited(retryAfter: number) {
   const wait = Number.isFinite(retryAfter)
     ? Math.max(1, retryAfter)
@@ -66,15 +113,16 @@ export async function checkAiQuota(
       { status: 503 }
     );
   const userKey = `ai:user:${userId}`;
+  const pool = await globalPool(userId);
   if (redis) {
     try {
       const args =
         units === 1
-          ? [WINDOW_SECONDS, USER_LIMIT, GLOBAL_LIMIT]
-          : [WINDOW_SECONDS, USER_LIMIT, GLOBAL_LIMIT, units];
+          ? [WINDOW_SECONDS, USER_LIMIT, pool.limit]
+          : [WINDOW_SECONDS, USER_LIMIT, pool.limit, units];
       const [admitted, retryAfter] = (await redis.eval(
         script,
-        [userKey, "ai:global"],
+        [userKey, pool.key],
         args
       )) as [number, number];
       return admitted === 1 ? null : limited(retryAfter);
@@ -89,7 +137,7 @@ export async function checkAiQuota(
   const now = Math.floor(nowMs / 1000);
   const user = local.check(userKey, USER_LIMIT, nowMs, units);
   if (!user.allowed) return limited(user.reset - now);
-  const global = local.check("ai:global", GLOBAL_LIMIT, nowMs, units);
+  const global = local.check(pool.key, pool.limit, nowMs, units);
   if (!global.allowed) {
     local.refund(userKey, units);
     return limited(global.reset - now);
@@ -107,15 +155,16 @@ export async function checkAiQuota(
 export async function refundAiQuota(userId: string, cost = 1): Promise<void> {
   const units = Number.isFinite(cost) ? Math.max(1, Math.floor(cost)) : 1;
   const userKey = `ai:user:${userId}`;
+  const pool = await globalPool(userId);
   const redis = getRedisClient();
   if (redis) {
     try {
-      await redis.eval(refundScript, [userKey, "ai:global"], [units]);
+      await redis.eval(refundScript, [userKey, pool.key], [units]);
     } catch (error) {
       console.warn("[ai-quota] refund failed", error);
     }
     return;
   }
   local.refund(userKey, units);
-  local.refund("ai:global", units);
+  local.refund(pool.key, units);
 }

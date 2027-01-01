@@ -1,6 +1,5 @@
 "use client";
 
-// import { CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import {
   type CSSProperties,
   useCallback,
@@ -30,39 +29,40 @@ const getThemeFromCookie = (): HeatmapTheme | null => {
   return match ? (match[2] as HeatmapTheme) : null;
 };
 
+// More commits stand out more: brighter at night, deeper by day.
 const themeConfigs: Record<HeatmapTheme, HeatmapThemeConfig> = {
   default: {
-    accent: "rgba(33, 110, 57, 1)",
-    secondary: "rgba(48, 161, 78, 1)",
+    accent: "#2fdc6c",
+    secondary: "#2fdc6c",
     missed: "var(--card-muted)",
     border: "var(--border)",
     text: "var(--card-foreground)",
-    levelOne: "rgba(155, 233, 168, 0.85)",
-    levelTwo: "rgba(64, 196, 99, 0.9)",
-    levelThree: "rgba(48, 161, 78, 0.95)",
-    levelFour: "rgba(33, 110, 57, 1)",
+    levelOne: "light-dark(#b4f2c8, #12512c)",
+    levelTwo: "light-dark(#72e298, #1f8f4a)",
+    levelThree: "light-dark(#2fc765, #2fdc6c)",
+    levelFour: "light-dark(#159a48, #a5ffc6)",
   },
   "colour-blind-friendly": {
-    accent: "rgba(8, 81, 156, 1)",
-    secondary: "rgba(33, 113, 181, 1)",
-    missed: "var(--card-muted)",
-    border: "var(--border)",
-    text: "var(--foreground)",
-    levelOne: "rgba(207, 232, 255, 0.9)",
-    levelTwo: "rgba(107, 174, 214, 0.95)",
-    levelThree: "rgba(33, 113, 181, 0.98)",
-    levelFour: "rgba(8, 81, 156, 1)",
-  },
-  theme: {
-    accent: "var(--accent)",
-    secondary: "var(--accent)",
+    accent: "#5aa9f0",
+    secondary: "#6db8ff",
     missed: "var(--card-muted)",
     border: "var(--border)",
     text: "var(--card-foreground)",
-    levelOne: "color-mix(in srgb, var(--accent) 25%, var(--card))",
-    levelTwo: "color-mix(in srgb, var(--accent) 50%, var(--card))",
-    levelThree: "color-mix(in srgb, var(--accent) 75%, var(--card))",
-    levelFour: "color-mix(in srgb, var(--accent) 100%, var(--card))",
+    levelOne: "light-dark(#aad4ff, #143f72)",
+    levelTwo: "light-dark(#74b9fb, #2f7fd0)",
+    levelThree: "light-dark(#4a9ff2, #6db8ff)",
+    levelFour: "light-dark(#2b7fdc, #cfe8ff)",
+  },
+  theme: {
+    accent: "#b061ff",
+    secondary: "#b884ff",
+    missed: "var(--card-muted)",
+    border: "var(--border)",
+    text: "var(--card-foreground)",
+    levelOne: "light-dark(#dfc6ff, #3f1f6b)",
+    levelTwo: "light-dark(#c99bff, #9457ea)",
+    levelThree: "light-dark(#b06bff, #b884ff)",
+    levelFour: "light-dark(#9550f0, #e6d2ff)",
   },
 };
 

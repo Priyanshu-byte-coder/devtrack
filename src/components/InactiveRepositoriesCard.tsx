@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import type { InactiveRepo } from "@/types/inactive-repos";
-import { nativeSelectClass } from "@/components/ui/select";
+import { RefreshCw } from "lucide-react";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 
 const THRESHOLDS = [30, 60, 90] as const;
 type ThresholdDays = (typeof THRESHOLDS)[number];
@@ -93,148 +94,93 @@ export default function InactiveRepositoriesCard() {
   }, [fetchInactiveRepos]);
 
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            {t("inactiveRepos.title")}
-          </h2>
-          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            {t("inactiveRepos.description")}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <select
-            value={thresholdDays}
-            onChange={(event) =>
-              setThresholdDays(Number(event.target.value) as ThresholdDays)
-            }
-            aria-label={t("inactiveRepos.thresholdAria")}
-            className={`${nativeSelectClass} px-2 py-1 text-sm`}
-          >
-            {THRESHOLDS.map((days) => (
-              <option key={days} value={days}>
-                {t("inactiveRepos.thresholdOption", {
-                  days: numberFormat.format(days),
-                })}
-              </option>
-            ))}
-          </select>
+    <Widget
+      title={t("inactiveRepos.title")}
+      tone="var(--c-red)"
+      controls={
+        <>
+          <span className="nd-line nd-chip dash-select">
+            <select
+              value={thresholdDays}
+              onChange={(event) =>
+                setThresholdDays(Number(event.target.value) as ThresholdDays)
+              }
+              aria-label={t("inactiveRepos.thresholdAria")}
+            >
+              {THRESHOLDS.map((days) => (
+                <option key={days} value={days}>
+                  {t("inactiveRepos.thresholdOption", {
+                    days: numberFormat.format(days),
+                  })}
+                </option>
+              ))}
+            </select>
+          </span>
           <button
             type="button"
             onClick={fetchInactiveRepos}
             disabled={loading}
             aria-label={t("inactiveRepos.refreshAria")}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--muted-foreground)] transition-[background-color,opacity,transform] hover:bg-[var(--control)] disabled:cursor-not-allowed disabled:opacity-60 hover:opacity-90 active:scale-95"
+            className="nd-line nd-chip"
           >
-            {loading ? (
-              <svg
-                aria-hidden="true"
-                className="animate-spin h-3 w-3 text-[var(--muted-foreground)]"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                ></circle>
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                ></path>
-              </svg>
-            ) : null}
+            <RefreshCw
+              aria-hidden="true"
+              className={`h-5 w-5 ${loading ? "motion-safe:animate-spin" : ""}`}
+            />
             <span>{t("actions.refresh")}</span>
           </button>
+        </>
+      }
+    >
+      {loading ? (
+        <div role="status" aria-live="polite" aria-busy="true">
+          <span className="sr-only">{t("inactiveRepos.loading")}</span>
+          <div aria-hidden="true" className="dash-wait h-56" />
         </div>
-      </div>
-
-      <div className="max-h-[320px] overflow-y-auto pr-1 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-[var(--border)]">
-        {loading ? (
-          <div
-            role="status"
-            aria-live="polite"
-            aria-busy="true"
-            className="space-y-3"
-          >
-            <span className="sr-only">{t("inactiveRepos.loading")}</span>
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                aria-hidden="true"
-                className="h-20 rounded-lg skeleton-shimmer"
-              />
-            ))}
-          </div>
-        ) : error ? (
-          <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-            <p>{error}</p>
+      ) : error ? (
+        <WidgetMessage
+          error
+          action={
             <button
               type="button"
               onClick={fetchInactiveRepos}
-              className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
+              className="nd-line nd-chip"
             >
               {t("actions.tryAgain")}
             </button>
-          </div>
-        ) : repos.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--card-muted)] p-4 text-sm text-[var(--muted-foreground)]">
-            {t("inactiveRepos.noInactive")}
-          </p>
-        ) : (
-          <ul className="space-y-3 stagger-children">
-            {repos.map((repo) => (
-              <li key={repo.name} className="animate-fade-in-up">
-                <a
-                  href={repo.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block border border-[var(--border)] bg-[var(--control)] p-4 transition-[border-color,transform,box-shadow] duration-200 hover:border-[var(--accent)] hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-[var(--card-foreground)]">
-                          {repo.name}
-                        </span>
-                        <span className="rounded-full border border-[var(--border)] bg-[var(--card)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
-                          {formatVisibility(repo.visibility)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                        {t("inactiveRepos.openOnGithub")}
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)] sm:text-right">
-                      <span>
-                        {t("inactiveRepos.lastActive", {
-                          date: formatLastActive(
-                            repo.lastActiveAt,
-                            locale,
-                            t("inactiveRepos.unknownDate")
-                          ),
-                        })}
-                      </span>
-                      <span>
-                        {t("inactiveRepos.inactiveDays", {
-                          days: numberFormat.format(repo.inactiveDays),
-                        })}
-                      </span>
-                    </div>
-                  </div>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+          }
+        >
+          {error}
+        </WidgetMessage>
+      ) : repos.length === 0 ? (
+        <WidgetMessage>{t("inactiveRepos.noInactive")}</WidgetMessage>
+      ) : (
+        <ul className="repo-quiet">
+          {repos.map((repo) => (
+            <li key={repo.name}>
+              <a href={repo.url} target="_blank" rel="noopener noreferrer">
+                <strong>{repo.name}</strong>
+                <b>
+                  {t("inactiveRepos.inactiveDays", {
+                    days: numberFormat.format(repo.inactiveDays),
+                  })}
+                </b>
+                <span>
+                  {formatVisibility(repo.visibility)} ·{" "}
+                  {t("inactiveRepos.lastActive", {
+                    date: formatLastActive(
+                      repo.lastActiveAt,
+                      locale,
+                      t("inactiveRepos.unknownDate")
+                    ),
+                  })}
+                </span>
+                <span>{t("inactiveRepos.openOnGithub")}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Widget>
   );
 }

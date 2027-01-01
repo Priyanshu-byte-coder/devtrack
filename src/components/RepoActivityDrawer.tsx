@@ -7,7 +7,10 @@ import {
   summarizeCodingActivity,
 } from "@/lib/coding-activity-insights";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
+import { X } from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
+import Facts from "@/components/dashboard/Facts";
+import { WidgetMessage } from "@/components/dashboard/Widget";
 import { utcToLocalDate } from "@/lib/date-utils";
 
 const DATA_WINDOW_DAYS = 90;
@@ -220,154 +223,112 @@ export default function RepoActivityDrawer({
   return (
     <>
       <div
-        className="fixed inset-0 bg-black/50 z-[100] transition-opacity"
+        className="fixed inset-0 z-50 bg-black/75"
         onClick={onClose}
         aria-hidden="true"
       />
       <div
-        className="fixed inset-y-0 right-0 w-full max-w-md bg-[var(--card)] z-[110] border-l-2 border-[var(--border)] overflow-y-auto transform transition-transform"
+        className="dash-sheet"
+        style={{ ["--tone" as string]: "var(--c-cyan)" }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="drawer-title"
       >
-        <div className="p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h2
-              id="drawer-title"
-              className="text-xl font-bold text-[var(--card-foreground)] truncate max-w-[80%]"
-            >
-              {repoName}
-            </h2>
-            <button
-              ref={closeButtonRef}
-              onClick={onClose}
-              className="p-2 hover:bg-[var(--card-muted)] rounded-full transition-colors"
-              aria-label={t("closeAria")}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="text-[var(--foreground)]"
-              >
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </svg>
-            </button>
-          </div>
-
-          {loading ? (
-            <div className="space-y-4 animate-pulse">
-              <div className="h-24 bg-[var(--card-muted)] border-2 border-[var(--border)]" />
-              <div className="h-40 bg-[var(--card-muted)] border-2 border-[var(--border)]" />
-            </div>
-          ) : data ? (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-[var(--control)] p-4 border-2 border-[var(--border)]">
-                  <div className="font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] mb-1">
-                    {t("totalCommits", { days: DATA_WINDOW_DAYS })}
-                  </div>
-                  <div className="text-2xl font-bold text-[var(--card-foreground)]">
-                    {data.summary.totalActivities}
-                  </div>
-                </div>
-                <div className="bg-[var(--control)] p-4 border-2 border-[var(--border)]">
-                  <div className="font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] mb-1">
-                    {t("mostActiveDay")}
-                  </div>
-                  <div className="text-lg font-bold text-[var(--card-foreground)]">
-                    {mostActiveDay || t("notAvailable")}
-                  </div>
-                </div>
-                <div className="bg-[var(--control)] p-4 border-2 border-[var(--border)] col-span-2">
-                  <div className="font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] mb-1">
-                    {t("peakHour")}
-                  </div>
-                  <div className="text-lg font-bold text-[var(--card-foreground)]">
-                    {peakHour || t("notAvailable")}
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--card-foreground)] mb-3">
-                  {t("heatmapTitle", { days: DATA_WINDOW_DAYS })}
-                </h3>
-                <div className="overflow-x-auto pb-2 scrollbar-thin">
-                  <div
-                    className="grid gap-[2px]"
-                    style={{
-                      gridTemplateColumns: `auto repeat(${Math.ceil(cells.length / 7)}, 12px)`,
-                      gridTemplateRows: `repeat(7, 12px)`,
-                    }}
-                  >
-                    {dayLabels.map((label, rowIndex) => (
-                      <div
-                        key={label}
-                        className="flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)]"
-                        style={{
-                          gridRow: rowIndex + 1,
-                          gridColumn: 1,
-                          opacity: rowIndex % 2 === 0 ? 1 : 0,
-                        }}
-                      >
-                        {rowIndex % 2 === 0 ? label : ""}
-                      </div>
-                    ))}
-
-                    {cells.map((cell, index) => {
-                      const weekIndex = Math.floor(index / 7);
-                      const dayIndex = index % 7;
-                      const isFuture = cell.date > new Date();
-
-                      return (
-                        <div
-                          key={cell.dateKey}
-                          title={
-                            isFuture
-                              ? ""
-                              : t("cellTitle", {
-                                  date: cell.dateKey,
-                                  count: cell.count,
-                                })
-                          }
-                          className={`h-3 w-3 rounded-[3px] border ${cell.inRange ? "" : "opacity-35"}`}
-                          style={{
-                            gridRow: dayIndex + 1,
-                            gridColumn: weekIndex + 2,
-                            backgroundColor: isFuture
-                              ? "transparent"
-                              : cell.count === 0
-                                ? themeConfig.missed
-                                : cell.count < 2
-                                  ? themeConfig.levelOne
-                                  : cell.count < 4
-                                    ? themeConfig.levelTwo
-                                    : cell.count < 6
-                                      ? themeConfig.levelThree
-                                      : themeConfig.levelFour,
-                            borderColor: themeConfig.border,
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <p className="text-[var(--muted-foreground)]">
-              {t("failedToLoad")}
-            </p>
-          )}
+        <div className="mb-7 flex items-start justify-between gap-4">
+          <h2 id="drawer-title" className="nd-h3 min-w-0 break-words">
+            {repoName}
+          </h2>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            className="dash-close"
+            aria-label={t("closeAria")}
+          >
+            <X aria-hidden="true" />
+          </button>
         </div>
+
+        {loading ? (
+          <div aria-hidden="true" className="dash-wait h-72" />
+        ) : data ? (
+          <>
+            <Facts
+              facts={[
+                {
+                  label: t("totalCommits", { days: DATA_WINDOW_DAYS }),
+                  value: data.summary.totalActivities,
+                  color: "var(--c-cyan)",
+                },
+                {
+                  label: t("mostActiveDay"),
+                  value: mostActiveDay || t("notAvailable"),
+                },
+                {
+                  label: t("peakHour"),
+                  value: peakHour || t("notAvailable"),
+                  color: "var(--c-gold)",
+                },
+              ]}
+            />
+            <h3 className="nd-title mb-4 mt-9">
+              {t("heatmapTitle", { days: DATA_WINDOW_DAYS })}
+            </h3>
+            <div
+              className="repo-heat"
+              style={{
+                gridTemplateColumns: `auto repeat(${Math.ceil(cells.length / 7)}, minmax(0, 1fr))`,
+              }}
+            >
+              {dayLabels.map((label, rowIndex) => (
+                <span
+                  key={label}
+                  style={{ gridRow: rowIndex + 1, gridColumn: 1 }}
+                >
+                  {rowIndex % 2 === 0 ? label : ""}
+                </span>
+              ))}
+
+              {cells.map((cell, index) => {
+                const weekIndex = Math.floor(index / 7);
+                const dayIndex = index % 7;
+                const isFuture = cell.date > new Date();
+
+                return (
+                  <div
+                    key={cell.dateKey}
+                    title={
+                      isFuture
+                        ? ""
+                        : t("cellTitle", {
+                            date: cell.dateKey,
+                            count: cell.count,
+                          })
+                    }
+                    className={cell.inRange ? undefined : "opacity-35"}
+                    style={{
+                      gridRow: dayIndex + 1,
+                      gridColumn: weekIndex + 2,
+                      backgroundColor: isFuture
+                        ? "transparent"
+                        : cell.count === 0
+                          ? "var(--control-hover)"
+                          : cell.count < 2
+                            ? themeConfig.levelOne
+                            : cell.count < 4
+                              ? themeConfig.levelTwo
+                              : cell.count < 6
+                                ? themeConfig.levelThree
+                                : themeConfig.levelFour,
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <WidgetMessage error>{t("failedToLoad")}</WidgetMessage>
+        )}
       </div>
     </>
   );

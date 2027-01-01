@@ -61,7 +61,9 @@ async function dispatch(user: Recipient, token?: string) {
   try {
     const hostname = new URL(user.webhook_url).hostname;
     const message = `Your weekly DevTrack summary: ${commits} commits, ${prs} PRs merged, ${percent}% goals hit`;
-    const discord = hostname === "discord.com" || hostname === "discordapp.com";
+    const discord = /^(?:(?:canary|ptb)\.)?discord(?:app)?\.com$/.test(
+      hostname
+    );
     const response = await safeWebhookFetch(user.webhook_url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -148,32 +148,6 @@ describe("ShortcutsModal Accessibility", () => {
     document.body.removeChild(outsideElement);
   });
 
-  it("displays Option + T on macOS and Alt + T on other platforms", () => {
-    const originalUA = navigator.userAgent;
-    Object.defineProperty(navigator, "userAgent", {
-      value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-      configurable: true,
-    });
-
-    const { unmount } = renderWithIntl(
-      <ShortcutsModal isOpen={true} onClose={onCloseMock} />
-    );
-    expect(screen.getByText("Option + T")).toBeInTheDocument();
-    unmount();
-
-    Object.defineProperty(navigator, "userAgent", {
-      value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-      configurable: true,
-    });
-    renderWithIntl(<ShortcutsModal isOpen={true} onClose={onCloseMock} />);
-    expect(screen.getByText("Alt + T")).toBeInTheDocument();
-
-    Object.defineProperty(navigator, "userAgent", {
-      value: originalUA,
-      configurable: true,
-    });
-  });
-
   it("ignores outside mousedown on the anchor trigger button", () => {
     const anchor = document.createElement("button");
     document.body.appendChild(anchor);

@@ -11,8 +11,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useTranslations } from "next-intl";
-import { useTheme } from "@/components/ThemeContext";
 import ShortcutsModal from "./ShortcutsModal";
 
 interface ShortcutsContextValue {
@@ -73,26 +71,12 @@ function isEditableElement(el: Element | null): boolean {
 }
 
 export default function GlobalKeyboardShortcuts() {
-  const t = useTranslations("navigation.shortcuts");
   const router = useRouter();
   const shortcutsCtx = useShortcuts();
   const [localOpen, setLocalOpen] = useState(false);
   const isOpen = shortcutsCtx ? shortcutsCtx.isOpen : localOpen;
   const setIsOpen = shortcutsCtx ? shortcutsCtx.setIsOpen : setLocalOpen;
   const anchorRef = shortcutsCtx?.anchorRef;
-
-  const [announcement, setAnnouncement] = useState("");
-  const { theme, themeDefinition, toggleTheme } = useTheme();
-  const keyboardToggleRef = useRef(false);
-
-  useEffect(() => {
-    if (keyboardToggleRef.current && theme !== undefined) {
-      setAnnouncement(
-        t("themeAnnouncement", { name: themeDefinition?.name ?? "Theme" })
-      );
-    }
-    keyboardToggleRef.current = false;
-  }, [theme, themeDefinition, t]);
 
   useEffect(() => {
     const handleOpenShortcuts = () => {
@@ -127,20 +111,6 @@ export default function GlobalKeyboardShortcuts() {
       if (!hasCommandModifier && e.key === "?") {
         resetChord();
         setIsOpen(true);
-        e.preventDefault();
-        return;
-      }
-
-      // Alt+T / Option+T to toggle theme (Option+T produces "†" in e.key on macOS)
-      if (
-        e.altKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        (e.key.toLowerCase() === "t" || e.code === "KeyT")
-      ) {
-        resetChord();
-        keyboardToggleRef.current = true;
-        toggleTheme();
         e.preventDefault();
         return;
       }
@@ -211,20 +181,15 @@ export default function GlobalKeyboardShortcuts() {
       resetChord();
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [toggleTheme, router, setIsOpen]);
+  }, [router, setIsOpen]);
 
   const handleClose = useCallback(() => setIsOpen(false), [setIsOpen]);
 
   return (
-    <>
-      <div aria-live="polite" className="sr-only">
-        {announcement}
-      </div>
-      <ShortcutsModal
-        isOpen={isOpen}
-        onClose={handleClose}
-        anchorRef={anchorRef}
-      />
-    </>
+    <ShortcutsModal
+      isOpen={isOpen}
+      onClose={handleClose}
+      anchorRef={anchorRef}
+    />
   );
 }
