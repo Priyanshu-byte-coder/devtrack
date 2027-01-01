@@ -127,6 +127,23 @@ describe("/api/milestones/[id] route", () => {
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
     });
 
+    it("returns 400 when request body is a JSON array", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = makeRequest("PATCH", []);
+      const res = await PATCH(req, makeParams());
+
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data).toEqual({ error: "Invalid request body" });
+
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
     it("returns 400 when currentValue is not a number", async () => {
       mocks.getServerSession.mockResolvedValue({
         githubId: "12345",

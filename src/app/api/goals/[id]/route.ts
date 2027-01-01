@@ -41,7 +41,7 @@ export async function PATCH(
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  if (typeof body !== "object" || body === null) {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return Response.json({ error: "Invalid request body" }, { status: 400 });
   }
 
