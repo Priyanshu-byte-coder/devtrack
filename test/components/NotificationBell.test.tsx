@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
+import { toast } from "sonner";
 import enMessages from "../../messages/en.json";
 import NotificationBell from "../../src/components/NotificationBell";
 
@@ -104,9 +105,8 @@ describe("NotificationBell", () => {
     expect(
       await screen.findByText("Failed to load notifications")
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Failed to fetch notifications \(500\)/)
-    ).toBeInTheDocument();
+    // The request's own error is English in every language.
+    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
 
     const retryButton = screen.getByRole("button", { name: "Retry" });
     expect(retryButton).toBeInTheDocument();
@@ -361,6 +361,56 @@ describe("NotificationBell", () => {
       "0"
     );
   });
+
+  it.each([401, 500, "network"] as const)(
+    "restores unread notifications when mark-as-read fails (%s)",
+    async (failure) => {
+      const errorToast = vi.spyOn(toast, "error");
+      try {
+        fetchMock.mockImplementation(
+          async (_url: string, init?: RequestInit) => {
+            if (init?.method === "PATCH") {
+              if (failure === "network") throw new Error("Network unavailable");
+              return createJsonResponse(failure, {
+                error: "Failed to update notifications",
+              });
+            }
+            return createJsonResponse(200, {
+              notifications: mockNotifications,
+              unreadCount: 2,
+            });
+          }
+        );
+
+        renderWithIntl();
+        expect(
+          await screen.findByText("2 unread notifications")
+        ).toBeInTheDocument();
+
+        await act(async () => {
+          fireEvent.click(
+            screen.getByRole("button", { name: "Notifications" })
+          );
+        });
+
+        expect(fetchMock).toHaveBeenCalledWith("/api/notifications", {
+          method: "PATCH",
+        });
+        expect(
+          await screen.findByText("PR #42 was approved by octocat")
+        ).toBeInTheDocument();
+        expect(screen.getByText("2 unread notifications")).toBeInTheDocument();
+        expect(localStorage.getItem("devtrack:unread-notification-count")).toBe(
+          "2"
+        );
+        expect(errorToast).toHaveBeenCalledWith(
+          "Failed to mark notifications as read"
+        );
+      } finally {
+        errorToast.mockRestore();
+      }
+    }
+  );
 
   it("triggers DELETE /api/notifications when Clear all is clicked", async () => {
     let cleared = false;

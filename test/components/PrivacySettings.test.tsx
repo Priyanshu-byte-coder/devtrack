@@ -67,9 +67,6 @@ describe("PrivacySettings", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "Privacy & Data" })
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Manage your data and privacy settings")
-    ).toBeInTheDocument();
 
     // Export Data group
     expect(

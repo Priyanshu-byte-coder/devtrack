@@ -14,6 +14,11 @@ import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../messages/en.json";
 import esMessages from "../../messages/es.json";
 
+const session = vi.hoisted(() => ({ githubId: "42" }));
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({ data: session, status: "authenticated" }),
+}));
+
 function reply(status: number, body: unknown) {
   return Promise.resolve(
     new Response(JSON.stringify(body), {
@@ -35,7 +40,7 @@ function todayStorageKey() {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
-  return `devtrack_today_goal_${now.getFullYear()}-${month}-${day}`;
+  return `devtrack_today_goal_42:${now.getFullYear()}-${month}-${day}`;
 }
 
 function renderWithIntl(
@@ -66,6 +71,30 @@ describe("TodayFocusHero", () => {
     window.localStorage.clear();
     consoleError.mockRestore();
     vi.unstubAllGlobals();
+  });
+
+  it("moves a goal saved without a user id to this user's key once", async () => {
+    const legacy = todayStorageKey().replace("42:", "");
+    window.localStorage.setItem(legacy, "Old local goal");
+    fetchMock.mockReturnValue(reply(200, { goal: null }));
+    renderWithIntl(<TodayFocusHero />);
+
+    expect(await screen.findByText("Old local goal")).toBeInTheDocument();
+    expect(window.localStorage.getItem(legacy)).toBeNull();
+    expect(window.localStorage.getItem(todayStorageKey())).toBe(
+      "Old local goal"
+    );
+  });
+
+  it("does not show another user's saved goal", async () => {
+    window.localStorage.setItem(
+      todayStorageKey().replace("42:", "7:"),
+      "Someone else's goal"
+    );
+    fetchMock.mockReturnValue(reply(200, { goal: null }));
+    renderWithIntl(<TodayFocusHero />);
+
+    expect(await screen.findByRole("textbox")).toHaveValue("");
   });
 
   it("shows an accessible prompt and placeholder in the empty form", async () => {
@@ -160,7 +189,7 @@ describe("TodayFocusHero", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             goal_text: "Ship issue #3776 tests",
-            date: todayStorageKey().replace("devtrack_today_goal_", ""),
+            date: todayStorageKey().replace("devtrack_today_goal_42:", ""),
           }),
         })
       );
@@ -388,10 +417,10 @@ describe("TodayFocusHero", () => {
         date: "2026-12-13",
       });
       expect(
-        window.localStorage.getItem("devtrack_today_goal_2026-12-13")
+        window.localStorage.getItem("devtrack_today_goal_42:2026-12-13")
       ).toBe("ship the fix");
       expect(
-        window.localStorage.getItem("devtrack_today_goal_2026-12-12")
+        window.localStorage.getItem("devtrack_today_goal_42:2026-12-12")
       ).toBe("yesterday's goal");
     } finally {
       vi.useRealTimers();

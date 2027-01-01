@@ -10,19 +10,11 @@ import {
   contributionRangeDays,
   MAX_CUSTOM_RANGE_DAYS,
 } from "@/lib/contribution-range";
-import {
-  Calendar,
-  TrendingUp,
-  Zap,
-  Clock,
-  Award,
-  BarChart2,
-  Filter,
-} from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
-import { SkeletonBlock } from "./WidgetSkeleton";
-import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
-import { nativeSelectClass } from "@/components/ui/select";
+import CustomRange from "@/components/dashboard/CustomRange";
+import Facts from "@/components/dashboard/Facts";
+import HeatmapColors from "@/components/dashboard/HeatmapColors";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 
 interface ContributionHeatmapProps {
   days?: number;
@@ -52,18 +44,18 @@ interface HeatmapCell {
 }
 
 const DEFAULT_DAYS = 365;
-const CELL_SIZE = 14;
+const CELL_SIZE = 16;
 const CELL_GAP = 3;
 const LABEL_WIDTH = 48;
-const HEADER_HEIGHT = 20;
+const HEADER_HEIGHT = 26;
 
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const PRESET_RANGES = [
-  { label: "30d", days: 30 },
-  { label: "90d", days: 90 },
-  { label: "6mo", days: 180 },
-  { label: "1yr", days: 365 },
+  { key: "30d", days: 30 },
+  { key: "90d", days: 90 },
+  { key: "6mo", days: 180 },
+  { key: "1yr", days: 365 },
 ] as const;
 
 function formatDateKey(date: Date) {
@@ -134,6 +126,7 @@ export default function ContributionHeatmap({
   days = DEFAULT_DAYS,
 }: ContributionHeatmapProps) {
   const t = useTranslations("activity.contributionHeatmap");
+  const hq = useTranslations("hq");
   const locale = useLocale();
 
   const { selectedAccount } = useAccount();
@@ -330,7 +323,7 @@ export default function ContributionHeatmap({
     };
   }, [currentFrom, currentTo, selectedAccount, t, timezone]);
 
-  const { themeConfig, theme, setTheme } = useHeatmapTheme();
+  const { themeConfig } = useHeatmapTheme();
 
   const displayDays = useMemo(() => {
     if (customLabel && appliedFrom && appliedTo) {
@@ -528,24 +521,67 @@ export default function ContributionHeatmap({
     return insights.bestMonth;
   }, [insights.bestMonth, locale]);
 
-  return (
-    <div className="w-full overflow-hidden px-frame bg-[var(--card)] p-4 sm:p-6">
-      <div className="mb-4 flex flex-col items-start justify-between gap-3">
-        <div className="w-full">
-          <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            {t("title")}
-          </h2>
-          <p className="text-xs text-[var(--muted-foreground)]">
-            {customLabel
-              ? `${customLabel}`
-              : t("subtitle", { days: selectedDays })}
-          </p>
-        </div>
+  const dayUnit = (count: number) =>
+    `${count} ${count === 1 ? t("insights.dayUnit") : t("insights.daysUnit")}`;
+  const trend = {
+    Increasing: {
+      text: t("insights.trendIncreasing"),
+      color: "var(--c-green)",
+    },
+    Decreasing: { text: t("insights.trendDecreasing"), color: "var(--c-red)" },
+    Stable: { text: t("insights.trendStable"), color: undefined },
+  }[insights.monthlyTrend];
+  const facts = [
+    {
+      label: t("insights.mostProductiveDay"),
+      value: localizedWeekday,
+      note: t("insights.mostProductiveDayDesc"),
+      color: "var(--c-green)",
+    },
+    {
+      label: t("insights.bestMonth"),
+      value: localizedBestMonth,
+      note: t("insights.bestMonthDesc", { commits: insights.bestMonthTotal }),
+      color: "var(--c-cyan)",
+    },
+    {
+      label: t("insights.longestStreak"),
+      value: dayUnit(insights.longestStreak),
+      note: t("insights.longestStreakDesc"),
+      color: "var(--c-orange)",
+    },
+    {
+      label: t("insights.avgWeekly"),
+      value: insights.averageWeeklyContributions.toLocaleString(locale, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }),
+      note: t("insights.avgWeeklyDesc"),
+      color: "var(--c-gold)",
+    },
+    {
+      label: t("insights.monthlyTrend"),
+      value: trend.text,
+      note: t("insights.monthlyTrendDesc"),
+      color: trend.color,
+    },
+    {
+      label: t("insights.longestInactive"),
+      value: dayUnit(insights.longestInactivePeriod),
+      note: t("insights.longestInactiveDesc"),
+      color: "var(--c-red)",
+    },
+  ];
 
-        <div className="flex w-full flex-wrap items-center gap-3 sm:gap-4">
-          {/* Range buttons */}
+  return (
+    <Widget
+      title={t("title")}
+      tone="var(--c-cyan)"
+      busy={loading}
+      controls={
+        <>
           <div
-            className={arcadeToggleBarClass}
+            className="dash-choice"
             role="group"
             aria-label={t("rangeGroupAria")}
           >
@@ -556,124 +592,42 @@ export default function ContributionHeatmap({
                 onClick={() => handleRangeChange(r.days)}
                 aria-label={t("showRangeAria", { days: r.days })}
                 aria-pressed={selectedDays === r.days && !customLabel}
-                className={arcadeTabClass(
-                  selectedDays === r.days && !customLabel
-                )}
+                className="nd-line nd-chip"
               >
-                {r.label}
+                {hq(`range.${r.key}`)}
               </button>
             ))}
+            <CustomRange
+              open={showPopover}
+              onToggle={() => setShowPopover((v) => !v)}
+              boxRef={popoverRef}
+              chip={customLabel ?? t("customButton")}
+              chipLabel={
+                customLabel
+                  ? `${t("customPopoverTitle")}: ${customLabel}`
+                  : t("customButton")
+              }
+              active={customLabel !== null}
+              title={t("customPopoverTitle")}
+              from={customFrom}
+              to={customTo}
+              max={formatDateKey(new Date())}
+              onFrom={setCustomFrom}
+              onTo={setCustomTo}
+              error={customError}
+              onApply={handleCustomApply}
+              labels={{
+                start: t("startDate"),
+                end: t("endDate"),
+                apply: t("apply"),
+              }}
+            />
           </div>
 
-          {/* Keep the picker in the card's flow on narrow screens. */}
-          <div className="contents sm:relative sm:block" ref={popoverRef}>
-            <div className={arcadeToggleBarClass}>
-              <button
-                type="button"
-                onClick={() => setShowPopover((v) => !v)}
-                aria-label={
-                  customLabel
-                    ? `${t("customPopoverTitle")}: ${customLabel}`
-                    : t("customButton")
-                }
-                aria-expanded={showPopover}
-                className={arcadeTabClass(Boolean(customLabel))}
-              >
-                {customLabel ?? t("customButton")}
-              </button>
-            </div>
-
-            {showPopover && (
-              <div className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-full sm:z-50 sm:mt-1.5 sm:w-72">
-                <p className="text-sm font-medium text-[var(--foreground)] mb-3">
-                  {t("customPopoverTitle")}
-                </p>
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("startDate")}
-                    <input
-                      type="date"
-                      value={customFrom}
-                      max={formatDateKey(new Date())}
-                      onChange={(e) => {
-                        setCustomFrom(e.target.value);
-                        if (!customTo) {
-                          setCustomTo(formatDateKey(new Date()));
-                        }
-                      }}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
-                    />
-                  </label>
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("endDate")}
-                    <input
-                      type="date"
-                      value={customTo}
-                      max={formatDateKey(new Date())}
-                      onChange={(e) => setCustomTo(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
-                    />
-                  </label>
-                  {customError && (
-                    <p className="text-xs text-[var(--destructive)]">
-                      {customError}
-                    </p>
-                  )}
-                  <button
-                    onClick={handleCustomApply}
-                    className="mt-2 w-full rounded-md bg-[var(--accent)] px-3 py-1 text-xs font-medium text-[var(--background)] transition-opacity hover:opacity-90 active:scale-95"
-                  >
-                    {t("apply")}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div
-            className={arcadeToggleBarClass}
-            role="group"
-            aria-label={t("themeGroupAria")}
-          >
-            {(
-              [
-                { key: "default", label: t("themeDefault"), color: "#fff" },
-                {
-                  key: "colour-blind-friendly",
-                  label: t("themeColourBlind"),
-                  color: "#fff",
-                },
-                { key: "theme", label: t("themeCustom"), color: "var(--card)" },
-              ] as const
-            ).map(({ key, label, color }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setTheme(key)}
-                aria-pressed={theme === key}
-                style={
-                  theme === key
-                    ? { backgroundColor: themeConfig.accent, color }
-                    : undefined
-                }
-                className={arcadeTabClass(false)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Repository and Language Filters */}
-          <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-4 sm:w-auto">
-            <div className="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
-              <Filter className="h-3 w-3" />
-              <span>{t("filterLabel")}</span>
-            </div>
-
+          <span className="nd-line nd-chip dash-select">
             <select
               value={selectedRepo}
               onChange={(e) => setSelectedRepo(e.target.value)}
-              className={`${nativeSelectClass} max-w-[150px] truncate px-2 py-0.5 text-xs hover:border-[var(--muted-foreground)]`}
               aria-label={t("filterRepoAria")}
             >
               <option value="all">{t("allRepos")}</option>
@@ -683,11 +637,11 @@ export default function ContributionHeatmap({
                 </option>
               ))}
             </select>
-
+          </span>
+          <span className="nd-line nd-chip dash-select">
             <select
               value={selectedLanguage}
               onChange={(e) => setSelectedLanguage(e.target.value)}
-              className={`${nativeSelectClass} px-2 py-0.5 text-xs hover:border-[var(--muted-foreground)]`}
               aria-label={t("filterLangAria")}
             >
               <option value="all">{t("allLangs")}</option>
@@ -697,60 +651,32 @@ export default function ContributionHeatmap({
                 </option>
               ))}
             </select>
-          </div>
-        </div>
-
-        {/* Legend - Less / More */}
-        <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-          <span>{t("legendLess")}</span>
-          <div className="flex items-center gap-1">
-            {[
-              0,
-              Math.ceil(maxCommits * 0.25),
-              Math.ceil(maxCommits * 0.5),
-              Math.ceil(maxCommits * 0.75),
-              maxCommits,
-            ].map((count, index) => {
-              const swatch = getHeatmapColor(count);
-              return (
-                <span
-                  key={index} // <-- Changed from count to index
-                  className="h-3 w-3 rounded-sm border"
-                  style={{
-                    backgroundColor: swatch,
-                    borderColor: themeConfig.border,
-                  }}
-                />
-              );
-            })}
-          </div>
-          <span>{t("legendMore")}</span>
-        </div>
-      </div>
-
+          </span>
+        </>
+      }
+    >
       {loading ? (
-        <SkeletonBlock className="h-[300px] w-full rounded-lg" />
+        <div className="dash-wait h-[190px]" />
       ) : error ? (
-        <div className="flex h-[180px] items-center rounded-lg border border-destructive/30 bg-destructive/10 px-4">
-          <p className="text-sm text-[var(--destructive)]">
+        <WidgetMessage error>
+          <p>
             {error} {t("refreshPrompt")}
           </p>
-        </div>
+        </WidgetMessage>
       ) : (
         <>
           <div
             ref={scrollerRef}
-            className="overflow-x-auto pb-2 scrollbar-thin"
+            className="overflow-x-auto pb-3 scrollbar-thin"
             role="img"
             aria-label={heatmapSummary}
           >
             <div
-              className="mx-auto flex flex-col gap-1"
+              className="flex flex-col gap-1"
               style={{ width: `${totalGridWidth}px` }}
             >
-              {/* MATHEMATICAL COORDINATE TIMELINE HEADER BANNER CONTAINER */}
               <div
-                className="relative w-full text-[11px] font-semibold text-[var(--foreground)]"
+                className="relative w-full text-[15px]"
                 style={{ height: `${HEADER_HEIGHT}px` }}
               >
                 {monthMarkers.map((marker, idx) => {
@@ -762,11 +688,12 @@ export default function ContributionHeatmap({
                       nextMarker.weekIndex * (CELL_SIZE + CELL_GAP)
                     : totalGridWidth;
                   const availableWidth = nextOffset - absoluteLeftOffset - 8;
+                  if (availableWidth < 32) return null;
 
                   return (
                     <div
                       key={`${marker.label}-${marker.weekIndex}`}
-                      className="absolute top-0 truncate font-semibold"
+                      className="absolute top-0 truncate"
                       style={{
                         left: `${absoluteLeftOffset}px`,
                         width: `${Math.max(0, availableWidth)}px`,
@@ -780,12 +707,11 @@ export default function ContributionHeatmap({
                 })}
               </div>
 
-              {/* Grid System Area mapping identical columns */}
               <div className="grid items-center" style={gridStyle}>
                 {dayLabels.map((label, rowIndex) => (
                   <div
                     key={label}
-                    className="flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)]"
+                    className="flex items-center justify-end pr-2 text-[15px]"
                     style={{
                       gridRow: rowIndex + 1,
                       gridColumn: 1,
@@ -828,7 +754,7 @@ export default function ContributionHeatmap({
                       }
                       disabled={isFuture}
                       onClick={() => !isFuture && setSelectedDate(cell.dateKey)}
-                      className={`group relative z-0 h-4 w-4 border transition-transform hover:z-20 hover:scale-110 focus:z-20 focus-visible:ring-2 focus-visible:ring-[var(--heatmap-focus-ring)] disabled:cursor-default disabled:opacity-20 ${
+                      className={`group dash-cell h-4 w-4 disabled:opacity-20 ${
                         cell.inRange ? "opacity-100" : "opacity-40"
                       }`}
                       style={{
@@ -837,21 +763,14 @@ export default function ContributionHeatmap({
                         backgroundColor: isFuture
                           ? "transparent"
                           : getHeatmapColor(cell.count),
-                        borderColor: themeConfig.border,
-                        ["--heatmap-focus-ring" as any]: themeConfig.accent,
                       }}
                     >
                       {!isFuture && (
                         <span
-                          className={`pointer-events-none absolute z-50 hidden whitespace-nowrap rounded-md bg-[var(--foreground)] px-2 py-1 text-[11px] text-[var(--background)] shadow-lg group-hover:block group-focus:block ${
-                            showTooltipBelow
-                              ? "top-full mt-2"
-                              : "bottom-full mb-2"
-                          } ${
-                            isNearRightEdge
-                              ? "right-0 translate-x-0"
-                              : "left-1/2 -translate-x-1/2"
-                          }`}
+                          className="dash-tip"
+                          data-below={showTooltipBelow || undefined}
+                          data-right={isNearRightEdge || undefined}
+                          data-left={weekIndex < 8 || undefined}
                         >
                           {tooltip}
                         </span>
@@ -863,8 +782,7 @@ export default function ContributionHeatmap({
             </div>
           </div>
 
-          {/* Commits shown + Updated timestamp */}
-          <div className="mt-4 flex items-center justify-between gap-4 text-xs text-[var(--muted-foreground)]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <p>
               {t("commitsShown", {
                 commits: totalCommits,
@@ -873,169 +791,26 @@ export default function ContributionHeatmap({
             </p>
             {updatedLabel && <p>{updatedLabel}</p>}
           </div>
+          <HeatmapColors
+            label={t("themeGroupAria")}
+            names={{
+              default: t("themeDefault"),
+              "colour-blind-friendly": t("themeColourBlind"),
+              theme: t("themeCustom"),
+            }}
+            less={t("legendLess")}
+            more={t("legendMore")}
+          />
 
-          {/* Contribution Insights section */}
-          <div className="mt-6 border-t border-[var(--border)] pt-6">
-            <h3 className="mb-4 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-              {t("insights.title")}
-            </h3>
-
+          <div
+            role="region"
+            aria-label={t("insights.panelAria")}
+            className="mt-10"
+          >
             {inRangeDays.length === 0 ? (
-              <p className="text-xs text-[var(--muted-foreground)]">
-                {t("insights.noData")}
-              </p>
+              <p>{t("insights.noData")}</p>
             ) : (
-              <div
-                className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"
-                role="region"
-                aria-label={t("insights.panelAria")}
-              >
-                {/* Most Productive Weekday */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--accent)]">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Calendar
-                      className="h-4 w-4 text-accent"
-                      aria-hidden="true"
-                    />
-                    <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
-                      {t("insights.mostProductiveDay")}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-                      {localizedWeekday}
-                    </span>
-                    <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
-                      {t("insights.mostProductiveDayDesc")}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Average Weekly Contributions */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--success)]">
-                  <div className="flex items-center gap-2 mb-2">
-                    <BarChart2
-                      className="h-4 w-4 text-success"
-                      aria-hidden="true"
-                    />
-                    <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
-                      {t("insights.avgWeekly")}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-                      {insights.averageWeeklyContributions.toLocaleString(
-                        locale,
-                        { minimumFractionDigits: 1, maximumFractionDigits: 1 }
-                      )}
-                    </span>
-                    <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
-                      {t("insights.avgWeeklyDesc")}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Longest Contribution Streak */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--warning)]">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Zap className="h-4 w-4 text-warning" aria-hidden="true" />
-                    <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
-                      {t("insights.longestStreak")}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-                      {insights.longestStreak}{" "}
-                      {insights.longestStreak === 1
-                        ? t("insights.dayUnit")
-                        : t("insights.daysUnit")}
-                    </span>
-                    <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
-                      {t("insights.longestStreakDesc")}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Longest Inactive Period */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--destructive)]">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Clock
-                      className="h-4 w-4 text-destructive"
-                      aria-hidden="true"
-                    />
-                    <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
-                      {t("insights.longestInactive")}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-                      {insights.longestInactivePeriod}{" "}
-                      {insights.longestInactivePeriod === 1
-                        ? t("insights.dayUnit")
-                        : t("insights.daysUnit")}
-                    </span>
-                    <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
-                      {t("insights.longestInactiveDesc")}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Monthly Contribution Trends */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--chart-7)]">
-                  <div className="flex items-center gap-2 mb-2">
-                    <TrendingUp
-                      className="h-4 w-4 text-[var(--chart-7)]"
-                      aria-hidden="true"
-                    />
-                    <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
-                      {t("insights.monthlyTrend")}
-                    </span>
-                  </div>
-                  <div>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium border ${
-                        insights.monthlyTrend === "Increasing"
-                          ? "bg-success/10 text-success border-success/20"
-                          : insights.monthlyTrend === "Decreasing"
-                            ? "bg-destructive/10 text-destructive border-destructive/20"
-                            : "bg-accent/10 text-accent border-accent/20"
-                      }`}
-                    >
-                      {insights.monthlyTrend === "Increasing"
-                        ? t("insights.trendIncreasing")
-                        : insights.monthlyTrend === "Decreasing"
-                          ? t("insights.trendDecreasing")
-                          : t("insights.trendStable")}
-                    </span>
-                    <p className="text-[11px] text-[var(--muted-foreground)] mt-2">
-                      {t("insights.monthlyTrendDesc")}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Best Contribution Month */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--chart-6)]">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Award
-                      className="h-4 w-4 text-[var(--chart-6)]"
-                      aria-hidden="true"
-                    />
-                    <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
-                      {t("insights.bestMonth")}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] truncate block">
-                      {localizedBestMonth}
-                    </span>
-                    <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
-                      {t("insights.bestMonthDesc", {
-                        commits: insights.bestMonthTotal,
-                      })}
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <Facts facts={facts} />
             )}
           </div>
         </>
@@ -1050,6 +825,6 @@ export default function ContributionHeatmap({
         selectedLanguage={selectedLanguage}
         repoLanguages={repoLanguages}
       />
-    </div>
+    </Widget>
   );
 }

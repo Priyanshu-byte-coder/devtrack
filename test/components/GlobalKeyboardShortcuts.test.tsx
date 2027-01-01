@@ -10,19 +10,10 @@ import GlobalKeyboardShortcuts, {
 import KeyboardShortcuts from "@/components/KeyboardShortcuts";
 
 const pushMock = vi.fn();
-const toggleThemeMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: pushMock,
-  }),
-}));
-
-vi.mock("@/components/ThemeContext", () => ({
-  useTheme: () => ({
-    theme: "arcade",
-    themeDefinition: { id: "arcade", name: "Arcade" },
-    toggleTheme: toggleThemeMock,
   }),
 }));
 
@@ -88,20 +79,6 @@ describe("GlobalKeyboardShortcuts and KeyboardShortcuts integration", () => {
     window.removeEventListener("toggleChart", listener);
   });
 
-  it("requires Alt/Option + T to toggle theme and ignores plain 't'", () => {
-    renderShortcutsSetup();
-
-    fireEvent.keyDown(document, { key: "t" });
-    expect(toggleThemeMock).not.toHaveBeenCalled();
-
-    fireEvent.keyDown(document, { key: "t", altKey: true });
-    expect(toggleThemeMock).toHaveBeenCalledTimes(1);
-
-    // macOS Option+T produces key="†" with code="KeyT"
-    fireEvent.keyDown(document, { key: "†", code: "KeyT", altKey: true });
-    expect(toggleThemeMock).toHaveBeenCalledTimes(2);
-  });
-
   it("does not hijack browser shortcuts with Ctrl, Meta, or Shift modifiers", () => {
     renderShortcutsSetup();
 
@@ -131,7 +108,6 @@ describe("GlobalKeyboardShortcuts and KeyboardShortcuts integration", () => {
     }
 
     expect(toggleChartListener).not.toHaveBeenCalled();
-    expect(toggleThemeMock).not.toHaveBeenCalled();
 
     window.removeEventListener("toggleChart", toggleChartListener);
   });

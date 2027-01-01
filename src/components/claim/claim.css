@@ -1,0 +1,47 @@
+/* Claim: your flag, and one big button that raises it. */
+.nd .cl-title {
+  overflow-wrap: anywhere;
+}
+
+.cl-hero .nd-hero__copy > p {
+  max-width: 29em;
+}
+
+.cl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.nd .cl-go {
+  min-height: 70px;
+  font-size: clamp(25px, 2.5vw, 36px);
+}
+
+.nd .cl-go:disabled {
+  background: var(--accent-secondary);
+  color: var(--accent-foreground);
+  cursor: wait;
+}
+
+.cl-note {
+  max-width: 560px;
+  padding: 14px 20px 16px;
+  border-left: 8px solid var(--c-gold);
+  background: #14100a;
+}
+
+html[data-theme="light"] .cl-note {
+  background: color-mix(in srgb, var(--c-gold) 18%, var(--plate));
+}
+
+@media (max-width: 899px) {
+  .cl-hero .nd-stage {
+    height: clamp(210px, 38svh, 380px);
+  }
+
+  .nd .cl-actions > * {
+    width: 100%;
+    padding-inline: 8px;
+  }
+}

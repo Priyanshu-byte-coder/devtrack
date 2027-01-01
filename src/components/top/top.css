@@ -1,0 +1,984 @@
+/*
+ * Top developers: every language and country in its own solid colour.
+ * --c is the colour of the block, or of the whole list on a list's page.
+ */
+
+/* ── One screen at a time ──
+   /top and the two walls behind its buttons fill what's left under the page's
+   bar, so there's nothing to scroll unless a screen is too low for them. */
+.tp-screen {
+  --bar: 78px;
+  --tabs: 0px;
+  --screen: calc(100svh - var(--bar) - var(--tabs));
+  box-sizing: border-box;
+}
+
+.app-shell .tp-screen {
+  --bar: 72px;
+}
+
+@media (max-width: 1023px) {
+  .app-shell .tp-screen {
+    --tabs: calc(68px + max(8px, env(safe-area-inset-bottom)));
+  }
+}
+
+@media (max-width: 767px) {
+  :is(.nd, .app-shell) .tp-screen {
+    --bar: 64px;
+  }
+}
+
+.nd .nd-frame:has(> .tp-screen) {
+  padding-block: 0;
+}
+
+/* These make other pages at least a screen tall without counting the bar. */
+body:has(.tp-screen),
+body:has(.tp-screen) > div,
+body:has(.tp-screen) :is(#main-content, .app-shell) {
+  min-height: 0;
+}
+
+.nd .tp-hub {
+  min-height: max(420px, var(--screen));
+}
+
+@media (max-width: 899px) {
+  .tp-hub {
+    display: flex;
+    flex-direction: column;
+  }
+
+  html.stage-on .tp-hub .nd-stage {
+    flex: 1;
+  }
+
+  html:not(.stage-on) .tp-hub {
+    justify-content: center;
+  }
+}
+
+.tp-pick {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--screen);
+  padding-bottom: clamp(12px, 2.6svh, 28px);
+}
+
+/* As tall as Bit, who stands on the wall beside the heading. */
+.tp-pick__head {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  box-sizing: border-box;
+  min-height: 118px;
+  padding-bottom: 20px;
+}
+
+.nd .tp-pick h1 {
+  font: 400 clamp(44px, 5vw, 84px) / 0.8 var(--font-game);
+  text-transform: uppercase;
+}
+
+.tp-pick__head nav {
+  margin-bottom: -12px;
+}
+
+@media (max-width: 1023px) {
+  .tp-pick__head nav {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .tp-pick__head {
+    min-height: 82px;
+    padding-bottom: 16px;
+  }
+}
+
+/* ── Languages: a wall of solid blocks ── */
+.tp-wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tp-wall li {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tp-wall a {
+  --lit: color-mix(in srgb, var(--c) 55%, #fff);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.6vw, 24px);
+  height: clamp(104px, 9vw, 132px);
+  padding: 8px clamp(18px, 2vw, 30px) 16px;
+  background: var(--c);
+  box-shadow:
+    inset 0 8px var(--lit),
+    inset 0 -12px color-mix(in srgb, var(--c) 62%, #05070f);
+  color: #05070f;
+  font: 400 clamp(52px, 5.1vw, 76px) / 0.8 var(--font-game);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition:
+    transform 0.12s steps(3),
+    background 0.12s steps(2);
+}
+
+.tp-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(56px, 5vw, 70px);
+  aspect-ratio: 1;
+  background: #05070f;
+  clip-path: var(--step);
+}
+
+.tp-logo svg {
+  width: 64%;
+  height: 64%;
+}
+
+/* Printed on the far end of the block, and cut off by it. */
+.tp-syntax {
+  height: 74%;
+  margin: 0 -26px 0 auto;
+  opacity: 0.2;
+  transition: transform 0.16s steps(4);
+}
+
+.nd .tp-wall a:is(:hover, :focus-visible) {
+  z-index: 1;
+  outline: 0;
+  background: var(--lit);
+  transform: translateY(-8px);
+}
+
+.tp-wall a:is(:hover, :focus-visible) .tp-syntax {
+  opacity: 1;
+  transform: translateX(-34px);
+}
+
+.tp-wall a:active {
+  transform: translateY(4px);
+}
+
+.tp-wall[data-small] a {
+  height: 82px;
+  gap: 14px;
+  padding: 4px 18px 10px;
+  box-shadow:
+    inset 0 5px var(--lit),
+    inset 0 -8px color-mix(in srgb, var(--c) 62%, #05070f);
+  font-size: 46px;
+}
+
+.tp-wall[data-small] .tp-logo {
+  width: 48px;
+}
+
+@media (max-width: 639px) {
+  .tp-wall {
+    gap: 5px;
+  }
+
+  .tp-wall a {
+    height: 82px;
+    gap: 11px;
+    padding-inline: 11px;
+    font-size: clamp(36px, 10.6vw, 44px);
+  }
+
+  .tp-logo {
+    width: 44px;
+  }
+
+  .tp-syntax {
+    display: none;
+  }
+
+  .tp-wall[data-small] a {
+    height: 66px;
+    gap: 10px;
+    padding-inline: 11px;
+    font-size: 35px;
+  }
+
+  .tp-wall[data-small] .tp-logo {
+    width: 38px;
+  }
+}
+
+/* A whole screen of them, in rows of two or four. */
+.tp-pick .tp-wall {
+  container-type: inline-size;
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(60, minmax(0, 1fr));
+  grid-auto-rows: minmax(34px, 1fr);
+  gap: 6px 0;
+  margin-inline: -3px;
+}
+
+.tp-pick .tp-wall li {
+  position: relative;
+  grid-column: span var(--two);
+}
+
+/* Out of the flow, so only the screen decides how tall the rows are. */
+.nd .tp-pick .tp-wall a {
+  position: absolute;
+  inset: 0 3px;
+  gap: 10px;
+  height: auto;
+  padding: 5px 9px 10px;
+  box-shadow:
+    inset 0 5px var(--lit),
+    inset 0 -8px color-mix(in srgb, var(--c) 62%, #05070f);
+  font-size: clamp(22px, 7cqw, 46px);
+}
+
+.tp-pick .tp-logo {
+  width: auto;
+  height: min(100%, 44px);
+}
+
+/* As much of it as there's room for, and never over the name. */
+.tp-pick .tp-syntax {
+  flex: none;
+}
+
+.nd .tp-pick .tp-wall a:is(:hover, :focus-visible) .tp-syntax {
+  transform: none;
+}
+
+@container (min-width: 900px) {
+  .tp-pick .tp-wall li {
+    grid-column: span var(--four);
+  }
+
+  .nd .tp-pick .tp-wall a {
+    gap: 1.5cqw;
+    padding: 8px 1.7cqw 14px;
+    box-shadow:
+      inset 0 8px var(--lit),
+      inset 0 -12px color-mix(in srgb, var(--c) 62%, #05070f);
+    font-size: min(4.4cqw, 9.6svh);
+  }
+
+  .tp-pick .tp-logo {
+    height: min(100%, 5cqw);
+  }
+}
+
+/* ── Countries: a wall of flags ── */
+.tp-flags {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.tp-flags a {
+  position: relative;
+  display: block;
+  height: 100%;
+  background: #0e1019;
+  transition: transform 0.12s steps(3);
+}
+
+:where(html[data-theme="light"]) .tp-flags a {
+  background: var(--control-hover);
+}
+
+.nd .tp-flags svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-shadow: none;
+}
+
+.tp-flags span {
+  display: block;
+  padding: 9px 12px 13px;
+  color: var(--foreground);
+  font: 400 clamp(25px, 2.1vw, 34px) / 0.9 var(--font-game);
+  text-transform: uppercase;
+}
+
+.nd .tp-flags a:is(:hover, :focus-visible) {
+  z-index: 1;
+  outline: 0;
+  background: var(--foreground);
+  transform: translateY(-8px);
+}
+
+.tp-flags a:is(:hover, :focus-visible) span {
+  color: var(--pit);
+}
+
+.tp-flags[data-small] {
+  grid-template-columns: repeat(9, 1fr);
+}
+
+.tp-flags[data-small] span {
+  padding: 7px 9px 10px;
+  font-size: 24px;
+}
+
+@media (max-width: 1100px) {
+  .tp-flags,
+  .tp-flags[data-small] {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (max-width: 639px) {
+  .tp-flags {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+
+  .tp-flags[data-small] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tp-flags[data-small] span {
+    padding: 6px 7px 9px;
+    font-size: 22px;
+  }
+}
+
+/* A whole screen of them: seven by four, or four by seven. */
+.tp-pick .tp-flags {
+  flex: 1;
+  grid-auto-rows: minmax(84px, 1fr);
+}
+
+.tp-pick .tp-flags a {
+  display: flex;
+  flex-direction: column;
+}
+
+.nd .tp-pick .tp-flags svg {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.tp-pick .tp-flags span {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Too low for names under the flags, or a tall phone with two by fourteen. */
+@media (min-width: 640px) and (max-width: 1100px) and (max-height: 960px),
+  (max-width: 639px) and (min-height: 761px) {
+  .tp-pick .tp-flags {
+    grid-auto-rows: minmax(40px, 1fr);
+  }
+
+  .tp-pick .tp-flags a {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .nd .tp-pick .tp-flags svg {
+    flex: none;
+    width: clamp(58px, 7vw, 76px);
+    height: 100%;
+  }
+
+  .tp-pick .tp-flags span {
+    flex: 1;
+    padding: 0 6px 2px 9px;
+    font-size: 23px;
+    line-height: 0.78;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 639px) and (max-height: 760px) {
+  /* Too small here for cut corners. */
+  .tp-pick .tp-logo {
+    clip-path: none;
+  }
+
+  .tp-pick .tp-flags {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: minmax(48px, 1fr);
+  }
+
+  .tp-pick .tp-flags span {
+    padding: 4px 3px 5px;
+    font-size: clamp(14px, 4vw, 22px);
+    line-height: 0.8;
+    white-space: normal;
+  }
+}
+
+/* ── What the lists are ── */
+.tp-about {
+  display: grid;
+  gap: 28px clamp(32px, 6vw, 96px);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.tp-about :is(h2, .nd-h2) + p {
+  margin-top: 18px;
+}
+
+.tp-about__lead {
+  font-size: clamp(21px, 1.9vw, 27px);
+  line-height: 1.45;
+}
+
+@media (min-width: 900px) {
+  .tp-about {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ── Bit on his way over the page (stage/guide.ts) ── */
+.tp-guide {
+  position: fixed;
+  inset: 0;
+  /* Under the page's bars, whose menus open over the page. */
+  z-index: 29;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.tp-guide[hidden] {
+  display: none;
+}
+
+/* The floor of blocks goes over everything, and nothing under it is pressed. */
+.tp-guide[data-cover] {
+  z-index: 90;
+}
+
+.tp-guide[data-cover="shut"] {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* ── The keyboard: the name of the key ── */
+.tp-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 3px 14px 7px;
+  color: #05070f;
+  font: 400 34px / 1 var(--font-game);
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 899px) {
+  :is(.tp-hub, .tp-hero) .nd-stage {
+    position: relative;
+    height: clamp(210px, 34svh, 420px);
+  }
+
+  .tp-label {
+    font-size: 25px;
+  }
+}
+
+/* The list starts right below: get to the people sooner. */
+@media (max-width: 639px) {
+  .tp-hub .nd-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .nd .tp-hub .nd-btn {
+    flex: 1;
+    padding-inline: 6px;
+    font-size: clamp(22px, 6.4vw, 26px);
+  }
+
+  :is(.tp-hub, .tp-hero) .nd-hero__copy {
+    padding-bottom: 20px;
+  }
+
+  .nd .tp-hero nav {
+    margin-top: 8px;
+  }
+
+  .nd .tp-hero__go {
+    display: none;
+  }
+}
+
+/* ── A list ── */
+.nd .tp-hero nav [aria-current] {
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
+}
+
+/* Small text on the sky. */
+html[data-theme="light"] .nd .tp-hero nav [aria-current] {
+  color: oklch(from var(--c) 0.35 c h);
+}
+
+.tp-hero h1 {
+  color: oklch(from var(--c) min(l, var(--text-l)) c h);
+}
+
+.nd .tp-hero .nd-btn-alt {
+  --line: var(--c);
+}
+
+.tp-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  scroll-margin-top: 100px;
+}
+
+.tp-dev {
+  --lit: color-mix(in srgb, var(--c) 45%, #fff);
+  position: relative;
+  isolation: isolate;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 104px 60px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 20px;
+  min-height: 86px;
+  padding-right: 24px;
+  background: #0b0d16;
+  font-size: 17px;
+}
+
+:where(html[data-theme="light"]) .tp-dev {
+  background: color-mix(in srgb, var(--c) 20%, var(--card));
+}
+
+/* Followers next to the first place's, as the length of the lit edge. */
+.tp-dev::before {
+  content: "";
+  position: absolute;
+  inset: auto auto 0 104px;
+  z-index: -1;
+  width: calc((100% - 104px) * var(--share));
+  height: 6px;
+  background: var(--c);
+}
+
+.tp-dev__rank {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  padding-bottom: 6px;
+  background: var(--c);
+  color: #05070f;
+  font: 400 58px / 1 var(--font-game);
+}
+
+.tp-dev img {
+  width: 60px;
+  height: 60px;
+  background: var(--control);
+}
+
+.tp-dev__who a {
+  font-size: 21px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* The link covers its whole row. */
+.tp-dev__who a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.nd .tp-dev__who a:focus-visible {
+  outline: 0;
+}
+
+.nd .tp-dev__who a:focus-visible::after {
+  outline: 4px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
+.tp-dev__who p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-dev__fans {
+  text-align: right;
+}
+
+.nd .tp-dev__fans b {
+  color: inherit;
+  font: 400 44px / 0.9 var(--font-game);
+}
+
+.nd .tp-duel {
+  --line: var(--c);
+  z-index: 1;
+  min-height: 46px;
+  font: 400 26px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.tp-dev:is(:hover, :focus-within) {
+  background: var(--c);
+  color: #05070f;
+}
+
+.nd .tp-dev:is(:hover, :focus-within) .tp-duel {
+  --line: #05070f;
+}
+
+.nd .tp-dev .tp-duel:is(:hover, :focus-visible) {
+  background: #05070f;
+  color: #f1f4ff;
+}
+
+/* The first three: whole slabs of the list's colour. */
+.tp-dev[data-top] {
+  container-type: inline-size;
+  grid-column: auto;
+  grid-template-columns: auto 128px minmax(0, 1fr);
+  grid-template-areas: "rank face who" "rank face fans" "rank face duel";
+  align-content: center;
+  gap: 8px 24px;
+  padding: 34px 28px 40px;
+  background: var(--c);
+  box-shadow:
+    inset 0 10px var(--lit),
+    inset 0 -12px color-mix(in srgb, var(--c) 62%, #05070f);
+  color: #05070f;
+}
+
+.tp-dev[data-top]::before {
+  content: none;
+}
+
+.tp-dev[data-top] .tp-dev__rank {
+  grid-area: rank;
+  align-self: center;
+  font-size: 150px;
+  line-height: 0.7;
+}
+
+.tp-dev[data-top] img {
+  grid-area: face;
+  width: 128px;
+  height: 128px;
+  background: #05070f;
+  clip-path: var(--step);
+}
+
+.tp-dev[data-top] .tp-dev__who {
+  grid-area: who;
+}
+
+.tp-dev[data-top] .tp-dev__who a {
+  --size: clamp(36px, 3.4vw, 52px);
+  /* The card's width without the rank, the face and the gaps. */
+  --room: calc(100cqw - 245px);
+  /* A long name gets smaller letters instead of a break in the middle. */
+  font: 400 min(var(--size), max(26px, var(--room) / var(--len) / 0.44)) / 0.85
+    var(--font-game);
+}
+
+.tp-dev[data-top] .tp-dev__fans {
+  grid-area: fans;
+  text-align: left;
+}
+
+.nd .tp-dev[data-top] .tp-duel {
+  --line: #05070f;
+  grid-area: duel;
+  justify-self: start;
+  color: var(--foreground);
+}
+
+.nd .tp-dev[data-top] .tp-duel:is(:hover, :focus-visible) {
+  background: var(--foreground);
+  color: var(--pit);
+}
+
+.tp-dev[data-top]:is(:hover, :focus-within) {
+  background: var(--lit);
+}
+
+.tp-dev[data-top="1"] {
+  grid-column: 1 / -1;
+  grid-template-columns: auto 212px minmax(0, 1fr) auto;
+  grid-template-areas: "rank face who fans" "rank face duel fans";
+  gap: 14px 36px;
+  padding: 44px 44px 52px;
+}
+
+.tp-dev[data-top="1"] .tp-dev__rank {
+  font-size: 290px;
+}
+
+.tp-dev[data-top="1"] img {
+  width: 212px;
+  height: 212px;
+}
+
+.tp-dev[data-top="1"] .tp-dev__who {
+  align-self: end;
+}
+
+.tp-dev[data-top="1"] .tp-dev__who a {
+  --size: clamp(48px, 6.6vw, 104px);
+  --room: calc(100cqw - 660px);
+}
+
+.tp-dev[data-top="1"] .tp-duel {
+  align-self: start;
+}
+
+.nd .tp-dev[data-top="1"] .tp-dev__fans b {
+  display: block;
+  margin-bottom: 10px;
+  font-size: clamp(64px, 7vw, 112px);
+}
+
+@media (max-width: 1100px) {
+  .tp-list {
+    grid-template-columns: 1fr;
+  }
+
+  .tp-dev[data-top="1"] {
+    grid-template-columns: auto 150px minmax(0, 1fr);
+    grid-template-areas: "rank face who" "rank face fans" "rank face duel";
+    gap: 10px 24px;
+    padding: 36px 28px 44px;
+  }
+
+  .tp-dev[data-top="1"] .tp-dev__rank {
+    font-size: 210px;
+  }
+
+  .tp-dev[data-top="1"] .tp-dev__who a {
+    --room: calc(100cqw - 300px);
+  }
+
+  .tp-dev[data-top="1"] img {
+    width: 150px;
+    height: 150px;
+  }
+
+  .nd .tp-dev[data-top="1"] .tp-dev__fans b {
+    display: inline;
+    font-size: 64px;
+  }
+}
+
+@media (max-width: 639px) {
+  .tp-list {
+    gap: 5px;
+  }
+
+  .tp-dev {
+    grid-template-columns: 54px 48px minmax(0, 1fr) auto;
+    grid-template-areas: "rank face who who" "rank face fans duel";
+    gap: 4px 12px;
+    padding: 12px 12px 16px 0;
+    font-size: 16px;
+  }
+
+  .tp-dev::before {
+    left: 54px;
+    width: calc((100% - 54px) * var(--share));
+  }
+
+  .tp-dev__rank {
+    grid-area: rank;
+    margin-block: -12px -16px;
+    font-size: 38px;
+  }
+
+  .tp-dev img {
+    grid-area: face;
+    align-self: start;
+    width: 48px;
+    height: 48px;
+  }
+
+  .tp-dev__who {
+    grid-area: who;
+  }
+
+  .tp-dev__who a {
+    font-size: 19px;
+  }
+
+  .tp-dev__fans {
+    grid-area: fans;
+    text-align: left;
+  }
+
+  .nd .tp-dev__fans b {
+    display: block;
+    font-size: 36px;
+  }
+
+  .nd .tp-duel {
+    grid-area: duel;
+  }
+
+  .tp-dev[data-top],
+  .tp-dev[data-top="1"] {
+    grid-template-columns: 48px 84px minmax(0, 1fr);
+    grid-template-areas: "rank face who" "rank face fans" "duel duel duel";
+    gap: 6px 14px;
+    padding: 28px 14px 28px;
+  }
+
+  .tp-dev[data-top] .tp-dev__rank,
+  .tp-dev[data-top="1"] .tp-dev__rank {
+    margin: 0;
+    font-size: 108px;
+  }
+
+  .tp-dev[data-top] img,
+  .tp-dev[data-top="1"] img {
+    width: 84px;
+    height: 84px;
+  }
+
+  .tp-dev[data-top] .tp-dev__who a,
+  .tp-dev[data-top="1"] .tp-dev__who a {
+    font-size: clamp(25px, 7.4vw, 31px);
+  }
+
+  .nd .tp-dev[data-top] .tp-dev__fans b {
+    font-size: 48px;
+  }
+
+  .nd .tp-dev[data-top] .tp-duel {
+    justify-self: stretch;
+    justify-content: center;
+    margin-top: 10px;
+  }
+}
+
+/* ── You, among them ── */
+.tp-you {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) minmax(0, 500px);
+  align-items: center;
+  gap: 14px 24px;
+  margin-block: 6px;
+  padding-right: 24px;
+  background: #171b2c;
+  box-shadow: inset 0 -6px #fff;
+}
+
+.tp-you__rank {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  min-height: 116px;
+  background: #fff;
+  color: #05070f;
+  font: 400 96px / 1 var(--font-game);
+}
+
+:where(html[data-theme="light"]) .tp-you {
+  background: var(--control-hover);
+  box-shadow: inset 0 -6px var(--foreground);
+}
+
+:where(html[data-theme="light"]) .tp-you__rank {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.tp-you label {
+  font: 400 clamp(44px, 4.4vw, 68px) / 0.85 var(--font-game);
+  text-transform: uppercase;
+}
+
+.tp-you__ask {
+  padding-block: 20px;
+}
+
+.tp-you__ask p {
+  margin-top: 8px;
+}
+
+@media (max-width: 899px) {
+  .tp-you {
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: 0 14px;
+    margin-block: 5px;
+    padding-right: 14px;
+  }
+
+  .tp-you__rank {
+    grid-row: 1 / 3;
+    font-size: 64px;
+  }
+
+  .tp-you label {
+    padding-top: 18px;
+  }
+
+  .tp-you__ask {
+    padding-block: 12px 24px;
+  }
+
+  /* No room for the name and the button side by side. */
+  .tp-you .nd-field {
+    flex-wrap: wrap;
+  }
+
+  .nd .tp-you .nd-field input {
+    flex-basis: 100%;
+    height: 54px;
+    padding-inline: 14px;
+  }
+
+  .tp-you .nd-field .nd-btn {
+    flex: 1;
+  }
+}
+
+.tp-end {
+  margin-top: 34px;
+  font-size: 19px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-wall a,
+  .tp-flags a,
+  .tp-syntax {
+    transition: none;
+  }
+}
+
+/* No room for three names side by side: the list below has them. */
+@media (max-width: 1279px) {
+  .tp-hero .lb-sign:not([data-kind="1"]) :is(span > span, i) {
+    display: none;
+  }
+}
