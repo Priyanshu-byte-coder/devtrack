@@ -406,6 +406,27 @@ describe("selectKeyFiles", () => {
 
     expect(picked).toEqual(["lib/cart.rb"]);
   });
+
+  it("skips a committed Python virtual environment", () => {
+    const picked = selectKeyFiles([
+      { path: "app.py", size: 4200 },
+      { path: "routes/auth.py", size: 3100 },
+      { path: "venv/lib/python3.12/site-packages/pip/main.py", size: 90000 },
+      { path: ".venv/bin/activate_this.py", size: 80000 },
+      { path: "env/Lib/site-packages/flask/app.py", size: 70000 },
+    ]);
+
+    expect(picked).toEqual(["app.py", "routes/auth.py"]);
+  });
+
+  it("keeps the project's own files named after a virtual environment", () => {
+    expect(
+      selectKeyFiles([
+        { path: "tools/venv.py", size: 900 },
+        { path: "env/settings.py", size: 800 },
+      ])
+    ).toEqual(["tools/venv.py", "env/settings.py"]);
+  });
 });
 
 describe("listSourceFiles", () => {

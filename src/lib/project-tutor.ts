@@ -496,6 +496,11 @@ const SKIPPED_DIRECTORIES = new Set([
   ".next",
   "vendor",
   "build",
+  // Python virtual environments committed by accident. "site-packages" also
+  // covers environments with another name, such as env/.
+  "venv",
+  ".venv",
+  "site-packages",
 ]);
 
 function isSkippablePath(path: string): boolean {
