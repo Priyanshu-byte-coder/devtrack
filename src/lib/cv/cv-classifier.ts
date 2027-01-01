@@ -23,6 +23,7 @@ import type {
   ContributionScores,
   RepositoryAnalysis,
 } from "@/types/cv-types";
+import { truncateWithEllipsis } from "@/lib/truncate-text";
 
 /* ------------------------------------------------------------------ */
 /*  Domain keyword & technology maps                                   */
@@ -806,8 +807,7 @@ function isMeaningfulContributionText(text: string): boolean {
 }
 
 function boundHighlightText(text: string): string {
-  if (text.length <= MAX_HIGHLIGHT_CHARS) return text;
-  return `${text.slice(0, MAX_HIGHLIGHT_CHARS - 3).trimEnd()}...`;
+  return truncateWithEllipsis(text, MAX_HIGHLIGHT_CHARS);
 }
 
 /**
