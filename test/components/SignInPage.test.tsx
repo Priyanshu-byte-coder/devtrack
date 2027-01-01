@@ -12,8 +12,12 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => ({ get: mockGet }),
 }));
 
+const auth = vi.hoisted(() => ({
+  session: null as { githubLogin?: string; error?: string } | null,
+}));
 vi.mock("next-auth/react", () => ({
   signIn: vi.fn(),
+  useSession: () => ({ data: auth.session }),
 }));
 
 vi.mock("@/components/Link", () => ({
@@ -32,17 +36,12 @@ vi.mock("@/components/Link", () => ({
   ),
 }));
 
-vi.mock("@/components/buddy/PixelSprite", () => ({
-  default: () => <span data-testid="pixel-sprite" />,
-}));
-
-vi.mock("@/components/pixel/PixelArt", () => ({
-  default: () => <span data-testid="pixel-art" />,
-}));
+vi.mock("@/components/signin/GateStage", () => ({ default: () => null }));
 
 describe("SignInPage", () => {
   beforeEach(() => {
     mockGet.mockReset();
+    auth.session = null;
     mockGet.mockReturnValue(null);
   });
 
@@ -74,6 +73,103 @@ describe("SignInPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       esMessages.auth.accessDeniedError
     );
+  });
+
+  const open = (params: Record<string, string> = {}) => {
+    mockGet.mockImplementation((key) => params[key] ?? null);
+    return render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <SignInPage />
+      </NextIntlClientProvider>
+    );
+  };
+
+  it("stays calm when someone presses Cancel on GitHub", () => {
+    open({ error: "Callback", callbackUrl: "/claim" });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/game over/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Sign-in didn't finishIf you pressed Cancel, nothing was shared."
+    );
+    expect(
+      screen.getByRole("link", { name: "Look around without signing in" })
+    ).toHaveAttribute("href", "/leaderboard");
+    expect(
+      screen.getByRole("button", { name: "Sign in with GitHub" })
+    ).toBeEnabled();
+  });
+
+  // Next's router follows replaceState, so useSearchParams loses the error
+  // as soon as the page cleans the URL.
+  it.each([
+    ["Callback", "status", enMessages.auth.notFinishedHeading],
+    ["AccessDenied", "alert", enMessages.auth.accessDeniedError],
+  ])("keeps the %s message once the URL is clean", (code, role, text) => {
+    window.history.replaceState({}, "", `/auth/signin?error=${code}`);
+    mockGet.mockImplementation((key) =>
+      new URLSearchParams(window.location.search).get(key)
+    );
+    const page = () => (
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <SignInPage />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(page());
+    expect(window.location.search).toBe("");
+    rerender(page());
+    expect(mockGet).toHaveLastReturnedWith(null);
+    expect(screen.getByRole(role)).toHaveTextContent(text);
+    window.history.replaceState({}, "", "/");
+  });
+
+  it.each([
+    ["/claim?login=ann", enMessages.auth.reasonClaim],
+    ["/compare/ann-vs-bob#rounds-heading", enMessages.auth.reasonDuel],
+    ["/wrapped?year=2026", enMessages.auth.reasonRecap],
+    ["/leaderboard?tab=overall&country=IN", enMessages.auth.reasonPlace],
+    ["/dashboard/settings#settings-leaderboard", enMessages.auth.reasonPlace],
+    ["/leaderboard?tab=commits", enMessages.auth.reasonBoard],
+    ["/guides/github-stats-readme", enMessages.auth.reasonReadme],
+    ["/dashboard", enMessages.auth.signInSubtitle],
+    ["https://evil.example/claim", enMessages.auth.signInSubtitle],
+    // NextAuth sends people back with a full address.
+    [`${window.location.origin}/claim`, enMessages.auth.reasonClaim],
+  ])("says why you are there, going to %s", (callbackUrl, reason) => {
+    open({ callbackUrl });
+    expect(screen.getByText(reason)).toBeInTheDocument();
+  });
+
+  it("lists what each GitHub permission is for", () => {
+    open();
+    const list = screen.getByRole("region", {
+      name: "What GitHub will ask for",
+    });
+    for (const { name, use } of Object.values(enMessages.auth.permissions)) {
+      expect(list).toHaveTextContent(name);
+      expect(list).toHaveTextContent(use);
+    }
+    expect(list).toHaveTextContent("it never writes to your repositories");
+  });
+
+  it("lets someone who is signed in go straight on", () => {
+    auth.session = { githubLogin: "ann" };
+    open({ callbackUrl: "/wrapped?year=2025" });
+    expect(
+      screen.getByRole("link", { name: "Continue as @ann" })
+    ).toHaveAttribute("href", "/wrapped?year=2025");
+    expect(
+      screen.getByRole("button", { name: "Sign in with GitHub again" })
+    ).toBeInTheDocument();
+  });
+
+  it("asks for a new sign-in when GitHub access was revoked", () => {
+    auth.session = { githubLogin: "ann", error: "TokenRevoked" };
+    open();
+    expect(screen.queryByText("Continue as @ann")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sign in with GitHub" })
+    ).toBeInTheDocument();
   });
 
   it("shows no error when NextAuth passes the provider id as ?error=github", () => {

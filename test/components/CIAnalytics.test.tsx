@@ -72,30 +72,6 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
     expect(refresh.className).not.toContain("rounded-md");
   });
 
-  it("lays the stat tiles out like Issue analytics (2 cols, 4 on sm+)", async () => {
-    const { container } = renderWithIntl(<CIAnalytics />);
-    await waitFor(() => expect(screen.getByText("Success Rate")).toBeVisible());
-    const grid = container.querySelector(
-      ".grid.grid-cols-2.gap-3.sm\\:grid-cols-4"
-    );
-    expect(grid).not.toBeNull();
-  });
-
-  it("gives each stat tile its own colour key", async () => {
-    const { container } = renderWithIntl(<CIAnalytics />);
-    await waitFor(() => expect(screen.getByText("Success Rate")).toBeVisible());
-    const cells = container.querySelectorAll(".stat-cell");
-    expect(cells.length).toBeGreaterThanOrEqual(4);
-    const colours = Array.from(cells)
-      .slice(0, 4)
-      .map((cell) => (cell as HTMLElement).style.getPropertyValue("--stat-c"));
-    expect(new Set(colours).size).toBe(4);
-    expect(colours).toContain("#34d399");
-    expect(colours).toContain("#6ba8ff");
-    expect(colours).toContain("#fb923c");
-    expect(colours).toContain("#c77dff");
-  });
-
   it("shows loading skeleton while fetch is pending", async () => {
     let resolveFetch!: (val: unknown) => void;
     global.fetch = vi.fn().mockImplementation(

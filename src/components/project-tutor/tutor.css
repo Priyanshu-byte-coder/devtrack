@@ -1,0 +1,390 @@
+/* The project tutor: Bit in front of a blackboard with an orange frame. */
+.tutor,
+.dash-header:has(+ .tutor) {
+  --nav-c: var(--c-orange);
+}
+
+@media (max-width: 639px) {
+  .dash-header:has(+ .tutor) {
+    margin-bottom: 18px;
+  }
+
+  .dash-header:has(+ .tutor) .nd-h1 {
+    font-size: 46px;
+  }
+}
+
+.tutor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px 56px;
+  align-items: start;
+}
+
+@media (min-width: 1200px) {
+  .tutor {
+    grid-template-columns: 370px minmax(0, 1fr);
+  }
+
+  .tutor-desk {
+    position: sticky;
+    top: 96px;
+  }
+}
+
+.tutor-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+/* ── Bit and what he says ── */
+.tutor-bit {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.tutor-bit__figure {
+  --bit: 108px; /* the 3D Bit's height; the flat one is as tall */
+  position: relative;
+  flex: none;
+  width: 78px;
+}
+
+.tutor-bit__figure svg {
+  width: 100%;
+  height: auto;
+}
+
+.tutor-bit > div {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--nav-c);
+  color: #05070f;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* The bubble's pixel tail, pointing at him. */
+.tutor-bit > div::before {
+  position: absolute;
+  top: calc(50% - 12px);
+  right: 100%;
+  width: 14px;
+  height: 24px;
+  background: inherit;
+  clip-path: polygon(
+    100% 0,
+    50% 0,
+    50% 33%,
+    0 33%,
+    0 66%,
+    50% 66%,
+    50% 100%,
+    100% 100%
+  );
+  content: "";
+}
+
+.tutor-bit > div:has([role="alert"]) {
+  background: #ff7088;
+}
+
+@media (min-width: 1200px) {
+  .tutor-bit {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+  }
+
+  .tutor-bit__figure {
+    --bit: 210px;
+    width: 150px;
+    margin-left: 26px;
+  }
+
+  .tutor-bit > div {
+    padding: 20px 22px;
+    font-size: 19px;
+  }
+
+  .tutor-bit > div::before {
+    top: 100%;
+    right: auto;
+    left: 84px;
+    width: 26px;
+    height: 16px;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% 50%,
+      66% 50%,
+      66% 100%,
+      33% 100%,
+      33% 50%,
+      0 50%
+    );
+  }
+}
+
+/* ── A field with its button ── */
+.tutor-form {
+  display: flex;
+  gap: 10px;
+}
+
+.nd .tutor-form .nd-field {
+  --line: var(--nav-c);
+  flex: 1;
+  width: auto;
+  min-height: 54px;
+}
+
+.nd .tutor-form .nd-btn {
+  flex: none;
+  min-height: 54px;
+  padding-inline: 18px;
+}
+
+/* An address needs the whole width. */
+.tutor-desk .tutor-form {
+  flex-wrap: wrap;
+}
+
+.nd .tutor-desk .tutor-form > * {
+  flex: 1 1 300px;
+}
+
+@media (min-width: 640px) and (max-width: 1199px) {
+  .nd .tutor-desk .tutor-form > .nd-btn {
+    flex: none;
+  }
+}
+
+/* ── The board ── */
+.tutor-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.nd .tutor-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 6px;
+  background: var(--control);
+  color: var(--foreground);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.nd .tutor-tabs button:is(:hover, :focus-visible) {
+  background: var(--control-hover);
+}
+
+.nd .tutor-tabs button[aria-selected="true"] {
+  background: var(--nav-c);
+  color: #05070f;
+}
+
+.tutor-tabs svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.tutor-board {
+  min-width: 0;
+  padding: 24px clamp(16px, 3vw, 44px) 32px;
+  background: #0b201a;
+  box-shadow: inset 0 0 0 8px var(--nav-c);
+  color: #eef7f2;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.tutor-board > * {
+  max-width: 78ch;
+}
+
+.nd .tutor-board :is(p, li, td, th, strong) {
+  color: #eef7f2;
+  font-size: inherit;
+}
+
+/* Which repository the lesson is about. */
+.nd .tutor-board .tutor-repo {
+  margin: 8px 0 20px;
+  color: #ffb27d;
+  font: 400 clamp(28px, 2.6vw, 38px) / 1 var(--font-game);
+  overflow-wrap: anywhere;
+}
+
+.nd .tutor-md h3,
+.nd .tutor-md h4 {
+  margin-top: 26px;
+  color: #7ff0bd;
+  font: 400 28px / 1.05 var(--font-game);
+  letter-spacing: 0;
+}
+
+.nd .tutor-md h4 {
+  color: #ffd98a;
+  font-size: 25px;
+}
+
+.nd .tutor-board :is(code, pre, th) {
+  background: #17382e;
+}
+
+.nd .tutor-board code {
+  font-size: 16px;
+}
+
+.tutor-board a {
+  color: #7fe4ff;
+}
+
+/* Nothing on it yet: a project sketched in chalk. */
+.tutor-empty {
+  display: grid;
+  gap: 26px;
+  justify-items: center;
+  margin: auto;
+  padding: 20px 0;
+  text-align: center;
+}
+
+.tutor-empty svg {
+  width: min(100%, 300px);
+  fill: none;
+  stroke: #cfe6db;
+  stroke-width: 3;
+}
+
+.nd .tutor-empty p {
+  max-width: 34ch;
+  font-size: 19px;
+}
+
+.tutor-writing {
+  display: grid;
+  gap: 24px;
+  padding: 22px 0;
+}
+
+.tutor-writing i {
+  height: 8px;
+  background: #cfe6db;
+  animation: tutor-write 3s steps(24) infinite backwards;
+}
+
+@keyframes tutor-write {
+  from {
+    width: 0;
+  }
+}
+
+/* ── Questions ── */
+.tutor-level + .tutor-level {
+  margin-top: 36px;
+}
+
+.nd .tutor-level h2 {
+  margin: 8px 0 14px;
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
+  font: 400 34px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.tutor-level ol {
+  display: grid;
+  gap: 16px;
+  counter-reset: question;
+}
+
+.tutor-level li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  counter-increment: question;
+}
+
+.tutor-level li::before {
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
+  font: 400 30px / 0.9 var(--font-game);
+  content: counter(question);
+}
+
+/* ── Chat ── */
+.tutor-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: clamp(270px, 46svh, 600px);
+  margin: 0 -4px 18px;
+  padding: 8px 4px;
+  overflow-y: auto;
+}
+
+.tutor-chat > p {
+  max-width: 36ch;
+  text-align: center;
+}
+
+.tutor-chat > div {
+  max-width: 88%;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.tutor-chat [data-from="user"] {
+  align-self: flex-end;
+  background: var(--nav-c);
+  color: #05070f;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.tutor-chat [data-from="ai"] {
+  align-self: flex-start;
+  background: #17382e;
+}
+
+.tutor-chat [data-error] {
+  box-shadow: inset 8px 0 0 var(--c-red);
+  padding-left: 24px;
+}
+
+@media (max-width: 639px) {
+  .tutor-chat {
+    height: clamp(230px, 38svh, 340px);
+  }
+
+  .tutor-board {
+    margin-inline: -10px;
+    font-size: 17px;
+  }
+
+  .nd .tutor-tabs {
+    margin-inline: -10px;
+  }
+
+  .tutor-tabs svg {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutor-writing i {
+    animation: none;
+  }
+}

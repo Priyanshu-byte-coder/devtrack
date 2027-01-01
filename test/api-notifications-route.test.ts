@@ -53,6 +53,8 @@ interface SupabaseMockOptions {
   userError?: { code?: string; message: string } | null;
   notificationsData?: any[] | null;
   notificationsError?: { message: string } | null;
+  unreadTotal?: number;
+  unreadCountError?: { message: string } | null;
   patchError?: { message: string } | null;
   deleteError?: { message: string } | null;
 }
@@ -62,6 +64,8 @@ function setupSupabase({
   userError = null,
   notificationsData = mockNotificationsData,
   notificationsError = null,
+  unreadTotal = (notificationsData ?? []).filter((n) => !n.read).length,
+  unreadCountError = null,
   patchError = null,
   deleteError = null,
 }: SupabaseMockOptions = {}) {
@@ -81,15 +85,28 @@ function setupSupabase({
 
     if (table === "notifications") {
       return {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              limit: vi.fn().mockResolvedValue({
-                data: notificationsData,
-                error: notificationsError,
+        select: vi.fn().mockImplementation((_columns: string, options?: any) => {
+          // The unread badge is a head count, answered without the page below.
+          if (options?.count === "exact") {
+            return {
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockResolvedValue({
+                  count: unreadCountError ? null : unreadTotal,
+                  error: unreadCountError,
+                }),
+              }),
+            };
+          }
+          return {
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue({
+                  data: notificationsData,
+                  error: notificationsError,
+                }),
               }),
             }),
-          }),
+          };
         }),
         update: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
@@ -220,6 +237,16 @@ describe("/api/notifications route", () => {
       expect(body.notifications).toEqual(mockNotificationsData);
       // 2 unread out of 3 in mockNotificationsData
       expect(body.unreadCount).toBe(2);
+    });
+
+    it("returns 500 when the unread count query fails", async () => {
+      setupSupabase({ unreadCountError: { message: "count failed" } });
+
+      const res = await GET();
+      expect(res.status).toBe(500);
+
+      const body = await res.json();
+      expect(body).toEqual({ error: "Failed to fetch notifications" });
     });
 
     it("handles null notification list gracefully", async () => {

@@ -405,6 +405,7 @@ export async function GET(request: Request) {
         },
         generate: async () => {
           const groqRes = await groqChatCompletion(groqRequest, {
+            feature: "personality",
             signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
           });
           if (!groqRes.ok) {

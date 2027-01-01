@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { buildDigestHtml, buildDigestText } from "@/lib/digest-email";
 import type { DigestEmailData } from "@/lib/digest-email";
@@ -102,7 +103,9 @@ describe("digest-email", () => {
           streak: makeStreak({ current: 3 }),
         }),
       });
-      expect(result).toContain("12 commits, 2 PRs and a 3-day streak this week.");
+      expect(result).toContain(
+        "12 commits, 2 PRs and a 3-day streak this week."
+      );
     });
 
     it("renders language colours for known languages", () => {
@@ -217,13 +220,53 @@ describe("buildDigestHtml arcade layout", () => {
     expect(html).toContain("1ST");
     expect(html).toContain("of 227");
     expect(html).toContain("TOP 1%");
-    expect(html).toContain("gem-legend.png");
+    expect(html).toContain("trophy-legend.png");
     expect(html).toContain("Legend tier");
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
     // U+25B6 turns into a colour emoji on iOS and Gmail; U+25BA stays text.
     expect(html).not.toContain("&#9654;");
     expect(html).not.toContain("Longest streak");
-    expect(html).toContain('content="light"');
+  });
+
+  it("asks for dark everywhere a mail app looks", () => {
+    const html = buildDigestHtml({
+      githubLogin: "octocat",
+      metrics,
+      unsubscribeUrl: "u",
+      weekLabel: "November 10, 2026",
+    });
+    expect(html).toContain('<meta name="color-scheme" content="dark">');
+    expect(html).toContain(
+      '<meta name="supported-color-schemes" content="dark">'
+    );
+    expect(html.match(/color-scheme:\s*dark/g)).toHaveLength(2);
+    expect(html).not.toMatch(/color-scheme[^>]{0,20}light/);
+  });
+
+  it("has no text smaller than 14px, and no heading smaller than 22px", () => {
+    const html = buildDigestHtml({
+      githubLogin: "octocat",
+      metrics: {
+        ...metrics,
+        streak: { current: 9, longest: 40, lastCommitDate: null },
+        topLanguages: [{ name: "Go", percentage: 100 }],
+        topRepos: [{ name: "a/b", commits: 3, url: "https://github.com/a/b" }],
+      },
+      unsubscribeUrl: "u",
+      weekLabel: "November 10, 2026",
+    });
+    const sizes = [...html.matchAll(/font-size:(\d+)px/g)].map((m) =>
+      Number(m[1])
+    );
+    // Zero is on spacer cells, which hold no words.
+    expect(
+      Math.min(...sizes.filter((size) => size > 0))
+    ).toBeGreaterThanOrEqual(14);
+    const pixel = [...html.matchAll(/'Jersey 10'[^;]*;font-size:(\d+)px/g)];
+    expect(pixel.length).toBeGreaterThan(5);
+    for (const [, size] of pixel) {
+      expect(Number(size)).toBeGreaterThanOrEqual(22);
+    }
   });
 
   it("loads the art from the site's /email folder by default", () => {
@@ -233,9 +276,30 @@ describe("buildDigestHtml arcade layout", () => {
       unsubscribeUrl: "u",
       weekLabel: "November 10, 2026",
     });
-    expect(html).toContain("/email/digest-header.png");
-    expect(html).toContain("/email/bit-talk.png");
+    const pictures = [...html.matchAll(/src="[^"]*(\/email\/[^"]+)"/g)].map(
+      (m) => m[1]
+    );
+    expect(pictures).toEqual([
+      "/email/week-header.png",
+      "/email/trophy-legend.png",
+      "/email/bit.png",
+    ]);
+    for (const file of pictures) expect(existsSync(`public${file}`)).toBe(true);
     expect(html).toMatch(/alt="DevTrack weekly high score"/);
+  });
+
+  it("keeps the pictures that emails already sent point at", () => {
+    const tiers = ["bronze", "silver", "gold", "platinum", "diamond", "legend"];
+    for (const file of [
+      "digest-header",
+      "bit-talk",
+      ...tiers.map((tier) => `gem-${tier}`),
+    ]) {
+      expect(existsSync(`public/email/${file}.png`)).toBe(true);
+    }
+    for (const tier of tiers) {
+      expect(existsSync(`public/email/trophy-${tier}.png`)).toBe(true);
+    }
   });
 
   it("keeps emoji out of the plain-text version too", () => {

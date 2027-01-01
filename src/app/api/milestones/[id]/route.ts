@@ -17,7 +17,8 @@ export async function PATCH(
   }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (!user)
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
 
   let body: unknown;
   try {
@@ -26,8 +27,11 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  if (typeof body !== "object" || body === null) {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
   }
 
   const { currentValue } = body as Record<string, unknown>;
@@ -65,7 +69,10 @@ export async function PATCH(
     .single();
 
   if (error) {
-    return NextResponse.json({ error: "Failed to update milestone" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to update milestone" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ milestone: data });
@@ -82,7 +89,8 @@ export async function DELETE(
   }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (!user)
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
 
   const { error } = await supabaseAdmin
     .from("milestones")
@@ -91,7 +99,10 @@ export async function DELETE(
     .eq("user_id", user.id);
 
   if (error) {
-    return NextResponse.json({ error: "Failed to delete milestone" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to delete milestone" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ success: true });

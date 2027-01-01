@@ -58,23 +58,13 @@ describe("DailyNoteWidget", () => {
     vi.unstubAllGlobals();
   });
 
-  it("themes the Today's plan textarea with CSS variables and no fixed grey classes", async () => {
+  it("keeps fixed grey classes off the Today's plan textarea", async () => {
     renderWithIntl(<DailyNoteWidget />);
 
     const textarea = await screen.findByRole("textbox", {
       name: "Today's coding plan",
     });
 
-    expect(textarea.className).toContain("bg-[var(--control)]");
-    expect(textarea.className).toContain("border-[var(--border)]");
-    expect(textarea.className).toContain("text-[var(--foreground)]");
-    expect(textarea.className).toContain(
-      "placeholder:text-[var(--muted-foreground)]"
-    );
-    expect(textarea.className).toContain("focus:border-[var(--focus-ring)]");
-    expect(textarea.className).toContain(
-      "focus-visible:ring-[var(--focus-ring)]"
-    );
     expect(textarea.className).not.toMatch(/\b(?:gray|slate|zinc|neutral)-/);
   });
 

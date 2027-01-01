@@ -274,7 +274,7 @@ describe("dashboard-widget translations", () => {
           data: {
             generatedAt: "2026-09-08T08:00:00Z",
             trend: { direction: "up", percentage: 25.5 },
-            aiSummary: "<strong>Model-generated text</strong>",
+            aiSummary: "**Model-generated text**",
             insights: [
               {
                 id: "i",
