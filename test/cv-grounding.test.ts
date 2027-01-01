@@ -125,6 +125,52 @@ describe("findUngroundedClaims", () => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
   });
 
+  it("reads a quoted scale word at its scaled value", () => {
+    const scaledFacts = buildGroundingFacts({
+      techStack: { languages: [], frameworks: [], tools: [] },
+      domains: [],
+      primaryDomain: "Frontend",
+      repositoryAnalyses: [
+        {
+          name: "devtrack",
+          nameWithOwner: "acme/devtrack",
+          url: "https://github.com/acme/devtrack",
+          description: "GitHub stats dashboard used by 300 thousand developers",
+          detectedDomains: [],
+          languages: ["TypeScript"],
+          topics: [],
+          complexity: "high",
+          prsMerged: 12,
+          totalAdditions: 1234,
+          totalDeletions: 210,
+          relevanceByRole: {},
+        },
+      ],
+      contributionScores: {
+        totalPRsMerged: 12,
+        totalCommits: 230,
+        totalAdditions: 1234,
+        totalDeletions: 210,
+        totalReposContributed: 1,
+        totalIssues: 4,
+        totalReviews: 6,
+        avgPRSize: 129,
+        topLanguages: ["TypeScript"],
+      },
+      generatedAt: "2026-12-01T00:00:00.000Z",
+    });
+
+    expect(
+      findUngroundedClaims("Used by 300 thousand developers.", scaledFacts)
+    ).toEqual([]);
+    expect(
+      findUngroundedClaims("Used by 300,000 developers.", scaledFacts)
+    ).toEqual([]);
+    expect(
+      findUngroundedClaims("Used by 300 developers.", scaledFacts)
+    ).toEqual(["300"]);
+  });
+
   it("rejects merged PR counts used as review counts", () => {
     expect(findUngroundedClaims("Reviewed 15 pull requests.", facts)).toEqual([
       "15",
@@ -171,7 +217,12 @@ describe("findUngroundedClaims", () => {
     // Audience and money units were missing, so these claims were never
     // checked at all (digit and spelled-out forms alike).
     ["Grew the project to 50,000 followers.", ["50,000"]],
-    ["Reached 2 million views.", ["2"]],
+    ["Reached 2 million views.", ["2 million"]],
+    // A digit followed by a scale word is the scaled quantity, not the
+    // digit at face value ("300 thousand" is not evidence of 300).
+    ["Used by 300 thousand developers.", ["300 thousand"]],
+    ["Merged 12 thousand pull requests.", ["12 thousand"]],
+    ["Added 2 hundred lines of code.", ["2 hundred"]],
     ["Project has 900 forks and 400 subscribers.", ["900", "400"]],
     ["Earned five thousand dollars from the tool.", ["five thousand"]],
     ["Saved 40,000 rupees in hosting costs.", ["40,000"]],

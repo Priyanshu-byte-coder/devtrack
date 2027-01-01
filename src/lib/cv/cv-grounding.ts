@@ -234,18 +234,29 @@ function spelledNumbers(text: string): SpelledNumber[] {
 // "twenty percent" and the hyphenated "twenty-percent" are the same claim,
 // so the separator before "percent" may be a hyphen as well as whitespace.
 const PERCENT_SUFFIX = /^[\s-]*(?:%|per\s*cent\b(?!-[a-z]))/i;
+// A scale word multiplies the digit just like a k/m suffix: "300 thousand"
+// is 300,000, not 300 with "thousand" as a describing word.
 const NUMBER =
-  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|per\s*cent\b(?!-[a-z]))|[x×](?![\w]))?/gi;
+  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z])|[\s-]*(?:hundred|thousand|million|billion)\b)?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|per\s*cent\b(?!-[a-z]))|[x×](?![\w]))?/gi;
 // Keep "net" local to one count. In "360 net lines from 420 additions"
 // it belongs to 360, as it does in "480 lines with net growth of 360 lines".
 const NET_BEFORE =
   /(?<![.\w])net(?:s|ted|ting)?(?:[\s-]+(?!(?:lines?|s?loc|with|and)\b)[a-z]+){0,3}\s+\+?$/i;
 // "360 net new lines", "360 lines net", "360 lines of net new code".
 const NET_AFTER = /^(?:\s+(?!(?:and|with|for)\b)[a-z]+){0,2}?\s+net\b/i;
+const SCALE_WORDS: Record<string, number> = {
+  hundred: 100,
+  thousand: 1_000,
+  million: 1_000_000,
+  billion: 1_000_000_000,
+};
+
 function toNumber(digits: string, suffix = ""): number {
   const n = Number(digits.replace(/,/g, ""));
-  const s = suffix.toLowerCase();
-  return s === "k" ? n * 1_000 : s === "m" ? n * 1_000_000 : n;
+  const s = suffix.toLowerCase().trim();
+  if (s === "k") return n * 1_000;
+  if (s === "m") return n * 1_000_000;
+  return n * (SCALE_WORDS[s] ?? 1);
 }
 
 /** Description numbers with no identifiable quantity unit (e.g. a version
@@ -661,7 +672,7 @@ export function findUngroundedClaims(
     )
       continue;
 
-    const abbreviated = Boolean(suffix);
+    const abbreviated = suffix?.length === 1;
     const claims = [toNumber(digits, suffix)];
     if (pairDigits) claims.push(toNumber(pairDigits));
 
