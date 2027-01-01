@@ -1,5 +1,5 @@
 import { getServerSession } from "@/lib/server-session";
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin, isSupabaseAdminAvailable } from "@/lib/supabase";
 
@@ -29,7 +29,7 @@ async function getUserId(githubId: string): Promise<string | null> {
   return data?.id ?? null;
 }
 
-// GET — fetch 10 most recent notifications
+// GET — fetch 10 most recent notifications and total unread count
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
@@ -42,23 +42,47 @@ export async function GET() {
       return NextResponse.json({ notifications: [], unreadCount: 0 });
     }
 
-    const { data, error } = await supabaseAdmin
-      .from("notifications")
-      .select("id, type, message, read, created_at")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(10);
+    const [notificationsResult, unreadCountResult] = await Promise.all([
+      supabaseAdmin
+        .from("notifications")
+        .select("id, type, message, read, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(10),
 
-    if (error) {
-      console.error("Failed to fetch notifications:", error);
+      supabaseAdmin
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("read", false),
+    ]);
+
+    if (notificationsResult.error) {
+      console.error(
+        "Failed to fetch notifications:",
+        notificationsResult.error
+      );
       return NextResponse.json(
         { error: "Failed to fetch notifications" },
         { status: 500 }
       );
     }
 
-    const unreadCount = (data ?? []).filter((n) => !n.read).length;
-    return NextResponse.json({ notifications: data ?? [], unreadCount });
+    if (unreadCountResult.error) {
+      console.error(
+        "Failed to count unread notifications:",
+        unreadCountResult.error
+      );
+      return NextResponse.json(
+        { error: "Failed to fetch notifications" },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      notifications: notificationsResult.data ?? [],
+      unreadCount: unreadCountResult.count ?? 0,
+    });
   } catch (error) {
     console.error("Unexpected error in notifications GET:", error);
     return NextResponse.json(
