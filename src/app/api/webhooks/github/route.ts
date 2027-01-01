@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -16,7 +17,72 @@ const REPLAY_WINDOW_MS = 5 * 60 * 1000;
 const REPLAY_WINDOW_SECONDS = Math.ceil(REPLAY_WINDOW_MS / 1000);
 const REPLAY_KEY_PREFIX = "webhook:github:delivery:";
 
-const recentDeliveries = new Map<string, number>();
+type Reservation = {
+  deliveryId: string;
+  token: string;
+  backend: "redis" | "memory";
+};
+
+const recentDeliveries = new Map<
+  string,
+  { timestamp: number; token: string }
+>();
+const releaseScript = `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0`;
+
+async function releaseReservation({ deliveryId, token, backend }: Reservation) {
+  if (backend === "memory") {
+    if (recentDeliveries.get(deliveryId)?.token === token) {
+      recentDeliveries.delete(deliveryId);
+    }
+    return;
+  }
+
+  try {
+    const results = await upstashPipeline([
+      ["EVAL", releaseScript, 1, `${REPLAY_KEY_PREFIX}${deliveryId}`, token],
+    ]);
+    const [reply] = results;
+    if (
+      results.length === 1 &&
+      !reply?.error &&
+      (reply?.result === 0 || reply?.result === 1)
+    )
+      return;
+  } catch {
+    // Never log the command or token. Let the original TTL expire.
+  }
+  logError(new Error("Could not release GitHub delivery reservation"), {
+    endpoint: "/api/webhooks/github",
+    operation: "release_delivery",
+  });
+}
+
+// A transport error or a response decoding failure can follow a committed write.
+const rejectedWriteCodes = new Set([
+  "23000",
+  "23001",
+  "23502",
+  "23503",
+  "23505",
+  "23514",
+  "23P01",
+  "40001",
+  "40P01",
+  "42501",
+]);
+
+class ConfirmedFailure {
+  constructor(readonly cause: unknown) {}
+}
+
+function failWrite(error: { code: string }): never {
+  if (rejectedWriteCodes.has(error.code)) throw new ConfirmedFailure(error);
+  throw error;
+}
 // GitHub delivery IDs are GUIDs; cap both so the map can't grow without bound.
 const MAX_DELIVERY_ID_LENGTH = 64;
 const MAX_TRACKED_DELIVERIES = 5_000;
@@ -35,17 +101,20 @@ interface GitHubPushPayload {
   };
 }
 
-function recordMemoryDelivery(deliveryId: string): boolean {
+function recordMemoryDelivery(
+  deliveryId: string,
+  token: string
+): Reservation | null {
   const now = Date.now();
 
-  for (const [id, timestamp] of recentDeliveries) {
+  for (const [id, { timestamp }] of recentDeliveries) {
     if (now - timestamp > REPLAY_WINDOW_MS) {
       recentDeliveries.delete(id);
     }
   }
 
   if (recentDeliveries.has(deliveryId)) {
-    return true;
+    return null;
   }
 
   // Maps keep insertion order, so the first key is the oldest delivery.
@@ -54,26 +123,29 @@ function recordMemoryDelivery(deliveryId: string): boolean {
     if (oldest === undefined) break;
     recentDeliveries.delete(oldest);
   }
-  recentDeliveries.set(deliveryId, now);
-  return false;
+  recentDeliveries.set(deliveryId, { timestamp: now, token });
+  return { deliveryId, token, backend: "memory" };
 }
 
-async function isReplayRequest(deliveryId: string | null): Promise<boolean> {
+async function reserveDelivery(
+  deliveryId: string | null
+): Promise<Reservation | null> {
   if (
     !deliveryId ||
     !deliveryId.trim() ||
     deliveryId.length > MAX_DELIVERY_ID_LENGTH
   ) {
-    return true;
+    return null;
   }
 
+  const token = randomUUID();
   if (getUpstashConfig()) {
     try {
       const results = await upstashPipeline([
         [
           "SET",
           `${REPLAY_KEY_PREFIX}${deliveryId}`,
-          "1",
+          token,
           "NX",
           "EX",
           REPLAY_WINDOW_SECONDS,
@@ -81,14 +153,16 @@ async function isReplayRequest(deliveryId: string | null): Promise<boolean> {
       ]);
 
       if (results.length === 1 && !results[0]?.error) {
-        return results[0]?.result !== "OK";
+        return results[0]?.result === "OK"
+          ? { deliveryId, token, backend: "redis" }
+          : null;
       }
     } catch {
       // Fall back to in-process replay tracking if Redis is unavailable.
     }
   }
 
-  return recordMemoryDelivery(deliveryId);
+  return recordMemoryDelivery(deliveryId, token);
 }
 
 function escapeIlikePattern(value: string): string {
@@ -103,14 +177,18 @@ async function markUserMetricsStale(githubLogin: string) {
   const updatedAt = new Date().toISOString();
   const loginPattern = escapeIlikePattern(githubLogin);
 
-  const { data: primaryUser, error: primaryError } = await supabaseAdmin
+  const {
+    data: primaryUser,
+    error: primaryError,
+    count: primaryCount,
+  } = await supabaseAdmin
     .from("users")
-    .update({ updated_at: updatedAt })
+    .update({ updated_at: updatedAt }, { count: "exact" })
     .ilike("github_login", loginPattern)
     .select("id, github_id, github_login")
     .maybeSingle();
 
-  if (primaryError) throw primaryError;
+  if (primaryError) failWrite(primaryError);
 
   if (primaryUser) {
     return {
@@ -123,13 +201,18 @@ async function markUserMetricsStale(githubLogin: string) {
     };
   }
 
+  // A missing representation alone cannot rule out a committed primary write.
+  const primaryConfirmedNoWrite = primaryCount === 0;
   const { data: linkedAccount, error: linkedError } = await supabaseAdmin
     .from("user_github_accounts")
     .select("user_id, github_id, github_login")
     .ilike("github_login", loginPattern)
     .maybeSingle();
 
-  if (linkedError) throw linkedError;
+  if (linkedError) {
+    if (primaryConfirmedNoWrite) throw new ConfirmedFailure(linkedError);
+    throw linkedError;
+  }
 
   if (!linkedAccount?.user_id) return null;
 
@@ -140,7 +223,10 @@ async function markUserMetricsStale(githubLogin: string) {
     .select("github_id, github_login")
     .maybeSingle();
 
-  if (updateError) throw updateError;
+  if (updateError) {
+    if (primaryConfirmedNoWrite) failWrite(updateError);
+    throw updateError;
+  }
 
   return {
     userId: linkedAccount.user_id as string,
@@ -172,7 +258,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  if (await isReplayRequest(deliveryId)) {
+  const reservation = await reserveDelivery(deliveryId);
+  if (!reservation) {
     return NextResponse.json(
       { error: "Replay request detected" },
       { status: 401 }
@@ -203,7 +290,10 @@ export async function POST(req: NextRequest) {
   try {
     staleResult = await markUserMetricsStale(githubLogin);
   } catch (error) {
-    logError(error, {
+    if (error instanceof ConfirmedFailure) {
+      await releaseReservation(reservation);
+    }
+    logError(error instanceof ConfirmedFailure ? error.cause : error, {
       endpoint: "/api/webhooks/github",
       operation: "mark_metrics_stale",
       userId: githubLogin,

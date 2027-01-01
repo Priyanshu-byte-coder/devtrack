@@ -17,6 +17,8 @@ const {
   mockUpstashPipeline: vi.fn(),
 }));
 
+vi.mock("@/lib/error-handler", () => ({ logError: vi.fn() }));
+
 vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: {
     from: mockFrom,
@@ -240,6 +242,360 @@ describe("POST /api/webhooks/github", () => {
     }
   });
 
+  describe("Redis-backed push redelivery", () => {
+    const key = "webhook:github:delivery:abc123";
+    const body = JSON.stringify({ sender: { login: "octocat" } });
+    const redis = new Map<string, string>();
+    const maybeSingle = vi.fn();
+
+    function send(signature?: string, deliveryId = "abc123") {
+      return POST(
+        createSignedRequest(body, secret, {
+          deliveryId,
+          event: "push",
+          signature,
+        })
+      );
+    }
+
+    beforeEach(() => {
+      redis.clear();
+      mockGetUpstashConfig.mockReturnValue({
+        url: "https://redis.example",
+        token: "test",
+      });
+      // Simulate expiry explicitly in the overlapping request test.
+      mockUpstashPipeline.mockImplementation(async (commands: string[][]) =>
+        commands.map(([op, id, value, condition, owner]) => {
+          if (op === "EVAL") {
+            if (redis.get(condition) !== owner) return { result: 0 };
+            return { result: Number(redis.delete(condition)) };
+          }
+          if (op !== "SET") return { error: "Unsupported command" };
+          if (condition === "NX" && redis.has(id)) return { result: null };
+          redis.set(id, value);
+          return { result: "OK" };
+        })
+      );
+      maybeSingle.mockReset().mockResolvedValue({
+        data: { id: "uuid-1", github_id: 101, github_login: "octocat" },
+        error: null,
+      });
+      mockFrom.mockReturnValue({
+        update: () => ({
+          ilike: () => ({ select: () => ({ maybeSingle }) }),
+        }),
+      });
+    });
+
+    function expectOneRefresh() {
+      expect(mockFrom.mock.calls).toEqual([["users"]]);
+      expect(maybeSingle).toHaveBeenCalledTimes(1);
+      expect(mockInvalidateUserMetricsCache).toHaveBeenCalledTimes(3);
+      expect(mockInvalidatePublicProfile).toHaveBeenCalledTimes(1);
+      expect(mockRevalidatePath).toHaveBeenCalledTimes(2);
+    }
+
+    const rejection = {
+      data: null,
+      error: { code: "23514", message: "Update failed" },
+    };
+    const uuid = expect.stringMatching(/^[a-f0-9-]{36}$/);
+    const pipeline = [["SET", key, uuid, "NX", "EX", 300]];
+
+    function expectRelease() {
+      const token = mockUpstashPipeline.mock.calls[0][0][0][2];
+      expect(token).toEqual(uuid);
+      expect(mockUpstashPipeline).toHaveBeenNthCalledWith(2, [
+        [
+          "EVAL",
+          expect.stringMatching(
+            /^\s*if redis\.call\("GET", KEYS\[1\]\) == ARGV\[1\] then\s+return redis\.call\("DEL", KEYS\[1\]\)\s+end\s+return 0$/
+          ),
+          1,
+          key,
+          token,
+        ],
+      ]);
+    }
+
+    async function expectReplay(offset = 0) {
+      const retry = await send();
+      expect(retry.status).toBe(401);
+      expect(await retry.json()).toEqual({ error: "Replay request detected" });
+      const calls = mockUpstashPipeline.mock.calls.slice(offset);
+      expect(calls).toEqual([[pipeline], [pipeline]]);
+      expect(calls[0][0][0][2]).not.toBe(calls[1][0][0][2]);
+    }
+
+    it("A rejects a duplicate after a successful refresh", async () => {
+      expect((await send()).status).toBe(200);
+      expectOneRefresh();
+      await expectReplay();
+      expectOneRefresh();
+    });
+
+    it("B retries a rejected users update and protects the successful retry", async () => {
+      // Only the first update fails. A second attempt would succeed.
+      maybeSingle.mockResolvedValueOnce(rejection);
+      const first = await send();
+      expect(first.status).toBe(500);
+      expect(await first.json()).toEqual({
+        error: "Failed to trigger metric refresh",
+      });
+      expect(mockUpstashPipeline).toHaveBeenCalledBefore(mockFrom);
+      expectRelease();
+      expect(redis.has(key)).toBe(false);
+      expect(mockFrom).toHaveBeenCalledTimes(1);
+      expect(maybeSingle).toHaveBeenCalledTimes(1);
+      expect(mockInvalidateUserMetricsCache).not.toHaveBeenCalled();
+      expect(mockInvalidatePublicProfile).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+      expect((await send()).status).toBe(200);
+      await expectReplay(2);
+      expect(mockFrom.mock.calls).toEqual([["users"], ["users"]]);
+      expect(maybeSingle).toHaveBeenCalledTimes(2);
+      expect(mockInvalidateUserMetricsCache).toHaveBeenCalledTimes(3);
+      expect(mockInvalidatePublicProfile).toHaveBeenCalledTimes(1);
+      expect(mockRevalidatePath).toHaveBeenCalledTimes(2);
+    });
+
+    it("C prevents a second refresh when the caller loses the response", async () => {
+      expect((await send()).status).toBe(200);
+      expectOneRefresh();
+      await expectReplay();
+      expectOneRefresh();
+    });
+
+    it("D leaves the ID available after an invalid signature", async () => {
+      const invalid = await send("sha256=" + "0".repeat(64));
+      expect(invalid.status).toBe(401);
+      expect(await invalid.json()).toEqual({ error: "Invalid signature" });
+      expect(mockUpstashPipeline).not.toHaveBeenCalled();
+      expect(redis.has(key)).toBe(false);
+      expect(mockFrom).not.toHaveBeenCalled();
+      expect((await send()).status).toBe(200);
+      expect(redis.get(key)).toEqual(uuid);
+      expectOneRefresh();
+    });
+
+    async function overlap(memory: boolean) {
+      const id = memory ? "memory-overlap" : "abc123";
+      if (memory) mockGetUpstashConfig.mockReturnValue(null);
+      let rejectWrite!: (result: typeof rejection) => void;
+      const pending = new Promise<typeof rejection>((resolve) => {
+        rejectWrite = resolve;
+      });
+      let started!: () => void;
+      const writing = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      maybeSingle.mockImplementationOnce(() => {
+        started();
+        return pending;
+      });
+      const first = send(undefined, id);
+      await writing;
+      expect((await send(undefined, id)).status).toBe(401);
+      const original = redis.get(key);
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now").mockReturnValue(now + 300001);
+      try {
+        if (!memory) redis.delete(key); // Simulate expiry of the first SET.
+        expect((await send(undefined, id)).status).toBe(200);
+        const replacement = redis.get(key);
+        rejectWrite(rejection);
+        expect((await first).status).toBe(500);
+        expect((await send(undefined, id)).status).toBe(401);
+        expect(maybeSingle).toHaveBeenCalledTimes(2);
+        expect(mockInvalidateUserMetricsCache).toHaveBeenCalledTimes(3);
+        if (memory) {
+          expect(mockUpstashPipeline).not.toHaveBeenCalled();
+        } else {
+          expect(replacement).toEqual(uuid);
+          expect(replacement).not.toBe(original);
+          expect(redis.get(key)).toBe(replacement);
+          expect(mockUpstashPipeline).toHaveBeenNthCalledWith(4, [
+            ["EVAL", expect.any(String), 1, key, original],
+          ]);
+        }
+      } finally {
+        clock.mockRestore();
+      }
+    }
+
+    it("E preserves the new Redis owner when the expired request fails", async () => {
+      await overlap(false);
+    });
+
+    it.each(["timeout", "unknown"])(
+      "F retains ownership after %s",
+      async (kind) => {
+        if (kind === "timeout")
+          maybeSingle.mockRejectedValueOnce(new Error("Timeout"));
+        else
+          maybeSingle.mockResolvedValueOnce({
+            data: null,
+            error: new Error("Update failed"),
+          });
+        expect((await send()).status).toBe(500);
+        await expectReplay();
+        expect(maybeSingle).toHaveBeenCalledTimes(1);
+        expect(mockInvalidateUserMetricsCache).not.toHaveBeenCalled();
+      }
+    );
+
+    it("G preserves the database response when cleanup fails", async () => {
+      maybeSingle.mockImplementationOnce(async () => {
+        mockUpstashPipeline.mockResolvedValueOnce([]);
+        return rejection;
+      });
+      const response = await send();
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({
+        error: "Failed to trigger metric refresh",
+      });
+      expectRelease();
+      expect((await send()).status).toBe(401);
+      expect(mockUpstashPipeline).toHaveBeenCalledTimes(3);
+      expect(maybeSingle).toHaveBeenCalledTimes(1);
+    });
+
+    it("H releases a rejected in-memory write and retains its retry", async () => {
+      mockGetUpstashConfig.mockReturnValue(null);
+      maybeSingle.mockResolvedValueOnce(rejection);
+      for (const status of [500, 200, 401]) {
+        expect((await send(undefined, "memory-retry")).status).toBe(status);
+      }
+      expect(mockUpstashPipeline).not.toHaveBeenCalled();
+      expect(maybeSingle).toHaveBeenCalledTimes(2);
+      expect(mockInvalidateUserMetricsCache).toHaveBeenCalledTimes(3);
+    });
+
+    it("I preserves a replacement in-memory owner after expiry", async () => {
+      await overlap(true);
+    });
+
+    it("J retries a rejected linked account owner update", async () => {
+      const lookup = () => ({ maybeSingle });
+      mockFrom.mockReturnValue({
+        update: () => ({
+          ilike: () => ({ select: lookup }),
+          eq: () => ({ select: lookup }),
+        }),
+        select: () => ({ ilike: lookup }),
+      });
+      for (const result of [
+        rejection,
+        { data: { github_id: 101, github_login: "owner" }, error: null },
+      ]) {
+        maybeSingle
+          .mockResolvedValueOnce({ data: null, error: null, count: 0 })
+          .mockResolvedValueOnce({
+            data: { user_id: "uuid-1", github_login: "octocat" },
+            error: null,
+          })
+          .mockResolvedValueOnce(result);
+      }
+      expect((await send()).status).toBe(500);
+      expectRelease();
+      expect(mockInvalidateUserMetricsCache).not.toHaveBeenCalled();
+      expect((await send()).status).toBe(200);
+      await expectReplay(2);
+      expect(maybeSingle).toHaveBeenCalledTimes(6);
+      expect(mockInvalidatePublicProfile).toHaveBeenCalledTimes(2);
+    });
+
+    function arrangeLinkedFailure(
+      primary: { count?: number | null },
+      stage: "lookup" | "owner"
+    ) {
+      const lookup = () => ({ maybeSingle });
+      const update = vi.fn(() => ({
+        ilike: () => ({ select: lookup }),
+        eq: () => ({ select: lookup }),
+      }));
+      mockFrom.mockReturnValue({ update, select: () => ({ ilike: lookup }) });
+      maybeSingle.mockResolvedValueOnce({
+        data: null,
+        error: null,
+        ...primary,
+      });
+      if (stage === "owner") {
+        maybeSingle.mockResolvedValueOnce({
+          data: { user_id: "uuid-1", github_login: "octocat" },
+          error: null,
+        });
+      }
+      maybeSingle.mockResolvedValueOnce(rejection);
+      return update;
+    }
+
+    async function checkLinkedFailure(
+      primary: { count?: number | null },
+      stage: "lookup" | "owner",
+      expected: "release" | "retain"
+    ) {
+      const update = arrangeLinkedFailure(primary, stage);
+      const response = await send();
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({
+        error: "Failed to trigger metric refresh",
+      });
+      expect(update).toHaveBeenNthCalledWith(
+        1,
+        { updated_at: expect.any(String) },
+        { count: "exact" }
+      );
+      const attempts = stage === "lookup" ? 2 : 3;
+      expect(maybeSingle).toHaveBeenCalledTimes(attempts);
+      expect(mockInvalidateUserMetricsCache).not.toHaveBeenCalled();
+      expect(mockInvalidatePublicProfile).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+
+      if (expected === "release") {
+        expectRelease();
+        expect(redis.has(key)).toBe(false);
+        expect((await send()).status).toBe(200);
+        await expectReplay(2);
+        expect(maybeSingle).toHaveBeenCalledTimes(attempts + 1);
+        expect(mockInvalidateUserMetricsCache).toHaveBeenCalledTimes(3);
+      } else {
+        expect(redis.get(key)).toBe(mockUpstashPipeline.mock.calls[0][0][0][2]);
+        await expectReplay();
+        expect(maybeSingle).toHaveBeenCalledTimes(attempts);
+      }
+    }
+
+    it("K releases after zero primary rows and a failed linked lookup", async () => {
+      await checkLinkedFailure({ count: 0 }, "lookup", "release");
+    });
+
+    const uncertainCounts = [
+      { label: "null", primary: { count: null } },
+      { label: "missing", primary: {} },
+      { label: "positive", primary: { count: 1 } },
+      { label: "invalid", primary: { count: NaN } },
+    ];
+    it.each(uncertainCounts)(
+      "L retains after a failed lookup with $label count",
+      async ({ primary }) => {
+        await checkLinkedFailure(primary, "lookup", "retain");
+      }
+    );
+
+    it.each(uncertainCounts)(
+      "M retains after a rejected owner update with $label count",
+      async ({ primary }) => {
+        await checkLinkedFailure(primary, "owner", "retain");
+      }
+    );
+
+    it("N releases after zero primary rows and a rejected owner update", async () => {
+      await checkLinkedFailure({ count: 0 }, "owner", "release");
+    });
+  });
+
   it("does not allow unauthenticated requests to poison the replay cache", async () => {
     const deliveryId = `delivery-poison-${Date.now()}`;
     const body = JSON.stringify({ sender: { login: "octocat" } });
@@ -300,7 +656,14 @@ describe("POST /api/webhooks/github", () => {
     );
     expect(first.status).toBe(200);
     expect(mockUpstashPipeline).toHaveBeenCalledWith([
-      ["SET", `webhook:github:delivery:${deliveryId}`, "1", "NX", "EX", 300],
+      [
+        "SET",
+        `webhook:github:delivery:${deliveryId}`,
+        expect.stringMatching(/^[a-f0-9-]{36}$/),
+        "NX",
+        "EX",
+        300,
+      ],
     ]);
 
     // Simulated duplicate on another serverless worker: SET NX returns null.
