@@ -7,12 +7,15 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("Bit gives a tip about the page when clicked", async ({ page }) => {
+test("Bit says something about the page when clicked, then stops", async ({
+  page,
+}) => {
   await page.goto("/compare");
   await page.getByRole("button", { name: /Bit, the DevTrack guide/ }).click();
-  const box = page.getByRole("dialog", { name: /Bit says, Duel arena/ });
-  await expect(box).toBeVisible();
-  await expect(box).toContainText("Two devs enter");
+  const bubble = page.locator(".buddy-bubble");
+  await expect(bubble).toContainText("Two devs enter");
+  await page.mouse.move(0, 0);
+  await expect(bubble).toHaveCount(0);
 });
 
 test("Bit can be hidden and brought back", async ({ page }) => {

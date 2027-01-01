@@ -32,10 +32,11 @@ import {
 // 15-minute rolling window as specified in issue #1303.
 export const AUTH_WINDOW_MS = 15 * 60 * 1000;
 
-// Maximum requests per IP per window in production.
-// A full GitHub OAuth sign-in consumes 2 requests (initiation + callback),
-// so 5 allows two complete sign-in attempts plus one spare before throttling.
-export const AUTH_LIMIT = 5;
+// Maximum requests per IP per window in production. One sign-in is one
+// request (the callback), and a classroom, office or hackathon shares one
+// address: 60 lets a whole room join in the same quarter of an hour. Guessing
+// an OAuth code stays hopeless at that rate.
+export const AUTH_LIMIT = 60;
 
 /**
  * Path prefixes whose requests count toward the authentication rate limit.
@@ -65,7 +66,7 @@ export function checkAuthRateLimit(
   limit: number = AUTH_LIMIT
 ): MemoryRateLimitResult {
   // Without a trusted proxy every client resolves to "unknown". Counting them
-  // in one bucket would let five requests lock everyone out of signing in,
+  // in one bucket would let a few people lock everyone out of signing in,
   // so skip the limit instead (set TRUSTED_PROXY to enable it).
   if (ip === "unknown") {
     return {

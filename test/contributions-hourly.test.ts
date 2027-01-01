@@ -87,6 +87,9 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
 });
 
 describe("GET /api/metrics/contributions/hourly — time zone", () => {
+  // Recent enough to fall inside the default 30 days, whenever this runs.
+  const day = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
+
   beforeEach(() => {
     vi.clearAllMocks();
     authedSession();
@@ -96,8 +99,8 @@ describe("GET /api/metrics/contributions/hourly — time zone", () => {
       json: async () => ({
         total_count: 2,
         items: [
-          { commit: { author: { date: "2026-11-30T23:30:00.000Z" } } },
-          { commit: { author: { date: "2026-11-30T14:10:00.000Z" } } },
+          { commit: { author: { date: `${day}T23:30:00.000Z` } } },
+          { commit: { author: { date: `${day}T14:10:00.000Z` } } },
         ],
       }),
     });

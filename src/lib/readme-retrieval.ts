@@ -499,7 +499,7 @@ export function selectReadmeExcerpt(
   }
 
   const sections = splitReadmeSections(readme);
-  if (sections.length < 2) return start;
+  if (!sections.length) return start;
   const scores = scoreSectionsWithHistory(sections, question, earlierQuestions);
 
   const ranked = sections
@@ -507,6 +507,24 @@ export function selectReadmeExcerpt(
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score || a.section.index - b.section.index);
   if (!ranked.length) return start;
+
+  if (sections.length === 1) {
+    const section = sections[0];
+    const excerpt = cutRankedSection(
+      section,
+      budget,
+      question,
+      earlierQuestions
+    );
+    // Keep the exact opening when no later passage was pulled (for example,
+    // when the match is already in the opening or only in the title heading).
+    if (excerpt === cutAtBoundary(section.text, budget)) return start;
+    return {
+      text: excerpt.slice(0, budget),
+      strategy: "ranked",
+      sectionIndexes: [0],
+    };
+  }
 
   const chosen = new Map<number, string>();
   const used = () =>

@@ -417,20 +417,28 @@ function mockMetricResponse(path) {
   return {};
 }
 
-test.describe("visual regression screenshots", () => {
-  test("landing page full page screenshot in dark mode", async ({ page }) => {
-    await setTheme(page, "arcade");
-    await page.goto("/", { waitUntil: "load" });
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await stabilize(page);
+// A worker that takes control mid-test answers API calls that page.route()
+// was meant to mock.
+test.use({ serviceWorkers: "block" });
 
-    await expect(page).toHaveScreenshot("landing-page-dark.png", {
-      clip: { x: 0, y: 0, width: 1280, height: 4400 },
+test.describe("visual regression screenshots", () => {
+  for (const theme of ["dark", "light"]) {
+    test(`landing page full page screenshot in ${theme} mode`, async ({
+      page,
+    }) => {
+      await setTheme(page, theme);
+      await page.goto("/", { waitUntil: "load" });
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await stabilize(page);
+
+      await expect(page).toHaveScreenshot(`landing-page-${theme}.png`, {
+        fullPage: true,
+      });
     });
-  });
+  }
 
   test("sign-in page screenshot", async ({ page }) => {
-    await setTheme(page, "arcade");
+    await setTheme(page, "dark");
     await page.goto("/auth/signin", { waitUntil: "load" });
     await expect(
       page.getByRole("button", { name: "Sign in with GitHub" })
@@ -440,71 +448,29 @@ test.describe("visual regression screenshots", () => {
     await expectViewportScreenshot(page, "sign-in-page.png");
   });
 
-  test("dashboard header screenshots in dark and light mode", async ({
-    page,
-  }) => {
-    await mockAuthenticatedSession(page);
-    await mockDashboardApis(page);
-    await page.addInitScript(() => {
-      const fixedTime = new Date(2026, 4, 18, 19, 0, 0).valueOf();
-      const RealDate = Date;
+  for (const theme of ["dark", "light"]) {
+    test(`dashboard header screenshot in ${theme} mode`, async ({ page }) => {
+      await mockAuthenticatedSession(page);
+      await mockDashboardApis(page);
+      await page.clock.setFixedTime(new Date(2026, 4, 18, 19, 0, 0));
+      await setTheme(page, theme);
+      await page.goto("/dashboard", { waitUntil: "load" });
+      await expect(
+        page.getByRole("heading", { name: "Dashboard", exact: true })
+      ).toBeVisible({ timeout: 30_000 });
+      await stabilize(page);
 
-      class MockDate extends RealDate {
-        constructor(...args) {
-          if (args.length === 0) {
-            super(fixedTime);
-            return;
-          }
-          super(...args);
-        }
-
-        static now() {
-          return fixedTime;
-        }
-      }
-
-      globalThis.Date = MockDate;
+      await expect(page).toHaveScreenshot(`dashboard-header-${theme}.png`, {
+        clip: { x: 0, y: 0, width: 1280, height: 420 },
+      });
     });
-
-    await setTheme(page, "arcade");
-    await page.goto("/dashboard", { waitUntil: "load" });
-    await expect(
-      page.getByRole("heading", { name: "Dashboard", exact: true })
-    ).toBeVisible({
-      timeout: 30_000,
-    });
-    await stabilize(page);
-
-    await expect(page).toHaveScreenshot("dashboard-header-dark.png", {
-      clip: { x: 0, y: 0, width: 1280, height: 420 },
-    });
-
-    await page.evaluate(() => {
-      window.localStorage.setItem("theme", "daylight");
-      document.documentElement.dataset.theme = "daylight";
-      document.documentElement.classList.remove("dark");
-    });
-    await page.emulateMedia({ colorScheme: "light" });
-    // Re-apply mocks before reload
-    await page.reload({ waitUntil: "load" });
-    await mockDashboardApis(page);
-    await expect(
-      page.getByRole("heading", { name: "Dashboard", exact: true })
-    ).toBeVisible({
-      timeout: 30_000,
-    });
-    await stabilize(page);
-
-    await expect(page).toHaveScreenshot("dashboard-header-light.png", {
-      clip: { x: 0, y: 0, width: 1280, height: 420 },
-    });
-  });
+  }
 
   test("public profile screenshot with deterministic mock data", async ({
     page,
   }) => {
     await mockDashboardApis(page);
-    await setTheme(page, "arcade");
+    await setTheme(page, "dark");
     await page.goto("/u/playwright-user", { waitUntil: "load" });
     await expect(
       page.getByRole("heading", { name: "@playwright-user", exact: false })
@@ -517,7 +483,7 @@ test.describe("visual regression screenshots", () => {
   // The leaderboard row collapses from a table into a card below `sm`, so it
   // is captured at both widths: a phone and the standard desktop clip.
   test("leaderboard screenshot on a phone", async ({ page }) => {
-    await setTheme(page, "arcade");
+    await setTheme(page, "dark");
     await page.setViewportSize({ width: 390, height: 900 });
     await page.goto("/leaderboard", { waitUntil: "load" });
     await expect(
@@ -527,7 +493,7 @@ test.describe("visual regression screenshots", () => {
     await expect(
       page.getByRole("link", { name: "@playwright-user" })
     ).toBeVisible();
-    await expect(page.getByTitle("dev-three")).toBeVisible();
+    await expect(page.getByRole("link", { name: "@dev-three" })).toBeVisible();
     await stabilize(page);
 
     await expect(page).toHaveScreenshot("leaderboard-mobile.png", {
@@ -536,7 +502,7 @@ test.describe("visual regression screenshots", () => {
   });
 
   test("leaderboard screenshot on desktop", async ({ page }) => {
-    await setTheme(page, "arcade");
+    await setTheme(page, "dark");
     await page.goto("/leaderboard", { waitUntil: "load" });
     await expect(
       page.getByRole("heading", { name: "Leaderboard", exact: true })
@@ -545,14 +511,14 @@ test.describe("visual regression screenshots", () => {
     await expect(
       page.getByRole("link", { name: "@playwright-user" })
     ).toBeVisible();
-    await expect(page.getByTitle("dev-three")).toBeVisible();
+    await expect(page.getByRole("link", { name: "@dev-three" })).toBeVisible();
     await stabilize(page);
 
     await expectViewportScreenshot(page, "leaderboard-desktop.png");
   });
 
   test("404 page screenshot", async ({ page }) => {
-    await setTheme(page, "arcade");
+    await setTheme(page, "dark");
 
     const response = await page.goto("/visual-regression-missing-page", {
       waitUntil: "load",
@@ -583,18 +549,16 @@ test.describe("Spanish dashboard widgets", () => {
 
         await mockAuthenticatedSession(page);
         await mockDashboardApis(page);
-        await setTheme(page, "arcade");
+        await setTheme(page, "dark");
         await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z"));
-        await page
-          .context()
-          .addCookies([
-            {
-              name: "devtrack-locale",
-              value: "es",
-              domain: "127.0.0.1",
-              path: "/",
-            },
-          ]);
+        await page.context().addCookies([
+          {
+            name: "devtrack-locale",
+            value: "es",
+            domain: "127.0.0.1",
+            path: "/",
+          },
+        ]);
         await page.route("**/api/milestones", (route) =>
           route.fulfill({
             json: {
@@ -658,15 +622,13 @@ test.describe("Spanish dashboard widgets", () => {
         await page.evaluate(() => document.fonts.ready);
         for (const [locator, filename] of [
           [planner, "milestone-planner-es-" + name + ".png"],
-          [
-            achievements.locator(".px-frame"),
-            "achievement-progress-es-" + name + ".png",
-          ],
+          [achievements, "achievement-progress-es-" + name + ".png"],
         ]) {
           await locator.screenshot({
             path: testInfo.outputPath(filename),
             animations: "disabled",
-            style: ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
+            style:
+              ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
           });
           await testInfo.attach(filename, {
             path: testInfo.outputPath(filename),
@@ -706,7 +668,8 @@ test.describe("Spanish dashboard widgets", () => {
         await mentor.screenshot({
           path: testInfo.outputPath(filename),
           animations: "disabled",
-          style: ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
+          style:
+            ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
         });
         await testInfo.attach(filename, {
           path: testInfo.outputPath(filename),
@@ -722,8 +685,8 @@ test("owner profile shows the README guide link", async ({
 }, testInfo) => {
   await mockDashboardApis(page);
   await mockAuthenticatedSession(page);
-  await setTheme(page, "arcade");
-  await page.goto("/u/playwright-user", { waitUntil: "load" });
+  await setTheme(page, "dark");
+  await page.goto("/u/playwright-user#readme-badges", { waitUntil: "load" });
 
   const guideLink = page.getByRole("link", {
     name: "Add badges to your README",
@@ -749,7 +712,7 @@ test("dashboard settings shows the README guide link", async ({
 }, testInfo) => {
   await mockDashboardApis(page);
   await mockAuthenticatedSession(page);
-  await setTheme(page, "arcade");
+  await setTheme(page, "dark");
   await page.goto("/dashboard/settings", { waitUntil: "load" });
 
   const profileSection = page.locator("#settings-profile");

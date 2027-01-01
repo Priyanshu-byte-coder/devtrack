@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "@/components/Link";
-import { useEffect, useState } from "react";
-import PixelArt from "@/components/pixel/PixelArt";
+import { useEffect, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import Notice from "@/components/dashboard/Notice";
 import { boardWelcomePending } from "@/components/dashboard/BoardWelcome";
 import { countryName, placeLabel } from "@/lib/places";
 
@@ -99,6 +100,8 @@ function writeStorage(store: () => Storage, key: string, value: string | null) {
 const local = () => localStorage;
 const session = () => sessionStorage;
 
+const bold = (text: ReactNode) => <b>{text}</b>;
+
 /**
  * Tells players on the leaderboard about the country, state, city and
  * college boards, once: either "we filled your place from GitHub, check
@@ -110,6 +113,7 @@ export default function PlacePrompt({
 }: {
   publicSince: string | null;
 }) {
+  const t = useTranslations("hq.place");
   const [state, setState] = useState<PromptState>({ kind: "none" });
 
   useEffect(() => {
@@ -160,80 +164,57 @@ export default function PlacePrompt({
 
   if (state.kind === "none") return null;
 
-  return (
-    <section
-      aria-label="Place leaderboards"
-      className="px-frame mb-6 flex flex-col gap-4 bg-[var(--card)] p-4 sm:flex-row sm:items-center"
-    >
-      <span className="hud-icon-gem shrink-0 self-start sm:self-center">
-        <PixelArt icon="gem" scale={3} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]">
-          New: place boards
+  if (state.kind === "filled")
+    return (
+      <Notice
+        label={t("label")}
+        tone="var(--c-cyan)"
+        title={t("checkTitle")}
+        actions={
+          <>
+            <button type="button" onClick={dismiss} className="nd-btn">
+              {t("confirm")}
+            </button>
+            <Link
+              href={SETTINGS_HREF}
+              onClick={openSettings}
+              className="nd-btn nd-btn-alt"
+            >
+              {t("change")}
+            </Link>
+          </>
+        }
+      >
+        <p>
+          {t.rich("fromGitHub", {
+            place: [state.place, state.college].filter(Boolean).join(" · "),
+            b: bold,
+          })}
+          {!state.college && ` ${t("addCollege")}`}
         </p>
-        {state.kind === "filled" ? (
-          <p className="mt-1 break-words text-sm leading-6 text-[var(--card-foreground)]">
-            We filled in your place from your GitHub profile:{" "}
-            <strong className="font-semibold">
-              {[state.place, state.college].filter(Boolean).join(" · ")}
-            </strong>
-            . You now also rank on those boards.{" "}
-            {state.college
-              ? "Wrong? Change it in Settings."
-              : "Wrong, or want to add your college? Change it in Settings."}
-          </p>
-        ) : (
-          <p className="mt-1 break-words text-sm leading-6 text-[var(--card-foreground)]">
-            See how you rank in your country, state, city and college.
-            {state.hint ? (
-              <>
-                {" "}
-                Your GitHub profile says{" "}
-                <strong className="font-semibold">{state.hint}</strong>.
-              </>
-            ) : null}{" "}
-            Set your place to join those boards.
-          </p>
-        )}
-      </div>
-      <div className="-m-1 flex shrink-0 flex-wrap items-center gap-2">
-        {state.kind === "filled" ? (
-          <>
-            <button
-              type="button"
-              onClick={dismiss}
-              className="px-btn px-btn-sm"
-            >
-              Looks right
-            </button>
-            <Link
-              href={SETTINGS_HREF}
-              onClick={openSettings}
-              className="px-btn px-btn-sm px-btn-ghost"
-            >
-              Change
-            </Link>
-          </>
-        ) : (
-          <>
-            <Link
-              href={SETTINGS_HREF}
-              onClick={openSettings}
-              className="px-btn px-btn-sm"
-            >
-              Set my place
-            </Link>
-            <button
-              type="button"
-              onClick={dismiss}
-              className="px-btn px-btn-sm px-btn-ghost"
-            >
-              Not now
-            </button>
-          </>
-        )}
-      </div>
-    </section>
+      </Notice>
+    );
+
+  return (
+    <Notice
+      label={t("label")}
+      tone="var(--c-cyan)"
+      title={t("joinTitle")}
+      actions={
+        <>
+          <Link href={SETTINGS_HREF} onClick={openSettings} className="nd-btn">
+            {t("set")}
+          </Link>
+          <button type="button" onClick={dismiss} className="nd-btn nd-btn-alt">
+            {t("notNow")}
+          </button>
+        </>
+      }
+    >
+      <p>
+        {t("joinText")}
+        {state.hint && <> {t.rich("hint", { place: state.hint, b: bold })}</>}
+      </p>
+    </Notice>
   );
 }

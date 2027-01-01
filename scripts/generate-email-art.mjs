@@ -1,186 +1,230 @@
+#!/usr/bin/env node
 /**
- * Draws the pixel art used in the weekly digest email and writes it to
- * public/email/. Email clients can't render CSS art, so it ships as PNGs,
- * served from the CDN like any other static file.
+ * Draws the pictures in the weekly digest email, on the unsubscribe page and
+ * in Discord messages, with the same blocks and light as the share cards.
  *
- *   node scripts/generate-email-art.mjs
+ *   node scripts/generate-email-art.mjs                every picture
+ *   node scripts/generate-email-art.mjs week-header    only this one
+ *   node scripts/generate-email-art.mjs --draft --out some/folder bit
  *
- * Needs Playwright's Chromium (already a dev dependency) and network access
- * for the Silkscreen font. Re-run after changing Bit or the palette, then
- * commit the PNGs.
+ * Writes public/email/<name>.png. Needs only sharp. About a minute per picture.
+ *
+ * Emails already sent point at the files in public/email, so give a new look a
+ * new name and leave the old files where they are.
  */
-import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+import {
+  CHEER,
+  CYAN,
+  GLASS,
+  GREEN,
+  KEY,
+  LOW,
+  SKY,
+  TIERS,
+  bit,
+  blocks,
+  chain,
+  draw,
+  field,
+  lit,
+  move,
+  rim,
+  size,
+  solid,
+  turnY,
+} from "./generate-share-art.mjs";
 
-const OUT = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "public",
-  "email"
-);
-mkdirSync(OUT, { recursive: true });
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-// Bit, 12x16, from the brand kit sprites. "." is transparent.
-const PALETTE = {
-  a: "#141a2e", // outline
-  b: "#22c55e", // cap
-  c: "#15803d", // cap shade
-  d: "#f6c79f", // skin
-  e: "#d99a6c", // nose
-  f: "#3b82f6", // hoodie
-  g: "#facc15", // zip
-  h: "#1d4ed8", // hoodie shade
-  i: "#334155", // trousers
-  j: "#e2e8f0", // sneakers
-};
-const BIT = {
-  jump: [
-    "...aaaaa....",
-    "..abbbbba...",
-    ".abbbbbbba..",
-    ".accccaaaaaa",
-    ".addddddda..",
-    ".adadddada..",
-    ".addddddda..",
-    "..adaaada...",
-    "d.afffffa.d.",
-    "aafffgffhaa.",
-    ".afffgffha..",
-    ".affffffha..",
-    ".aiiiiiia...",
-    "aiia..aiia..",
-    "ajja...ajja.",
-    "aaa.....aaa.",
-  ],
-  talk: [
-    "...aaaaa....",
-    "..abbbbba...",
-    ".abbbbbbba..",
-    ".accccaaaaaa",
-    ".addddddda..",
-    ".adadddada..",
-    ".addddddda..",
-    "..adaaada...",
-    "..afffffa...",
-    ".afffgffha..",
-    "adfffgffhda.",
-    "aaffffffhaa.",
-    ".aiiiaiiia..",
-    ".aiia.aiia..",
-    ".ajja.ajja..",
-    ".aaaa.aaaa..",
-  ],
+const LETTERS = {
+  H: ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+  I: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"],
+  G: [".####", "#....", "#....", "#..##", "#...#", "#...#", ".####"],
+  S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
+  C: [".####", "#....", "#....", "#....", "#....", "#....", ".####"],
+  O: [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  R: ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+  E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
 };
 
-/** A sprite as absolutely positioned squares; crisp at any scale. */
-function sprite(rows, cell, x, y) {
-  let html = "";
-  rows.forEach((row, r) =>
-    [...row].forEach((ch, c) => {
-      if (ch !== ".")
-        html += `<i style="left:${x + c * cell}px;top:${y + r * cell}px;width:${cell}px;height:${cell}px;background:${PALETTE[ch]}"></i>`;
-    })
-  );
-  return html;
-}
-
-/** A pixel coin: yellow disc with a highlight, ink outline. */
-function coin(x, y, s = 4) {
-  const m = [".aaaa.", "aggwga", "agwgga", "agwgga", "agggga", ".aaaa."];
-  const col = { a: "#141a2e", g: "#facc15", w: "#fff4c2" };
-  let html = "";
-  m.forEach((row, r) =>
-    [...row].forEach((ch, c) => {
-      if (ch !== ".")
-        html += `<i style="left:${x + c * s}px;top:${y + r * s}px;width:${s}px;height:${s}px;background:${col[ch]}"></i>`;
-    })
-  );
-  return html;
-}
-
-/** A four-point pixel sparkle, like the poster's. */
-function sparkle(x, y, s = 3, colour = "#93b4f5") {
-  const pts = [
-    [1, 0],
-    [0, 1],
-    [1, 1],
-    [2, 1],
-    [1, 2],
-  ];
-  return pts
-    .map(
-      ([c, r]) =>
-        `<i style="left:${x + c * s}px;top:${y + r * s}px;width:${s}px;height:${s}px;background:${colour}"></i>`
+/** A word in blocks, three deep, its front lit. Bottom left block at [x, y]. */
+function word(text, x, y, hex) {
+  const [face, side] = [lit(hex, 0.85), solid(hex, 0.75)];
+  return [...text].flatMap((letter, n) =>
+    LETTERS[letter].flatMap((row, r) =>
+      [...row].flatMap((c, i) =>
+        c === "#"
+          ? [0, 1, 2].map((z) => [
+              x + n * 6 + i,
+              y + 6 - r,
+              z,
+              z === 2 ? face : side,
+            ])
+          : []
+      )
     )
-    .join("");
+  );
 }
 
-const GREENS = ["#dcfce7", "#86efac", "#22c55e", "#15803d"];
+const SCENES = {};
 
-/** A run of contribution squares, the platform Bit stands on. */
-function blocks(x, y, count, size, seed) {
-  let html = "";
-  for (let i = 0; i < count; i++) {
-    const shade = GREENS[(i * 7 + seed * 3) % 4];
-    html += `<i style="left:${x + i * (size + 3)}px;top:${y}px;width:${size}px;height:${size}px;background:${shade};outline:2px solid #141a2e;outline-offset:-2px"></i>`;
-  }
-  return html;
+/** The top of the digest: HIGH SCORE as big as buildings, Bit on the last E. */
+SCENES["week-header"] = () => {
+  const wall = chain(move(0, 4, -4), turnY(-0.16));
+  const block = 1.7;
+  return {
+    size: [1200, 800],
+    world: [
+      blocks(
+        [...word("SCORE", -14, 0, TIERS.gold), ...word("HIGH", -14, 8, CYAN)],
+        chain(wall, size(block))
+      ),
+      ...bit(
+        chain(
+          wall,
+          move(12 * block, 6.5 * block, 1.2 * block),
+          turnY(0.05),
+          size(0.86)
+        ),
+        CHEER
+      ),
+      blocks(
+        field({
+          x: [-12, 12],
+          z: [-7, 6],
+          colours: [CYAN, TIERS.gold, GREEN],
+          seed: 31,
+          tall: 2,
+          share: 0.26,
+          // Low behind the letters, so nothing shows through them.
+          keep: () => 1,
+        }),
+        chain(size(3), move(0, 0.5, 0))
+      ),
+    ],
+    lamps: [KEY, LOW, rim("#7a5cff", 1.1)],
+    sky: SKY,
+    centre: [0, 0],
+    floorFade: 30,
+    fade: { left: 0.05, right: 0.05, top: 0.04, bottom: 0.12 },
+    camera: { from: [-6, 15, 74], at: [0, 16.4, 0], fov: 29 },
+  };
+};
+
+/** Bit up close, square, his face in the middle for a round avatar. */
+SCENES.bit = () => ({
+  size: [512, 512],
+  exposure: 0.8,
+  world: [
+    ...bit(chain(move(0, 0, 0), turnY(-0.2)), {
+      armL: [0, 0.15],
+      armR: [-0.35, 1.95],
+      head: [0, 0.06, 0.05],
+      open: true,
+    }),
+    // A wall of squares behind him, a few lit.
+    blocks(
+      field({
+        x: [-7, 7],
+        z: [-9, 7],
+        colours: [GREEN, CYAN, TIERS.legend],
+        seed: 5,
+        tall: 2,
+        share: 0.34,
+      }).map(([x, y, z, paint]) => [x, z, y, paint]),
+      chain(move(0, 11, -13), size(3))
+    ),
+  ],
+  lamps: [KEY, LOW, rim("#7a5cff", 1.2)],
+  sky: SKY,
+  centre: [0, 0],
+  floorFade: 20,
+  fade: { left: 0, right: 0, top: 0, bottom: 0 },
+  camera: { from: [-3, 12.5, 40], at: [0, 10.6, 0], fov: 27 },
+});
+
+/** The unsubscribe page: a letter as big as a house, Bit waving beside it. */
+SCENES.letter = () => {
+  const [paper, back] = [solid("#e6ecff", 0.62), solid("#aab6dc", 0.4)];
+  const [line, seal] = [lit(CYAN, 0.9), lit(GREEN, 1)];
+  const cells = [];
+  const [W, H] = [13, 17];
+  for (let x = -W; x <= W; x++)
+    for (let y = 0; y <= H; y++)
+      for (let z = 0; z < 4; z++) {
+        const rim = Math.abs(x) === W || y === 0 || y === H;
+        // The flap comes down to a point in the middle.
+        const flap = Math.round(H - 1 - (1 - Math.abs(x) / W) * 9);
+        const fold = z === 3 && (y === flap || y === flap - 1);
+        const stamp = z === 3 && Math.abs(x) + Math.abs(y - 7) < 3;
+        cells.push([
+          x,
+          y,
+          z,
+          stamp
+            ? seal
+            : fold || (rim && z === 3)
+              ? line
+              : z === 3
+                ? paper
+                : back,
+        ]);
+      }
+  return {
+    size: [960, 660],
+    world: [
+      blocks(cells, chain(move(7, 6, -8), turnY(-0.34), size(1.3))),
+      ...bit(chain(move(-15, 6, 9), turnY(0.2), size(0.95)), {
+        armL: [0, 0.2],
+        armR: [-0.3, 2.3],
+        head: [0, 0.05, 0.06],
+      }),
+      blocks(
+        field({
+          x: [-11, 12],
+          z: [-8, 7],
+          colours: [CYAN, GREEN],
+          seed: 14,
+          tall: 2,
+          share: 0.2,
+          keep: (i, k) => (Math.hypot(i / 1.3, k) < 9 ? (k < -3 ? 3 : 2) : 0),
+        }),
+        chain(size(3), move(0, 0.5, 0))
+      ),
+    ],
+    lamps: [KEY, LOW, rim(CYAN)],
+    sky: SKY,
+    centre: [0, 0],
+    floorFade: 26,
+    camera: { from: [-10, 14, 62], at: [0, 15.5, 0], fov: 33 },
+  };
+};
+
+/** Small copies of the share cards' trophies: an email has no room for more. */
+async function trophy(tier, out) {
+  const file = join(out, `trophy-${tier}.png`);
+  await sharp(join(root, "public/og/art", `${tier}.png`))
+    .resize(600)
+    .png({ palette: true, colours: 200, dither: 0.6, effort: 10 })
+    .toFile(file);
+  console.log(`${file}  ${Math.round(statSync(file).size / 1024)} KB`);
 }
 
-const FONT = `<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">`;
-const BASE_CSS = `*{margin:0;padding:0;box-sizing:border-box}
-body{background:transparent}
-.stage{position:relative;overflow:hidden;font-family:'Silkscreen',monospace}
-.stage i{position:absolute;display:block}`;
-
-// ── Header: 600x210 shown, drawn at 2x ─────────────────────────────────────
-const W = 600,
-  H = 210;
-const header = `<!doctype html><html><head>${FONT}<style>${BASE_CSS}
-.stage{width:${W}px;height:${H}px;background:#f6f8fc;
-  background-image:linear-gradient(#e6ecf7 1px,transparent 1px),linear-gradient(90deg,#e6ecf7 1px,transparent 1px);
-  background-size:24px 24px;background-position:-1px -1px}
-.logo{position:absolute;left:28px;top:24px;display:flex;align-items:center;gap:10px}
-.mark{width:26px;height:26px;background:#dbe6fb;display:flex;align-items:center;justify-content:center}
-.tri{width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:13px solid #2563eb}
-.word{font-weight:700;font-size:15px;letter-spacing:5px;color:#0b1220}
-.title{position:absolute;left:28px;top:74px;font-family:'Press Start 2P',monospace;line-height:1;text-transform:uppercase}
-.t1{font-size:30px;color:#0b1220;letter-spacing:1px}
-.t2{font-size:30px;color:#2563eb;letter-spacing:1px;margin-top:12px;text-shadow:3px 3px 0 #bcd0f7}
-.chip{position:absolute;left:28px;top:166px;background:#0b1220;color:#facc15;font-size:11px;font-weight:700;letter-spacing:3px;padding:6px 10px}
-.chip b{color:#fff;font-weight:700}
-</style></head><body><div class="stage" id="art">
-  ${Array.from({ length: 26 }, (_, i) => `<i style="left:${i * 24}px;top:${H - 14}px;width:24px;height:14px;background:${GREENS[(i * 5 + 1) % 4]};outline:2px solid #141a2e;outline-offset:-1px"></i>`).join("")}
-  ${sparkle(330, 34)}${sparkle(560, 22)}${sparkle(388, 150, 3, "#bcd0f7")}${sparkle(574, 120, 3, "#bcd0f7")}${sparkle(300, 118, 2, "#bcd0f7")}
-  ${coin(392, 70)}${coin(424, 34)}${coin(518, 26)}${coin(552, 62)}
-  ${blocks(408, 150, 5, 22, 1)}
-  ${sprite(BIT.jump, 6, 448, 52)}
-  <div class="logo"><div class="mark"><div class="tri"></div></div><div class="word">DEVTRACK</div></div>
-  <div class="title"><div class="t1">Weekly</div><div class="t2">High score</div></div>
-  <div class="chip">WEEKLY <b>RECAP</b> · PRESS START</div>
-</div></body></html>`;
-
-// ── Footer Bit: 72x96 shown ─────────────────────────────────────────────────
-const footer = `<!doctype html><html><head><style>${BASE_CSS}
-.stage{width:72px;height:96px}</style></head><body>
-<div class="stage" id="art">${sprite(BIT.talk, 6, 0, 0)}</div></body></html>`;
-
-const browser = await chromium.launch();
-async function render(html, file, width, height) {
-  const page = await browser.newPage({
-    viewport: { width, height },
-    deviceScaleFactor: 2,
-  });
-  await page.setContent(html, { waitUntil: "networkidle" });
-  await page.evaluate(() => document.fonts.ready);
-  await page
-    .locator("#art")
-    .screenshot({ path: join(OUT, file), omitBackground: true });
-  await page.close();
-  console.log("wrote", file);
+const args = process.argv.slice(2);
+const outAt = args.indexOf("--out");
+const out =
+  outAt >= 0 ? resolve(args.splice(outAt, 2)[1]) : join(root, "public/email");
+const draft = args.includes("--draft");
+const names = args.filter((a) => !a.startsWith("--"));
+const trophies = Object.keys(TIERS).map((tier) => `trophy-${tier}`);
+for (const name of names.length
+  ? names
+  : [...Object.keys(SCENES), ...trophies]) {
+  if (trophies.includes(name)) await trophy(name.slice(7), out);
+  else if (SCENES[name]) await draw(name, SCENES[name](), { draft, out });
+  else throw new Error(`No picture called ${name}`);
 }
-await render(header, "digest-header.png", W, H);
-await render(footer, "bit-talk.png", 72, 96);
-await browser.close();

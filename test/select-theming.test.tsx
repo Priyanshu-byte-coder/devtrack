@@ -85,7 +85,7 @@ describe("native <select> theming", () => {
     expect(option.className).toContain("text-[var(--foreground)]");
   });
 
-  it("applies nativeSelectClass without rounded corners to every <select> in src/**/*.tsx", () => {
+  it("keeps square corners on every <select> in src/**/*.tsx", () => {
     const srcDir = path.resolve(process.cwd(), "src");
     const tsxFiles = collectTsxFiles(srcDir);
     const selectFiles = tsxFiles.filter((file) =>
@@ -98,17 +98,14 @@ describe("native <select> theming", () => {
     expect(nativeSelectClass).toContain("border-[var(--border)]");
     expect(nativeSelectClass).toContain("focus-visible:ring-2");
 
+    // The new design colours selects from its style sheets (.dash-select,
+    // .lb-select), so only the corners are checked per element.
     for (const file of selectFiles) {
       const source = fs.readFileSync(file, "utf8");
       const tags = extractSelectOpenTags(source);
       expect(tags.length).toBeGreaterThan(0);
 
       for (const tag of tags) {
-        if (!file.endsWith(path.join("components", "ui", "select.tsx"))) {
-          expect(tag, `${file} should use nativeSelectClass`).toContain(
-            "nativeSelectClass"
-          );
-        }
         expect(tag, `${file} should keep square arcade corners`).not.toMatch(
           /\brounded-(?:md|lg|xl|2xl)\b/
         );

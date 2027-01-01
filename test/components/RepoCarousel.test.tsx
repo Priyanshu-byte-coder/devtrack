@@ -45,12 +45,10 @@ describe("RepoCarousel", () => {
     cleanup();
   });
 
-  it("renders summary stats, filters and repository cards", () => {
+  it("renders filters and repository cards", () => {
     renderCarousel([makeRepo(1), makeRepo(2)]);
 
-    expect(screen.getByText("Repositories")).toBeInTheDocument();
-    expect(screen.getAllByText("Active this week").length).toBeGreaterThan(0);
-    expect(screen.getByText("Commits, 30 days")).toBeInTheDocument();
+    expect(screen.getAllByText("Active this week").length).toBe(2);
     expect(
       screen.getByPlaceholderText("Search repositories")
     ).toBeInTheDocument();
@@ -100,7 +98,6 @@ describe("RepoCarousel", () => {
   it("shows Spanish text when the locale is Spanish", () => {
     renderCarousel([makeRepo(1)], "es", es);
 
-    expect(screen.getByText("Repositorios")).toBeInTheDocument();
     expect(
       screen.getByPlaceholderText("Buscar repositorios")
     ).toBeInTheDocument();

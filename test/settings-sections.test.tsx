@@ -11,8 +11,6 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
 import SettingsPage from "../src/app/dashboard/settings/page";
-import { ThemeProvider } from "../src/components/ThemeContext";
-import AppearanceSection from "../src/components/settings/AppearanceSection";
 import ConnectedAccountsSection from "../src/components/settings/ConnectedAccountsSection";
 import DiscordSection from "../src/components/settings/DiscordSection";
 import EmailDigestSection from "../src/components/settings/EmailDigestSection";
@@ -49,7 +47,7 @@ afterEach(() => vi.unstubAllGlobals());
 function renderWithIntl(ui: ReactElement) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-      <ThemeProvider>{ui}</ThemeProvider>
+      {ui}
     </NextIntlClientProvider>
   );
 }
@@ -111,7 +109,29 @@ describe("ProfileSection", () => {
       "value",
       "Hello"
     );
-    expect(screen.getByText("Heatmap colour scheme")).toBeTruthy();
+    expect(screen.getByText("Heatmap colours")).toBeTruthy();
+  });
+
+  it("says what stays public whatever the widget choices are, only on the leaderboard", () => {
+    const { unmount } = renderWithIntl(
+      <ProfileSection {...profileProps({ leaderboard_opt_in: true })} />
+    );
+    expect(
+      screen.getByRole("link", { name: "public leaderboard" })
+    ).toHaveProperty("hash", "#settings-leaderboard");
+    expect(
+      screen.getByText(/badges always show on a public profile/)
+    ).toBeTruthy();
+    unmount();
+
+    renderWithIntl(
+      <ProfileSection {...profileProps({ leaderboard_opt_in: false })} />
+    );
+    expect(
+      screen.queryByRole("link", { name: "public leaderboard" })
+    ).toBeNull();
+    // Off the leaderboard those badges are locked, with no numbers.
+    expect(screen.queryByText(/pull request and review badges/)).toBeNull();
   });
 
   it("hides widget and weekly-goal controls and shows the private hint when private", () => {
@@ -120,7 +140,7 @@ describe("ProfileSection", () => {
     expect(screen.queryByText("Weekly Goal Progress")).toBeNull();
     expect(
       screen.getByText(
-        "Turn on public profile to generate a shareable link to your GitHub stats."
+        /Nobody can open this link until you make your profile public\./
       )
     ).toBeTruthy();
   });
@@ -178,11 +198,6 @@ describe("ProfileSection", () => {
 });
 
 describe("small sections", () => {
-  it("AppearanceSection keeps its anchor and renders the preset picker", () => {
-    renderWithIntl(<AppearanceSection />);
-    expect(document.getElementById("settings-appearance")).not.toBeNull();
-  });
-
   it("LanguageSection reports the chosen locale", () => {
     const onSaveLanguage = vi.fn();
     renderWithIntl(
@@ -393,8 +408,8 @@ describe("ConnectedAccountsSection", () => {
 });
 
 describe("OrganizationsSection", () => {
-  it("keeps the loading skeletons", () => {
-    const { container } = renderWithIntl(
+  it("shows no organizations while they load", () => {
+    renderWithIntl(
       <OrganizationsSection
         orgAccounts={[]}
         orgsConfig={{}}
@@ -403,7 +418,8 @@ describe("OrganizationsSection", () => {
         onToggleOrg={vi.fn()}
       />
     );
-    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(2);
+    expect(screen.queryByText("No organizations found.")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("shows the organization access warning when a scope is missing", () => {
@@ -429,7 +445,7 @@ describe("OrganizationsSection", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        /Choose which organizations to include or exclude from your\s+dashboard metrics\./
+        "Turn one off to leave it out of your dashboard numbers."
       )
     ).toBeTruthy();
   });
@@ -532,9 +548,12 @@ describe("DiscordSection", () => {
 });
 
 describe("page states and status messages", () => {
-  it("renders loading skeletons", () => {
-    const { container } = renderWithIntl(<SettingsLoadingState />);
-    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(4);
+  it("says that the settings are loading, without a second h1", () => {
+    renderWithIntl(<SettingsLoadingState />);
+    expect(
+      screen.getByRole("status", { name: "Loading settings" })
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading")).toBeNull();
   });
 
   it("calls onRetry from the load error state", () => {
@@ -547,13 +566,16 @@ describe("page states and status messages", () => {
   it("maps link-account query params to status messages", () => {
     expect(getStatusMessage("account_linked", null)).toEqual({
       kind: "success",
-      message: "Account linked successfully",
+      key: "linked",
     });
     expect(getStatusMessage(null, null)).toBeNull();
-    expect(getStatusMessage(null, "already_linked")?.kind).toBe("error");
+    expect(getStatusMessage(null, "already_linked")).toEqual({
+      kind: "error",
+      key: "already_linked",
+    });
     expect(getStatusMessage(null, "something_else")).toEqual({
       kind: "error",
-      message: "Account linking failed. Please try again.",
+      key: "failed",
     });
   });
 });
@@ -585,7 +607,6 @@ describe("Settings page composition", () => {
       .filter((id) => id !== "settings-webhook-url");
     expect(ids).toEqual([
       "settings-profile",
-      "settings-appearance",
       "settings-language",
       "settings-leaderboard",
       "settings-spotlight",
