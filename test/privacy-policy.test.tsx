@@ -5,14 +5,14 @@ import PrivacyPolicyPage from "@/app/privacy-policy/page";
 const html = () => renderToStaticMarkup(<PrivacyPolicyPage />);
 
 /**
- * Returns the markup of the card whose <h2> is `title`, i.e. from that heading
+ * Returns the markup of the section whose <h2> is `title`, i.e. from that heading
  * up to the next one. Asserting inside the slice keeps "names Groq" from
  * passing on a mention somewhere else on the page.
  */
 function section(markup: string, title: string): string {
-  const start = markup.indexOf(`>${title}<`);
+  const start = markup.indexOf(`<h2>${title}<`);
   if (start === -1) return "";
-  const next = markup.indexOf("<h2", start);
+  const next = markup.indexOf("<h2", start + 1);
   return next === -1 ? markup.slice(start) : markup.slice(start, next);
 }
 

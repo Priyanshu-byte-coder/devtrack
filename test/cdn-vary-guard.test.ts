@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { svgBadgeResponse } from "@/lib/gamification/badge-response";
 
 /**
  * Netlify's CDN ignores the query string unless a response sends
@@ -24,7 +26,8 @@ function routeFiles(dir: string): string[] {
 const CDN_CACHEABLE = /s-maxage|public, max-age/;
 const READS_QUERY = /searchParams/;
 /** Ways a route can send Netlify-Vary: query. */
-const VARIES_ON_QUERY = /VARY_ON_QUERY|svgBadgeResponse|publicCacheHeaders/;
+const VARIES_ON_QUERY =
+  /VARY_ON_QUERY|varyOnQuery|svgBadgeResponse|publicCacheHeaders/;
 
 /** Path-keyed routes: the proxy encodes the page in the path. */
 const EXEMPT = new Set(["api/public-page/route.ts"]);
@@ -46,6 +49,23 @@ describe("CDN-cached routes that read the query", () => {
       .map(({ file }) => file);
 
     expect(offenders).toEqual([]);
+  });
+
+  it("name every parameter a badge reads", () => {
+    for (const path of routeFiles(join(ROOT, "api", "badge"))) {
+      const source = readFileSync(path, "utf8");
+      const read = [
+        ...source.matchAll(/(?:searchParams|params)\.get\("(\w+)"\)/g),
+      ].map((match) => match[1]);
+      const url =
+        "http://localhost/" +
+        relative(ROOT, path).replaceAll("\\", "/").replace("/route.ts", "");
+      const vary = svgBadgeResponse("<svg/>", new NextRequest(url)).headers.get(
+        "netlify-vary"
+      );
+      for (const name of read)
+        expect(vary, url).toMatch(new RegExp(`\\b${name}\\b`));
+    }
   });
 
   it("covers the routes that leaked one user's image to everyone", () => {

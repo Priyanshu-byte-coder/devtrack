@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import Link from "@/components/Link";
 import { getTranslations } from "next-intl/server";
-import { GitCompare, HeartPulse } from "lucide-react";
-import PageHeader, { SectionTitle } from "@/components/shell/PageHeader";
+import ReposHero from "@/components/dashboard/repos/ReposHero";
 import {
   DiffTrend,
   InactiveRepos,
@@ -18,49 +16,21 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("pageTitle") };
 }
 
-const linkClass =
-  "inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-sm font-medium text-[var(--card-foreground)] hover:bg-[var(--control)]";
-
-export default async function RepositoriesPage() {
-  const t = await getTranslations("repositories");
+export default function RepositoriesPage() {
   return (
     <>
-      <PageHeader
-        title={t("pageTitle")}
-        description={t("pageDescription")}
-        actions={
-          <>
-            <Link href="/dashboard/repo-health" className={linkClass}>
-              <HeartPulse className="h-4 w-4" aria-hidden="true" />
-              {t("actions.repoHealth")}
-            </Link>
-            <Link href="/dashboard/repo-comparison" className={linkClass}>
-              <GitCompare className="h-4 w-4" aria-hidden="true" />
-              {t("actions.compareRepos")}
-            </Link>
-          </>
-        }
-      />
-
-      <RepoAnalytics />
-
-      <SectionTitle>{t("sections.commitsDestination")}</SectionTitle>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <ReposHero />
+      <div className="dash-stack">
+        <RepoAnalytics />
         <TopRepos />
-        <RepoContributionDistribution />
-        <div className="xl:col-span-2">
-          <DiffTrend />
+        <div className="dash-split">
+          <RepoContributionDistribution />
+          <LanguageBreakdown />
         </div>
-      </div>
-
-      <SectionTitle>{t("sections.languagesAndShowcase")}</SectionTitle>
-      <div className="grid gap-4 xl:grid-cols-2">
-        <LanguageBreakdown />
+        <DiffTrend />
         <PinnedRepos />
+        <InactiveRepos />
       </div>
-
-      <SectionTitle>{t("sections.needsAttention")}</SectionTitle>
-      <InactiveRepos />
     </>
   );
 }

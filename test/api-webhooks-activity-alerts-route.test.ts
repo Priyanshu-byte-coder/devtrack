@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   resolveAppUser: vi.fn(),
   dispatchActivityAlert: vi.fn(),
+  rateLimit: vi.fn(),
   isActivityAlertEvent: vi.fn((event: string) =>
     [
       "streak.milestone_reached",
@@ -26,6 +27,9 @@ vi.mock("@/lib/server-session", () => ({
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: mocks.resolveAppUser,
+}));
+vi.mock("@/lib/upstash-rest", () => ({
+  upstashRateLimitFixedWindow: mocks.rateLimit,
 }));
 vi.mock("@/lib/webhooks", () => ({
   ACTIVITY_ALERT_EVENTS: [
@@ -53,6 +57,40 @@ describe("POST /api/webhooks/activity-alerts", () => {
       githubLogin: "alice",
     });
     mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+    mocks.rateLimit.mockResolvedValue({ allowed: true });
+  });
+
+  it.each([
+    ["a body over 8 KB", { data: { blob: "a".repeat(9000) } }, 413],
+    ["non-object data", { data: ["a"] }, 400],
+    ["null data", { data: null }, 400],
+    [
+      "too many keys",
+      { data: Object.fromEntries([...Array(21)].map((_, i) => [i, i])) },
+      400,
+    ],
+  ])("rejects %s", async (_label, extra, status) => {
+    const response = await POST(
+      makeRequest({ event: "goal.completed", ...extra })
+    );
+
+    expect(response.status).toBe(status);
+    expect(mocks.dispatchActivityAlert).not.toHaveBeenCalled();
+  });
+
+  it("limits dispatches per user and event", async () => {
+    mocks.rateLimit.mockResolvedValue({ allowed: false, retryAfter: 120 });
+
+    const response = await POST(makeRequest({ event: "goal.completed" }));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("120");
+    expect(mocks.rateLimit).toHaveBeenCalledWith({
+      key: "activity-alert:user-1:goal.completed",
+      limit: 10,
+      windowSeconds: 3600,
+    });
+    expect(mocks.dispatchActivityAlert).not.toHaveBeenCalled();
   });
 
   it("returns 401 when the request has no authenticated session", async () => {

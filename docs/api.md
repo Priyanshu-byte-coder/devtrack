@@ -56,7 +56,7 @@ State-changing requests (`POST`, `PATCH`, `PUT`, `DELETE`) are checked for CSRF 
 | GET      | `/api/user/github-accounts`            | Session | Linked GitHub accounts                                               |
 | DELETE   | `/api/user/github-accounts/{githubId}` | Session | Removes a linked GitHub account                                      |
 
-Sign-in callbacks are limited to 5 requests per 15 minutes per IP.
+Sign-in callbacks are limited to 60 requests per 15 minutes per IP.
 
 ---
 
@@ -190,6 +190,7 @@ All metrics routes need a session. Most accept `accountId` (a linked account, or
 | GET    | `/api/user/data-export`           | Session | Export your data as JSON (`?format=csv` for CSV). One export per hour   |
 | DELETE | `/api/user/data-export`           | Session | Delete your account (body `{ "confirmText": "DELETE" }`)                |
 | GET    | `/api/user/export`                | Session | Export your data as a ZIP archive. Shares the one-per-hour limit        |
+| GET    | `/api/user/card/[spec]`           | Session | Your own share card as a PNG, drawn now. 20 a minute                    |
 
 #### Example: GET /api/user/settings (abridged)
 
@@ -217,7 +218,7 @@ All metrics routes need a session. Most accept `accountId` (a linked account, or
 | GET    | `/api/users/search`              | Session | Search DevTrack users by GitHub login (`q`, at least 2 characters)        |
 | GET    | `/api/users/{login}/open-source` | Public  | Merged PRs into 1,000+ star repositories, grouped by owner (cached 5 min) |
 
-`/api/public/{username}` only returns data for users with `is_public = true`.
+`/api/public/{username}` only returns data for users with `is_public = true`, without the widgets they hide. Hiding contributions also leaves out `commits` in `repos` and empties `sparkline` in `spotlightRepos`.
 
 ---
 
@@ -226,6 +227,7 @@ All metrics routes need a session. Most accept `accountId` (a linked account, or
 | Method | Route                      | Auth                              | Description                                                                                                           |
 | ------ | -------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/api/leaderboard`         | Public                            | Leaderboard rankings. 20 requests/min per IP                                                                          |
+| GET    | `/api/leaderboard/me`      | Session                           | Whether your rank is ready: `ready`, `pending` or `private` (`?board=all\|month`). 30 requests/min per user           |
 | GET    | `/api/score-preview`       | Public                            | Where any GitHub user would rank (`?user=`); powers the home-page score attack. 12 requests/min per IP, cached 30 min |
 | GET    | `/api/leaderboard/refresh` | Cron                              | Rebuild the leaderboard cache                                                                                         |
 | POST   | `/api/leaderboard/rebuild` | `x-devtrack-rebuild-token` header | Rebuild all three boards and store them in the `leaderboard_cache` table (`LEADERBOARD_REBUILD_TOKEN`)                |
@@ -243,12 +245,13 @@ The `x-devtrack-leaderboard-cache` response header says which cache answered. Se
 
 ### Badges
 
-| Method | Route                      | Auth   | Description                                                                               |
-| ------ | -------------------------- | ------ | ----------------------------------------------------------------------------------------- |
-| GET    | `/api/badge/rank`          | Public | Pixel rank badge: rank, tier, score, level (`?user=`, optional `&board=all\|month\|week`) |
-| GET    | `/api/badge/streak-shield` | Public | Pixel streak badge: current and best streak, last seven days (`?user=`)                   |
-| GET    | `/api/badge/commits`       | Public | Pixel commits-this-month badge (`?user=`)                                                 |
-| GET    | `/api/badge/opensource`    | Public | Number of organizations whose 1,000+ star repos merged your PRs (`?user=`)                |
+| Method | Route                            | Auth   | Description                                                                               |
+| ------ | -------------------------------- | ------ | ----------------------------------------------------------------------------------------- |
+| GET    | `/api/badge/rank`                | Public | Pixel rank badge: rank, tier, score, level (`?user=`, optional `&board=all\|month\|week`) |
+| GET    | `/api/badge/streak-shield`       | Public | Pixel streak badge: current and best streak, last seven days (`?user=`)                   |
+| GET    | `/api/badge/commits`             | Public | Pixel commits-this-month badge (`?user=`)                                                 |
+| GET    | `/api/badge/opensource`          | Public | Number of organizations whose 1,000+ star repos merged your PRs (`?user=`)                |
+| GET    | `/api/badge/card/[login]/[spec]` | Public | A member's own share card as a PNG; the spec names its size, scene, accent and stats      |
 
 See [BADGE_API.md](../BADGE_API.md) for embedding and caching, and [badge-rate-limits.md](./badge-rate-limits.md) for rate limits.
 
@@ -323,27 +326,27 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 #### Dispatch
 
-| Method | Route                            | Auth     | Description                                                                                  |
-| ------ | -------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
-| POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user                                                        |
-| POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks                                          |
+| Method | Route                            | Auth     | Description                                         |
+| ------ | -------------------------------- | -------- | --------------------------------------------------- |
+| POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user               |
+| POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks |
 
 ---
 
 ### Year in Code (Wrapped)
 
-| Method | Route             | Auth    | Description                                                                              |
-| ------ | ----------------- | ------- | ---------------------------------------------------------------------------------------- |
-| GET    | `/api/wrapped`    | Session | Year in Code data (`?year=`)                                                             |
-| GET    | `/api/wrapped/og` | Public  | Share image (`username`, `year`, `commits`, `streak`, `prs`, `days`, `language`, `repo`) |
+| Method | Route             | Auth    | Description                                                         |
+| ------ | ----------------- | ------- | ------------------------------------------------------------------- |
+| GET    | `/api/wrapped`    | Session | Year in Code data (`?year=`)                                        |
+| GET    | `/api/wrapped/og` | Public  | Old share image link: redirects (308) to `/wrapped/opengraph-image` |
 
 ---
 
 ### Open Graph images
 
-| Method | Route          | Auth   | Description                                                              |
-| ------ | -------------- | ------ | ------------------------------------------------------------------------ |
-| GET    | `/api/og/user` | Public | Profile share image (`username`, `name`, `topLang`, `streak`, `commits`) |
+| Method | Route          | Auth   | Description                                                                                                              |
+| ------ | -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/api/og/user` | Public | Old profile image link: redirects (308) to `/u/{username}/opengraph-image`, or `/og/site.png` without a valid `username` |
 
 ---
 
@@ -430,17 +433,18 @@ Error responses use this shape:
 
 ### Rate Limiting
 
-| Scope                                       | Limit                                                                      |
-| ------------------------------------------- | -------------------------------------------------------------------------- |
-| `/api/metrics/*` and `/api/contact` (proxy) | 60 requests/min per signed-in user, 10 requests/min per IP when signed out |
-| Sign-in callbacks                           | 5 requests per 15 minutes per IP                                           |
-| `/api/leaderboard`                          | 20 requests/min per IP                                                     |
-| `/api/public/{username}`                    | 30 requests/min per IP                                                     |
-| `/api/score-preview`                        | 12 requests/min per IP                                                     |
-| Streak, commits and open-source badges      | 20 requests/min per IP, shared across the three                            |
-| `/api/contact`                              | 3 submissions per hour per IP                                              |
-| AI and CV routes, data export               | Per-user limits listed in the tables above                                 |
-| GitHub API                                  | GitHub's own limits (5,000 requests/hour per token for REST)               |
+| Scope                                               | Limit                                                                                                           |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `/api/metrics/*` and `/api/contact` (proxy)         | 60 requests/min per signed-in user, 10 requests/min per IP when signed out                                      |
+| Sign-in callbacks                                   | 60 requests per 15 minutes per IP                                                                               |
+| `/api/leaderboard`                                  | 20 requests/min per IP                                                                                          |
+| `/api/public/{username}`                            | 30 requests/min per IP                                                                                          |
+| `/api/score-preview`                                | 12 requests/min per IP                                                                                          |
+| Streak and commits badges                           | 20 requests/min per IP, shared across the two; answers `200` with a message image                               |
+| Open-source badge, Hall of Fame card and share card | 120 requests/min per IP, shared; answers `200` with a message image (the share card redirects to a general one) |
+| `/api/contact`                                      | 3 submissions per hour per IP                                                                                   |
+| AI and CV routes, data export                       | Per-user limits listed in the tables above                                                                      |
+| GitHub API                                          | GitHub's own limits (5,000 requests/hour per token for REST)                                                    |
 
 The proxy, leaderboard, public profile, AI and CV limits use Upstash Redis when it is configured and fall back to in-memory counters. The badge, score preview, contact and sign-in limits are always in-memory, so they count per server instance. Client IPs come from the header set by the proxy named in `TRUSTED_PROXY`. A `429` response includes a `Retry-After` header.
 
