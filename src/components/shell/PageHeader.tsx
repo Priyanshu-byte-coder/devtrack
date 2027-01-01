@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 
-/** Title row shared by every dashboard tab. */
+/**
+ * The top of a dashboard page: its name, huge, in its section's colour, with
+ * the page's buttons beside it. A page with a 3D object uses PageHero instead.
+ */
 export default function PageHeader({
   title,
   description,
@@ -8,6 +11,7 @@ export default function PageHeader({
   as: Heading = "h1",
 }: {
   title: string;
+  /** Only for facts, such as when the data was updated. Not a slogan. */
   description?: ReactNode;
   actions?: ReactNode;
   /**
@@ -17,29 +21,17 @@ export default function PageHeader({
   as?: "h1" | "p";
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="dash-header">
       <div className="min-w-0">
-        <Heading className="font-pixel text-2xl uppercase leading-none text-[var(--foreground)] sm:text-3xl">
-          {title}
-        </Heading>
-        {description && (
-          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            {description}
-          </p>
-        )}
+        <Heading className="nd-h1">{title}</Heading>
+        {description && <p className="nd-note mt-4">{description}</p>}
       </div>
-      {actions && (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
-      )}
+      {actions && <div className="nd-row">{actions}</div>}
     </div>
   );
 }
 
-/** Section heading inside a tab, used to group related widgets. */
+/** Heading of a group of widgets. */
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <h2 className="mb-3 mt-8 font-pixel text-[11px] uppercase tracking-[0.16em] text-[var(--muted-foreground)] first:mt-0">
-      {children}
-    </h2>
-  );
+  return <h2 className="nd-h2 dash-section-title">{children}</h2>;
 }

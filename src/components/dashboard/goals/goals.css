@@ -1,0 +1,94 @@
+/* The goals page: launch-pad red. */
+.goals-hero {
+  --nav-c: var(--c-red);
+}
+
+.goals-hero ~ .dash-stack {
+  --nav-c: var(--c-red);
+}
+
+@media (min-width: 900px) {
+  .nd .goals-hero h1 {
+    font-size: clamp(110px, 13vw, 200px);
+  }
+}
+
+.nd .goal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 18px 32px;
+  align-items: start;
+}
+
+.goal-row > .dash-meter,
+.goal-row > .nd-row {
+  grid-column: 1 / -1;
+}
+
+.goal-row .dash-meter {
+  height: 40px;
+}
+
+.goal-row .dash-meter > div {
+  height: 100%;
+  background: var(--tone);
+  transition: width 0.8s steps(14);
+}
+
+.goal-row[data-done] {
+  --tone: var(--c-green) !important;
+}
+
+.goal-row > .nd-row > :last-child {
+  margin-left: auto;
+}
+
+.goal-row .set-toggle {
+  color: var(--foreground);
+}
+
+@media (max-width: 639px) {
+  .nd .goal-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The link gets its own line, so the bin stays beside the switch. */
+  .goal-row > .nd-row > .goal-link {
+    order: 1;
+  }
+
+  .goal-row .dash-count {
+    order: -1;
+    font-size: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goal-row .dash-meter > div {
+    transition: none;
+  }
+}
+
+/* Blocks thrown up when a goal is finished. */
+.goal-burst {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.goal-burst i {
+  grid-area: 1 / 1;
+  width: 14px;
+  height: 14px;
+  animation: goal-burst 1.2s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+
+@keyframes goal-burst {
+  to {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) rotate(var(--rot));
+  }
+}

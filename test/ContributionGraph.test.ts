@@ -39,18 +39,14 @@ function renderWithIntl(ui: React.ReactElement, locale: "en" | "es" = "en") {
 vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: any) =>
     require("react").createElement("div", null, children),
-  BarChart: ({ children, data }: any) =>
+  ComposedChart: ({ children, data }: any) =>
     require("react").createElement(
       "div",
       { "data-chart-data": JSON.stringify(data ?? []) },
       children
     ),
   Bar: () => require("react").createElement("div"),
-  LineChart: ({ children }: any) =>
-    require("react").createElement("div", null, children),
   Line: () => require("react").createElement("div"),
-  AreaChart: ({ children }: any) =>
-    require("react").createElement("div", null, children),
   Area: () => require("react").createElement("div"),
   XAxis: () => require("react").createElement("div"),
   YAxis: () => require("react").createElement("div"),

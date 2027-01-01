@@ -81,7 +81,7 @@ async function callGroqAPI(
         max_tokens: MAX_TOKENS,
         messages: [{ role: "user", content: prompt }],
       },
-      { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+      { feature: "ai_resume", signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
     );
 
     if (!res.ok) {

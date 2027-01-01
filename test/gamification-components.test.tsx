@@ -1,6 +1,8 @@
 import { renderToString } from "react-dom/server";
 import { LazyMotion, domAnimation } from "motion/react";
+import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
+import en from "../messages/en.json";
 import TierBadge from "@/components/gamification/TierBadge";
 import XpBar from "@/components/gamification/XpBar";
 import LevelChip from "@/components/gamification/LevelChip";
@@ -9,9 +11,11 @@ import { levelFromXp } from "@/lib/gamification/scoring";
 
 const ssr = (node: React.ReactNode) =>
   renderToString(
-    <LazyMotion features={domAnimation} strict>
-      {node}
-    </LazyMotion>
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <LazyMotion features={domAnimation} strict>
+        {node}
+      </LazyMotion>
+    </NextIntlClientProvider>
   );
 
 describe("TierBadge", () => {
@@ -63,21 +67,17 @@ describe("LevelChip and RankMovementBadge", () => {
 
   it("spells out movement for screen readers", () => {
     expect(
-      renderToString(<RankMovementBadge movement={{ kind: "up", places: 3 }} />)
+      ssr(<RankMovementBadge movement={{ kind: "up", places: 3 }} />)
     ).toContain('aria-label="Up 3 places"');
     expect(
-      renderToString(
-        <RankMovementBadge movement={{ kind: "down", places: 1 }} />
-      )
+      ssr(<RankMovementBadge movement={{ kind: "down", places: 1 }} />)
     ).toContain('aria-label="Down 1 place"');
-    expect(
-      renderToString(<RankMovementBadge movement={{ kind: "new" }} />)
-    ).toContain("New");
+    expect(ssr(<RankMovementBadge movement={{ kind: "new" }} />)).toContain(
+      "New"
+    );
   });
 
   it("renders nothing without a baseline", () => {
-    expect(
-      renderToString(<RankMovementBadge movement={{ kind: "none" }} />)
-    ).toBe("");
+    expect(ssr(<RankMovementBadge movement={{ kind: "none" }} />)).toBe("");
   });
 });

@@ -28,7 +28,7 @@ describe.skipIf(!live)("ai-insights mentor eval (live model)", () => {
             { role: "user", content: data },
           ],
         },
-        { signal: AbortSignal.timeout(30_000) }
+        { feature: "ai_mentor", signal: AbortSignal.timeout(30_000) }
       );
 
       expect(res.ok).toBe(true);

@@ -16,21 +16,18 @@ export default function SponsorSlot({
     return (
       <aside
         aria-label="Sponsor"
-        className={`px-frame flex flex-wrap items-center justify-between gap-3 bg-[var(--card)] px-4 py-3 ${className}`}
+        className={`flex flex-wrap items-center justify-between gap-5 ${className}`}
       >
         <div className="min-w-0">
-          <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
-            Sponsored
-          </p>
-          <p className="mt-1 truncate text-sm text-[var(--card-foreground)]">
-            <strong>{sponsor.name}</strong> · {sponsor.tagline}
-          </p>
+          <p>Sponsored</p>
+          <p className="nd-h3">{sponsor.name}</p>
+          <p>{sponsor.tagline}</p>
         </div>
         <a
           href={sponsor.url}
           target="_blank"
           rel="sponsored noopener noreferrer"
-          className="px-btn px-btn-sm px-btn-ghost"
+          className="nd-btn nd-btn-alt ![--line:var(--c-gold)]"
         >
           Visit
         </a>
@@ -41,17 +38,16 @@ export default function SponsorSlot({
   return (
     <aside
       aria-label="Sponsor slot"
-      className={`flex flex-wrap items-center justify-between gap-3 border-2 border-dashed border-[var(--border)] px-4 py-3 ${className}`}
+      className={`flex flex-wrap items-center justify-between gap-5 ${className}`}
     >
       <div className="min-w-0">
-        <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
-          Sponsor slot open
-        </p>
-        <p className="mt-1 text-sm text-[var(--card-foreground)]">
-          Put your dev tool in front of developers who ship.
-        </p>
+        <p className="nd-h3">Sponsor slot open</p>
+        <p>Put your dev tool in front of developers who ship.</p>
       </div>
-      <Link href="/sponsor" className="px-btn px-btn-sm px-btn-ghost">
+      <Link
+        href="/sponsor"
+        className="nd-btn nd-btn-alt ![--line:var(--c-gold)]"
+      >
         Sponsor DevTrack
       </Link>
     </aside>

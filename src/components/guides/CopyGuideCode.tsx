@@ -27,9 +27,13 @@ export default function CopyGuideCode({ value }: CopyGuideCodeProps) {
     <button
       type="button"
       onClick={handleCopy}
-      className="inline-flex items-center gap-2 border border-[var(--border)] bg-[var(--card)] px-3 py-2 font-pixel text-[10px] uppercase tracking-wider text-[var(--card-foreground)] transition-colors hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+      className="nd-btn nd-btn-alt gd-copy"
     >
-      <CopyFeedback copied={copied} label={t("copyReadmeSnippet")} />
+      <CopyFeedback
+        copied={copied}
+        label={t("copyReadmeSnippet")}
+        copiedClassName=""
+      />
     </button>
   );
 }

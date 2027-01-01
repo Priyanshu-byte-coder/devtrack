@@ -61,6 +61,26 @@ describe("toPdfSafeText", () => {
   it("drops emoji but keeps Latin-1 and typographic quotes", () => {
     expect(toPdfSafeText("Shipped 🚀 café “fast”")).toBe("Shipped café “fast”");
   });
+
+  it("writes an accented letter the font lacks as its base letter", () => {
+    expect(toPdfSafeText("Łukasz Wiśniewski")).toBe("Lukasz Wisniewski");
+    expect(toPdfSafeText("Ayşe Doğan")).toBe("Ayse Dogan");
+    expect(toPdfSafeText("Nguyễn Đức")).toBe("Nguyen Duc");
+    // í and á are in the font, so they stay.
+    expect(toPdfSafeText("Jiří Dvořák")).toBe("Jirí Dvorák");
+  });
+
+  it("keeps the WinAnsi letters the font can draw", () => {
+    expect(toPdfSafeText("Šimon Žák, Œuvre by Ÿves")).toBe(
+      "Šimon Žák, Œuvre by Ÿves"
+    );
+  });
+
+  it("does not turn a symbol or another script into something else", () => {
+    // ≠ decomposes to = plus a combining slash, which would flip its meaning.
+    expect(toPdfSafeText("a ≠ b")).toBe("a b");
+    expect(toPdfSafeText("विकास Sharma 李雷")).toBe("Sharma");
+  });
 });
 
 describe("resumeToMarkdown", () => {
@@ -161,13 +181,15 @@ describe("resumeToPdf", () => {
         })
       )
     );
-    const streams = buf.toString("latin1").matchAll(
-      /stream\r?\n([\s\S]*?)\r?\nendstream/g
-    );
+    const streams = buf
+      .toString("latin1")
+      .matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g);
     const pdfText = [...streams]
       .flatMap(([, stream]) => {
         try {
-          return [inflateSync(Buffer.from(stream, "latin1")).toString("latin1")];
+          return [
+            inflateSync(Buffer.from(stream, "latin1")).toString("latin1"),
+          ];
         } catch {
           return [];
         }
@@ -180,6 +202,24 @@ describe("resumeToPdf", () => {
   it("renders a PDF document", async () => {
     const buf = Buffer.from(await resumeToPdf(makeContent()));
     expect(buf.subarray(0, 4).toString()).toBe("%PDF");
+  });
+
+  it("keeps every letter of an accented display name", async () => {
+    const buf = Buffer.from(
+      await resumeToPdf(
+        makeContent({
+          profile: {
+            name: "Łukasz Wiśniewski",
+            login: "lwisniewski",
+            email: null,
+            location: null,
+            website: null,
+          },
+        })
+      )
+    );
+    // The document's author field is stored uncompressed.
+    expect(buf.toString("latin1")).toContain("(Lukasz Wisniewski)");
   });
 
   it("paginates long content instead of drawing off the page", async () => {

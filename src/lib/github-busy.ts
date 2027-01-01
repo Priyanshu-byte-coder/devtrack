@@ -1,4 +1,7 @@
-import { GitHubRateLimitError } from "@/lib/github-rate-limit";
+import {
+  GitHubRateLimitError,
+  GitHubUnavailableError,
+} from "@/lib/github-rate-limit";
 import { GuestProfileUnavailableError } from "@/lib/guest-profile";
 
 /**
@@ -9,6 +12,9 @@ import { GuestProfileUnavailableError } from "@/lib/guest-profile";
 export function isGitHubBusyError(error: unknown): boolean {
   return (
     error instanceof GitHubRateLimitError ||
-    error instanceof GuestProfileUnavailableError
+    error instanceof GitHubUnavailableError ||
+    error instanceof GuestProfileUnavailableError ||
+    // GitHub took too long (lib/github-request).
+    (error instanceof Error && error.name === "TimeoutError")
   );
 }
