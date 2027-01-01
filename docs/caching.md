@@ -175,7 +175,7 @@ The handler also sends the same value as `Netlify-CDN-Cache-Control`, with `dura
 
 This layer is on when `VERCEL_ENV=production` or `PUBLIC_PAGE_CACHE=on` (set it on Netlify and other hosts).
 
-Profile pages and share cards carry `Netlify-Cache-Tag` and `Vercel-Cache-Tag` headers (`public-profile:<login>`). When a user saves settings or deletes their account, `invalidatePublicProfile()` in `src/lib/public-profile-tags.ts` calls `revalidateTag(..., { expire: 0 })`, which drops the cached profile data and the CDN copies tagged with it.
+Profile pages and share cards carry `Netlify-Cache-Tag` and `Vercel-Cache-Tag` headers (`public-profile:<login>`; members' share cards also `gamification`, which the nightly snapshot drops, so they show the new rank). When a user saves settings or deletes their account, `invalidatePublicProfile()` in `src/lib/public-profile-tags.ts` calls `revalidateTag(..., { expire: 0 })`, which drops the cached profile data and the CDN copies tagged with it.
 
 ---
 
@@ -189,7 +189,7 @@ Most API routes return user-specific data and set no shared caching. Public rout
 | `/api/badge/commits`, `streak-shield`, `opensource` | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400` |
 | `/api/score-preview`                                | `public, max-age=300, s-maxage=1800, stale-while-revalidate=86400` |
 | `/api/users/{login}/open-source`                    | `public, s-maxage=300, stale-while-revalidate=600`                 |
-| `/api/og/user`, `/api/wrapped/og`                   | `public, max-age=86400, s-maxage=31536000, immutable`              |
+| `/api/og/user`, `/api/wrapped/og` (redirects)       | `public, max-age=3600, s-maxage=86400`                             |
 
 Only `/api/public-page` sets `Netlify-CDN-Cache-Control` explicitly; these routes rely on `Cache-Control` alone. Netlify caches them from that header too: a badge request on devtrack.live comes back as a `Netlify Durable` hit (checked 2026-12-09).
 

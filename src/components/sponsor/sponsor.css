@@ -1,0 +1,151 @@
+/* Sponsor: the coin, then what it buys. */
+.sp-hero .nd-hero__copy > p {
+  max-width: 31em;
+}
+
+.nd .sp-go {
+  min-height: 70px;
+  padding-inline: 30px;
+  font-size: clamp(28px, 2.7vw, 38px);
+}
+
+.sp-go svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* What sponsors get: one full-width row of colour each. */
+.sp-perks {
+  margin-top: 30px;
+}
+
+.sp-perks li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 48px;
+  align-items: center;
+  padding: 26px var(--bleed);
+  background: var(--line);
+  color: #05060c;
+}
+
+.sp-perks h3 {
+  font: 400 clamp(40px, 5.4vw, 84px) / 0.8 var(--font-game);
+  text-transform: uppercase;
+}
+
+.sp-perks p {
+  max-width: 34em;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.sp-company > p {
+  max-width: 38em;
+  margin-top: 22px;
+  color: var(--muted-foreground);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.sp-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 28px;
+  margin-block: 44px 40px;
+}
+
+.sp-stats div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.sp-stats dt {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 17px;
+}
+
+.sp-stats dd {
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
+  font: 400 clamp(56px, 7.4vw, 116px) / 0.75 var(--font-game);
+}
+
+.sp-wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 26px 22px;
+  margin-top: 30px;
+}
+
+.sp-wall a {
+  display: block;
+  width: 132px;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sp-wall img {
+  width: 132px;
+  height: 132px;
+  margin-bottom: 10px;
+  background: var(--control);
+  clip-path: var(--step);
+  transition: transform 0.16s;
+}
+
+.sp-wall a:hover img {
+  transform: translateY(-6px);
+}
+
+.sp-empty {
+  margin-top: 18px;
+  color: var(--muted-foreground);
+  font-size: 18px;
+}
+
+@media (max-width: 899px) {
+  .sp-hero .nd-stage {
+    height: clamp(220px, 40svh, 400px);
+  }
+
+  .nd .sp-hero .nd-btn {
+    width: 100%;
+  }
+
+  .sp-perks li {
+    grid-template-columns: 1fr;
+    padding-block: 24px;
+  }
+
+  .sp-perks h3 {
+    font-size: 48px;
+  }
+
+  .sp-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .sp-stats dd {
+    font-size: 68px;
+  }
+
+  .sp-wall {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px 14px;
+  }
+
+  .sp-wall a {
+    width: auto;
+  }
+
+  .sp-wall img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+}

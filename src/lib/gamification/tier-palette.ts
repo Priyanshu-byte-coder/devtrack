@@ -6,8 +6,9 @@ import type { Tier } from "@/lib/gamification/scoring";
  *
  * - `fill` with `text`: the badge chip; text clears WCAG AA on the fill.
  * - `gem`: the gem's highlight pixels.
- * - `accent`: the tier colour for text and bars on dark panels (README badge,
- *   share cards); clears AA (6.8:1 or better) on #0b1020.
+ * - `accent`: the tier colour for text, bars and pictures on near-black (README
+ *   badges, share cards); clears AAA (7:1) on #020204. The same values as
+ *   `data-tier` in components/nd/kit.css.
  */
 export const TIER_STYLE: Record<
   Tier,
@@ -22,37 +23,37 @@ export const TIER_STYLE: Record<
   },
   silver: {
     label: "Silver",
-    fill: "#a9b4c4",
+    fill: "#a9b9d6",
     text: "#0b1020",
     gem: "#ffffff",
-    accent: "#a9b4c4",
+    accent: "#a9b9d6",
   },
   gold: {
     label: "Gold",
-    fill: "#f2c14e",
+    fill: "#ffbe2e",
     text: "#2a1d00",
     gem: "#fff4c2",
-    accent: "#f2c14e",
+    accent: "#ffbe2e",
   },
   platinum: {
     label: "Platinum",
-    fill: "#4fd1c5",
+    fill: "#2fe0cd",
     text: "#032b28",
     gem: "#d6fffb",
-    accent: "#4fd1c5",
+    accent: "#2fe0cd",
   },
   diamond: {
     label: "Diamond",
-    fill: "#7aa2ff",
+    fill: "#7a9dff",
     text: "#061336",
     gem: "#e3ebff",
-    accent: "#7aa2ff",
+    accent: "#7a9dff",
   },
   legend: {
     label: "Legend",
     fill: "#9b30e0",
     text: "#ffffff",
     gem: "#ffe1f7",
-    accent: "#c77dff",
+    accent: "#c582ff",
   },
 };

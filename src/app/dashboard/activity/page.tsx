@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import PageHeader, { SectionTitle } from "@/components/shell/PageHeader";
+import CampfireStage from "@/components/dashboard/campfire/CampfireStage";
+import PageHero from "@/components/nd/PageHero";
 import {
   CodingActivityInsights,
   ConsistencyScore,
@@ -10,30 +11,49 @@ import {
   WeeklySummary,
 } from "@/components/dashboard/widgets";
 
-export const metadata: Metadata = { title: "Activity" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("activity");
+  return { title: t("title") };
+}
 
 export default async function ActivityPage() {
   const t = await getTranslations("activity");
 
   return (
     <>
-      <PageHeader title={t("title")} description={t("description")} />
+      <PageHero
+        title={<span className="dash-ink">{t("title")}</span>}
+        stage={<CampfireStage />}
+        compact
+      >
+        <nav aria-label={t("title")} className="nd-row">
+          <a href="#contributions" className="nd-line nd-chip">
+            {t("sections.contributions")}
+          </a>
+          <a
+            href="#streaks"
+            className="nd-line nd-chip ![--line:var(--c-orange)]"
+          >
+            {t("sections.streaksAndConsistency")}
+          </a>
+          <a href="#when" className="nd-line nd-chip ![--line:var(--c-green)]">
+            {t("sections.whenYouCode")}
+          </a>
+        </nav>
+      </PageHero>
 
-      <SectionTitle>{t("sections.contributions")}</SectionTitle>
-      <ContributionHeatmap />
-
-      <SectionTitle>{t("sections.streaksAndConsistency")}</SectionTitle>
-      <div id="streaks" className="grid scroll-mt-20 gap-4 xl:grid-cols-2">
-        <StreakTracker />
-        <div className="space-y-4">
-          <WeeklySummary />
-          <ConsistencyScore />
+      <div className="dash-stack">
+        <div id="contributions">
+          <ContributionHeatmap />
         </div>
-      </div>
-
-      <SectionTitle>{t("sections.whenYouCode")}</SectionTitle>
-      <div className="grid gap-4 xl:grid-cols-2">
-        <ProductiveHours />
+        <div id="streaks">
+          <StreakTracker />
+        </div>
+        <WeeklySummary />
+        <ConsistencyScore />
+        <div id="when">
+          <ProductiveHours />
+        </div>
         <CodingActivityInsights />
       </div>
     </>

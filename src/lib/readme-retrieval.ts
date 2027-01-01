@@ -45,6 +45,8 @@ export interface ReadmeExcerpt {
 
 const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t#]*$/;
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+const INDENTED_CODE = /^(?: {4}| {0,3}\t)/;
+const LIST_QUOTE_OR_TABLE = /^ {0,3}(?:[>|]|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$))/;
 // CommonMark fences: a backtick opener's info string has no backticks, so a
 // one-line ```npm install``` is an inline code span, not a fence. A closing
 // fence is the marker alone, so ```bash inside a block does not end it.
@@ -145,15 +147,15 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
       continue;
     }
 
-    // A setext heading is a non-blank line followed by === or ---. A line of
-    // dashes after a blank line is a horizontal rule, not a heading.
+    // A Setext underline applies to paragraph text. Keep list items, quotes,
+    // table rows, and indented code in the current section.
     const next = lines[i + 1];
     if (
       line.trim() &&
       next !== undefined &&
       SETEXT_UNDERLINE.test(next) &&
-      !/^\s*[-*+]\s/.test(line) &&
-      !/^\s*\|/.test(line)
+      !INDENTED_CODE.test(line) &&
+      !LIST_QUOTE_OR_TABLE.test(line)
     ) {
       flush();
       heading = line.trim();
@@ -172,6 +174,9 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
 /** Level of the README's title, a single top-level heading. 0 without one. */
 function titleLevel(sections: ReadmeSection[]): number {
   const top = Math.min(...sections.map((s) => s.level || Infinity));
+  // An H1 can follow badges or a logo. A lower-level heading is a title
+  // only at the start, otherwise a lone "## Quickstart" loses its topic.
+  if (top > 1 && sections[0]?.level !== top) return 0;
   return sections.filter((s) => s.level === top).length === 1 ? top : 0;
 }
 
@@ -231,6 +236,8 @@ export function tokenize(text: string): string[] {
       // emoji before a word ("⚡️Quick") does not stick to it.
       .replace(/[\uFE0E\uFE0F\u20E3]/g, "")
       .replace(/([a-z])([A-Z])/g, "$1 $2")
+      // Split XML|Parser after at least two capitals, leaving OAuth and APIs intact.
+      .replace(/([A-Z]{2})([A-Z](?!s\b)[a-z])/g, "$1 $2")
       .toLowerCase()
       // Match C++ and C# before a plain word would consume just the "c".
       .match(/c(?:\+\+|#)|[\p{L}\p{M}\p{N}]+/gu)
@@ -499,7 +506,7 @@ export function selectReadmeExcerpt(
   }
 
   const sections = splitReadmeSections(readme);
-  if (sections.length < 2) return start;
+  if (!sections.length) return start;
   const scores = scoreSectionsWithHistory(sections, question, earlierQuestions);
 
   const ranked = sections
@@ -507,6 +514,24 @@ export function selectReadmeExcerpt(
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score || a.section.index - b.section.index);
   if (!ranked.length) return start;
+
+  if (sections.length === 1) {
+    const section = sections[0];
+    const excerpt = cutRankedSection(
+      section,
+      budget,
+      question,
+      earlierQuestions
+    );
+    // Keep the exact opening when no later passage was pulled (for example,
+    // when the match is already in the opening or only in the title heading).
+    if (excerpt === cutAtBoundary(section.text, budget)) return start;
+    return {
+      text: excerpt.slice(0, budget),
+      strategy: "ranked",
+      sectionIndexes: [0],
+    };
+  }
 
   const chosen = new Map<number, string>();
   const used = () =>

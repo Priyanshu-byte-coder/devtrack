@@ -4,6 +4,7 @@ import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { stripHtml } from "@/lib/sanitize";
+import { isWritableDate } from "@/lib/daily-date";
 
 const MAX_GOAL_LEN = 280;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -119,6 +120,11 @@ export async function POST(req: NextRequest) {
     const dateError = validateDate(targetDate);
     if (dateError)
       return NextResponse.json({ error: dateError }, { status: 400 });
+    if (!isWritableDate(targetDate))
+      return NextResponse.json(
+        { error: "Date is out of the allowed range" },
+        { status: 400 }
+      );
 
     const { data, error } = await supabaseAdmin
       .from("daily_focus")

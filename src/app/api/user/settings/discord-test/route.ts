@@ -3,6 +3,7 @@ import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { isValidDiscordWebhookUrl, sendTestNotification } from "@/lib/discord";
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
+import { upstashRateLimitFixedWindow } from "@/lib/upstash-rest";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Invalid Discord Webhook URL" },
       { status: 400 }
+    );
+  }
+
+  const limit = await upstashRateLimitFixedWindow({
+    key: `discord-test:${session.githubLogin}`,
+    limit: 5,
+    windowSeconds: 10 * 60,
+  });
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many test messages. Please try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfter ?? 600) },
+      }
     );
   }
 

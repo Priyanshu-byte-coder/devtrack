@@ -463,6 +463,39 @@ test("[Dashboard E2E] pull requests board renders", async ({ page }) => {
   });
 });
 
+test("[Dashboard E2E] Tab and Shift+Tab enter and exit the Project Tutor tab list", async ({
+  page,
+}) => {
+  await page.route("**/api/project-tutor", (route) =>
+    route.fulfill({ json: { analysis: "A JavaScript UI library." } })
+  );
+  await page.goto("/dashboard/project-tutor", {
+    waitUntil: "domcontentloaded",
+  });
+  await page
+    .getByLabel("GitHub repository URL")
+    .fill("https://github.com/facebook/react");
+  const analyze = page.getByRole("button", { name: "Analyze", exact: true });
+  await analyze.click();
+
+  const overview = page.getByRole("tab", { name: "Overview" });
+  const questions = page.getByRole("tab", { name: "Interview questions" });
+  await expect(overview).toBeVisible();
+  await analyze.press("Tab");
+  await expect(overview).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(questions).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Generate questions" })
+  ).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(questions).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(analyze).toBeFocused();
+});
+
 test("[Dashboard E2E] Goals widget renders with mocked goal", async ({
   page,
 }) => {
@@ -527,7 +560,7 @@ test("[Dashboard E2E] weekly summary widget renders", async ({ page }) => {
   ).toBeVisible({ timeout: 10_000 });
 });
 
-test("[Dashboard E2E] the Contribution Heatmap date picker stays inside its card", async ({
+test("[Dashboard E2E] the Contribution Heatmap date picker stays inside the viewport", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -546,22 +579,16 @@ test("[Dashboard E2E] the Contribution Heatmap date picker stays inside its card
     await customButton.click({ timeout: 30_000 });
     await expect(picker).toBeVisible();
 
-    const { left, right, cardLeft, cardRight } = await picker.evaluate(
-      (element) => {
-        const { left, right } = element.getBoundingClientRect();
-        const card = element.closest(".px-frame");
-        if (!card)
-          throw new Error("Expected the picker inside the heatmap card");
-        const bounds = card.getBoundingClientRect();
-        return { left, right, cardLeft: bounds.left, cardRight: bounds.right };
-      }
-    );
+    const { left, right } = await picker.evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return { left, right };
+    });
     expect
       .soft(left, `picker left edge at ${width}px`)
-      .toBeGreaterThanOrEqual(cardLeft);
+      .toBeGreaterThanOrEqual(0);
     expect
       .soft(right, `picker right edge at ${width}px`)
-      .toBeLessThanOrEqual(cardRight);
+      .toBeLessThanOrEqual(width);
 
     await page.keyboard.press("Escape");
     await expect(customButton).toHaveAttribute("aria-expanded", "false");

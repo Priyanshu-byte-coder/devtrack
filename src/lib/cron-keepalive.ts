@@ -45,15 +45,17 @@ export async function keepAliveResponse(
   }
 
   const encoder = new TextEncoder();
+  let beat: ReturnType<typeof setInterval> | undefined;
+  let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       controller.enqueue(encoder.encode(" "));
-      const beat = setInterval(
-        () => controller.enqueue(encoder.encode(" ")),
-        beatMs
-      );
+      beat = setInterval(() => {
+        if (!cancelled) controller.enqueue(encoder.encode(" "));
+      }, beatMs);
       try {
         const { status, body } = await job;
+        if (cancelled) return;
         const payload =
           status >= 400 &&
           !(body && typeof body === "object" && "error" in body)
@@ -62,8 +64,12 @@ export async function keepAliveResponse(
         controller.enqueue(encoder.encode(JSON.stringify(payload)));
       } finally {
         clearInterval(beat);
-        controller.close();
+        if (!cancelled) controller.close();
       }
+    },
+    cancel() {
+      cancelled = true;
+      clearInterval(beat);
     },
   });
   return new Response(stream, {

@@ -27,7 +27,7 @@ export default function RowsToggle({
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
-          className="block w-full border-t-2 border-dashed border-[var(--border)] px-4 py-3 text-center font-pixel text-xs uppercase tracking-[0.12em] text-[var(--accent)] transition-colors hover:bg-[var(--control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
+          className="nd-btn nd-btn-alt lb-more"
         >
           {expanded ? "Show fewer" : `Show ${hidden} more ${noun}`}
         </button>

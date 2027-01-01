@@ -29,6 +29,7 @@
  */
 
 import { DOMAIN_TECH_MAP } from "@/lib/cv/cv-classifier";
+import { escapeRegExp } from "@/lib/escape-regexp";
 import type {
   ContributionClassification,
   RepositoryAnalysis,
@@ -96,6 +97,16 @@ const LIST_SPLIT_RE = /\s*(?:,\s*(?:and\s+)?|\band\b|&)\s*/i;
 const LEADING_ARTICLE_RE = /^(?:a|an|the)\s+/i;
 const MAX_EXPERTISE_LIST_ITEMS = 6;
 const MAX_TECH_NAME_WORDS = 3;
+
+// Compound terms whose internal "/" is part of the name, not a list separator.
+const SLASH_COMPOUND_TERMS = [
+  "ci/cd",
+  "ui/ux",
+  "ux/ui",
+  "tcp/ip",
+  "pl/sql",
+  "i/o",
+];
 
 /** Same normalisation the classifier uses: "Node.js", "NodeJS" and "node js" are one name. */
 function normalizeTechName(value: string): string {
@@ -218,8 +229,67 @@ function cleanExpertiseItem(part: string): string {
     .replace(/[.,!?;:)"'\]]+$/, "");
 }
 
-function splitExpertiseItems(segment: string): string[] {
-  return segment.split(LIST_SPLIT_RE).map(cleanExpertiseItem).filter(Boolean);
+function collectSlashTerms(
+  ...sets: ReadonlyArray<ReadonlySet<string>>
+): string[] {
+  const terms = new Set(SLASH_COMPOUND_TERMS);
+  for (const set of sets) {
+    for (const value of set) {
+      if (value.includes("/")) terms.add(value.toLowerCase());
+    }
+  }
+  return [...terms].sort((a, b) => b.length - a.length);
+}
+
+function buildProtectedSlashRegex(terms: readonly string[]): RegExp | null {
+  if (terms.length === 0) return null;
+  const pattern = terms.map(escapeRegExp).join("|");
+  return new RegExp(`(?<![A-Za-z0-9])(?:${pattern})(?![A-Za-z0-9])`, "gi");
+}
+
+/**
+ * Splits a list part on "/" separators ("React/Next.js", "TypeScript / Docker")
+ * while keeping internal slashes of compound terms ("CI/CD", "UI/UX", "TCP/IP")
+ * intact, including when adjacent to a separator ("TypeScript/CI/CD").
+ */
+function splitSlashItems(
+  item: string,
+  protectedSlashRe: RegExp | null
+): string[] {
+  if (!item.includes("/")) return [item];
+
+  const protectedSpans: Array<[number, number]> = [];
+  if (protectedSlashRe) {
+    for (const match of item.matchAll(protectedSlashRe)) {
+      const start = match.index ?? 0;
+      protectedSpans.push([start, start + match[0].length]);
+    }
+  }
+
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < item.length; i++) {
+    if (item[i] !== "/") continue;
+    const isProtected = protectedSpans.some(
+      ([spanStart, spanEnd]) => i >= spanStart && i < spanEnd
+    );
+    if (isProtected) continue;
+    parts.push(item.slice(start, i));
+    start = i + 1;
+  }
+  parts.push(item.slice(start));
+  return parts;
+}
+
+function splitExpertiseItems(
+  segment: string,
+  protectedSlashRe: RegExp | null
+): string[] {
+  return segment
+    .split(LIST_SPLIT_RE)
+    .flatMap((part) => splitSlashItems(part, protectedSlashRe))
+    .map(cleanExpertiseItem)
+    .filter(Boolean);
 }
 
 /**
@@ -229,7 +299,8 @@ function splitExpertiseItems(segment: string): string[] {
  */
 function extractExpertiseItems(
   tail: string,
-  isTechnology: (item: string) => boolean
+  isTechnology: (item: string) => boolean,
+  protectedSlashRe: RegExp | null
 ): string[] {
   const stop = tail.search(SENTENCE_STOP_RE);
   const sentence = stop === -1 ? tail : tail.slice(0, stop);
@@ -238,7 +309,8 @@ function extractExpertiseItems(
   for (const [idx, segment] of sentence.split(EXPERTISE_WITH_RE).entries()) {
     const end = segment.search(EXPERTISE_CLAUSE_END_RE);
     const segmentItems = splitExpertiseItems(
-      end === -1 ? segment : segment.slice(0, end)
+      end === -1 ? segment : segment.slice(0, end),
+      protectedSlashRe
     );
     if (idx > 0 && !(segmentItems[0] && isTechnology(segmentItems[0]))) break;
     items.push(...segmentItems);
@@ -251,7 +323,8 @@ function extractExpertiseItems(
  * "Expert/expertise/mastery in <tech>" is only honest when every technology
  * it names is a high-confidence technology in the profile, not merely
  * present at all. That covers lists ("TypeScript, React, and Kubernetes",
- * "Rust and Go", "React with Node.js"), not just the first name.
+ * "Rust and Go", "React/Next.js", "TypeScript / Docker", "React with Node.js"),
+ * not just the first name.
  *
  * The first item is always checked, as before. Later items are checked only
  * when they name a technology: one the classifier knows (DOMAIN_TECH_MAP) or
@@ -266,15 +339,25 @@ function findUnsupportedExpertiseClaims(
   const nonExpert = new Set(
     [...(facts.nonExpertTechnologies ?? [])].map(normalizeTechName)
   );
+  const known = getKnownTechnologies();
   const isTechnology = (item: string) =>
-    namesTechIn(item, getKnownTechnologies()) ||
+    namesTechIn(item, known) ||
     namesTechIn(item, nonExpert) ||
     namesTechIn(item, expert);
+  const protectedSlashRe = buildProtectedSlashRegex(
+    collectSlashTerms(
+      known,
+      facts.expertTechnologies,
+      facts.nonExpertTechnologies ?? new Set(),
+      expert,
+      nonExpert
+    )
+  );
 
   const found: string[] = [];
   for (const m of text.matchAll(EXPERTISE_TRIGGER_RE)) {
     const tail = text.slice((m.index ?? 0) + m[0].length);
-    const items = extractExpertiseItems(tail, isTechnology);
+    const items = extractExpertiseItems(tail, isTechnology, protectedSlashRe);
 
     for (const [idx, item] of items.entries()) {
       const isGrounded = techNameCandidates(item).some(({ key }) =>

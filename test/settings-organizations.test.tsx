@@ -10,7 +10,6 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
 import SettingsPage from "../src/app/dashboard/settings/page";
-import { ThemeProvider } from "../src/components/ThemeContext";
 
 vi.mock("next-auth/react", () => {
   const data = { githubLogin: "test-user", githubId: "12345" };
@@ -84,9 +83,7 @@ it("keeps saved organization settings visible and serializes updates", async () 
 
   render(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-      <ThemeProvider>
-        <SettingsPage />
-      </ThemeProvider>
+      <SettingsPage />
     </NextIntlClientProvider>
   );
 
