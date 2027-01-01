@@ -19,6 +19,9 @@ const withPWA = withPWAInit({
   publicExcludes: [
     "!noprecache/**/*",
     "!assets/**/*",
+    // Pictures for share cards and mails, drawn on the server.
+    "!og/**/*",
+    "!email/**/*",
     "!openapi.yaml",
     "!*.txt",
   ],
@@ -122,14 +125,6 @@ const nextConfig = {
       {
         protocol: "https",
         hostname: "github.githubassets.com",
-      },
-      {
-        protocol: "https",
-        hostname: "via.placeholder.com",
-      },
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
       },
     ],
   },

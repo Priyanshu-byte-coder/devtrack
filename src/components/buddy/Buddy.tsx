@@ -147,7 +147,7 @@ export default function Buddy() {
   useLayoutEffect(() => {
     const cameHome = wasAway.current && !away;
     wasAway.current = away;
-    if (!cameHome || !button.current) return;
+    if (!cameHome || trip.landed || !button.current) return;
     if (!trip.from) {
       button.current.animate(
         [{ transform: "scale(0.2)" }, { transform: "scale(1)" }],

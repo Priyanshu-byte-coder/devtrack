@@ -91,7 +91,7 @@ describe("GET /api/badge/opensource", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("image/svg+xml");
     expect(res.headers.get("cache-control")).toContain("s-maxage=3600");
-    expect(res.headers.get("netlify-vary")).toBe("query");
+    expect(res.headers.get("netlify-vary")).toBe("query=user");
     expect(res.headers.get("vercel-cache-tag")).toBe("public-profile:octocat");
     expect(res.headers.get("netlify-cache-tag")).toBe("public-profile:octocat");
     expect(body).toMatch(/^<svg [^>]*height="64"/);

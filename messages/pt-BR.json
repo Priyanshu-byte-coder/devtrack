@@ -61,7 +61,7 @@
           "blurb": "Você contra um amigo"
         },
         "topDevs": {
-          "label": "Top devs",
+          "label": "Mais seguidos",
           "blurb": "Por linguagem e país"
         },
         "guides": {
@@ -89,7 +89,7 @@
       "leaderboard": "Classificação",
       "places": "Lugares",
       "duel": "Desafiar um amigo",
-      "topDevs": "Top devs",
+      "topDevs": "Mais seguidos",
       "yearInCode": "Ano em código",
       "activity": "Atividade",
       "pullRequests": "Pull requests",
@@ -2620,6 +2620,8 @@
     "saving": "Salvando…",
     "loading": "Carregando metas…",
     "empty": "Ainda não há metas. Defina um objetivo e acompanhe seu progresso.",
+    "loadError": "Não foi possível carregar seus marcos.",
+    "retry": "Tentar novamente",
     "createError": "Não foi possível criar a meta.",
     "updateError": "Não foi possível atualizar a meta. Tente novamente.",
     "deleteError": "Não foi possível excluir a meta. Tente novamente.",

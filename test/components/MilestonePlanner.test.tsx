@@ -104,11 +104,15 @@ describe("MilestonePlanner Component", () => {
         ).not.toBeInTheDocument();
       });
 
+      // A failed load isn't an empty list: say so, and offer another go.
+      expect(screen.queryByText(/No milestones yet/)).not.toBeInTheDocument();
       expect(
-        screen.getByText(
-          "No milestones yet. Set a big target and track the climb."
-        )
+        screen.getByText("We couldn't load your milestones.")
       ).toBeInTheDocument();
+
+      fetchMock.mockReturnValue(reply(200, { milestones: [] }));
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText(/No milestones yet/)).toBeInTheDocument();
     });
   });
 

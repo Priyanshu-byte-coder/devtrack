@@ -61,7 +61,7 @@
           "blurb": "Tú contra un amigo"
         },
         "topDevs": {
-          "label": "Top devs",
+          "label": "Más seguidos",
           "blurb": "Por lenguaje y país"
         },
         "guides": {
@@ -89,7 +89,7 @@
       "leaderboard": "Clasificación",
       "places": "Lugares",
       "duel": "Retar a un amigo",
-      "topDevs": "Top devs",
+      "topDevs": "Más seguidos",
       "yearInCode": "Año en código",
       "activity": "Actividad",
       "pullRequests": "Pull requests",
@@ -2620,6 +2620,8 @@
     "saving": "Guardando…",
     "loading": "Cargando hitos…",
     "empty": "Todavía no hay hitos. Fija un objetivo y sigue tu progreso.",
+    "loadError": "No pudimos cargar tus hitos.",
+    "retry": "Reintentar",
     "createError": "No se pudo crear el hito.",
     "updateError": "No se pudo actualizar el hito. Inténtalo de nuevo.",
     "deleteError": "No se pudo eliminar el hito. Inténtalo de nuevo.",

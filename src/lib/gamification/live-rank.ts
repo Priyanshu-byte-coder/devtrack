@@ -46,6 +46,7 @@ export async function readRank(
     const entry = ranked.find((e) => e.username.toLowerCase() === me);
     if (!entry) return { row: null, failed };
     const place: RankBadgeRow = {
+      login: entry.username,
       rank: entry.rankV2,
       total: ranked.length,
       tier: entry.tier,

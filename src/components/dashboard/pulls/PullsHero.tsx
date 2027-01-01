@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import StatsWait from "@/components/dashboard/StatsWait";
 import PageHero from "@/components/nd/PageHero";
 import { pullScene } from "./pullScene";
 import TrainStage from "./TrainStage";
@@ -11,6 +12,7 @@ import "./pulls.css";
 export default function PullsHero() {
   const t = useTranslations("pullRequests");
   const pulls = pullScene.use();
+  const waiting = pullScene.useWaiting();
   const format = new Intl.NumberFormat(useLocale());
 
   return (
@@ -19,6 +21,15 @@ export default function PullsHero() {
       stage={<TrainStage />}
       className="dash-scene pulls-hero"
     >
+      {waiting && (
+        <StatsWait
+          stats={[
+            { label: t("stats.merged") },
+            { label: t("filters.open"), ink: "var(--c-cyan)" },
+            { label: t("stats.mergeRate"), ink: "var(--c-gold)" },
+          ]}
+        />
+      )}
       {pulls && (
         <ul className="nd-stats">
           <li>

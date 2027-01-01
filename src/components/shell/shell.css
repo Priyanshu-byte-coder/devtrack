@@ -644,26 +644,6 @@ html[data-theme="light"] .dash-lookup button:is(:hover, :focus-visible) {
   background: var(--tone, var(--nav-c));
 }
 
-/* ── Loading: rows of dark blocks ── */
-.dash-wait {
-  background: var(--control);
-  mask:
-    repeating-linear-gradient(90deg, #000 0 26px, transparent 26px 30px),
-    repeating-linear-gradient(0deg, #000 0 13px, transparent 13px 16px);
-  mask-composite: intersect;
-  animation: pulse 2s ease-in-out infinite;
-}
-
-html[data-theme="light"] .dash-wait {
-  background: var(--control-hover);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dash-wait {
-    animation: none;
-  }
-}
-
 /* ── Controls: a set of chips, a select, a small form that drops down ── */
 .dash-choice {
   display: flex;

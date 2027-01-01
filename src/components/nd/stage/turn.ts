@@ -1,6 +1,7 @@
 /**
  * Who gets the graphics card first while a page loads: the page's own scene,
- * then the corner Bit. Building both at once made both late.
+ * then the corner Bit and the top developers' guide. Building everything at
+ * once made it all late.
  */
 let current: Promise<void> = Promise.resolve();
 

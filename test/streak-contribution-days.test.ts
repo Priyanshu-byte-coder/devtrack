@@ -16,6 +16,7 @@ import {
   fetchPublicStreak,
 } from "@/lib/public-profile-data";
 import { GET as streakBadge } from "@/app/api/badge/streak-shield/route";
+import { isGitHubBusyError } from "@/lib/github-busy";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { commitCollections } from "./contribution-collections-shim";
 
@@ -26,6 +27,12 @@ const state = vi.hoisted(() => ({
   calendars: new Map<string, { days: Day; readme: Day }>(),
   user: { id: "member-1", timezone: "America/Los_Angeles" as string | null },
   freezes: [] as string[],
+  /** On the leaderboard, with a token that also sees private work. */
+  onBoard: false,
+  tokenWorks: true,
+  gitHubDown: false,
+  privateDays: {} as Record<string, number>,
+  savedStreak: 0,
   graphqlBodies: [] as string[],
 }));
 
@@ -59,7 +66,11 @@ vi.mock("@/lib/github-request", () => ({
     if (!body.includes("query StreakDays"))
       throw new Error("Unexpected GraphQL query");
     const login = variables.login;
+    if (state.gitHubDown) return new Response("", { status: 504 });
     const cal = state.calendars.get(login.toLowerCase());
+    const own = JSON.stringify(init?.headers).includes("member-token");
+    if (own && !state.tokenWorks)
+      return new Response("Bad credentials", { status: 401 });
     if (!cal)
       return Response.json({
         data: { user: null },
@@ -80,7 +91,10 @@ vi.mock("@/lib/github-request", () => ({
             contributionCalendar: {
               weeks: [
                 {
-                  contributionDays: Object.entries(cal.days)
+                  contributionDays: Object.entries({
+                    ...cal.days,
+                    ...(own ? state.privateDays : {}),
+                  })
                     .filter(([date]) => date <= lastDay)
                     .map(([date, contributionCount]) => ({
                       date,
@@ -101,7 +115,11 @@ function query(table: string): unknown {
   const rows =
     table === "streak_freezes"
       ? state.freezes.map((freeze_date) => ({ freeze_date }))
-      : [];
+      : state.onBoard && table === "users"
+        ? [{ id: state.user.id }]
+        : state.onBoard && table === "user_tokens"
+          ? [{ encrypted_token: "x", token_iv: "y" }]
+          : [];
   const q: Record<string, unknown> = {};
   for (const m of ["select", "eq", "ilike", "order", "limit", "gte"])
     q[m] = () => q;
@@ -122,6 +140,14 @@ vi.mock("@/lib/supabase-admin", () => ({
     pinned_repos: [],
     show_weekly_goals: false,
   })),
+}));
+vi.mock("@/lib/crypto", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/crypto")>()),
+  decryptToken: () => "member-token",
+}));
+vi.mock("@/lib/leaderboard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/leaderboard")>()),
+  getSavedPlayerStats: async () => ({ streak: state.savedStreak }),
 }));
 vi.mock("@/lib/badge-validation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/badge-validation")>()),
@@ -173,6 +199,11 @@ beforeEach(() => {
   state.calendars.clear();
   state.freezes = [];
   state.graphqlBodies = [];
+  state.onBoard = false;
+  state.tokenWorks = true;
+  state.gitHubDown = false;
+  state.privateDays = {};
+  state.savedStreak = 0;
   state.user = { id: "member-1", timezone: "America/Los_Angeles" };
   // 03:00 UTC on 10 December is still the evening of 9 December in Los
   // Angeles: today there is 2026-12-09, yesterday 2026-12-08.
@@ -230,6 +261,65 @@ describe("one streak on every public surface", () => {
       b.includes("query StreakDays")
     );
     expect(calendarRequests).toHaveLength(1);
+  });
+
+  describe("for someone on the leaderboard", () => {
+    // Public work on two days; private work on the days around them.
+    const setUp = () => {
+      const login = nextLogin();
+      state.user = { id: `member-${login}`, timezone: "UTC" };
+      state.calendars.set(login, {
+        days: { "2026-12-08": 1, "2026-12-09": 1 },
+        readme: {},
+      });
+      state.privateDays = activeRange("2026-11-20", "2026-12-07");
+      return login;
+    };
+
+    it("counts private work, on the profile and the badge alike", async () => {
+      const login = setUp();
+      state.onBoard = true;
+      const expected = { current: 20, longest: 20 };
+      expect(await badgeNumbers(login)).toEqual(expected);
+      expect((await fetchPublicProfile(login))?.streak).toMatchObject(expected);
+    });
+
+    it("keeps the leaderboard's last count when their token fails", async () => {
+      const login = setUp();
+      state.onBoard = true;
+      state.tokenWorks = false;
+      state.savedStreak = 19;
+      const expected = { current: 19, longest: 19 };
+      expect(await badgeNumbers(login)).toEqual(expected);
+      expect((await fetchPublicProfile(login))?.streak).toMatchObject(expected);
+    });
+
+    it("still shows a profile whose calendar GitHub can't answer", async () => {
+      const login = setUp();
+      state.onBoard = true;
+      state.gitHubDown = true;
+      state.savedStreak = 19;
+      expect((await fetchPublicProfile(login))?.streak).toMatchObject({
+        current: 19,
+        longest: 19,
+        complete: false,
+      });
+    });
+
+    it("says GitHub is busy when there is no saved streak either", async () => {
+      const login = setUp();
+      state.gitHubDown = true;
+      const error = await fetchPublicStreak(login).catch((e: unknown) => e);
+      expect(isGitHubBusyError(error)).toBe(true);
+    });
+
+    it("never counts private work for someone who isn't on it", async () => {
+      const login = setUp();
+      state.savedStreak = 19;
+      const expected = { current: 2, longest: 2 };
+      expect(await badgeNumbers(login)).toEqual(expected);
+      expect((await fetchPublicProfile(login))?.streak).toMatchObject(expected);
+    });
   });
 
   it("ends the current streak at a two-day gap a few days ago", async () => {

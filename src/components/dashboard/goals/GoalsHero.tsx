@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import StatsWait from "@/components/dashboard/StatsWait";
 import PageHero from "@/components/nd/PageHero";
 import { goalScene } from "./goalScene";
 import RocketStage from "./RocketStage";
@@ -11,6 +12,7 @@ import "./goals.css";
 export default function GoalsHero() {
   const t = useTranslations("goals");
   const goals = goalScene.use();
+  const waiting = goalScene.useWaiting();
   const done = goals?.filter((goal) => goal.current >= goal.target).length;
 
   return (
@@ -20,6 +22,14 @@ export default function GoalsHero() {
       className="dash-scene goals-hero"
     >
       <div className="flex flex-wrap items-center gap-x-12 gap-y-6 lg:block lg:space-y-7">
+        {waiting && (
+          <StatsWait
+            stats={[
+              { label: t("filters.statuses.active") },
+              { label: t("filters.statuses.completed"), ink: "var(--c-green)" },
+            ]}
+          />
+        )}
         {goals && goals.length > 0 && (
           <ul className="nd-stats">
             <li>

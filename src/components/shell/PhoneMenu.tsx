@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import AccountToggle from "@/components/AccountToggle";
 import StripMenu from "@/components/StripMenu";
 import Brand from "@/components/shell/Brand";
+import { keepFocusInside } from "@/components/shell/keepFocusInside";
 import DevLookup from "@/components/shell/DevLookup";
 import { APP_NAV, isNavItemActive } from "@/components/shell/nav";
 import ThemeSwitch from "@/components/theme/ThemeSwitch";
@@ -32,14 +33,7 @@ export default function PhoneMenu({
     panel.current?.querySelector<HTMLElement>("button")?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") close.current();
-      if (event.key !== "Tab" || !panel.current) return;
-      const stops = [
-        ...panel.current.querySelectorAll<HTMLElement>("a, button, input"),
-      ];
-      const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
-      if (document.activeElement !== edge) return;
-      event.preventDefault();
-      (event.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+      keepFocusInside(event, panel.current);
     };
     window.addEventListener("keydown", onKey);
     return () => {

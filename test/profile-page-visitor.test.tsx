@@ -219,7 +219,7 @@ describe("profile page", () => {
     await renderPage();
     const [studio] = mocks.studio.mock.lastCall!;
     expect(studio.hidden).toEqual(["streak", "commits", "level", "opensource"]);
-    expect(studio.card).toMatchObject({ login: "dev", rank: 3, prs: 96 });
+    expect(studio.card).toMatchObject({ login: "Dev", rank: 3, prs: 96 });
     expect(JSON.stringify(studio)).not.toMatch(/7\d{3}|22/);
   });
 

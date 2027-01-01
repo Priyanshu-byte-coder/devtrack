@@ -2,10 +2,10 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import DOMPurify from "dompurify";
 import { ChevronDown, Compass, ThumbsUp, TriangleAlert } from "lucide-react";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import { useAccount } from "@/components/AccountContext";
+import AiMarkdown from "@/components/AiMarkdown";
 
 interface Insight {
   id: string;
@@ -263,16 +263,9 @@ export function AIMentorWidget() {
       {!isCollapsed && (
         <div className="hq-mentor">
           {data.aiSummary && (
-            <p
-              aria-label={t("weeklySummary")}
-              className="hq-mentor__summary"
-              dangerouslySetInnerHTML={{
-                __html:
-                  mounted && typeof window !== "undefined"
-                    ? DOMPurify.sanitize(data.aiSummary)
-                    : "",
-              }}
-            />
+            <div aria-label={t("weeklySummary")} className="hq-mentor__summary">
+              <AiMarkdown text={data.aiSummary} />
+            </div>
           )}
 
           {data.insights.length > 0 ? (

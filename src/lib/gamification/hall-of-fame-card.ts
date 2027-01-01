@@ -206,7 +206,7 @@ function valueText(r: TrackResult): string {
 function nextText(r: TrackResult): string {
   if (!r.next) return "MAXED";
   if (r.track.id !== "rank") return `TO ${fmt(r.next.target)}`;
-  return r.next.target === 1 ? "TO #1" : `TO TOP ${fmt(r.next.target)}`;
+  return r.next.target === 1 ? "TO #1" : `TOP ${fmt(r.next.target)}`;
 }
 
 /** Shorter names for the tracks whose own don't fit a column. */

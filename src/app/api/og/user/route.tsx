@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
-import { VARY_ON_QUERY } from "@/lib/cdn-vary";
+import { varyOnQuery } from "@/lib/cdn-vary";
 
 /**
  * An old share image that drew whatever numbers its link carried. Nothing on
@@ -19,7 +19,7 @@ export function GET(req: NextRequest) {
         : "/og/site.png",
       "Cache-Control": "public, max-age=3600, s-maxage=86400",
       // The CDN has to key on the query, or everyone gets the first login.
-      ...VARY_ON_QUERY,
+      ...varyOnQuery("username"),
     },
   });
 }

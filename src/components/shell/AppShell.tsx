@@ -50,7 +50,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <Sidebar pathname={pathname} publicLogin={publicLogin} />
 
       <div className="lg:pl-60">
-        <header role="banner" className="dash-top">
+        <header
+          role="banner"
+          // Linked account names and notifications show up here too.
+          data-clarity-mask="True"
+          className="dash-top"
+        >
           <Brand className="lg:hidden" />
           <div className="dash-top__accounts">
             <AccountToggle />

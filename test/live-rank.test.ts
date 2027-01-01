@@ -34,6 +34,7 @@ const board = {
 };
 
 const snapshotRow = {
+  login: "someone",
   rank: 4,
   total: 20,
   tier: "silver",
@@ -64,6 +65,7 @@ describe("getRankRow", () => {
     getLeaderboardData.mockResolvedValue(board);
 
     await expect(getRankRow("newdev", "all")).resolves.toEqual({
+      login: "NewDev",
       rank: 2,
       total: 3,
       tier: "gold",

@@ -136,6 +136,8 @@ export async function GET(req: Request) {
         const frozeToday = (streakData.freezeDates ?? []).includes(todayStr);
         if (
           !frozeToday &&
+          // Without the days nobody can say today is missing.
+          streakData.complete !== false &&
           streakData.lastCommitDate !== todayStr &&
           streakData.current > 0
         ) {

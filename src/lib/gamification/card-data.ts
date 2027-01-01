@@ -36,7 +36,7 @@ export async function getCardData(
     // Without an answer, hide every stat the member could have hidden.
     const widgets = await getPublicWidgetsForLogin(login).catch(() => null);
     return {
-      ...rankedCard(login, row, widgets ?? [], badges),
+      ...rankedCard(row.login, row, widgets ?? [], badges),
       incomplete: incomplete || widgets === null,
     };
   }

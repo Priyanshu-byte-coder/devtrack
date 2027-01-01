@@ -59,8 +59,7 @@ const mockAIData = {
       },
     ],
     trend: { direction: "up", percentage: 25 },
-    aiSummary:
-      "<h3>Weekly Focus</h3><p>Keep up the <strong>great work</strong> in <code>devtrack</code>!</p>",
+    aiSummary: "## Weekly Focus\n\nKeep up the **great work** in `devtrack`!",
     generatedAt: "2026-06-01T07:00:00.000Z",
   },
 };
@@ -129,11 +128,11 @@ describe("AIMentorWidget Component", () => {
     expect(screen.queryByText(/0%/)).not.toBeInTheDocument();
   });
 
-  it("renders safe HTML formatting post-sanitization", async () => {
+  it("renders Markdown formatting in the summary", async () => {
     renderMentor();
 
     await waitFor(() => {
-      // 1. Check for header element <h3>
+      // 1. An h2 is demoted to fit inside the card
       const heading = screen.getByRole("heading", { level: 3 });
       expect(heading).toBeInTheDocument();
       expect(heading.textContent).toBe("Weekly Focus");
@@ -148,44 +147,26 @@ describe("AIMentorWidget Component", () => {
     });
   });
 
-  it("sanitizes and strips malicious script tags and event handlers from HTML", async () => {
-    const maliciousData = {
-      data: {
-        ...mockAIData.data,
-        aiSummary: `<h3>Safe Advice</h3><script>alert('malicious script')</script><img src="x" onerror="alert('onerror attack')" /><strong onclick="alert('click attack')">Safe text inside strong</strong>`,
-      },
-    };
+  it("shows HTML in the summary as text, never as elements", async () => {
+    const aiSummary = `<form><input name="token" /></form><img src="x" onerror="alert(1)" />`;
 
     vi.mocked(global.fetch).mockImplementationOnce(() =>
       Promise.resolve({
         ok: true,
         status: 200,
-        json: () => Promise.resolve(maliciousData),
+        json: () =>
+          Promise.resolve({ data: { ...mockAIData.data, aiSummary } }),
       } as Response)
     );
 
-    renderMentor();
+    const { container } = renderMentor();
 
     await waitFor(() => {
-      // The safe elements should still be rendered correctly
-      expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(
-        "Safe Advice"
-      );
-      expect(screen.getByText("Safe text inside strong")).toBeInTheDocument();
-
-      // The script tag should be stripped from the DOM
-      const aiSummaryContainer = screen.getByText("Safe Advice").parentElement;
-      expect(aiSummaryContainer?.innerHTML).not.toContain("<script>");
-
-      // The onerror and onclick attribute should be stripped
-      const img = aiSummaryContainer?.querySelector("img");
-      expect(img).toBeInTheDocument();
-      expect(img?.getAttribute("onerror")).toBeNull();
-
-      const strong = aiSummaryContainer?.querySelector("strong");
-      expect(strong).toBeInTheDocument();
-      expect(strong?.getAttribute("onclick")).toBeNull();
+      expect(screen.getByText("High Consistency")).toBeInTheDocument();
     });
+    expect(
+      container.querySelector(".hq-mentor__summary :is(form, input, img)")
+    ).toBeNull();
   });
 
   it("toggles collapse and expand states correctly when clicking toggle button", async () => {
@@ -271,7 +252,7 @@ describe("AIMentorWidget Component", () => {
         json: async () => ({
           data: {
             ...mockAIData.data,
-            aiSummary: `<p>${summary}</p>`,
+            aiSummary: summary,
           },
         }),
       }) as Response;

@@ -9,9 +9,16 @@ export interface ScreenData {
   streak: number | null;
   score: number | null;
   tier: Tier | null;
+  /** The streak is on its way. */
+  loading: boolean;
 }
 
-const data: ScreenData = { streak: null, score: null, tier: null };
+const data: ScreenData = {
+  streak: null,
+  score: null,
+  tier: null,
+  loading: false,
+};
 
 export function showOnScreen(next: Partial<ScreenData>) {
   Object.assign(data, next);
@@ -74,7 +81,13 @@ export function drawScreen(
   if (data.streak === null) {
     ctx.textAlign = "center";
     ctx.fillStyle = "#ffffff";
-    if (beat % 16 < 11) write("PRESS START", SCREEN_W / 2, 130, 66);
+    if (data.loading) {
+      write("LOADING", SCREEN_W / 2, 130, 80);
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i === Math.floor(beat / 4) % 3 ? "#ffbe2e" : "#24336f";
+        ctx.fillRect(SCREEN_W / 2 - 56 + i * 40, 154, 32, 26);
+      }
+    } else if (beat % 16 < 11) write("PRESS START", SCREEN_W / 2, 130, 66);
     return;
   }
 

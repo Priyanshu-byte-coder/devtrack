@@ -11,7 +11,7 @@ import "@/components/dashboard/parts.css";
  * calendar fields. `toISOString()` would give the UTC date instead, which
  * is the bug in #4715: east of UTC the widget showed yesterday's plan as
  * today's and edits overwrote yesterday's note. Same helper shape as
- * TodayFocusHero's `getTodayKey`, without the storage prefix.
+ * TodayFocusHero's `getDateString`.
  */
 function getLocalDateString(date = new Date()): string {
   const year = date.getFullYear();
