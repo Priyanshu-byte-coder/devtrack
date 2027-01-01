@@ -20,16 +20,10 @@ export default function WrappedSignInRedirect({
   }, [href]);
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[var(--background)] px-4">
+    <div className="fixed inset-0 z-[90] grid place-items-center bg-[var(--background)] px-4">
       {/* Also the way in when the redirect doesn't run (no JavaScript). */}
-      <a
-        href={href}
-        className="font-pixel text-[11px] uppercase tracking-[0.22em] text-[var(--accent)]"
-      >
-        ▲ {label}
-        <span className="px-blink" aria-hidden="true">
-          _
-        </span>
+      <a href={href} className="nd-btn">
+        {label}
       </a>
     </div>
   );

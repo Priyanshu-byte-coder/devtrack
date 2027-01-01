@@ -133,6 +133,36 @@ describe("GET /api/badge/rank when a read fails", () => {
   });
 });
 
+describe("GET /api/badge/rank and hidden contributions", () => {
+  const badgeWith = async (publicWidgets: Result) => {
+    mocks.results.users.push(publicWidgets);
+    return (await GET(req("user=dev"))).text();
+  };
+
+  it("shows the level when contributions are public", async () => {
+    const svg = await badgeWith({
+      data: { public_widgets: ["contributions"] },
+      error: null,
+    });
+    expect(svg).toContain("level 18");
+  });
+
+  it("leaves the level off when they are hidden", async () => {
+    const svg = await badgeWith({
+      data: { public_widgets: ["streak"] },
+      error: null,
+    });
+    expect(svg).toContain("DevTrack: #3 of 40");
+    expect(svg).not.toContain("level");
+  });
+
+  it("leaves the level off when the settings can't be read", async () => {
+    const svg = await badgeWith({ data: null, error: DB_ERROR });
+    expect(svg).toContain("DevTrack: #3 of 40");
+    expect(svg).not.toContain("level");
+  });
+});
+
 describe("getRankRow when the snapshot read fails", () => {
   it("falls back to the live board", async () => {
     mocks.results.users = [{ data: null, error: DB_ERROR }];

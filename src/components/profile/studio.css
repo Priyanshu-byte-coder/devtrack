@@ -1,0 +1,414 @@
+/*
+ * The share studio: pick your card like a character. The machine is lit in the
+ * card's own colour (--cs); the preview stays in view while choosing.
+ */
+
+/* ── A card drawn at its real size and scaled into its frame ── */
+.cs-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  background: var(--background);
+}
+
+.cs-frame > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+/* The page's copy of the font the card asks for by name. */
+.cs-frame [style*="Jersey"] {
+  font-family: var(--font-game) !important;
+}
+
+/* Links to it stop below the site header. */
+#readme-badges {
+  scroll-margin-top: 100px;
+}
+
+/* CardStudio.tsx sets this while the studio fills the screen. */
+body[data-studio] .back-to-top {
+  visibility: hidden;
+}
+
+.cs-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.nd .cs-tabs .nd-chip,
+.nd .cs-more .nd-chip {
+  min-height: 48px;
+}
+
+.nd .cs-tabs .nd-chip {
+  --line: var(--tier);
+  padding-inline: 16px;
+  font: 400 26px / 1 var(--font-game);
+}
+
+.cs-wait {
+  min-height: 70svh;
+}
+
+/* ── Phones: preview and main button on top, choices scroll under them ── */
+.cs {
+  --preview: 32svh;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  font-size: 17px;
+}
+
+.cs-stage {
+  position: sticky;
+  top: 64px;
+  z-index: 5;
+  display: grid;
+  gap: 12px;
+  margin-inline: calc(-1 * var(--pad));
+  padding: 8px var(--pad) 14px;
+  background: var(--background);
+}
+
+/* A floor of lit squares for the card to stand on. */
+.cs-stage::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 6px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--cs) 0 18px,
+    transparent 18px 24px,
+    color-mix(in srgb, var(--cs) 40%, var(--background)) 24px 42px,
+    transparent 42px 48px
+  );
+}
+
+.cs-screen {
+  position: relative;
+  width: 100%;
+  margin-inline: auto;
+}
+
+/* The share of its height a card may take decides how wide it can be. */
+.cs-stage[data-shape="wide"] .cs-screen {
+  max-width: calc(var(--preview) * 1200 / 630);
+}
+
+.cs-stage[data-shape="square"] .cs-screen {
+  max-width: var(--preview);
+}
+
+.cs-stage[data-shape="story"] .cs-screen {
+  max-width: calc(var(--preview) * 9 / 16);
+}
+
+.cs-stage[data-shape="readme"] .cs-screen {
+  max-width: calc(var(--preview) * 3);
+}
+
+/* A new pick switches the screen on again. */
+.cs-flash {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    #f1f4ff 0 6px,
+    var(--cs) 6px 12px,
+    transparent 12px 18px
+  );
+  opacity: 0;
+  pointer-events: none;
+  animation: cs-flash 0.26s steps(4);
+}
+
+@keyframes cs-flash {
+  from {
+    opacity: 0.75;
+    transform: scaleY(0.2);
+  }
+}
+
+.cs-go {
+  display: flex;
+  gap: 10px;
+}
+
+.cs-go .nd-btn {
+  min-height: 60px;
+}
+
+.cs-go .nd-btn:first-child {
+  flex: 1;
+  font-size: 34px;
+}
+
+.nd .cs-go .cs-shuffle {
+  --line: var(--cs);
+  padding-inline: 18px;
+}
+
+/* ── Choices ── */
+.cs-options {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.cs-options > :not(:first-child).nd-h3 {
+  margin-top: 16px;
+}
+
+.cs-options output {
+  margin-left: 6px;
+  color: oklch(from var(--cs) min(l, var(--text-l)) c h);
+}
+
+.cs-options > .nd-link {
+  justify-self: start;
+  padding-block: 10px;
+}
+
+.cs-scenes,
+.cs-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.cs-sizes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.cs-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 10px;
+}
+
+.nd .cs-options .nd-chip {
+  min-width: 0;
+  cursor: pointer;
+}
+
+.nd .nd-chip:has(input:checked) {
+  background: var(--line);
+  color: #05070f;
+}
+
+.nd .nd-chip:has(input:checked)::before {
+  opacity: 0;
+}
+
+/* Only the chosen ones are filled: focus is a ring, a dark and a light line so
+   that it shows on every colour, and hover lifts the dark plate a little. */
+.nd .nd-chip:has(input:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 2px solid #020204;
+  box-shadow: inset 0 0 0 3px #f1f4ff;
+  pointer-events: none;
+}
+
+.nd
+  :is(.pf-choice, .cs-scenes, .cs-stats, .cs-sizes)
+  .nd-chip:has(input:not(:checked, :disabled)):hover {
+  color: var(--foreground);
+}
+
+.nd
+  :is(.pf-choice, .cs-scenes, .cs-stats, .cs-sizes)
+  .nd-chip:has(input:not(:checked, :disabled)):hover::before {
+  background: #1c2338;
+  opacity: 1;
+}
+
+html[data-theme="light"]
+  .nd
+  :is(.pf-choice, .cs-scenes, .cs-stats, .cs-sizes)
+  .nd-chip:has(input:not(:checked, :disabled)):hover::before {
+  background: var(--control);
+}
+
+.nd .cs-scenes .nd-chip {
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 7px 9px;
+  font: 400 27px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.cs-scenes img {
+  width: 100%;
+  height: auto;
+  background: var(--background);
+  transition: transform 0.16s steps(3);
+}
+
+.cs-scenes label:hover img {
+  transform: translateY(-3px);
+}
+
+/* Solid blocks of colour; the chosen one gets a rim. */
+.nd .cs-colors .nd-chip {
+  justify-content: center;
+  min-height: 66px;
+  padding: 8px 10px;
+  background: var(--line);
+  color: #05070f;
+  white-space: normal;
+  text-align: center;
+}
+
+.nd .cs-colors .nd-chip::before {
+  opacity: 0;
+}
+
+.nd .cs-colors .nd-chip:has(input:checked)::before {
+  inset: 0;
+  z-index: 0;
+  border: 7px solid var(--foreground);
+  background: none;
+  opacity: 1;
+}
+
+.nd .cs-stats .nd-chip {
+  --line: var(--cs);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 84px;
+  padding: 12px 16px;
+  white-space: normal;
+}
+
+.nd .cs-stats b {
+  color: inherit;
+  font: 400 38px / 0.85 var(--font-game);
+}
+
+.nd .cs-stats .nd-chip:has(input:disabled) {
+  --line: #4a5064;
+  background: var(--line);
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+}
+
+html[data-theme="light"] .nd .cs-stats .nd-chip:has(input:disabled) {
+  --line: #a3b3d0;
+}
+
+.nd .cs-stats .nd-chip:has(input:disabled)::before {
+  opacity: 1;
+}
+
+.nd .cs-sizes .nd-chip {
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 92px;
+  padding: 14px 8px 12px;
+}
+
+.cs-shape rect {
+  fill: currentColor;
+}
+
+/* ── More ways to share ── */
+.cs-more .nd-row {
+  gap: 10px;
+}
+
+.cs-more p {
+  margin-top: 18px;
+  line-height: 1.5;
+}
+
+.cs-own {
+  margin-top: 22px;
+}
+
+.cs-qr {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+}
+
+.pf-badges + .pf-embed {
+  margin-top: 44px;
+}
+
+.pf-to-readme {
+  margin-top: 32px;
+}
+
+/* ── Room for the choices beside the preview ── */
+@media (min-width: 1000px) {
+  .cs {
+    --preview: calc(100svh - 260px);
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    grid-template-rows: auto 1fr;
+    gap: 34px clamp(30px, 3.6vw, 60px);
+  }
+
+  /* Both rows are its own, so it can follow along beside the choices. */
+  .cs-stage {
+    top: 92px;
+    grid-row: 1 / span 2;
+    align-self: start;
+    gap: 20px;
+    margin: 0;
+    padding: 0 0 26px;
+  }
+
+  .cs-stage::after {
+    height: 10px;
+  }
+
+  .cs-go .nd-btn {
+    min-height: 72px;
+  }
+
+  .cs-go .nd-btn:first-child {
+    font-size: 42px;
+  }
+
+  .cs-stats,
+  .cs-sizes {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .nd .cs-stats .nd-chip {
+    padding-inline: 14px;
+  }
+}
+
+@media (max-width: 599px) {
+  .cs-tabs {
+    width: 100%;
+  }
+
+  .nd .cs-tabs .nd-chip {
+    flex: 1;
+    justify-content: center;
+    padding-inline: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-flash {
+    animation: none;
+  }
+
+  .cs-scenes img {
+    transition: none;
+  }
+}

@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
 import { useTranslations } from "next-intl";
+import RunError from "@/components/run/RunError";
 
-export default function Error({
+export default function RepoComparisonError({
   error,
   reset,
 }: {
@@ -10,11 +12,19 @@ export default function Error({
   reset: () => void;
 }) {
   const t = useTranslations("repoComparison.error");
+
+  useEffect(() => {
+    console.error("[Repo comparison error boundary]", error);
+  }, [error]);
+
   return (
-    <div style={{ padding: 20 }}>
-      <h2>{t("heading")}</h2>
-      <p>{error.message}</p>
-      <button onClick={() => reset()}>{t("tryAgain")}</button>
-    </div>
+    <RunError
+      scene="bump"
+      title={t("heading")}
+      retry={t("tryAgain")}
+      onRetry={reset}
+    >
+      <p className="nd-note">{t("description")}</p>
+    </RunError>
   );
 }

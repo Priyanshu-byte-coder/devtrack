@@ -16,7 +16,6 @@ vi.mock("@/hooks/useUserSettings", () => ({
 vi.mock("@/components/AccountToggle", () => ({ default: () => null }));
 vi.mock("@/components/NotificationBell", () => ({ default: () => null }));
 vi.mock("@/components/SyncDataButton", () => ({ default: () => null }));
-vi.mock("@/components/ThemeToggle", () => ({ default: () => null }));
 
 function renderLookup() {
   render(<AppShell>Dashboard</AppShell>);

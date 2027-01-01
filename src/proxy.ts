@@ -11,13 +11,20 @@ import {
   canonicalRedirectUrl,
   lowercaseProfilePath,
 } from "@/lib/canonical-host";
+import { signInHref } from "@/lib/sign-in-href";
 import { isProbePath } from "@/lib/probe-paths";
 import { localeCookieName } from "@/i18n/config";
 import {
+  PUBLIC_CACHE_PARAM,
   isPublicCacheable,
   publicPageCacheEnabled,
   publicPageRewritePath,
+  publicPageSource,
 } from "@/lib/public-page-cache";
+import {
+  internalRenderToken,
+  isInternalRender,
+} from "@/lib/public-page-render-auth";
 
 const isDev = process.env.NODE_ENV === "development";
 const memoryBuckets = new Map<string, number[]>();
@@ -29,6 +36,9 @@ const RATE_LIMIT_CONFIG = {
   WINDOW_SECONDS: 60,
   AUTHENTICATED_LIMIT: useRelaxedLimits ? 5000 : 60,
   ANONYMOUS_LIMIT: useRelaxedLimits ? 1000 : 10,
+  // State-changing API requests have their own bucket in the same window.
+  WRITE_AUTHENTICATED_LIMIT: useRelaxedLimits ? 5000 : 60,
+  WRITE_ANONYMOUS_LIMIT: useRelaxedLimits ? 1000 : 10,
 
   // OAuth callbacks use the separate 15-minute window in auth-rate-limit.ts.
   AUTH_LIMIT: useRelaxedLimits ? 1000 : AUTH_LIMIT,
@@ -210,9 +220,33 @@ async function checkUpstashLimit(
   }
 }
 
-async function checkRateLimit(identifier: string, limit: number) {
+/**
+ * Writes that skip the write limit. Webhook senders and mail providers'
+ * one-click unsubscribe share a few IPs and prove themselves with a signature
+ * or secret; /api/auth has its own limiter.
+ */
+const WRITE_LIMIT_EXEMPT_PREFIXES = [
+  "/api/webhooks/github",
+  "/api/webhooks/dispatch",
+  "/api/unsubscribe",
+  "/api/auth/",
+];
+
+function isLimitedWrite(method: string, pathname: string): boolean {
+  return (
+    pathname.startsWith("/api/") &&
+    isStateChangingMethod(method) &&
+    !WRITE_LIMIT_EXEMPT_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  );
+}
+
+async function checkRateLimit(
+  bucket: "metrics" | "write",
+  identifier: string,
+  limit: number
+) {
   const now = Date.now();
-  const key = `metrics-rate-limit:${identifier}`;
+  const key = `${bucket}-rate-limit:${identifier}`;
   return (
     (await checkUpstashLimit(key, limit, now)) ??
     checkMemoryLimit(key, limit, now)
@@ -251,11 +285,13 @@ export async function proxy(req: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://github.githubassets.com https://images.unsplash.com https://*.clarity.ms https://c.bing.com",
-    "connect-src 'self' https://api.github.com https://*.supabase.co wss://*.supabase.co https://*.upstash.io https://vitals.vercel-insights.com https://*.clarity.ms https://c.bing.com https://*.ingest.sentry.io https://*.ingest.de.sentry.io",
+    "img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://github.githubassets.com https://*.clarity.ms https://c.bing.com",
+    "connect-src 'self' https://api.github.com https://vitals.vercel-insights.com https://*.clarity.ms https://c.bing.com https://*.ingest.sentry.io https://*.ingest.de.sentry.io",
     "worker-src 'self' blob:",
     "frame-ancestors 'none'",
     "base-uri 'none'",
+    // Browsers also apply this to the redirect after a sign-in form post.
+    "form-action 'self' https://github.com",
     "object-src 'none'",
     ...(!isDev &&
     new URL(process.env.NEXTAUTH_URL ?? req.url).protocol === "https:"
@@ -276,12 +312,17 @@ export async function proxy(req: NextRequest) {
 
   // Signed-out, default-locale views of public pages share one cached copy
   // on Vercel's CDN, under their own key (see lib/public-page-cache.ts).
+  // Without a secret the handler can't mark its own render request, and
+  // rewriting that request would send it round in a loop.
   if (
     publicPageCacheEnabled() &&
+    internalRenderToken() !== null &&
     isPublicCacheable({
       method: req.method,
       pathname,
-      searchParams: req.nextUrl.searchParams,
+      internalRender:
+        req.nextUrl.searchParams.has(PUBLIC_CACHE_PARAM) &&
+        isInternalRender(req.headers),
       cookieNames: req.cookies.getAll().map((cookie) => cookie.name),
       localeCookie: req.cookies.get(localeCookieName)?.value,
       headers: req.headers,
@@ -290,7 +331,7 @@ export async function proxy(req: NextRequest) {
     const url = req.nextUrl.clone();
     // The page goes in the path: Netlify's cache key ignores this query.
     url.pathname = publicPageRewritePath(
-      req.nextUrl.pathname + req.nextUrl.search
+      publicPageSource(pathname, req.nextUrl.searchParams)
     );
     url.search = "";
     // The handler returns the page's own CSP, matching its nonce.
@@ -356,11 +397,15 @@ export async function proxy(req: NextRequest) {
   // page and API call was CPU spent on every request.
   const token = isProtectedRoute || isAdminRoute ? await readToken() : null;
 
-  if ((isProtectedRoute || isAdminRoute) && !token) {
-    const url = req.nextUrl.clone();
-    url.pathname = "/";
-    url.search = "";
-    return NextResponse.redirect(url);
+  if (isProtectedRoute && !token) {
+    // Sign in, then on to the page they asked for.
+    return NextResponse.redirect(
+      new URL(signInHref(pathname + req.nextUrl.search), req.url)
+    );
+  }
+
+  if (isAdminRoute && !token) {
+    return NextResponse.redirect(new URL("/", req.url));
   }
 
   if (isProtectedRoute) {
@@ -388,10 +433,16 @@ export async function proxy(req: NextRequest) {
 
       const acceptHeader = req.headers.get("accept") ?? "";
       if (acceptHeader.includes("text/html")) {
-        const url = req.nextUrl.clone();
-        url.pathname = "/auth/signin";
-        url.search = "?error=RateLimit";
-        return NextResponse.redirect(url, {
+        // On the way back from GitHub, only NextAuth's cookie still knows
+        // where the visitor was going.
+        const returnTo = req.cookies.get(
+          `${isProduction ? "__Secure-" : ""}next-auth.callback-url`
+        )?.value;
+        const href = signInHref(returnTo, {
+          error: "RateLimit",
+          origin: process.env.NEXTAUTH_URL ?? req.url,
+        });
+        return NextResponse.redirect(new URL(href, req.url), {
           status: 307,
           headers,
         });
@@ -406,10 +457,11 @@ export async function proxy(req: NextRequest) {
     return next();
   }
 
+  const isWrite = isLimitedWrite(req.method, pathname);
   const isRateLimitedPath =
     pathname.startsWith("/api/metrics/") || pathname === "/api/contact";
 
-  if (!isRateLimitedPath) {
+  if (!isWrite && !isRateLimitedPath) {
     return next();
   }
 
@@ -422,16 +474,26 @@ export async function proxy(req: NextRequest) {
   }
   const identifier = githubId ? `user:${githubId}` : `ip:${ip}`;
   const limit = githubId
-    ? RATE_LIMIT_CONFIG.AUTHENTICATED_LIMIT
-    : RATE_LIMIT_CONFIG.ANONYMOUS_LIMIT;
+    ? RATE_LIMIT_CONFIG[
+        isWrite ? "WRITE_AUTHENTICATED_LIMIT" : "AUTHENTICATED_LIMIT"
+      ]
+    : RATE_LIMIT_CONFIG[isWrite ? "WRITE_ANONYMOUS_LIMIT" : "ANONYMOUS_LIMIT"];
 
-  const result = await checkRateLimit(identifier, limit);
+  const result = await checkRateLimit(
+    isWrite ? "write" : "metrics",
+    identifier,
+    limit
+  );
   const headers = buildHeaders(result);
 
   if (!result.allowed) {
     const isContact = req.nextUrl.pathname.startsWith("/api/contact");
     console.warn(
-      isContact ? "contact_rate_limit_hit" : "metrics_rate_limit_hit",
+      isContact
+        ? "contact_rate_limit_hit"
+        : isWrite
+          ? "write_rate_limit_hit"
+          : "metrics_rate_limit_hit",
       {
         identifier,
         path: req.nextUrl.pathname,
@@ -442,7 +504,9 @@ export async function proxy(req: NextRequest) {
       {
         error: isContact
           ? "Too many submissions. Please retry shortly."
-          : "Too many metrics requests. Please retry shortly.",
+          : isWrite
+            ? "Too many requests. Please retry shortly."
+            : "Too many metrics requests. Please retry shortly.",
       },
       { status: 429, headers }
     );
@@ -460,6 +524,9 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
+    // api/public/ (the documented public profile JSON, not api/public-page) is
+    // excluded for the same reason: it sets its own CDN cache header, which
+    // the "private, no-store" stamp below would override.
     // api/badge/ is excluded: badges are public, cookie-free images embedded in
     // READMEs and fetched through GitHub's image proxy. This proxy stamps
     // "private, no-store" and the page CSP on everything it touches, which
@@ -474,6 +541,6 @@ export const config = {
     // extension (icons, cursors, robots.txt, sitemap.xml, scripts) skip it
     // too: they need no CSP or session, and each pass was a billed
     // invocation that also marked them "no-store" so the CDN never kept them.
-    "/((?!_next/static|_next/image|favicon.ico|favicon.svg|sw.js|workbox-|manifest.json|offline.html|api/badge/|api/score-preview|u/[^/]+/opengraph-image|compare/[^/]+/opengraph-image|guides/[^/]+/opengraph-image|wrapped/opengraph-image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|txt|xml|webmanifest|woff2?|ttf|css|js|map)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|favicon.svg|sw.js|workbox-|manifest.json|offline.html|api/badge/|api/public/|api/score-preview|api/users/[^/]+/open-source|u/[^/]+/opengraph-image|compare/[^/]+/opengraph-image|guides/[^/]+/opengraph-image|wrapped/opengraph-image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|txt|xml|webmanifest|woff2?|ttf|css|js|map)$).*)",
   ],
 };

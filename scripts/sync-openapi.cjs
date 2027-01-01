@@ -102,6 +102,22 @@ spec.components.schemas.Streak.properties = {
       "False when the requested commit history could not be fully collected.",
   },
 };
+// One spelling per group: the first part of a route's address in words.
+const groups = {
+  "ai-insights": "AI",
+  ai: "AI",
+  badge: "Badges",
+  cv: "CV",
+  og: "Share images",
+  public: "Public profile",
+  "public-page": "Public profile",
+  users: "User",
+};
+function groupName(tag) {
+  const key = tag.toLowerCase();
+  const words = groups[key] ?? key.replaceAll("-", " ");
+  return words[0].toUpperCase() + words.slice(1);
+}
 const problems = [];
 let operations = 0;
 for (const file of walk("src/app/api")
@@ -126,7 +142,9 @@ for (const file of walk("src/app/api")
     const operation = structuredClone(existing[method] || moved || {});
     operation.operationId = `${method}_${relative.replace(/[^a-zA-Z0-9]+/g, "_")}`;
     operation.summary ||= `${method.toUpperCase()} ${url}`;
-    operation.tags ||= [relative.split("/")[1]];
+    operation.tags = (operation.tags ?? [relative.split("/")[1]]).map(
+      groupName
+    );
     operation.responses ||= {
       200: {
         description:
@@ -141,7 +159,7 @@ for (const file of walk("src/app/api")
       (method === "get" || !source.includes("getServerSession"))
     )
       operation.security = [{ cronAuth: [] }];
-    else if (source.includes("getServerSession"))
+    else if (/getServerSession|getSessionWithToken|getViewerLogin/.test(source))
       operation.security = [{ cookieAuth: [] }];
     else operation.security = [];
     if (url === "/api/leaderboard/rebuild")
