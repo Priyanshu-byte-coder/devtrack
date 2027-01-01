@@ -246,6 +246,65 @@ describe("leaderboard player stats when GitHub fails", () => {
     ).toBe(false);
   });
 
+  describe("when the player's own token keeps failing", () => {
+    const HOUR = 60 * 60 * 1000;
+    const savedStats = {
+      streak: 7,
+      commits: 900,
+      prs: 12,
+      activeDays: 7,
+      reviews: 6,
+      repos: 5,
+    };
+
+    async function build(
+      period: "week" | "month" | "all",
+      savedHoursAgo: number,
+      sharedTokenReply: unknown = contributions()
+    ) {
+      mocks.store.set(`leaderboard:player:last-good:${period}:brijesh`, {
+        stats: savedStats,
+        savedAt: Date.now() - savedHoursAgo * HOUR,
+      });
+      mocks.githubRequest.mockImplementation(async (url: string, init) =>
+        String(url).includes("/graphql")
+          ? auth(init).includes("user-token")
+            ? failed
+            : sharedTokenReply
+          : searchCount
+      );
+      const { buildLeaderboard } = await import("@/lib/leaderboard");
+      return (await buildLeaderboard({ period })).leaders.commits[0];
+    }
+
+    it.each(["week", "month"] as const)(
+      "keeps %s stats saved less than a day ago",
+      async (period) => {
+        expect(await build(period, 23)).toMatchObject(savedStats);
+      }
+    );
+
+    it.each(["week", "month"] as const)(
+      "replaces %s stats older than a day with public ones",
+      async (period) => {
+        expect(await build(period, 25)).toMatchObject({
+          commits: 120,
+          prs: 30,
+          reviews: 40,
+          repos: 9,
+        });
+      }
+    );
+
+    it("keeps lifetime totals however old they are", async () => {
+      expect(await build("all", 13 * 24)).toMatchObject(savedStats);
+    });
+
+    it("keeps old week stats when the shared token fails too", async () => {
+      expect(await build("week", 25, failed)).toMatchObject(savedStats);
+    });
+  });
+
   it("keeps saved lifetime totals when the all-time lookup fails", async () => {
     // The year's data loads but the per-year lifetime totals time out.
     mocks.store.set("leaderboard:player:last-good:all:brijesh", {

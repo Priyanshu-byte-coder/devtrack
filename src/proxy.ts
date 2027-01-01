@@ -541,6 +541,6 @@ export const config = {
     // extension (icons, cursors, robots.txt, sitemap.xml, scripts) skip it
     // too: they need no CSP or session, and each pass was a billed
     // invocation that also marked them "no-store" so the CDN never kept them.
-    "/((?!_next/static|_next/image|favicon.ico|favicon.svg|sw.js|workbox-|manifest.json|offline.html|api/badge/|api/public/|api/score-preview|u/[^/]+/opengraph-image|compare/[^/]+/opengraph-image|guides/[^/]+/opengraph-image|wrapped/opengraph-image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|txt|xml|webmanifest|woff2?|ttf|css|js|map)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|favicon.svg|sw.js|workbox-|manifest.json|offline.html|api/badge/|api/public/|api/score-preview|api/users/[^/]+/open-source|u/[^/]+/opengraph-image|compare/[^/]+/opengraph-image|guides/[^/]+/opengraph-image|wrapped/opengraph-image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|txt|xml|webmanifest|woff2?|ttf|css|js|map)$).*)",
   ],
 };

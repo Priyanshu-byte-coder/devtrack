@@ -398,6 +398,35 @@ describe("findUngroundedClaims", () => {
     ).toEqual([]);
   });
 
+  describe("additions and deletions", () => {
+    it.each([
+      "Added 1,684 lines and removed 250 lines.",
+      "Deleted forty lines and added four hundred fifty lines.",
+      "450 lines added, 40 lines deleted.",
+      "Changed 490 lines with 450 additions and 40 deletions.",
+      "Shipped +1,684/-250 lines.",
+      "Added +450/-40 lines.",
+    ])("keeps supported counts: %s", (text) => {
+      expect(findUngroundedClaims(text, facts)).toEqual([]);
+    });
+
+    it.each([
+      ["Added 250 lines and removed 1,684 lines.", ["250", "1,684"]],
+      ["Deleted four hundred fifty lines.", ["four hundred fifty"]],
+      ["40 lines added, 450 lines deleted.", ["40", "450"]],
+      ["450 deletions and 40 additions.", ["450", "40"]],
+      ["40 added lines and 450 deleted lines.", ["40", "450"]],
+      ["Added 490 lines.", ["490"]],
+      ["Shipped +40/-450 lines.", ["40/-450"]],
+      ["Shipped +450/-210 lines.", ["450/-210"]],
+    ])(
+      "rejects a number borrowed from a different metric or diff: %s",
+      (text, expected) => {
+        expect(findUngroundedClaims(text, facts)).toEqual(expected);
+      }
+    );
+  });
+
   describe("net line counts", () => {
     const lineFacts = (additions: number, deletions: number) =>
       buildGroundingFacts({
