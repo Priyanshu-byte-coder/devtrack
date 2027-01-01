@@ -1,13 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import RepoCarousel from "./RepoCarousel";
 import { ExplorerRepoCardData } from "@/lib/repo-analytics-types";
-import { SkeletonBlock } from "@/components/WidgetSkeleton";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import { repoScene } from "@/components/dashboard/repos/repoScene";
 import { useAccount } from "@/components/AccountContext";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 export default function RepoAnalyticsExplorer() {
   const t = useTranslations("repositories");
+  const hq = useTranslations("hq.repos");
   const { selectedAccount } = useAccount();
   const [repos, setRepos] = useState<ExplorerRepoCardData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,66 +30,65 @@ export default function RepoAnalyticsExplorer() {
     const query = params.toString();
     fetch(`/api/metrics/repo-explorer${query ? `?${query}` : ""}`, { signal })
       .then((res) => {
-        if (res.status === 429)
-          throw new Error(
-            "GitHub is rate limiting your account right now. Try again in a few minutes."
-          );
-        if (!res.ok)
-          throw new Error("Could not load your repositories right now.");
+        if (res.status === 429) throw new ShownError(hq("rateLimited"));
+        if (!res.ok) throw new Error();
         return res.json();
       })
       .then((json: { repos?: ExplorerRepoCardData[] }) => {
         if (!signal.aborted) setRepos(json.repos ?? []);
       })
-      .catch((err: Error) => {
-        if (!signal.aborted) setError(err.message);
+      .catch((err: unknown) => {
+        if (!signal.aborted) setError(shownMessage(err, hq("loadFailed")));
       })
       .finally(() => {
         if (!signal.aborted) setLoading(false);
       });
 
     return () => controller.abort();
-  }, [selectedAccount, retryCount]);
+  }, [selectedAccount, retryCount, hq]);
+
+  const port = useMemo(
+    () =>
+      loading || error
+        ? null
+        : [...repos]
+            .sort((a, b) => b.commitCount - a.commitCount)
+            .map((repo) => ({
+              id: repo.id,
+              name: repo.name,
+              language: repo.primaryLanguage ?? null,
+              commits: repo.commitCount,
+              week: (repo.activity7d ?? []).map((day) => day.commits),
+            })),
+    [repos, loading, error]
+  );
+  repoScene.useShare(port, loading);
 
   return (
-    <section className="px-frame min-w-0 bg-[var(--card)] p-4 sm:p-6">
-      <div className="mb-4">
-        <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          {t("analytics.title")}
-        </h2>
-        <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-          {t("analytics.description")}
-        </p>
-      </div>
-
+    <Widget title={t("analytics.title")}>
       {loading ? (
-        <div role="status" aria-busy="true" className="space-y-4">
+        <div role="status" aria-busy="true">
           <span className="sr-only">{t("analytics.loading")}</span>
-          <div className="grid grid-cols-3 gap-3">
-            {[1, 2, 3].map((i) => (
-              <SkeletonBlock key={i} className="h-[72px]" />
-            ))}
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <SkeletonBlock key={i} className="h-64" />
-            ))}
-          </div>
+          <div aria-hidden="true" className="dash-wait h-96" />
         </div>
       ) : error ? (
-        <div className="border-2 border-red-500/40 p-4 text-sm">
-          <p className="text-[var(--card-foreground)]">{error}</p>
-          <button
-            type="button"
-            onClick={() => setRetryCount((count) => count + 1)}
-            className="px-btn mt-3"
-          >
-            {t("actions.tryAgain")}
-          </button>
-        </div>
+        <WidgetMessage
+          error
+          action={
+            <button
+              type="button"
+              onClick={() => setRetryCount((count) => count + 1)}
+              className="nd-line nd-chip"
+            >
+              {t("actions.tryAgain")}
+            </button>
+          }
+        >
+          {error}
+        </WidgetMessage>
       ) : (
         <RepoCarousel repos={repos} />
       )}
-    </section>
+    </Widget>
   );
 }

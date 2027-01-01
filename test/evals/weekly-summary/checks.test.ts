@@ -359,3 +359,59 @@ describe("gradeSummary with non-ASCII hyphens", () => {
     ).toEqual([]);
   });
 });
+
+describe("gradeSummary with explicit percentage trends", () => {
+  const quiet = CASES.find((c) => c.name === "quieter week")!.metrics;
+  const flat = CASES.find((c) => c.name === "identical weeks")!.metrics;
+  const newUser = CASES.find((c) => c.name === "brand new user")!.metrics;
+
+  it.each([
+    "Your commits fell 40% this week. Nice work.",
+    "Your commits rose 14% this week. Nice work.",
+    "Your commits increased by 66.7% this week. Nice work.",
+  ])("rejects a misleading commit trend: %s", (summary) => {
+    expect(gradeSummary(summary, busy)).toContain(
+      "metric mismatch: commits trend"
+    );
+  });
+
+  it("validates shrinking activity in both directions", () => {
+    expect(
+      gradeSummary("Your commits fell 68% this week. Keep going.", quiet)
+    ).toEqual([]);
+    expect(
+      gradeSummary("Your commits rose 68% this week. Keep going.", quiet)
+    ).toContain("metric mismatch: commits trend");
+  });
+
+  it("rejects an increase when activity is unchanged", () => {
+    expect(
+      gradeSummary("Your commits rose 0% this week. Keep going.", flat)
+    ).toContain("metric mismatch: commits trend");
+  });
+
+  it("rejects a percentage increase from a zero baseline", () => {
+    expect(
+      gradeSummary("Your commits rose 7% this week. Nice work.", newUser)
+    ).toContain("metric mismatch: commits trend");
+  });
+
+  it.each([
+    "Your commits increased by 40 percent this week. Nice work.",
+    "Your merged PRs rose 66.7% this week. Nice work.",
+    "Your merged pull requests grew by 67% this week. Nice work.",
+    "Your active days rose 20% this week. Nice work.",
+    "Your commits rose 40% last week. Nice work.",
+  ])("preserves valid or historical wording: %s", (summary) => {
+    expect(gradeSummary(summary, busy)).toEqual([]);
+  });
+
+  it.each([
+    ["merged PRs", "Your merged PRs rose 40% this week. Nice work."],
+    ["active days", "Your active days fell 20% this week. Nice work."],
+  ])("rejects a misleading %s percentage", (metric, summary) => {
+    expect(gradeSummary(summary, busy)).toContain(
+      `metric mismatch: ${metric} trend`
+    );
+  });
+});

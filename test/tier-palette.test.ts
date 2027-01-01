@@ -21,11 +21,11 @@ describe("TIER_STYLE", () => {
 
   it.each([
     ["bronze", "Bronze", "#8f5426", "#fff6ec", "#ffd2a8", "#d9955c"],
-    ["silver", "Silver", "#a9b4c4", "#0b1020", "#ffffff", "#a9b4c4"],
-    ["gold", "Gold", "#f2c14e", "#2a1d00", "#fff4c2", "#f2c14e"],
-    ["platinum", "Platinum", "#4fd1c5", "#032b28", "#d6fffb", "#4fd1c5"],
-    ["diamond", "Diamond", "#7aa2ff", "#061336", "#e3ebff", "#7aa2ff"],
-    ["legend", "Legend", "#9b30e0", "#ffffff", "#ffe1f7", "#c77dff"],
+    ["silver", "Silver", "#a9b9d6", "#0b1020", "#ffffff", "#a9b9d6"],
+    ["gold", "Gold", "#ffbe2e", "#2a1d00", "#fff4c2", "#ffbe2e"],
+    ["platinum", "Platinum", "#2fe0cd", "#032b28", "#d6fffb", "#2fe0cd"],
+    ["diamond", "Diamond", "#7a9dff", "#061336", "#e3ebff", "#7a9dff"],
+    ["legend", "Legend", "#9b30e0", "#ffffff", "#ffe1f7", "#c582ff"],
   ] as const)(
     "keeps %s palette stable",
     (tier, label, fill, text, gem, accent) => {

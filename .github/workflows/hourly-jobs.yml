@@ -16,7 +16,9 @@ name: Scheduled jobs
 #   the 20:00-23:59 window of their own timezone, and not twice within 20
 #   hours, so a dropped hourly run doesn't cost anyone their reminder.
 # - open-source: once a day, up to 12 batches of 25 members, so the whole
-#   member list is re-checked every few days.
+#   member list is re-checked every few days. GitHub's search limit runs out
+#   after about 15 members and resets within a minute, so the route returns
+#   retryAfterSeconds and the next call waits that long.
 # - leaderboard-refresh: on every schedule except 00:37, when the daily
 #   gamification run rebuilds the boards itself. Pages serve the saved
 #   boards; this rebuilds the ones that are old or outdated (a player joined),
@@ -25,6 +27,9 @@ name: Scheduled jobs
 #   ran past 60 seconds in one call, so 3-4 calls a period when most players'
 #   stats are due, about 12 for all three; 15 calls (about 6 minutes) leaves
 #   room, and a build left unfinished carries on at the next run.
+# - gamification: rebuilds every board and then saves the day's ranks. With 15
+#   calls it stopped before saving on 26, 28, 30 and 31 December 2026 and
+#   still showed as a success, so it gets 45 and fails if that isn't enough.
 #
 # Every schedule avoids the first minutes of the hour. GitHub queues
 # scheduled runs and drops many of them when load is high, which is worst at
@@ -85,7 +90,8 @@ jobs:
             emails: false
           - path: /api/cron/gamification
             schedules: "37 0 * * *"
-            max_calls: 15
+            max_calls: 45
+            must_finish: true
             emails: false
           - path: /api/cron/leaderboard-refresh
             schedules: "37 6,12,18 * * *|13 9 * * *|13 20 * * *"
@@ -118,6 +124,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           JOB_PATH: ${{ matrix.path }}
           MAX_CALLS: ${{ matrix.max_calls }}
+          MUST_FINISH: ${{ matrix.must_finish }}
         run: |
           if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
             echo "::notice::APP_URL or CRON_SECRET is not configured; skipping."
@@ -144,7 +151,10 @@ jobs:
               retried=true
               sleep 100
             done
-            head -c 500 response.json; echo
+            # The log is public and responses can name members, so print only
+            # the counts and flags, never strings or lists.
+            jq -c 'with_entries(select(.value | type == "number" or type == "boolean"))' \
+              response.json 2>/dev/null || true
             test "$status" -lt 400
             # Long jobs stream their result with status 200 (see
             # src/lib/cron-keepalive.ts), so a failure shows up as "error".
@@ -153,6 +163,15 @@ jobs:
               exit 1
             fi
             if [ "$(jq -r '.hasMore // false' response.json 2>/dev/null)" != "true" ]; then
-              break
+              exit 0
+            fi
+            wait=$(jq -r '.retryAfterSeconds // 0' response.json)
+            if [ "$wait" -gt 0 ] && [ "$call" -lt "$MAX_CALLS" ]; then
+              echo "Rate limited; waiting ${wait}s before the next call"
+              sleep "$wait"
             fi
           done
+          if [ "$MUST_FINISH" = "true" ]; then
+            echo "::error::$JOB_PATH still had work left after $MAX_CALLS calls"
+            exit 1
+          fi

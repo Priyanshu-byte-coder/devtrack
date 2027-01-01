@@ -237,7 +237,7 @@ async function collectGoals(userId: string) {
     await supabaseAdmin
       .from("goals")
       .select(
-        "id, title, target, current, unit, recurrence, deadline, period_start, last_synced_at, created_at"
+        "id, title, target, current, unit, repo, category, is_public, recurrence, deadline, period_start, last_synced_at, created_at"
       )
       .eq("user_id", userId)
       .order("created_at", { ascending: false })

@@ -15,7 +15,7 @@ import { aiLanguageInstruction } from "@/lib/ai-language";
  * obey, and stop that text from closing the block early.
  */
 
-import { extractJson } from "@/lib/llm-json";
+import { extractValidatedObject } from "@/lib/llm-json";
 import {
   selectReadmeExcerpt,
   selectReadmeOverview,
@@ -47,11 +47,11 @@ const MAX_TREE_ENTRY_CHARS = 200;
 const GITHUB_IDENTIFIER = /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,98}[a-zA-Z0-9])?$/;
 /**
  * Repository names may also start with "." or "_" (an org's `.github` repo,
- * `_vimrc`). They must still end in a letter or digit, so "." and ".." never
- * match and can't turn the API path into a different endpoint.
+ * `_vimrc`). They may end in a letter, digit, underscore or hyphen. A
+ * final dot is still rejected, so "." and ".." cannot match or change the API path.
  */
 const GITHUB_REPO_NAME =
-  /^(?:[a-zA-Z0-9]|[a-zA-Z0-9._][a-zA-Z0-9._-]{0,98}[a-zA-Z0-9])$/;
+  /^(?:[a-zA-Z0-9]|[a-zA-Z0-9._][a-zA-Z0-9._-]{0,98}[a-zA-Z0-9_-])$/;
 const GITHUB_HOSTS = new Set(["github.com", "www.github.com"]);
 
 export function isTutorAction(value: unknown): value is TutorAction {
@@ -427,11 +427,6 @@ export const FALLBACK_QUESTIONS: InterviewQuestions = {
   ],
 };
 
-function parseQuestionObject(raw: string): Record<string, unknown> | null {
-  if (typeof raw !== "string" || !raw.trim()) return null;
-  return extractJson<Record<string, unknown>>(raw, { expect: "object" });
-}
-
 /**
  * Parses the model's interview-question JSON. Models sometimes wrap JSON in
  * prose or code fences, or return the wrong shape; anything that is not three
@@ -439,19 +434,23 @@ function parseQuestionObject(raw: string): Record<string, unknown> | null {
  * receives data it cannot render.
  */
 export function parseInterviewQuestions(raw: string): InterviewQuestions {
-  const record = parseQuestionObject(raw);
-  if (!record) return FALLBACK_QUESTIONS;
+  if (typeof raw !== "string") return FALLBACK_QUESTIONS;
+  return extractValidatedObject(raw, validateQuestions) ?? FALLBACK_QUESTIONS;
+}
 
+function validateQuestions(
+  record: Record<string, unknown>
+): InterviewQuestions | null {
   const result = {} as InterviewQuestions;
   for (const level of ["easy", "medium", "advanced"] as const) {
     const list = record[level];
-    if (!Array.isArray(list)) return FALLBACK_QUESTIONS;
+    if (!Array.isArray(list)) return null;
     const questions = list
       .filter((q): q is string => typeof q === "string")
       .map((q) => q.trim().slice(0, MAX_QUESTION_TEXT_CHARS))
       .filter(Boolean)
       .slice(0, MAX_QUESTIONS_PER_LEVEL);
-    if (questions.length === 0) return FALLBACK_QUESTIONS;
+    if (questions.length === 0) return null;
     result[level] = questions;
   }
   return result;
@@ -583,9 +582,13 @@ export function listSourceFiles(
 export function parseInterviewQuestionsStrict(
   raw: string
 ): InterviewQuestions | null {
-  const record = parseQuestionObject(raw);
-  if (!record) return null;
+  if (typeof raw !== "string") return null;
+  return extractValidatedObject(raw, validateStrictQuestions);
+}
 
+function validateStrictQuestions(
+  record: Record<string, unknown>
+): InterviewQuestions | null {
   const keys = Object.keys(record);
   if (
     keys.length !== 3 ||

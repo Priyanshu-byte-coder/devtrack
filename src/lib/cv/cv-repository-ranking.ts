@@ -1,4 +1,8 @@
-import { CV_PREDEFINED_ROLES, DOMAIN_TECH_MAP } from "@/lib/cv/cv-classifier";
+import {
+  CV_PREDEFINED_ROLES,
+  DOMAIN_TECH_MAP,
+  technologyForLanguage,
+} from "@/lib/cv/cv-classifier";
 import { escapeRegExp } from "@/lib/escape-regexp";
 import type { RepositoryAnalysis, TargetRole } from "@/types/cv-types";
 
@@ -21,6 +25,13 @@ const technologyAliases = new Map([
   ["reactjs", "react"],
   ["react js", "react"],
   ["nodejs", "node js"],
+  ["nextjs", "next js"],
+  ["vuejs", "vue"],
+  ["vue js", "vue"],
+  ["angularjs", "angular"],
+  ["angular js", "angular"],
+  ["tailwindcss", "tailwind"],
+  ["tailwind css", "tailwind"],
 ]);
 
 function canonicalTechnology(label: string): string {
@@ -100,7 +111,9 @@ export function rankRepositoriesForRole(
   return repositories
     .map((repository) => {
       const evidence = new Set([
-        ...repository.languages.map(canonicalTechnology),
+        ...repository.languages.map((language) =>
+          canonicalTechnology(technologyForLanguage(language))
+        ),
         ...repository.topics.map(canonicalTopic),
       ]);
       const explicitMatches = [...requested].filter((technology) =>

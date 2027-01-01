@@ -3,33 +3,14 @@ import {
   registerDashboardRefresh,
   waitForRefreshes,
 } from "@/lib/dashboard-sync";
-import SectionHeader from "@/components/SectionHeader";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useAccount } from "@/components/AccountContext";
-import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
 import { useCountUp } from "@/hooks/useCountUp";
-import StreakMilestoneBanner from "@/components/StreakMilestoneBanner";
-import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { toast } from "sonner";
-import { toPng } from "html-to-image";
-import {
-  Flame,
-  Trophy,
-  Calendar,
-  Zap,
-  Copy,
-  CheckCircle,
-  Medal,
-  Star,
-  Sparkles,
-} from "lucide-react";
-import ConfirmModal from "@/components/ConfirmModal";
-import { SkeletonBlock } from "@/components/WidgetSkeleton";
 import { dateDiffDays } from "@/lib/date-utils";
 
 const DATA_WINDOW_DAYS = 90;
-const dataWindowLabel = `Last ${DATA_WINDOW_DAYS} days`;
 
 function getBrowserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -117,9 +98,31 @@ interface FreezeData {
 
 type Translate = (key: string, values?: Record<string, string>) => string;
 
+/** English for the messages in `hq.streak`, for callers without a translator. */
+const PLAIN = {
+  loadFailed:
+    "We couldn't load your streak data right now. Please try again in a moment.",
+  freezeOn: "Streak freeze activated for today!",
+  freezeFailed: "Failed to activate streak freeze.",
+  freezeCancelFailed: "Failed to cancel streak freeze.",
+  copyTitle: "🔥 DevTrack Stats",
+  copyCurrent: "Current streak: {days} days",
+  copyLongest: "Longest streak: {days} days",
+  copyActive: "Active days: {days}",
+  copied: "Streak stats copied to clipboard!",
+  copyFailed: "Failed to copy streak stats.",
+  pictureFailed: "Couldn't make the picture. Please try again in a moment.",
+};
+type Say = (key: keyof typeof PLAIN, values?: Record<string, number>) => string;
+
+const sayPlainly: Say = (key, values) =>
+  PLAIN[key].replace("{days}", String(values?.days));
+
 export interface UseStreakTrackerOptions {
   /** `useTranslations("dashboard")` from the caller; English fallbacks are used without it. */
   t?: Translate;
+  /** `useTranslations("hq")` under `streak`, the same way. */
+  say?: Say;
   locale?: string;
 }
 
@@ -132,7 +135,11 @@ export function formatFreezeDate(day: string, locale?: string): string {
   }).format(new Date(Date.UTC(year, month - 1, date)));
 }
 
-export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
+export function useStreakTracker({
+  t,
+  say = sayPlainly,
+  locale,
+}: UseStreakTrackerOptions = {}) {
   const { selectedAccount } = useAccount();
   const selectedAccountRef = useRef(selectedAccount);
   useEffect(() => {
@@ -150,7 +157,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
   const [minutesAgo, setMinutesAgo] = useState(0);
   const { copy, isCopied } = useCopyToClipboard();
   const copied = isCopied();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [freeze, setFreeze] = useState<FreezeData | null>(null);
   const [freezeLoading, setFreezeLoading] = useState(true);
@@ -177,12 +184,14 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
   const animatedActiveDays = useCountUp(activeDaysInWindow);
 
   const handleDownload = useCallback(async () => {
-    if (!containerRef.current) return;
+    if (!data) return;
     try {
       setIsDownloading(true);
-      const dataUrl = await toPng(containerRef.current, {
-        cacheBust: true,
-        style: { margin: "0" },
+      const { streakCardPng } = await import("@/lib/gamification/streak-image");
+      const dataUrl = await streakCardPng({
+        current: data.current,
+        longest: data.longest,
+        activeDays: data.totalActiveDays,
       });
       const link = document.createElement("a");
       link.download = "devtrack-streak.png";
@@ -190,17 +199,18 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
       link.click();
     } catch (err) {
       console.error("Failed to generate image", err);
+      toast.error(say("pictureFailed"));
     } finally {
       setIsDownloading(false);
     }
-  }, []);
+  }, [data, say]);
 
   const fetchStreakRequest = useRef(0);
   const fetchStreak = useCallback(
     async (sync = false) => {
       const request = ++fetchStreakRequest.current;
       setLoading(true);
-      setError(null);
+      setError(false);
 
       try {
         const timezone = getBrowserTimeZone();
@@ -228,9 +238,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
       } catch (err) {
         if (request === fetchStreakRequest.current) {
           console.error("Failed to fetch streak data:", err);
-          setError(
-            "We couldn't load your streak data right now. Please try again in a moment."
-          );
+          setError(true);
         }
         if (sync) throw err;
       } finally {
@@ -393,10 +401,10 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
         freezeDate: body?.freeze?.freeze_date ?? null,
         nextAvailable: null,
       });
-      toast.success("Streak freeze activated for today!");
+      toast.success(say("freezeOn"));
     } catch (err) {
       console.error("Failed to apply streak freeze:", err);
-      toast.error("Failed to activate streak freeze.");
+      toast.error(say("freezeFailed"));
       fetchFreeze();
     } finally {
       setFreezeLoading(false);
@@ -423,7 +431,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
       });
     } catch (err) {
       console.error("Failed to cancel streak freeze:", err);
-      toast.error("Failed to cancel streak freeze.");
+      toast.error(say("freezeCancelFailed"));
       fetchFreeze();
     } finally {
       setCancelling(false);
@@ -466,16 +474,16 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     if (!data) return;
 
     const textToCopy = [
-      "🔥 DevTrack Stats",
-      `Current streak: ${data.current} days`,
-      `Longest streak: ${data.longest} days`,
-      `Active days: ${data.totalActiveDays}`,
+      say("copyTitle"),
+      say("copyCurrent", { days: data.current }),
+      say("copyLongest", { days: data.longest }),
+      say("copyActive", { days: data.totalActiveDays }),
     ].join("\n");
 
     if (await copy(textToCopy)) {
-      toast.success("Streak stats copied to clipboard!");
+      toast.success(say("copied"));
     } else {
-      toast.error("Failed to copy streak stats.");
+      toast.error(say("copyFailed"));
     }
   };
 
@@ -496,7 +504,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     lastUpdated,
     minutesAgo,
     copied,
-    error,
+    error: error ? say("loadFailed") : null,
     setError,
     calendarMonth,
     setCalendarMonth,

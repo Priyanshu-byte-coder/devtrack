@@ -20,7 +20,7 @@ describe("robots.txt", () => {
     ])
       expect(agents).not.toContain(kept);
     const everyone = rules().find((r) => r.userAgent === "*");
-    expect(everyone?.allow).toBe("/");
+    expect(everyone?.allow).toEqual(["/", "/api/badge/card/"]);
   });
 
   it("names the AI search crawlers and keeps them out of private pages", () => {
@@ -37,7 +37,7 @@ describe("robots.txt", () => {
         "Google-Extended",
       ])
     );
-    expect(ai?.allow).toBe("/");
+    expect(ai?.allow).toEqual(everyone?.allow);
     // A crawler follows only its own group, so it must repeat every rule.
     expect(ai?.disallow).toEqual(everyone?.disallow);
   });

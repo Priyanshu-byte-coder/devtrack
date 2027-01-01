@@ -11,43 +11,38 @@ export default function ContributorStats({
 }) {
   const t = useTranslations("repositories");
   if (contributors.length === 0) {
-    return (
-      <p className="text-sm text-[var(--muted-foreground)]">
-        {t("analyticsSheet.noContributorData")}
-      </p>
-    );
+    return <p>{t("analyticsSheet.noContributorData")}</p>;
   }
   const top = Math.max(1, ...contributors.map((c) => c.contributions));
   return (
-    <ul className="space-y-2.5">
+    <ul className="grid gap-4">
       {contributors.map((contributor) => (
-        <li key={contributor.login} className="flex items-center gap-3">
+        <li key={contributor.login} className="flex items-center gap-4">
           <Image
             src={contributor.avatarUrl}
             alt=""
-            width={28}
-            height={28}
-            className="h-7 w-7 shrink-0 border-2 border-[var(--border)]"
+            width={44}
+            height={44}
+            className="h-11 w-11 shrink-0"
           />
           <div className="min-w-0 flex-1">
-            <div className="flex justify-between gap-3 text-xs">
+            <div className="flex flex-wrap justify-between gap-x-4">
               <a
                 href={`https://github.com/${encodeURIComponent(contributor.login)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="truncate text-[var(--card-foreground)] hover:text-[var(--accent)]"
+                className="min-w-0 break-words font-semibold text-[var(--foreground)] underline-offset-4 hover:underline"
               >
                 {contributor.login}
               </a>
-              <span className="shrink-0 text-[var(--muted-foreground)]">
+              <span>
                 {t("analyticsSheet.commitsCount", {
                   count: contributor.contributions,
                 })}
               </span>
             </div>
-            <div className="mt-1 h-2 bg-[var(--card)]">
-              <div
-                className="h-full bg-[var(--accent)]"
+            <div className="dash-meter mt-1 !h-4" aria-hidden="true">
+              <span
                 style={{ width: `${(contributor.contributions / top) * 100}%` }}
               />
             </div>

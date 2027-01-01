@@ -130,7 +130,7 @@ describe("RepoAnalyticsExplorer account scope", () => {
       previous.reject(new Error("Previous request failed"));
     });
     expect(
-      screen.queryByText("Previous request failed")
+      screen.queryByText(enMessages.hq.repos.loadFailed)
     ).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
 
@@ -141,7 +141,7 @@ describe("RepoAnalyticsExplorer account scope", () => {
       0
     );
     expect(
-      screen.queryByText("Previous request failed")
+      screen.queryByText(enMessages.hq.repos.loadFailed)
     ).not.toBeInTheDocument();
   });
 
@@ -155,8 +155,11 @@ describe("RepoAnalyticsExplorer account scope", () => {
     render(accountView("current-account"));
 
     expect(
-      await screen.findByText("Current request failed")
+      await screen.findByText(enMessages.hq.repos.loadFailed)
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Current request failed")
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /try again/i }));
     expect(await screen.findAllByText("current-account-repo")).not.toHaveLength(
       0
@@ -165,6 +168,22 @@ describe("RepoAnalyticsExplorer account scope", () => {
       "/api/metrics/repo-explorer?accountId=current-account",
       { signal: expect.any(AbortSignal) }
     );
+  });
+
+  it("retains the localized rate-limit message", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 429 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(accountView("current-account"));
+
+    expect(
+      await screen.findByText(enMessages.hq.repos.rateLimited)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /try again/i })
+    ).toBeInTheDocument();
   });
 
   it("aborts the request on unmount", async () => {

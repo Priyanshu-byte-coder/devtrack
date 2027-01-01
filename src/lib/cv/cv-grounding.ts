@@ -19,7 +19,8 @@ import type {
 } from "@/types/cv-types";
 
 type Kind = "prs" | "lines" | "commits" | "repos" | "reviews" | "other";
-type ClaimKind = Kind | "netLines";
+type LineCounts = Pick<RepositoryAnalysis, "totalAdditions" | "totalDeletions">;
+type ClaimKind = Kind | "netLines" | keyof LineCounts;
 
 interface QuotedQuantity {
   value: number;
@@ -29,6 +30,8 @@ interface QuotedQuantity {
 export interface GroundingFacts {
   prs: number[];
   lines: number[];
+  /** Keep the two sides of each diff together for explicit additions and removals. */
+  lineCounts: LineCounts[];
   /** Additions minus deletions, which only a "net" count can claim. */
   netLines: number[];
   commits: number[];
@@ -228,8 +231,11 @@ function spelledNumbers(text: string): SpelledNumber[] {
   return numbers;
 }
 
+// "twenty percent" and the hyphenated "twenty-percent" are the same claim,
+// so the separator before "percent" may be a hyphen as well as whitespace.
+const PERCENT_SUFFIX = /^[\s-]*(?:%|per\s*cent\b(?!-[a-z]))/i;
 const NUMBER =
-  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|percent\b)|[x×](?![\w]))?/gi;
+  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|per\s*cent\b(?!-[a-z]))|[x×](?![\w]))?/gi;
 // Keep "net" local to one count. In "360 net lines from 420 additions"
 // it belongs to 360, as it does in "480 lines with net growth of 360 lines".
 const NET_BEFORE =
@@ -277,6 +283,11 @@ function quotedQuantitiesIn(
     quantities.push({ value: toNumber(digits, suffix), unit: metric });
   }
 
+  for (const spelled of spelledNumbers(normalized)) {
+    if (PERCENT_SUFFIX.test(normalized.slice(spelled.end)))
+      quantities.push({ value: spelled.value, unit: "percent" });
+  }
+
   return quantities;
 }
 
@@ -299,6 +310,10 @@ export function buildGroundingFacts(
     ...tech,
     ...repos.flatMap((r) => r.languages.map((l) => l.toLowerCase())),
   ]);
+  const totals = {
+    totalAdditions: sum((r) => r.totalAdditions),
+    totalDeletions: sum((r) => r.totalDeletions),
+  };
 
   return {
     prs: [
@@ -312,13 +327,14 @@ export function buildGroundingFacts(
         r.totalDeletions,
         r.totalAdditions + r.totalDeletions,
       ]),
-      sum((r) => r.totalAdditions),
-      sum((r) => r.totalDeletions),
+      totals.totalAdditions,
+      totals.totalDeletions,
       scores.totalAdditions,
       scores.totalDeletions,
       scores.totalAdditions + scores.totalDeletions,
       ...(scores.avgPRSize > 0 ? [scores.avgPRSize] : []),
     ],
+    lineCounts: [...repos, totals, scores],
     // Absolute, since a cleanup is a net reduction.
     netLines: [...repos, scores].map((s) =>
       Math.abs(s.totalAdditions - s.totalDeletions)
@@ -343,6 +359,7 @@ export function buildProjectGroundingFacts(
   return {
     prs: [repo.prsMerged],
     lines: [totalAdditions, totalDeletions, totalAdditions + totalDeletions],
+    lineCounts: [repo],
     netLines: [Math.abs(totalAdditions - totalDeletions)],
     // Commit and review counts are only available for the whole profile.
     commits: [],
@@ -408,7 +425,7 @@ function normalizeUnit(unit: string): string {
 /** Counts, percentages and multipliers are distinct evidence categories. */
 function quotedUnit(unit: UnitMatch | null, ratio?: string): string | null {
   if (ratio) {
-    return /%|percent/i.test(ratio) ? "percent" : "multiplier";
+    return /%|per\s*cent/i.test(ratio) ? "percent" : "multiplier";
   }
   return unit?.kind === "other" ? unit.unit : null;
 }
@@ -541,9 +558,21 @@ function resolveClaimKind(
   const after = text.slice(index + length);
 
   if (unit.kind === "lines") {
-    return NET_BEFORE.test(before) || NET_AFTER.test(after)
-      ? "netLines"
-      : "lines";
+    if (NET_BEFORE.test(before) || NET_AFTER.test(after)) return "netLines";
+    if (unit.unit === "addition") return "totalAdditions";
+    if (unit.unit === "deletion") return "totalDeletions";
+
+    // Only use a verb next to this count: "added 420 lines and removed 60 lines".
+    const verb =
+      before.match(
+        /\b(added|adding|removed|removing|deleted|deleting)(?:\s+(?:at least|over|about|roughly))?\s+\+?$/i
+      )?.[1] ??
+      after.match(/^\s+(added|removed|deleted)\s+(?:lines?|s?loc)\b/i)?.[1] ??
+      after.match(
+        /^\s+(?:lines?(?: of code)?|s?loc)\s+(?:were\s+)?(added|removed|deleted)\b/i
+      )?.[1];
+    if (verb) return /^add/i.test(verb) ? "totalAdditions" : "totalDeletions";
+    return "lines";
   }
 
   if (/\b(?:merged|merging)\s*$/i.test(before)) {
@@ -571,6 +600,11 @@ function grounded(
   quoteUnit: string | null
 ): boolean {
   switch (kind) {
+    case "totalAdditions":
+    case "totalDeletions":
+      return facts.lineCounts.some((diff) =>
+        covers(claim, diff[kind], abbreviated)
+      );
     case "repos":
       return Number.isInteger(claim) && claim >= 1 && claim <= facts.maxRepos;
     case "other":
@@ -639,6 +673,22 @@ export function findUngroundedClaims(
 
     if (!kind) continue;
 
+    // Both sides of a signed diff must come from the same repository or aggregate.
+    if (
+      unit?.kind === "lines" &&
+      kind !== "other" &&
+      pairDigits &&
+      /\/\s*-/.test(whole)
+    ) {
+      const supported = facts.lineCounts.some(
+        (diff) =>
+          covers(claims[0], diff.totalAdditions, abbreviated) &&
+          covers(claims[1], diff.totalDeletions, false)
+      );
+      if (!supported) ungrounded.push(whole.trim());
+      continue;
+    }
+
     const quoteUnit = currency ? null : quotedUnit(unit, ratio);
     const isGrounded = (claim: number) =>
       grounded(kind, claim, abbreviated, facts, quoteUnit);
@@ -646,7 +696,13 @@ export function findUngroundedClaims(
   }
 
   for (const spelled of spelledNumbers(normalized)) {
-    const unit = matchUnit(normalized.slice(spelled.end));
+    const rest = normalized.slice(spelled.end);
+    if (PERCENT_SUFFIX.test(rest)) {
+      if (!grounded("other", spelled.value, false, facts, "percent"))
+        ungrounded.push(spelled.phrase);
+      continue;
+    }
+    const unit = matchUnit(rest);
     if (
       isVersionOrLabelToken(
         rawWordBefore(normalized, spelled.index),

@@ -67,6 +67,26 @@ describe("splitReadmeSections", () => {
     expect(sections[2].text).toContain("After a rule.");
   });
 
+  it.each([
+    "1. Install dependencies",
+    "  12) Install dependencies",
+    "> Note about setup",
+    "    npm install",
+    "\tnpm install",
+    "  \tnpm install",
+  ])("keeps %j and the dashes in the current section", (line) => {
+    const setup = `## Setup\n\n${line}\n---`;
+    const sections = splitReadmeSections(`${setup}\n\n## Usage`);
+
+    expect(sections.map((s) => s.heading)).toEqual(["Setup", "Usage"]);
+    expect(sections[0].text).toBe(setup);
+  });
+
+  it("recognizes a Setext heading with up to three leading spaces", () => {
+    const sections = splitReadmeSections("   1.2 Usage\n---\n\nExample");
+    expect(sections.map((s) => s.heading)).toEqual(["1.2 Usage"]);
+  });
+
   it("handles Windows line endings", () => {
     const sections = splitReadmeSections("# A\r\none\r\n## B\r\ntwo\r\n");
     expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
@@ -89,6 +109,8 @@ describe("splitReadmeSections", () => {
         "```md",
         "```bash",
         "# not a heading",
+        "Not a Setext heading either",
+        "---",
         "```",
         "",
         "## B",
@@ -232,6 +254,19 @@ describe("tokenize", () => {
       "lib",
     ]);
   });
+
+  it("splits an acronym from the word that follows it", () => {
+    expect(tokenize("XMLParser CSVReader")).toEqual([
+      "xml",
+      "parser",
+      "csv",
+      "reader",
+    ]);
+  });
+
+  it("keeps plural acronyms and OAuth intact", () => {
+    expect(tokenize("APIs URLs OAuth")).toEqual(["api", "url", "oauth"]);
+  });
 });
 
 describe("scoreSections", () => {
@@ -318,6 +353,15 @@ describe("questions in other words than the heading", () => {
     expect(excerpt).toContain("Copy the example file");
     // The next section at the parent's level is a new topic.
     expect(excerpt).not.toContain("A worker loads new books");
+  });
+
+  it("finds a lone Quickstart heading after a long introduction", () => {
+    const text = `${filler("Intro", 100)}\n\n## Quickstart\n\nnpm install shelfie`;
+    const excerpt = selectReadmeExcerpt(text, "How do I get started?", 2000);
+
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain("npm install shelfie");
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
   });
 
   it("does not count the whole README when its title has a topic word", () => {
@@ -648,6 +692,140 @@ describe("selectReadmeExcerpt", () => {
   });
 });
 
+describe("single-section and headingless READMEs", () => {
+  const padding = "This is background documentation. ".repeat(100);
+  const lateLine = "To rotate the credentials, run: pnpm rotate-secret.";
+  const singleHeadingReadme = `# Example\n\n${padding}\n${lateLine}\n`;
+  const headinglessReadme = `${padding}\n${lateLine}\n`;
+
+  it.each([
+    ["single ATX heading", singleHeadingReadme],
+    ["no headings", headinglessReadme],
+    ["single setext heading", `Example\n=======\n\n${padding}\n${lateLine}\n`],
+    ["single HTML heading", `<h1>Example</h1>\n\n${padding}\n${lateLine}\n`],
+  ])("retrieves a late passage from a long README with %s", (_, readme) => {
+    expect(readme.indexOf(lateLine)).toBeGreaterThan(2000);
+    const result = selectReadmeExcerpt(
+      readme,
+      "How do I rotate credentials?",
+      2000
+    );
+
+    expect(result.strategy).toBe("ranked");
+    expect(result.sectionIndexes).toEqual([0]);
+    expect(result.text).toContain(SECTION_GAP.trim());
+    expect(result.text).toContain("pnpm rotate-secret");
+    expect(result.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it.each([
+    ["single heading", singleHeadingReadme],
+    ["no headings", headinglessReadme],
+  ])("falls back to the opening when nothing matches (%s)", (_, readme) => {
+    const result = selectReadmeExcerpt(readme, "kubernetes helm chart", 2000);
+    expect(result).toEqual({
+      text: readme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it("falls back to the opening when only the single heading matches", () => {
+    const result = selectReadmeExcerpt(
+      singleHeadingReadme,
+      "What is Example?",
+      2000
+    );
+    expect(result).toEqual({
+      text: singleHeadingReadme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it("keeps the opening when matching terms are already in the opening", () => {
+    const readme = `# Example\n\nRun pnpm rotate-secret to rotate credentials.\n\n${padding}`;
+    const result = selectReadmeExcerpt(
+      readme,
+      "How do I rotate credentials?",
+      2000
+    );
+    expect(result).toEqual({
+      text: readme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it("falls back to the opening for a whitespace-only README", () => {
+    const readme = " \n".repeat(1500);
+    const result = selectReadmeExcerpt(readme, "How do I install it?", 2000);
+    expect(result).toEqual({
+      text: readme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it.each([
+    ["single heading", "# Tiny\n\nSmall single-section README."],
+    ["no headings", "Small headingless README without sections."],
+  ])("keeps a README already within budget unchanged (%s)", (_, readme) => {
+    const result = selectReadmeExcerpt(readme, "single-section README", 2000);
+    expect(result).toEqual({
+      text: readme,
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it.each([
+    ["single heading", singleHeadingReadme],
+    ["no headings", headinglessReadme],
+  ])("uses earlier questions for follow-ups (%s)", (_, readme) => {
+    const alone = selectReadmeExcerpt(readme, "How do I undo it?", 2000);
+    expect(alone.strategy).toBe("start");
+    expect(alone.text).not.toContain("pnpm rotate-secret");
+
+    const followUp = selectReadmeExcerpt(readme, "How do I undo it?", 2000, [
+      "How do I rotate credentials?",
+    ]);
+    expect(followUp.strategy).toBe("ranked");
+    expect(followUp.sectionIndexes).toEqual([0]);
+    expect(followUp.text).toContain("pnpm rotate-secret");
+    expect(followUp.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("keeps the opening when a follow-up shifts to terms in the opening", () => {
+    const followUp = selectReadmeExcerpt(
+      singleHeadingReadme,
+      "What is this background documentation?",
+      2000,
+      ["How do I rotate credentials?"]
+    );
+    expect(followUp).toEqual({
+      text: singleHeadingReadme.slice(0, 2000),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it.each([
+    ["single heading", singleHeadingReadme],
+    ["no headings", headinglessReadme],
+  ])("enforces the maximum character budget (%s)", (_, readme) => {
+    for (const budget of [10, 50, 100, 200, 333, 800, 1999]) {
+      const result = selectReadmeExcerpt(
+        readme,
+        "How do I rotate credentials?",
+        budget
+      );
+      expect(result.text.length).toBeGreaterThan(0);
+      expect(result.text.length).toBeLessThanOrEqual(budget);
+    }
+  });
+});
+
 describe("selectReadmeOverview", () => {
   const parts = {
     title: "# Shelfie",
@@ -722,6 +900,24 @@ describe("selectReadmeOverview", () => {
     const license = "## Planned Features\n\nBarcode scanning.";
     expect(overview({ license }).text).not.toContain("Barcode scanning");
   });
+
+  it("includes a lone project structure section after the introduction", () => {
+    const result = selectReadmeOverview(
+      `${parts.intro}\n\n${parts.structure}`,
+      1000
+    );
+    expect(result.strategy).toBe("overview");
+    expect(result.text).toContain(parts.structure);
+    expect(result.text.length).toBeLessThanOrEqual(1000);
+  });
+
+  it.each(["## Tech Tree", "![build](badge.svg)\n\n# Tech Tree"])(
+    "keeps %s as the title",
+    (title) => {
+      const text = `${title}\n\n${parts.intro}\n\n### Notes\n\nMIT`;
+      expect(selectReadmeOverview(text, 1000).strategy).toBe("start");
+    }
+  );
 
   it("does not take the README's title for one of the sections", () => {
     const changes = { features: "", stack: "", structure: "" };

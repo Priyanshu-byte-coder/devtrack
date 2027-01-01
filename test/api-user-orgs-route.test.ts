@@ -490,10 +490,7 @@ describe("/api/user/orgs route", () => {
         return {};
       });
 
-      const validConfig = {
-        "org-alpha": { hidden: false, defaultRepo: "main-repo" },
-        "org-beta": { hidden: true },
-      };
+      const validConfig = { "org-alpha": true, "org-beta": false };
 
       const req = createPostRequest({ config: validConfig });
       const res = await POST(req);
@@ -524,7 +521,7 @@ describe("/api/user/orgs route", () => {
       });
 
       const req = createPostRequest({
-        config: { "org-1": { hidden: true } },
+        config: { "org-1": false },
       });
       const res = await POST(req);
 
@@ -537,7 +534,7 @@ describe("/api/user/orgs route", () => {
       mocks.resolveAppUser.mockResolvedValue(null);
 
       const req = createPostRequest({
-        config: { "org-1": { hidden: true } },
+        config: { "org-1": false },
       });
       const res = await POST(req);
 
@@ -568,5 +565,34 @@ describe("/api/user/orgs route", () => {
       expect(res.status).toBe(429);
       expect(res.headers.get("Retry-After")).toBe("30");
     });
+  });
+});
+
+describe("POST /api/user/orgs limits", () => {
+  const post = (config: unknown) =>
+    POST(
+      new NextRequest("https://devtrack.live/api/user/orgs", {
+        method: "POST",
+        body: JSON.stringify({ config }),
+      })
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getServerSession.mockResolvedValue({ githubId: "gh-12345" });
+  });
+
+  it.each([
+    ["non-boolean values", { "org-a": { hidden: true } }, 400],
+    ["a long key", { ["a".repeat(101)]: true }, 400],
+    [
+      "too many orgs",
+      Object.fromEntries([...Array(201)].map((_, i) => [`o${i}`, true])),
+      400,
+    ],
+    ["an oversized body", { blob: "a".repeat(17_000) }, 413],
+  ])("rejects %s without writing", async (_label, config, status) => {
+    expect((await post(config)).status).toBe(status);
+    expect(mocks.supabaseFrom).not.toHaveBeenCalled();
   });
 });
