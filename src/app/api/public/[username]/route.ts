@@ -1,8 +1,14 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { NextRequest, NextResponse } from "next/server";
-import { fetchPublicProfile, filterPublicProfileData } from "@/lib/public-profile-data";
-import { getUpstashConfig, upstashRateLimitFixedWindow } from "@/lib/upstash-rest";
-import { createMemoryFixedWindowRateLimiter, getClientIp } from "@/lib/rate-limit";
+import { getPublicProfileForPage } from "@/lib/public-profile-cache";
+import {
+  getUpstashConfig,
+  upstashRateLimitFixedWindow,
+} from "@/lib/upstash-rest";
+import {
+  createMemoryFixedWindowRateLimiter,
+  getClientIp,
+} from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +17,8 @@ export const dynamic = "force-dynamic";
  * cannot start or end with a hyphen.
  * https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-user-account-settings/github-username-policy
  */
-const GITHUB_USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
+const GITHUB_USERNAME_RE =
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
 /**
  * In-memory rate limiter for IP addresses.
@@ -20,7 +27,9 @@ const GITHUB_USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/
  */
 const RATE_LIMIT_REQUESTS = 30;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
-const MEMORY_MAX_ENTRIES = Number(process.env.MEMORY_RATE_LIMIT_MAX_ENTRIES ?? 10_000);
+const MEMORY_MAX_ENTRIES = Number(
+  process.env.MEMORY_RATE_LIMIT_MAX_ENTRIES ?? 10_000
+);
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
   windowMs: RATE_LIMIT_WINDOW_MS,
   pruneIntervalMs: 5 * 60 * 1000,
@@ -37,12 +46,8 @@ export async function GET(
   // Rejects path-traversal attempts (../../admin), null-byte injections
   // (%00injected), and anything that could not be a real GitHub username.
   if (!GITHUB_USERNAME_RE.test(username)) {
-    return NextResponse.json(
-      { error: "Invalid username" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Invalid username" }, { status: 400 });
   }
-
 
   // Rate limiting
   const ip = getClientIp(req);
@@ -83,12 +88,18 @@ export async function GET(
     );
   }
 
+  // Served from the page's cache: an uncached read would spend the server's
+  // GitHub token on every anonymous call.
   let profile;
-  try { profile = await fetchPublicProfile(username); }
-  catch (error) {
+  try {
+    profile = await getPublicProfileForPage(username);
+  } catch (error) {
     const cooldown = githubRateLimitResponse(error);
     if (cooldown) return cooldown;
-    return NextResponse.json({error:'Public profile temporarily unavailable'}, {status:503});
+    return NextResponse.json(
+      { error: "Public profile temporarily unavailable" },
+      { status: 503 }
+    );
   }
 
   if (!profile) {
@@ -98,5 +109,10 @@ export async function GET(
     );
   }
 
-  return NextResponse.json(filterPublicProfileData(profile));
+  // Kept short so a profile made private does not linger on the CDN.
+  return NextResponse.json(profile, {
+    headers: {
+      "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+    },
+  });
 }

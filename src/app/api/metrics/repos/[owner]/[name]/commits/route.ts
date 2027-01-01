@@ -17,18 +17,27 @@ export const dynamic = "force-dynamic";
 const MAX_COMMIT_PAGES = 5;
 const COMMITS_PER_PAGE = 100;
 
+// The owner and the name each become one segment of a GitHub API path.
+// Looser than isValidRepoFullName on purpose: managed users ("jane_acme") and
+// old logins ending in "-" own real repositories.
+const PATH_SEGMENT_RE = /^(?!\.{1,2}$)[\w.-]{1,100}$/;
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ owner: string; name: string }> }
 ) {
-  const resolvedParams = await params;
+  const { owner, name } = await params;
 
   const session = await getServerSession(authOptions);
   if (!session?.accessToken || !session.githubLogin) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const repoFullName = `${resolvedParams.owner}/${resolvedParams.name}`;
+  if (!PATH_SEGMENT_RE.test(owner) || !PATH_SEGMENT_RE.test(name)) {
+    return Response.json({ error: "Invalid repository name" }, { status: 400 });
+  }
+
+  const repoFullName = `${owner}/${name}`;
   const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
   if (!parsed) {
     return invalidAccountParamResponse();

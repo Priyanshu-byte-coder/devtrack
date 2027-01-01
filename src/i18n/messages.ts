@@ -45,15 +45,10 @@ export async function getMessagesForLocale(locale: string): Promise<Messages> {
 
 /**
  * Namespaces every page's client components can use: the navbar, footer,
- * theme menu and Bit. The root layout sends only these to the browser;
+ * and Bit. The root layout sends only these to the browser;
  * routes that need more wrap themselves in <IntlScope>.
  */
-export const SHELL_NAMESPACES = [
-  "common",
-  "navigation",
-  "themeMenu",
-  "buddy",
-] as const;
+export const SHELL_NAMESPACES = ["common", "navigation", "buddy"] as const;
 
 /** The given top-level namespaces of `messages`, and nothing else. */
 export function pickMessages(

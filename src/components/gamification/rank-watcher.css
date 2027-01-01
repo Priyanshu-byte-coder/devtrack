@@ -1,0 +1,70 @@
+.rank-watch {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+}
+
+.rank-watch p {
+  max-width: 62ch;
+  margin-top: 10px;
+}
+
+/* Twelve blocks that light up one after another while the rank is counted. */
+.rank-watch__blocks {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 6px;
+  width: min(100%, 460px);
+}
+
+.rank-watch__blocks i {
+  height: 34px;
+  background: currentColor;
+}
+
+.rank-watch[data-state="counting"] .rank-watch__blocks i {
+  animation: rank-watch-lit 1.92s steps(1) infinite;
+}
+
+.rank-watch:is([data-state="late"], [data-state="private"])
+  .rank-watch__blocks
+  i:nth-child(n + 8) {
+  background: none;
+  box-shadow: inset 0 0 0 4px currentColor;
+}
+
+@keyframes rank-watch-lit {
+  0% {
+    transform: translateY(-6px);
+  }
+  25% {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rank-watch[data-state="counting"] .rank-watch__blocks i {
+    animation: none;
+  }
+}
+
+/* The owner's own profile, before their first rank. */
+.nd .rank-watch-band {
+  padding: 32px var(--bleed);
+  background: var(--c-cyan);
+  color: #05070f;
+  --foreground: #05070f;
+  --muted-foreground: #05070f;
+  font-size: 17px;
+}
+
+.nd :is(.rank-watch-band, .lb-you__slab) .rank-watch .nd-btn {
+  background: #05070f;
+  color: #fff;
+}
+
+/* The leaderboard's slab is dark by day. */
+html[data-theme="light"] .nd .lb-you__slab .rank-watch .nd-btn {
+  background: #f1f4ff;
+  color: #05070f;
+}

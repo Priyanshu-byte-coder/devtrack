@@ -82,6 +82,32 @@ describe("normalizeOgUserParams", () => {
     expect(result.topLang).toBe("L".repeat(24));
   });
 
+  it("does not split an emoji across either text length limit", () => {
+    const result = normalizeOgUserParams(
+      new URLSearchParams({
+        name: "a".repeat(47) + "🚀",
+        topLang: "b".repeat(23) + "🚀",
+      })
+    );
+
+    expect(result.name).toBe("a".repeat(47));
+    expect(result.topLang).toBe("b".repeat(23));
+  });
+
+  it("keeps a complete emoji that fits exactly at either limit", () => {
+    const result = normalizeOgUserParams(
+      new URLSearchParams({
+        name: "a".repeat(46) + "🚀" + "x",
+        topLang: "b".repeat(22) + "🚀" + "x",
+      })
+    );
+
+    expect(result.name).toBe("a".repeat(46) + "🚀");
+    expect(result.name.length).toBe(48);
+    expect(result.topLang).toBe("b".repeat(22) + "🚀");
+    expect(result.topLang.length).toBe(24);
+  });
+
   it("returns 0 for streak and commits when missing or empty", () => {
     const params = new URLSearchParams();
     const result = normalizeOgUserParams(params);

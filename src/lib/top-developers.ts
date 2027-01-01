@@ -2,6 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { githubRequest } from "@/lib/github-request";
 import { resolveServerGitHubToken } from "@/lib/github-app";
+import { DEMO_PLAYERS, isLeaderboardDemo } from "@/lib/leaderboard-demo";
 
 /** Languages with a "Top developers" page. Slugs are URL-safe and stable. */
 export const TOP_LANGUAGES = [
@@ -175,6 +176,16 @@ async function fetchTopDevelopers(board: TopBoard): Promise<TopDeveloper[]> {
 }
 
 function fixture(board: TopBoard): TopDeveloper[] {
+  if (isLeaderboardDemo())
+    return DEMO_PLAYERS.map((player) => ({
+      login: player.login,
+      name: null,
+      followers: player.score * 97,
+      location: player.city,
+      bio: null,
+    }))
+      .sort((a, b) => b.followers - a.followers)
+      .slice(0, LIMIT);
   return ["playwright-user", "playwright-guest", "octocat"].map((login, i) => ({
     login,
     name: i === 0 ? "Playwright User" : null,

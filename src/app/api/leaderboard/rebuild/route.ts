@@ -10,13 +10,14 @@ import {
 } from "@/lib/leaderboard";
 import { cacheSet, invalidateLeaderboardCache } from "@/lib/metrics-cache";
 import { supabaseAdmin, isSupabaseAdminAvailable } from "@/lib/supabase";
+import { safeCompare } from "@/lib/crypto";
 
 export async function POST(req: NextRequest) {
   // Header only. A `?token=` fallback would write the secret into access logs,
   // proxy logs and Referer headers.
   const token = req.headers.get("x-devtrack-rebuild-token");
   const expected = process.env.LEADERBOARD_REBUILD_TOKEN;
-  if (!expected || token !== expected) {
+  if (!expected || !safeCompare(token ?? "", expected)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
