@@ -73,6 +73,15 @@ function buildYearOptions() {
   return years;
 }
 
+/**
+ * The year the recap opens on. In January the new year is only days old, so
+ * last year's recap is the one people come for; the new year stays listed.
+ */
+function defaultYear(years: number[]) {
+  const now = new Date();
+  return (now.getMonth() === 0 ? years[1] : years[0]) ?? now.getFullYear();
+}
+
 function readMuted() {
   try {
     return window.localStorage.getItem(MUTE_KEY) === "1";
@@ -104,8 +113,8 @@ export default function WrappedExperience() {
   const { data: session } = useSession();
   useBitOnStage();
   const years = useMemo(buildYearOptions, []);
-  const [selectedYear, setSelectedYear] = useState<number>(
-    years[0] ?? new Date().getFullYear()
+  const [selectedYear, setSelectedYear] = useState<number>(() =>
+    defaultYear(years)
   );
   const [stats, setStats] = useState<WrappedStats | null>(null);
   const [loading, setLoading] = useState(true);
