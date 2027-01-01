@@ -191,6 +191,34 @@ describe("rankRepositoriesForRole", () => {
     ]);
   });
 
+  it.each([
+    ["NextJS", "Next.js", "nextjs", "next-js"],
+    ["VueJS", "Vue", "vuejs", "vue"],
+    ["AngularJS", "Angular", "angularjs", "angular"],
+    ["TailwindCSS", "Tailwind", "tailwindcss", "tailwind"],
+    ["Vue.js", "Vue", "vue-js", "vue"],
+    ["Angular.js", "Angular", "angular-js", "angular"],
+    ["Tailwind CSS", "Tailwind", "tailwind-css", "tailwind"],
+  ])(
+    "ranks equivalent framework spellings for %s",
+    (alias, canonical, aliasTopic, canonicalTopic) => {
+      const aliasRepo = repository("alias-topic", [], [aliasTopic]);
+      const canonicalRepo = repository("canonical-topic", [], [canonicalTopic]);
+      const input = [goApi, aliasRepo, canonicalRepo];
+
+      expect(orderedNames(input, `${alias} Developer`)).toEqual([
+        aliasRepo.name,
+        canonicalRepo.name,
+        goApi.name,
+      ]);
+      expect(orderedNames(input, `${canonical} Developer`)).toEqual([
+        aliasRepo.name,
+        canonicalRepo.name,
+        goApi.name,
+      ]);
+    }
+  );
+
   it("counts aliases for the same requested technology once", () => {
     const both = repository(
       "cluster-infra",

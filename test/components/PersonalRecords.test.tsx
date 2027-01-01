@@ -2,18 +2,12 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import PersonalRecords from "../../src/components/PersonalRecords";
 import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
+import PersonalRecords from "../../src/components/PersonalRecords";
 import { syncDashboard } from "@/lib/dashboard-sync";
-
-function renderRecords() {
-  return render(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <PersonalRecords />
-    </NextIntlClientProvider>
-  );
-}
 
 // Mock the context and canvas-confetti
 vi.mock("@/components/AccountContext", () => ({
@@ -24,6 +18,13 @@ const mockConfetti = vi.fn();
 vi.mock("canvas-confetti", () => ({
   default: (...args: any[]) => mockConfetti(...args),
 }));
+
+/** The page around the component gives it its messages. */
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    {children}
+  </NextIntlClientProvider>
+);
 
 describe("PersonalRecords Confetti", () => {
   beforeEach(() => {
@@ -87,7 +88,7 @@ describe("PersonalRecords Confetti", () => {
   });
 
   it("does not trigger confetti on the first session load", async () => {
-    renderRecords();
+    render(<PersonalRecords />, { wrapper });
 
     // Wait for the records to load by checking for a record label
     await waitFor(() => {
@@ -110,7 +111,7 @@ describe("PersonalRecords Confetti", () => {
     sessionStorage.setItem("devtrack_records_test-account_longest_streak", "3");
     sessionStorage.setItem("devtrack_records_test-account_best_day", "8");
 
-    renderRecords();
+    render(<PersonalRecords />, { wrapper });
 
     await waitFor(() => {
       expect(screen.getByText("Longest Streak")).toBeInTheDocument();
@@ -130,7 +131,7 @@ describe("PersonalRecords Confetti", () => {
     sessionStorage.setItem("devtrack_records_test-account_longest_streak", "5");
     sessionStorage.setItem("devtrack_records_test-account_best_day", "12");
 
-    renderRecords();
+    render(<PersonalRecords />, { wrapper });
 
     await waitFor(() => {
       expect(screen.getByText("Longest Streak")).toBeInTheDocument();
@@ -158,7 +159,7 @@ describe("PersonalRecords Confetti", () => {
     // 2. Set lower records to try to trigger confetti
     sessionStorage.setItem("devtrack_records_test-account_longest_streak", "3");
 
-    renderRecords();
+    render(<PersonalRecords />, { wrapper });
 
     await waitFor(() => {
       expect(screen.getByText("Longest Streak")).toBeInTheDocument();
@@ -169,6 +170,20 @@ describe("PersonalRecords Confetti", () => {
       // Confetti is suppressed due to prefers-reduced-motion
       expect(mockConfetti).not.toHaveBeenCalled();
     });
+  });
+
+  it("speaks the reader's language, dates included", async () => {
+    render(
+      <NextIntlClientProvider locale="es" messages={es} timeZone="UTC">
+        <PersonalRecords />
+      </NextIntlClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("commits, 1 jun 2026")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Racha más larga")).toBeInTheDocument();
+    expect(screen.queryByText("Longest Streak")).not.toBeInTheDocument();
   });
 
   type Source = "streak" | "contributions" | "repos";
@@ -219,14 +234,14 @@ describe("PersonalRecords Confetti", () => {
   }
 
   function recordCard(label: string) {
-    const card = screen.getByText(label).closest(".stat-cell");
+    const card = screen.getByText(label).closest("li");
     if (!(card instanceof HTMLElement)) throw new Error("Record card missing");
     return within(card);
   }
 
   it("preserves verified contribution baselines through partial history and does not celebrate recovery", async () => {
     const values = mockHistory();
-    renderRecords();
+    render(<PersonalRecords />, { wrapper });
     await waitFor(() =>
       expect(sessionStorage.getItem(prefix + "best_day")).toBe("12")
     );
@@ -265,7 +280,7 @@ describe("PersonalRecords Confetti", () => {
     const values = mockHistory();
     values.streak.complete = false;
     values.repos.complete = false;
-    renderRecords();
+    render(<PersonalRecords />, { wrapper });
 
     await waitFor(() =>
       expect(sessionStorage.getItem(prefix + "best_day")).toBe("12")
@@ -300,7 +315,7 @@ describe("PersonalRecords Confetti", () => {
 
   it("preserves verified streak and repo baselines while a complete contribution source improves", async () => {
     const values = mockHistory();
-    renderRecords();
+    render(<PersonalRecords />, { wrapper });
     await waitFor(() =>
       expect(sessionStorage.getItem(prefix + "best_day")).toBe("12")
     );
@@ -324,5 +339,29 @@ describe("PersonalRecords Confetti", () => {
       recordCard("Busiest Repo").getByText("Partial data")
     ).toBeInTheDocument();
     await waitFor(() => expect(mockConfetti).toHaveBeenCalledTimes(1));
+  });
+  it("localizes the partial-data note and reason without exposing English server text", async () => {
+    const values = mockHistory();
+    values.contributions.complete = false;
+    values.contributions.partialReason = "Incomplete commit history";
+    render(
+      <NextIntlClientProvider locale="es" messages={es} timeZone="UTC">
+        <PersonalRecords />
+      </NextIntlClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(
+        recordCard("Mejor día").getByText("Datos parciales")
+      ).toHaveAttribute(
+        "title",
+        "Historial parcial: Solo parte de tu historial de actividad está disponible."
+      );
+    });
+    expect(recordCard("Mejor día").getByText("12")).toBeInTheDocument();
+    expect(
+      recordCard("Racha más larga").queryByText("Datos parciales")
+    ).toBeNull();
+    expect(sessionStorage.getItem(prefix + "best_day")).toBeNull();
   });
 });

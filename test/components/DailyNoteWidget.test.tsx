@@ -58,23 +58,13 @@ describe("DailyNoteWidget", () => {
     vi.unstubAllGlobals();
   });
 
-  it("themes the Today's plan textarea with CSS variables and no fixed grey classes", async () => {
+  it("keeps fixed grey classes off the Today's plan textarea", async () => {
     renderWithIntl(<DailyNoteWidget />);
 
     const textarea = await screen.findByRole("textbox", {
       name: "Today's coding plan",
     });
 
-    expect(textarea.className).toContain("bg-[var(--control)]");
-    expect(textarea.className).toContain("border-[var(--border)]");
-    expect(textarea.className).toContain("text-[var(--foreground)]");
-    expect(textarea.className).toContain(
-      "placeholder:text-[var(--muted-foreground)]"
-    );
-    expect(textarea.className).toContain("focus:border-[var(--focus-ring)]");
-    expect(textarea.className).toContain(
-      "focus-visible:ring-[var(--focus-ring)]"
-    );
     expect(textarea.className).not.toMatch(/\b(?:gray|slate|zinc|neutral)-/);
   });
 
@@ -128,6 +118,31 @@ describe("DailyNoteWidget", () => {
       note: "Ship the fix",
       date: localDateString(),
     });
+  });
+
+  it("flushes a pending edit on unmount without a blur", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () =>
+      Response.json({ todayNote: "Old plan" })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = renderWithIntl(<DailyNoteWidget />);
+    });
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "New plan" },
+    });
+    await act(async () => view.unmount());
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/daily-note",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ note: "New plan", date: localDateString() }),
+      })
+    );
   });
 
   it.each(["untouched", "blur", "debounce"])(

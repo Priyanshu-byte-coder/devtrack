@@ -11,7 +11,7 @@ import { createGoalActivityCounter } from "@/lib/goals-sync";
 
 export const dynamic = "force-dynamic";
 
-interface Goal {  
+interface Goal {
   id: string;
   user_id: string;
   title: string;
@@ -40,7 +40,12 @@ type Recurrence = "none" | "weekly" | "monthly";
 type GoalCategory = "side-project" | "work" | "dsa" | "open-source";
 
 const VALID_RECURRENCES = ["none", "weekly", "monthly"] as const;
-const VALID_CATEGORIES = ["side-project", "work", "dsa", "open-source"] as const;
+const VALID_CATEGORIES = [
+  "side-project",
+  "work",
+  "dsa",
+  "open-source",
+] as const;
 const MAX_TITLE_LEN = 100;
 const MAX_UNIT_LEN = 30;
 const MIN_TARGET = 1;
@@ -64,7 +69,9 @@ function getPeriodStart(recurrence: Recurrence): string {
     return monday.toISOString();
   }
   if (recurrence === "monthly") {
-    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)
+    ).toISOString();
   }
   return now.toISOString(); // Non-recurring goals start at creation and never reset.
 }
@@ -80,7 +87,9 @@ function getArchivedPeriodEnd(
   } else {
     next.setUTCMonth(next.getUTCMonth() + 1, 1);
   }
-  return new Date(Math.min(next.getTime(), currentStart.getTime()) - 1).toISOString();
+  return new Date(
+    Math.min(next.getTime(), currentStart.getTime()) - 1
+  ).toISOString();
 }
 
 export async function GET() {
@@ -119,7 +128,9 @@ export async function GET() {
     (goals ?? []).map(async (goal) => {
       if (goal.recurrence === "none") return goal;
 
-      const periodStart = new Date(getPeriodStart(goal.recurrence as Recurrence));
+      const periodStart = new Date(
+        getPeriodStart(goal.recurrence as Recurrence)
+      );
       const storedPeriodStart = goal.period_start
         ? new Date(goal.period_start)
         : new Date(0);
@@ -128,10 +139,18 @@ export async function GET() {
         const oldVersion = goal.goal_reset_version ?? 0;
         const archivedStart = storedPeriodStart.toISOString();
         const archivedEnd = goal.period_start
-          ? getArchivedPeriodEnd(storedPeriodStart, periodStart, goal.recurrence)
+          ? getArchivedPeriodEnd(
+              storedPeriodStart,
+              periodStart,
+              goal.recurrence
+            )
           : new Date(periodStart.getTime() - 1).toISOString();
         let achieved = goal.current;
-        if (goal.period_start && countActivity && isActivityDerivedGoalUnit(goal.unit)) {
+        if (
+          goal.period_start &&
+          countActivity &&
+          isActivityDerivedGoalUnit(goal.unit)
+        ) {
           try {
             achieved = await countActivity(goal, archivedStart, archivedEnd);
           } catch {
@@ -150,12 +169,15 @@ export async function GET() {
             achieved,
             completed: achieved >= goal.target,
           });
-        
+
         if (historyError && historyError.code !== "23505") {
-          console.error("Failed to persist goal history before reset:", historyError);
+          console.error(
+            "Failed to persist goal history before reset:",
+            historyError
+          );
           return goal;
         }
-        
+
         const { data: updated, error } = await supabaseAdmin
           .from("goals")
           .update({
@@ -166,14 +188,16 @@ export async function GET() {
           })
           .eq("id", goal.id)
           .eq("goal_reset_version", oldVersion)
-          .or(`period_start.lt.${periodStart.toISOString()},period_start.is.null`)
+          .or(
+            `period_start.lt.${periodStart.toISOString()},period_start.is.null`
+          )
           .select()
           .single();
-      
+
         if (updated) {
           return updated;
         }
-      
+
         if (error) {
           console.warn("[GOAL_RESET_CONFLICT]", {
             goalId: goal.id,
@@ -181,13 +205,13 @@ export async function GET() {
             error,
           });
         }
-      
+
         const { data: current } = await supabaseAdmin
           .from("goals")
           .select("*")
           .eq("id", goal.id)
           .single();
-      
+
         return current ?? goal;
       }
 
@@ -232,28 +256,34 @@ export async function POST(req: Request) {
 
   let body: unknown;
 
-try {
-  body = await req.json();
-} catch (e) {
-  return Response.json({ error: "Invalid JSON" }, { status: 400 });
-}
-
+  try {
+    body = await req.json();
+  } catch (e) {
+    return Response.json({ error: "Invalid JSON" }, { status: 400 });
+  }
 
   if (typeof body !== "object" || body === null) {
     return Response.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  const { title, target, unit, recurrence, deadline, category, repo } = body as Record<string, unknown>;
+  const { title, target, unit, recurrence, deadline, category, repo } =
+    body as Record<string, unknown>;
 
   if (typeof title !== "string" || title.trim().length === 0) {
-    return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
+    return Response.json(
+      { error: "title must be a non-empty string" },
+      { status: 400 }
+    );
   }
   const sanitizedTitle = stripHtml(title);
   if (sanitizedTitle.length === 0) {
     return Response.json({ error: "title must not be empty" }, { status: 400 });
   }
   if (sanitizedTitle.length > MAX_TITLE_LEN) {
-    return Response.json({ error: `title must be ${MAX_TITLE_LEN} characters or fewer` }, { status: 400 });
+    return Response.json(
+      { error: `title must be ${MAX_TITLE_LEN} characters or fewer` },
+      { status: 400 }
+    );
   }
   if (
     typeof target !== "number" ||
@@ -262,21 +292,37 @@ try {
     target > MAX_TARGET
   ) {
     return Response.json(
-      { error: `target must be an integer between ${MIN_TARGET} and ${MAX_TARGET}` },
+      {
+        error: `target must be an integer between ${MIN_TARGET} and ${MAX_TARGET}`,
+      },
       { status: 400 }
     );
   }
 
-  const safeRepo = repo == null || repo === '' ? null : typeof repo === 'string' ? extractValidRepoFromGoal({id:'',unit:'',repo}) : null;
-  if (repo != null && repo !== '' && !safeRepo) return Response.json({error:'repo must be owner/repository'}, {status:400});
+  const safeRepo =
+    repo == null || repo === ""
+      ? null
+      : typeof repo === "string"
+        ? extractValidRepoFromGoal({ id: "", unit: "", repo })
+        : null;
+  if (repo != null && repo !== "" && !safeRepo)
+    return Response.json(
+      { error: "repo must be owner/repository" },
+      { status: 400 }
+    );
 
-  const safeUnit = typeof unit === "string"
-    ? normalizeGoalUnit(unit.slice(0, MAX_UNIT_LEN))
-    : "commits";
-  const safeRecurrence: Recurrence = VALID_RECURRENCES.includes(recurrence as Recurrence)
+  const safeUnit =
+    typeof unit === "string"
+      ? normalizeGoalUnit(unit.slice(0, MAX_UNIT_LEN))
+      : "commits";
+  const safeRecurrence: Recurrence = VALID_RECURRENCES.includes(
+    recurrence as Recurrence
+  )
     ? (recurrence as Recurrence)
     : "none";
-  const safeCategory: GoalCategory | null = VALID_CATEGORIES.includes(category as GoalCategory)
+  const safeCategory: GoalCategory | null = VALID_CATEGORIES.includes(
+    category as GoalCategory
+  )
     ? (category as GoalCategory)
     : null;
 
@@ -316,7 +362,10 @@ try {
     .eq("user_id", user.id);
 
   if (countError) {
-    return Response.json({ error: "Failed to verify goal limits" }, { status: 500 });
+    return Response.json(
+      { error: "Failed to verify goal limits" },
+      { status: 500 }
+    );
   }
 
   if ((count ?? 0) >= MAX_GOALS_PER_USER) {
@@ -344,8 +393,9 @@ try {
     .single();
 
   if (error) {
-  return Response.json({ error: error.message }, { status: 500 });
-}
+    console.error("Failed to create goal:", error);
+    return Response.json({ error: "Failed to create goal" }, { status: 500 });
+  }
   // after() keeps a serverless function alive until the webhook is delivered.
   after(() =>
     dispatchToAllWebhooks(user.id, "goal.created", {

@@ -45,6 +45,22 @@ describe("StatStrip", () => {
     vi.unstubAllGlobals();
   });
 
+  it("says it is loading instead of showing zeros", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {}))
+    );
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <StatStrip />
+      </NextIntlClientProvider>
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    expect(container.querySelectorAll(".num-wait")).toHaveLength(4);
+    expect(container.textContent).not.toMatch(/\d/);
+  });
+
   it("compares complete totals with last week", async () => {
     renderWith({ ...summary, complete: true });
 
@@ -94,6 +110,13 @@ describe("StatStrip", () => {
       );
     });
     expect(screen.getByText("8 vs last week")).toBeInTheDocument();
+  });
+
+  it("says once, in plain sight, that the numbers could not be loaded", async () => {
+    renderWith({ error: "Failed" });
+
+    expect(await screen.findByText("Unavailable right now")).toBeVisible();
+    expect(screen.getAllByText("?")).toHaveLength(4);
   });
 
   it("marks partial totals instead of comparing them with last week", async () => {

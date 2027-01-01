@@ -53,7 +53,7 @@ describe("GET /api/badge/commits", () => {
     vi.mocked(isPublicBadgeWidgetEnabled).mockResolvedValue(true);
   });
 
-  it("returns 429 when the rate limiter says no", async () => {
+  it("shows an uncached image, not an error, when the rate limiter says no", async () => {
     vi.mocked(checkBadgeRateLimit).mockReturnValue({
       allowed: false,
       remaining: 0,
@@ -61,9 +61,13 @@ describe("GET /api/badge/commits", () => {
     });
 
     const res = await GET(makeRequest());
-    expect(res.status).toBe(429);
-    expect(res.headers.get("Retry-After")).toBeTruthy();
-    expect(await res.text()).toBe("Rate limit exceeded");
+    // GitHub's image proxy drops anything but a 200.
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(await res.text()).toContain("too many requests");
+    expect(githubRequest).not.toHaveBeenCalled();
   });
 
   it.each([403, 422, 502])(

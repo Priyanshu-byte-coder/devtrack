@@ -24,6 +24,10 @@ describe("parseGitHubRepoUrl", () => {
     ["github.com/vercel/.github/tree/main/profile", "vercel", ".github"],
     ["https://github.com/suprsvn/_vimrc.git", "suprsvn", "_vimrc"],
     ["https://github.com/acme/x", "acme", "x"],
+    ["https://github.com/acme/demo-", "acme", "demo-"],
+    ["https://github.com/acme/foo_", "acme", "foo_"],
+    ["github.com/acme/demo-.git", "acme", "demo-"],
+    ["https://github.com/acme/demo-/tree/main", "acme", "demo-"],
   ])("parses %s", (input, owner, repo) => {
     expect(parseGitHubRepoUrl(input)).toEqual({ owner, repo });
   });
@@ -438,6 +442,19 @@ describe("parseInterviewQuestionsStrict", () => {
     medium: ["Medium one?", "Medium two?", "Medium three?"],
     advanced: ["Advanced one?", "Advanced two?", "Advanced three?"],
   };
+
+  it("applies each parser’s own rules before choosing a candidate", () => {
+    const partial = { easy: ["a"], medium: ["b"], advanced: ["c"] };
+    const raw = [partial, valid].map((item) => JSON.stringify(item)).join("\n");
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(partial);
+  });
+
+  it("accepts questions wrapped in a JSON array", () => {
+    const raw = JSON.stringify([valid]);
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(valid);
+  });
 
   it("accepts valid 3/3/3 JSON", () => {
     expect(parseInterviewQuestionsStrict(JSON.stringify(valid))).toEqual(valid);

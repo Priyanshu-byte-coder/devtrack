@@ -5,7 +5,11 @@ import { verifyGitHubSignature } from "@/lib/crypto";
 import { logError } from "@/lib/error-handler";
 import { invalidateUserMetricsCache } from "@/lib/metrics-cache";
 import { invalidatePublicProfile } from "@/lib/public-profile-tags";
-import { getUpstashConfig, upstashPipeline } from "@/lib/upstash-rest";
+import {
+  getUpstashConfig,
+  upstashTryAcquireLock,
+  upstashReleaseLock,
+} from "@/lib/upstash-rest";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +20,18 @@ const REPLAY_WINDOW_MS = 5 * 60 * 1000;
 const REPLAY_WINDOW_SECONDS = Math.ceil(REPLAY_WINDOW_MS / 1000);
 const REPLAY_KEY_PREFIX = "webhook:github:delivery:";
 
-const recentDeliveries = new Map<string, number>();
-// GitHub delivery IDs are GUIDs; cap both so the map can't grow without bound.
+const recentDeliveries = new Map<
+  string,
+  { token: string; timestamp: number }
+>();
 const MAX_DELIVERY_ID_LENGTH = 64;
 const MAX_TRACKED_DELIVERIES = 5_000;
+
+interface DeliveryReservation {
+  deliveryId: string;
+  token: string;
+  backend: "redis" | "memory";
+}
 
 interface GitHubPushPayload {
   after?: string;
@@ -35,60 +47,88 @@ interface GitHubPushPayload {
   };
 }
 
-function recordMemoryDelivery(deliveryId: string): boolean {
+function recordMemoryDelivery(deliveryId: string, token: string): boolean {
   const now = Date.now();
 
-  for (const [id, timestamp] of recentDeliveries) {
-    if (now - timestamp > REPLAY_WINDOW_MS) {
+  for (const [id, reservation] of recentDeliveries) {
+    if (now - reservation.timestamp > REPLAY_WINDOW_MS) {
       recentDeliveries.delete(id);
     }
   }
 
-  if (recentDeliveries.has(deliveryId)) {
-    return true;
-  }
+  if (recentDeliveries.has(deliveryId)) return false;
 
-  // Maps keep insertion order, so the first key is the oldest delivery.
   while (recentDeliveries.size >= MAX_TRACKED_DELIVERIES) {
     const oldest = recentDeliveries.keys().next().value;
     if (oldest === undefined) break;
     recentDeliveries.delete(oldest);
   }
-  recentDeliveries.set(deliveryId, now);
-  return false;
+
+  recentDeliveries.set(deliveryId, { token, timestamp: now });
+  return true;
 }
 
-async function isReplayRequest(deliveryId: string | null): Promise<boolean> {
+async function reserveDelivery(
+  deliveryId: string | null
+): Promise<DeliveryReservation | null> {
   if (
     !deliveryId ||
     !deliveryId.trim() ||
     deliveryId.length > MAX_DELIVERY_ID_LENGTH
   ) {
-    return true;
+    return null;
   }
+
+  const token = globalThis.crypto.randomUUID();
+  const key = `${REPLAY_KEY_PREFIX}${deliveryId}`;
 
   if (getUpstashConfig()) {
-    try {
-      const results = await upstashPipeline([
-        [
-          "SET",
-          `${REPLAY_KEY_PREFIX}${deliveryId}`,
-          "1",
-          "NX",
-          "EX",
-          REPLAY_WINDOW_SECONDS,
-        ],
-      ]);
+    const acquired = await upstashTryAcquireLock({
+      key,
+      ttlSeconds: REPLAY_WINDOW_SECONDS,
+      value: token,
+    });
 
-      if (results.length === 1 && !results[0]?.error) {
-        return results[0]?.result !== "OK";
-      }
-    } catch {
-      // Fall back to in-process replay tracking if Redis is unavailable.
+    if (acquired === true) {
+      return { deliveryId, token, backend: "redis" };
     }
+
+    if (acquired === false) return null;
   }
 
-  return recordMemoryDelivery(deliveryId);
+  if (!recordMemoryDelivery(deliveryId, token)) return null;
+
+  return { deliveryId, token, backend: "memory" };
+}
+
+async function releaseDeliveryReservation(
+  reservation: DeliveryReservation
+): Promise<void> {
+  if (reservation.backend === "redis") {
+    await upstashReleaseLock({
+      key: `${REPLAY_KEY_PREFIX}${reservation.deliveryId}`,
+      value: reservation.token,
+    });
+    return;
+  }
+
+  const current = recentDeliveries.get(reservation.deliveryId);
+  if (current?.token === reservation.token) {
+    recentDeliveries.delete(reservation.deliveryId);
+  }
+}
+
+function isConfirmedNoWriteError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+
+  const code = "code" in error ? error.code : undefined;
+
+  if (typeof code !== "string") return false;
+
+  // Connection exceptions and these transaction codes have uncertain outcomes.
+  if (code.startsWith("08") || code === "40003") return false;
+
+  return /^[0-9A-Z]{5}$/.test(code) || /^PGRST\d{3}$/.test(code);
 }
 
 function escapeIlikePattern(value: string): string {
@@ -172,7 +212,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  if (await isReplayRequest(deliveryId)) {
+  const reservation = await reserveDelivery(deliveryId);
+
+  if (!reservation) {
     return NextResponse.json(
       { error: "Replay request detected" },
       { status: 401 }
@@ -212,6 +254,11 @@ export async function POST(req: NextRequest) {
         commitCount: payload.commits?.length,
       },
     });
+
+    if (isConfirmedNoWriteError(error)) {
+      await releaseDeliveryReservation(reservation);
+    }
+
     return NextResponse.json(
       { error: "Failed to trigger metric refresh" },
       { status: 500 }

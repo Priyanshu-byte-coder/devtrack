@@ -18,28 +18,26 @@ const scores = {
 const stats = messages.careerIntelligence.stats;
 
 describe("ContributionStats", () => {
-  it("gives every tile its own theme chart colour for the icon and the hover frame", () => {
+  it("shows every number in a colour of its own", () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages}>
-        <ContributionStats scores={scores} domains={[]} />
+        <ContributionStats scores={scores} />
       </NextIntlClientProvider>
     );
 
-    const tokens = [
-      stats.prsMerged,
-      stats.repositories,
-      stats.languages,
-      stats.linesAdded,
-      stats.linesRemoved,
-      stats.reviews,
-    ].map((name) => {
-      const label = screen.getByText(name);
-      const icon = label.querySelector("svg")!.getAttribute("class")!;
-      const token = /text-\[var\((--chart-\d)\)\]/.exec(icon)?.[1];
-      expect(label.parentElement).toHaveClass(`hover:[--px-c:var(${token})]`);
-      return token;
+    const colors = [
+      [stats.prsMerged, "1"],
+      [stats.repositories, "2"],
+      [stats.languages, "0"],
+      [stats.linesAdded, "3"],
+      [stats.linesRemoved, "4"],
+      [stats.reviews, "5"],
+    ].map(([name, count]) => {
+      const value = screen.getByText(name).parentElement!.querySelector("b")!;
+      expect(value).toHaveTextContent(count);
+      return value.getAttribute("style");
     });
 
-    expect(new Set(tokens).size).toBe(6);
+    expect(new Set(colors).size).toBe(6);
   });
 });

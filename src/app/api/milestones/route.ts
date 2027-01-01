@@ -21,7 +21,8 @@ export async function GET() {
   }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (!user)
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
 
   const { data, error } = await supabaseAdmin
     .from("milestones")
@@ -31,7 +32,10 @@ export async function GET() {
     .limit(MAX_MILESTONES_PER_USER);
 
   if (error) {
-    return NextResponse.json({ error: "Failed to fetch milestones" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to fetch milestones" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ milestones: data ?? [] });
@@ -50,19 +54,35 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  if (typeof body !== "object" || body === null) {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
   }
 
-  const { title, description, targetValue, currentValue, unit, targetDate, category } =
-    body as Record<string, unknown>;
+  const {
+    title,
+    description,
+    targetValue,
+    currentValue,
+    unit,
+    targetDate,
+    category,
+  } = body as Record<string, unknown>;
 
   if (typeof title !== "string" || title.trim().length === 0) {
-    return NextResponse.json({ error: "title must be a non-empty string" }, { status: 400 });
+    return NextResponse.json(
+      { error: "title must be a non-empty string" },
+      { status: 400 }
+    );
   }
   const safeTitle = stripHtml(title).slice(0, MAX_TITLE_LEN);
   if (safeTitle.length === 0) {
-    return NextResponse.json({ error: "title must not be empty" }, { status: 400 });
+    return NextResponse.json(
+      { error: "title must not be empty" },
+      { status: 400 }
+    );
   }
 
   const safeDescription =
@@ -83,7 +103,9 @@ export async function POST(req: Request) {
   }
 
   const safeCurrentValue =
-    typeof currentValue === "number" && Number.isInteger(currentValue) && currentValue >= 0
+    typeof currentValue === "number" &&
+    Number.isInteger(currentValue) &&
+    currentValue >= 0
       ? Math.min(currentValue, targetValue)
       : 0;
 
@@ -93,7 +115,10 @@ export async function POST(req: Request) {
       : "units";
 
   if (typeof targetDate !== "string" || isNaN(new Date(targetDate).getTime())) {
-    return NextResponse.json({ error: "targetDate must be a valid date string" }, { status: 400 });
+    return NextResponse.json(
+      { error: "targetDate must be a valid date string" },
+      { status: 400 }
+    );
   }
 
   const safeCategory: Category = VALID_CATEGORIES.includes(category as Category)
@@ -101,7 +126,8 @@ export async function POST(req: Request) {
     : "custom";
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (!user)
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
 
   const { count } = await supabaseAdmin
     .from("milestones")
@@ -131,7 +157,10 @@ export async function POST(req: Request) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: "Failed to create milestone" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to create milestone" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ milestone: data }, { status: 201 });

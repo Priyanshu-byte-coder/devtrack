@@ -15,7 +15,15 @@ export type OgUserParams = {
 
 function truncate(value: string, maxLength: number): string {
   const trimmed = value.trim();
-  return trimmed.length > maxLength ? trimmed.slice(0, maxLength) : trimmed;
+  if (trimmed.length <= maxLength) return trimmed;
+
+  // Keep the UTF-16 length cap without cutting a surrogate pair in half.
+  const last = trimmed.charCodeAt(maxLength - 1);
+  const next = trimmed.charCodeAt(maxLength);
+  const splitsPair =
+    last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+
+  return trimmed.slice(0, splitsPair ? maxLength - 1 : maxLength);
 }
 
 function normalizeTextParam(

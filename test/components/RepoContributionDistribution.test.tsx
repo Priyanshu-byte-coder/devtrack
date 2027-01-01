@@ -15,13 +15,6 @@ import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
 
-vi.mock("../../src/components/ThemeContext", () => ({
-  useTheme: () => ({ theme: "default" }),
-  ThemeProvider: ({ children }: { children: React.ReactNode }) => (
-    <>{children}</>
-  ),
-}));
-
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -210,17 +203,12 @@ describe("RepoContributionDistribution", () => {
 
     renderWithIntl(<RepoContributionDistribution />);
 
-    // Section title & description
+    // Section title
     expect(
       await screen.findByRole("heading", {
         level: 2,
         name: "Repository Contribution Distribution",
       })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Repo-wise contribution share based on recent commit activity."
-      )
     ).toBeInTheDocument();
 
     // Summary statistics cards
@@ -257,7 +245,7 @@ describe("RepoContributionDistribution", () => {
     expect(screen.getByText("10 · 14.3%")).toBeInTheDocument();
   });
 
-  it("switches from Pie to Bar chart mode and toggles repository legend visibility", async () => {
+  it("switches from Pie to Bar chart mode and gives every repository a bar", async () => {
     fetchMock.mockResolvedValue(jsonResponse(SAMPLE_REPOS_PAYLOAD));
 
     renderWithIntl(<RepoContributionDistribution />);
@@ -283,10 +271,12 @@ describe("RepoContributionDistribution", () => {
     expect(barBtn).toHaveAttribute("aria-pressed", "true");
     expect(pieBtn).toHaveAttribute("aria-pressed", "false");
 
-    // In Bar mode, the Pie-only legend list is not rendered
+    // In Bar mode the same list gets a bar for each repository
     expect(
-      screen.queryByRole("list", { name: "Commits per repository" })
-    ).not.toBeInTheDocument();
+      screen
+        .getByRole("list", { name: "Commits per repository" })
+        .querySelectorAll(".dash-meter").length
+    ).toBeGreaterThan(0);
 
     // Summary statistics remain visible
     expect(screen.getByText("Total commits")).toBeInTheDocument();

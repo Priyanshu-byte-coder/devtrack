@@ -1,0 +1,22 @@
+/* Bit by day. His looks and moves are in app/globals.css. */
+
+/* A pale bubble would be lost on the pale page. */
+html[data-theme="light"] :is(.buddy-bubble__plate, .buddy-bubble::after) {
+  background: #0a0f22;
+}
+
+html[data-theme="light"] .buddy-bubble::after {
+  box-shadow: 4px 6px 0 -1px #0a0f22;
+}
+
+html[data-theme="light"] .buddy-bubble__plate {
+  color: #f1f4ff;
+}
+
+html[data-theme="light"] .buddy-bubble button {
+  color: #d3d7e4;
+}
+
+html[data-theme="light"] .buddy-coin {
+  color: #8a5300;
+}

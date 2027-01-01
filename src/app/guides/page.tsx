@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import Link from "@/components/Link";
+import BookStage from "@/components/guides/BookStage";
+import GuideRow from "@/components/guides/GuideRow";
+import PageHero from "@/components/nd/PageHero";
 import { GUIDES } from "@/content/guides";
 import {
   JsonLd,
@@ -24,7 +26,7 @@ export const metadata: Metadata = {
 
 export default function GuidesIndex() {
   return (
-    <div className="pb-10">
+    <>
       <JsonLd
         data={[
           collectionPageJsonLd({
@@ -42,36 +44,31 @@ export default function GuidesIndex() {
           ]),
         ]}
       />
-      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-        Strategy guide
-      </p>
-      <h1 className="mt-2 font-pixel text-[clamp(2rem,5vw,3.25rem)] uppercase leading-none text-[var(--foreground)]">
-        Guides
-      </h1>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
-        Practical answers about GitHub stats, streaks and profiles.
+      <PageHero
+        title="Guides"
+        className="gd-hero"
+        stage={<BookStage slugs={GUIDES.map((guide) => guide.slug)} />}
+      >
+        <a href="#chapters" className="nd-btn">
+          Open the book
+        </a>
+      </PageHero>
+
+      <p className="nd-bleed gd-tape">
+        <b>Strategy guide</b>
+        <span>Practical answers about GitHub stats, streaks and profiles.</span>
       </p>
 
-      <ul className="mt-8 grid gap-4 sm:grid-cols-2">
-        {GUIDES.map((guide) => (
-          <li key={guide.slug}>
-            <Link
-              href={`/guides/${guide.slug}`}
-              className="pu-card flex h-full flex-col bg-[var(--card)] p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            >
-              <span className="font-semibold text-[var(--card-foreground)]">
-                {guide.title}
-              </span>
-              <span className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-                {guide.description}
-              </span>
-              <span className="mt-4 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--accent)]">
-                Read ▶
-              </span>
-            </Link>
-          </li>
+      <ol id="chapters" className="nd-section gd-list scroll-mt-14">
+        {GUIDES.map((guide, i) => (
+          <GuideRow key={guide.slug} guide={guide} chapter={i + 1}>
+            <p>{guide.description}</p>
+            <p className="gd-row__read" aria-hidden="true">
+              Read ▶
+            </p>
+          </GuideRow>
         ))}
-      </ul>
-    </div>
+      </ol>
+    </>
   );
 }

@@ -331,7 +331,7 @@ export async function GET(req: NextRequest) {
       await supabaseAdmin
         .from("goals")
         .select(
-          "id, user_id, title, target, current, unit, repo, recurrence, deadline, period_start, created_at, updated_at"
+          "id, user_id, title, target, current, unit, repo, category, is_public, recurrence, deadline, period_start, created_at, updated_at"
         )
         .eq("user_id", user.id)
     );
