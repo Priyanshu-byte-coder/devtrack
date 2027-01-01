@@ -262,3 +262,22 @@ describe("GET /api/leaderboard distributed build lock", () => {
     expect(mocks.getLeaderboardData).not.toHaveBeenCalled();
   });
 });
+
+describe("GET /api/leaderboard payload", () => {
+  it("does not expose players' internal ids", async () => {
+    vi.clearAllMocks();
+    mocks.getUpstashConfig.mockReturnValue(null);
+    mocks.cacheGet.mockResolvedValue(null);
+    const entry = { id: "user-uuid", username: "alice" };
+    mocks.getLeaderboardData.mockResolvedValue({
+      ...boardPayload,
+      leaders: { streak: [entry], commits: [entry], prs: [entry] },
+    });
+
+    const res = await GET(new NextRequest("http://localhost/api/leaderboard"));
+    const body = await res.json();
+
+    expect(body.leaders.commits).toEqual([{ username: "alice" }]);
+    expect(JSON.stringify(body)).not.toContain("user-uuid");
+  });
+});

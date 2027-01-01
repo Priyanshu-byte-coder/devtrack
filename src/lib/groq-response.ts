@@ -167,10 +167,11 @@ function isAbbreviationEnd(line: string, index: number): boolean {
 const DOTTED_INITIALISM = /(?:^|[^A-Za-z.])(?:[A-Za-z]\.)+[A-Za-z]$/;
 
 /**
- * After the dot: optional closing quotes or brackets, whitespace, then a
- * lowercase word or a digit, which may sit inside an opening bracket or quote.
+ * After the dot: optional closing quotes, brackets or Markdown markers,
+ * whitespace, then a lowercase word or a digit, which may sit inside an
+ * opening bracket or quote.
  */
-const CONTINUES_LOWERCASE = /^["'”’)\]]*\s+[(\["'“‘]*[a-z0-9]/;
+const CONTINUES_LOWERCASE = /^["'”’)\]*_`~]*\s+[(\["'“‘]*[a-z0-9]/;
 
 /** Remove trailing headings, bare list markers and blank lines. */
 function tidyCutOff(kept: string): string {

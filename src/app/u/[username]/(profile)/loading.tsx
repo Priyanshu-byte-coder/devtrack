@@ -1,5 +1,5 @@
-import PixelLoader from "@/components/buddy/PixelLoader";
+import RunLoader from "@/components/run/RunLoader";
 
 export default function Loading() {
-  return <PixelLoader label="Loading player card" className="min-h-[70vh]" />;
+  return <RunLoader label="Loading player card" />;
 }

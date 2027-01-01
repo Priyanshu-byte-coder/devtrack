@@ -333,6 +333,15 @@ describe("questions in other words than the heading", () => {
     expect(excerpt).not.toContain("A worker loads new books");
   });
 
+  it("finds a lone Quickstart heading after a long introduction", () => {
+    const text = `${filler("Intro", 100)}\n\n## Quickstart\n\nnpm install shelfie`;
+    const excerpt = selectReadmeExcerpt(text, "How do I get started?", 2000);
+
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain("npm install shelfie");
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
   it("does not count the whole README when its title has a topic word", () => {
     const titled = readme.replace("# Shelfie", "# Shelfie Deploy");
     const excerpt = selectReadmeExcerpt(titled, "Where is it hosted?", 1000);
@@ -869,6 +878,24 @@ describe("selectReadmeOverview", () => {
     const license = "## Planned Features\n\nBarcode scanning.";
     expect(overview({ license }).text).not.toContain("Barcode scanning");
   });
+
+  it("includes a lone project structure section after the introduction", () => {
+    const result = selectReadmeOverview(
+      `${parts.intro}\n\n${parts.structure}`,
+      1000
+    );
+    expect(result.strategy).toBe("overview");
+    expect(result.text).toContain(parts.structure);
+    expect(result.text.length).toBeLessThanOrEqual(1000);
+  });
+
+  it.each(["## Tech Tree", "![build](badge.svg)\n\n# Tech Tree"])(
+    "keeps %s as the title",
+    (title) => {
+      const text = `${title}\n\n${parts.intro}\n\n### Notes\n\nMIT`;
+      expect(selectReadmeOverview(text, 1000).strategy).toBe("start");
+    }
+  );
 
   it("does not take the README's title for one of the sections", () => {
     const changes = { features: "", stack: "", structure: "" };

@@ -30,16 +30,14 @@ export default function KeyboardShortcuts() {
         ref={triggerRef}
         type="button"
         onClick={toggle}
-        className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 text-xs font-medium text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--card-foreground)]"
+        className="nd-line dash-key ![--line:#b061ff]"
+        title={t("buttonLabel")}
         aria-label={t("buttonAria")}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         suppressHydrationWarning
       >
-        <kbd className="rounded bg-[var(--control)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--card-foreground)]">
-          ?
-        </kbd>
-        <span>{t("buttonLabel")}</span>
+        <kbd>?</kbd>
       </button>
       {!shortcutsCtx && (
         <ShortcutsModal

@@ -17,7 +17,8 @@ export interface HallOfFameData {
   bestTier: Tier | null;
   score: number | null;
   level: number | null;
-  stats: HallOfFameStats;
+  /** Stats the member hides are missing, not zero. */
+  stats: Partial<HallOfFameStats>;
   /** Whether the member permits the public open-source logo row. */
   showOpenSource?: boolean;
   /** Owners of 1k+ star repos with a merged PR, most-starred first. */
@@ -31,6 +32,14 @@ export const CARD_THEMES = [
   "synthwave",
 ] as const;
 export type CardTheme = (typeof CARD_THEMES)[number];
+
+/** What people pick from: the colour of the card. The keys stay in its URL. */
+export const CARD_COLORS: Record<CardTheme, string> = {
+  arcade: "Black",
+  daylight: "White",
+  terminal: "Green",
+  synthwave: "Purple",
+};
 
 /** Themes of the classic (non-pixel) card. */
 export const CLASSIC_THEMES = ["dark", "light"] as const;

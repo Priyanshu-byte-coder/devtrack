@@ -300,4 +300,73 @@ describe("qualitative hallucination regression (end to end)", () => {
       false
     );
   });
+
+  it("drops slash-separated ungrounded expertise while keeping grounded slash pairs end-to-end", async () => {
+    const dualExpert: ContributionClassification = {
+      ...substantialClassification,
+      techStack: {
+        languages: [
+          {
+            name: "TypeScript",
+            confidence: "high",
+            source: "language",
+            occurrences: 15,
+          },
+        ],
+        frameworks: [
+          {
+            name: "React",
+            confidence: "high",
+            source: "file_path",
+            occurrences: 10,
+          },
+        ],
+        tools: [],
+      },
+      repositoryAnalyses: [
+        {
+          ...substantialClassification.repositoryAnalyses[0],
+          languages: ["TypeScript"],
+          technologies: ["TypeScript", "React"],
+        },
+      ],
+    };
+
+    queueReplies(
+      [
+        {
+          text: "Demonstrated expertise in TypeScript / Kubernetes across backend services.",
+          repository: "owner/platform",
+          technologies: ["TypeScript"],
+          confidence: 95,
+        },
+        {
+          text: "Demonstrated expertise in TypeScript/React across web interfaces.",
+          repository: "owner/platform",
+          technologies: ["TypeScript", "React"],
+          confidence: 95,
+        },
+      ],
+      [
+        {
+          name: "platform",
+          description: "Core web platform.",
+          highlights: ["Built interactive views in React"],
+          technologies: ["TypeScript", "React"],
+        },
+      ],
+      "Engineer with expertise in TypeScript/React delivering web platform features.",
+      {
+        summary: "Strong background in TypeScript and React.",
+        skills: [{ category: "Core", skills: ["TypeScript", "React"] }],
+      }
+    );
+
+    const result = await generateResumeContent(dualExpert, role);
+
+    expect(result.source).toBe("ai");
+    expect(result.bulletPoints).toHaveLength(1);
+    expect(result.bulletPoints[0].text).toContain("TypeScript/React");
+    expect(result.professionalSummary).toContain("TypeScript/React");
+  });
 });
