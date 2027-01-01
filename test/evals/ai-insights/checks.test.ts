@@ -22,6 +22,60 @@ describe("gradeMentorSummary", () => {
     expect(gradeMentorSummary(GOOD, SAMPLE_PARAMS)).toEqual([]);
   });
 
+  it.each([
+    ["You merged 96 PRs in the last 30 days", "merged PRs", 96, 12],
+    ["You made 12 commits in the last 90 days", "commits", 12, 96],
+    [
+      "Your 24 merged pull requests reflect strong collaboration",
+      "merged PRs",
+      24,
+      12,
+    ],
+    ["You have 12 open PRs", "open PRs", 12, 2],
+    ["You merged two pull requests", "merged PRs", 2, 12],
+  ])(
+    "flags a supported number attached to the wrong metric: %s",
+    (claim, metric, actual, expected) => {
+      const summary = `${claim}. Your 14-day streak shows consistency. Keep shipping.`;
+      expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toContain(
+        `incorrect ${metric}: ${actual} (expected ${expected})`
+      );
+    }
+  );
+
+  it("does not compare a narrower time window to the aggregate", () => {
+    const summary =
+      "You made 12 commits last week. Your 14-day streak shows consistency. Keep shipping.";
+    expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toEqual([]);
+  });
+
+  it("accepts explicit grounded claims for distinct metrics", () => {
+    const summary =
+      "You made 96 commits in the last 90 days. You merged 12 pull requests in the last 30 days and have 2 open PRs. Keep shipping.";
+    expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toEqual([]);
+  });
+
+  it("flags a proposed numeric target not supplied by the prompt", () => {
+    const summary =
+      "You made 96 commits. Your 12 merged PRs show consistency. Aim to merge 6 PRs next week.";
+    expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toEqual([
+      "unsupported number: 6",
+    ]);
+  });
+
+  it("accepts correct explicit zero activity", () => {
+    const summary =
+      "You made zero commits. You merged 0 PRs and have 0 open PRs. Keep shipping.";
+    expect(
+      gradeMentorSummary(summary, {
+        ...SAMPLE_PARAMS,
+        totalCommits: 0,
+        prsMerged: 0,
+        prsOpen: 0,
+      })
+    ).toEqual([]);
+  });
+
   it("accepts the trend periods the prompt states", () => {
     const summary =
       "You made 96 commits across 24 active days. Your commits rose 35% over the last 45 days. Keep the 14-day streak going.";

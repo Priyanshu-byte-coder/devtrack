@@ -5,6 +5,7 @@ const getGuestProfile = vi.fn();
 const getRankBadgeRow = vi.fn();
 const getSavedPlayerStats = vi.fn();
 const getLeaderboardData = vi.fn();
+const fetchPublicStreak = vi.fn();
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({
@@ -13,6 +14,9 @@ vi.mock("next/cache", () => ({
 vi.mock("@/lib/guest-profile", () => ({
   getRegistration: (...args: unknown[]) => getRegistration(...args),
   getGuestProfile: (...args: unknown[]) => getGuestProfile(...args),
+}));
+vi.mock("@/lib/public-profile-data", () => ({
+  fetchPublicStreak: (...args: unknown[]) => fetchPublicStreak(...args),
 }));
 vi.mock("@/lib/gamification/queries", () => ({
   getRankBadgeRow: (...args: unknown[]) => getRankBadgeRow(...args),
@@ -68,6 +72,7 @@ describe("getDuelFighter lifetime totals", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getGuestProfile.mockResolvedValue(guest);
+    fetchPublicStreak.mockResolvedValue({ ...guest.streak, complete: true });
   });
 
   it("uses the leaderboard's totals for ranked members", async () => {
@@ -110,5 +115,60 @@ describe("getDuelFighter lifetime totals", () => {
 
     expect(getSavedPlayerStats).not.toHaveBeenCalled();
     expect(fighter?.stats.commits).toBe(1600);
+  });
+
+  it("shows a guest's score and tier but locks the rank until they sign up", async () => {
+    getRegistration.mockResolvedValue(null);
+    getLeaderboardData.mockResolvedValue({ leaders: {} });
+
+    const fighter = await getDuelFighter("dev");
+
+    expect(fighter?.member).toBe(false);
+    expect(fighter?.rank).toBeNull();
+    expect(fighter?.stats.score).toEqual(expect.any(Number));
+    expect(fighter?.tier).not.toBeNull();
+  });
+
+  it("keeps the board rank for ranked members", async () => {
+    getRegistration.mockResolvedValue({ isPublic: true });
+    getRankBadgeRow.mockResolvedValue(rankRow);
+    getSavedPlayerStats.mockResolvedValue(null);
+
+    const fighter = await getDuelFighter("dev");
+
+    expect(fighter?.rank).toBe(2);
+    expect(fighter?.rankEstimated).toBe(false);
+  });
+
+  it("ranks a member who joined after the last snapshot by the live board", async () => {
+    getRegistration.mockResolvedValue({ isPublic: true });
+    getRankBadgeRow.mockResolvedValue(null);
+    getSavedPlayerStats.mockResolvedValue(null);
+    getLeaderboardData.mockResolvedValue({
+      leaders: {
+        streak: [{ id: "a", username: "Dev", scoreV2: 700, tier: "platinum" }],
+      },
+    });
+
+    const fighter = await getDuelFighter("dev");
+
+    expect(fighter?.rank).toBe(1);
+    expect(fighter?.stats.score).toBe(700);
+  });
+
+  it("shows the streak their profile shows", async () => {
+    getRegistration.mockResolvedValue({ isPublic: true });
+    getRankBadgeRow.mockResolvedValue(rankRow);
+    getSavedPlayerStats.mockResolvedValue(null);
+    fetchPublicStreak.mockResolvedValue({
+      current: 45,
+      longest: 45,
+      complete: true,
+    });
+
+    const fighter = await getDuelFighter("dev");
+
+    expect(fighter?.stats.streak).toBe(45);
+    expect(fighter?.stats.longestStreak).toBe(45);
   });
 });

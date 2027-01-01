@@ -228,8 +228,9 @@ function spelledNumbers(text: string): SpelledNumber[] {
   return numbers;
 }
 
+const PERCENT_SUFFIX = /^\s*(?:%|per\s*cent\b(?!-[a-z]))/i;
 const NUMBER =
-  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|percent\b)|[x×](?![\w]))?/gi;
+  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|per\s*cent\b(?!-[a-z]))|[x×](?![\w]))?/gi;
 // Keep "net" local to one count. In "360 net lines from 420 additions"
 // it belongs to 360, as it does in "480 lines with net growth of 360 lines".
 const NET_BEFORE =
@@ -275,6 +276,11 @@ function quotedQuantitiesIn(
       continue;
     }
     quantities.push({ value: toNumber(digits, suffix), unit: metric });
+  }
+
+  for (const spelled of spelledNumbers(normalized)) {
+    if (PERCENT_SUFFIX.test(normalized.slice(spelled.end)))
+      quantities.push({ value: spelled.value, unit: "percent" });
   }
 
   return quantities;
@@ -408,7 +414,7 @@ function normalizeUnit(unit: string): string {
 /** Counts, percentages and multipliers are distinct evidence categories. */
 function quotedUnit(unit: UnitMatch | null, ratio?: string): string | null {
   if (ratio) {
-    return /%|percent/i.test(ratio) ? "percent" : "multiplier";
+    return /%|per\s*cent/i.test(ratio) ? "percent" : "multiplier";
   }
   return unit?.kind === "other" ? unit.unit : null;
 }
@@ -646,7 +652,13 @@ export function findUngroundedClaims(
   }
 
   for (const spelled of spelledNumbers(normalized)) {
-    const unit = matchUnit(normalized.slice(spelled.end));
+    const rest = normalized.slice(spelled.end);
+    if (PERCENT_SUFFIX.test(rest)) {
+      if (!grounded("other", spelled.value, false, facts, "percent"))
+        ungrounded.push(spelled.phrase);
+      continue;
+    }
+    const unit = matchUnit(rest);
     if (
       isVersionOrLabelToken(
         rawWordBefore(normalized, spelled.index),

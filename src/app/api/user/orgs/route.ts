@@ -6,8 +6,27 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { getAllAccounts } from "@/lib/github-accounts";
+import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
+
+// The config is read back on every metrics request, so keep it small.
+const MAX_CONFIG_BYTES = 16 * 1024;
+const MAX_CONFIG_ORGS = 200;
+const MAX_ORG_LOGIN_LENGTH = 100;
+
+/** Settings sends { [orgLogin]: enabled }. */
+function isOrgsConfig(value: unknown): value is Record<string, boolean> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  return (
+    entries.length <= MAX_CONFIG_ORGS &&
+    entries.every(
+      ([login, enabled]) =>
+        login.length <= MAX_ORG_LOGIN_LENGTH && typeof enabled === "boolean"
+    )
+  );
+}
 
 interface GitHubOrg {
   login: string;
@@ -170,14 +189,20 @@ export async function POST(req: NextRequest) {
 
     let body: any;
     try {
-      body = await req.json();
-    } catch {
+      body = JSON.parse(await readBoundedText(req, MAX_CONFIG_BYTES));
+    } catch (error) {
+      if (error instanceof RequestBodyTooLargeError) {
+        return NextResponse.json(
+          { error: "Configuration too large" },
+          { status: 413 }
+        );
+      }
       return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
     }
 
     const config = body?.config;
 
-    if (!config || typeof config !== "object" || Array.isArray(config)) {
+    if (!isOrgsConfig(config)) {
       return NextResponse.json(
         { error: "Invalid configuration" },
         { status: 400 }

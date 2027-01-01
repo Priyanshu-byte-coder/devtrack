@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   results: {} as Record<string, Result[]>,
   /** Values unstable_cache has kept, by key. */
   cache: new Map<string, unknown>(),
+  /** Every .eq() filter: [table, column, value]. */
+  filters: [] as unknown[][],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -34,6 +36,10 @@ vi.mock("@/lib/supabase-admin", () => {
     for (const m of ["select", "ilike", "eq", "order", "limit"]) {
       query[m] = () => query;
     }
+    query.eq = (...args: unknown[]) => {
+      mocks.filters.push([table, ...args]);
+      return query;
+    };
     query.maybeSingle = next;
     query.then = (
       resolve: (value: Result) => unknown,
@@ -46,6 +52,7 @@ vi.mock("@/lib/supabase-admin", () => {
 
 import {
   getProgressForLogin,
+  getPublicWidgetsForLogin,
   getScoreHistoryForLogin,
 } from "@/lib/gamification/queries";
 
@@ -73,6 +80,7 @@ const SNAPSHOT = {
 beforeEach(() => {
   mocks.results = {};
   mocks.cache.clear();
+  mocks.filters = [];
 });
 
 describe("getProgressForLogin when a read fails", () => {
@@ -102,6 +110,26 @@ describe("getProgressForLogin when a read fails", () => {
   it("still returns null for a private or unknown profile", async () => {
     mocks.results.users = [{ data: null, error: null }];
     await expect(getProgressForLogin("dev")).resolves.toBeNull();
+  });
+});
+
+describe("getProgressForLogin for people who left the leaderboard", () => {
+  it("only reads members who are on it", async () => {
+    mocks.results.users = [{ data: null, error: null }];
+    await expect(getProgressForLogin("dev")).resolves.toBeNull();
+    expect(mocks.filters).toContainEqual(["users", "is_public", true]);
+    expect(mocks.filters).toContainEqual(["users", "leaderboard_opt_in", true]);
+  });
+});
+
+describe("getPublicWidgetsForLogin", () => {
+  it("throws when the read fails, and asks again next time", async () => {
+    mocks.results.users = [
+      { data: null, error: DB_ERROR },
+      { data: { public_widgets: ["prs"] }, error: null },
+    ];
+    await expect(getPublicWidgetsForLogin("dev")).rejects.toBe(DB_ERROR);
+    await expect(getPublicWidgetsForLogin("dev")).resolves.toEqual(["prs"]);
   });
 });
 

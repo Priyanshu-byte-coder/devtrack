@@ -3,7 +3,8 @@ import { unstable_cache } from "next/cache";
 import { getGuestProfile, getRegistration } from "@/lib/guest-profile";
 import { estimateGuestRank } from "@/lib/guest-profile-model";
 import { getLeaderboardData, getSavedPlayerStats } from "@/lib/leaderboard";
-import { getRankBadgeRow } from "@/lib/gamification/queries";
+import { getRankRow } from "@/lib/gamification/live-rank";
+import { fetchPublicStreak } from "@/lib/public-profile-data";
 import { levelFromXp, xpFromTotals } from "@/lib/gamification/scoring";
 import { isSupabaseAdminAvailable, supabaseAdmin } from "@/lib/supabase-admin";
 import { publicProfileTag } from "@/lib/public-profile-tags";
@@ -73,9 +74,7 @@ export async function getDuelFighter(
       : []
   );
 
-  const row = registration
-    ? await getRankBadgeRow(login, "all").catch(() => null)
-    : null;
+  const row = registration ? await getRankRow(login, "all") : null;
   let rank: number | null = null;
   let score: number | null;
   let tier: DuelFighter["tier"];
@@ -102,7 +101,8 @@ export async function getDuelFighter(
       guest,
       board ? Object.values(board.leaders).flat() : []
     );
-    rank = board ? estimate.rank : null;
+    // Score and tier are shown, the rank isn't: seeing your rank is what
+    // signing up unlocks.
     score = estimate.scoreV2;
     tier = estimate.tier;
     xp = estimate.xp;
@@ -112,8 +112,13 @@ export async function getDuelFighter(
   // come from the leaderboard instead, which reads them with their own
   // token, so the duel matches the board. Max, since either can be fresher.
   const lifetime = { ...guest.lifetime };
+  let streak = guest.streak;
   if (row) {
-    const saved = await getSavedPlayerStats(login, "all");
+    const [saved, counted] = await Promise.all([
+      getSavedPlayerStats(login, "all"),
+      fetchPublicStreak(login).catch(() => null),
+    ]);
+    if (counted?.complete) streak = counted;
     if (saved) {
       lifetime.commits = Math.max(lifetime.commits, saved.commits);
       lifetime.prs = Math.max(lifetime.prs, saved.prs);
@@ -123,8 +128,8 @@ export async function getDuelFighter(
 
   const stats: DuelFighter["stats"] = {
     score,
-    streak: guest.streak.current,
-    longestStreak: guest.streak.longest,
+    streak: streak.current,
+    longestStreak: streak.longest,
     activeDays: guest.activeDays,
     contributions: guest.yearContributions,
     commits: lifetime.commits,

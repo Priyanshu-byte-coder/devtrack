@@ -105,4 +105,47 @@ describe("extractJson", () => {
       steps: ["Run ```bash\nnpm test\n``` first"],
     });
   });
+
+  it("accepts a trailing comma in an object", () => {
+    expect(extractJson('{"archetype": "The Owl",}')).toEqual({
+      archetype: "The Owl",
+    });
+    expect(extractJson('{\n  "archetype": "The Owl",\n}')).toEqual({
+      archetype: "The Owl",
+    });
+  });
+
+  it("accepts a trailing comma in an array", () => {
+    expect(extractJson('["a", "b",]')).toEqual(["a", "b"]);
+  });
+
+  it("accepts trailing commas in nested objects and arrays", () => {
+    expect(extractJson('{"n": [1, 2,], "o": {"b": 2,},}')).toEqual({
+      n: [1, 2],
+      o: { b: 2 },
+    });
+  });
+
+  it("keeps a comma before a brace inside a string value", () => {
+    expect(extractJson('{"tip": "a, } b",}')).toEqual({ tip: "a, } b" });
+    expect(extractJson('{"tip": "a, ] b"}')).toEqual({ tip: "a, ] b" });
+  });
+
+  it("still returns null for malformed or truncated JSON", () => {
+    expect(extractJson('{"a": 1,,}')).toBeNull();
+    expect(
+      extractJson('{"archetype": "The Owl", "tagline": "Codes at,')
+    ).toBeNull();
+    expect(extractJson("{oops,}")).toBeNull();
+  });
+
+  it("applies the requested shape after removing trailing commas", () => {
+    expect(
+      extractJson('Scores: [80, 90,] -> {"summary": "x",}', {
+        expect: "object",
+      })
+    ).toEqual({ summary: "x" });
+    expect(extractJson("[1, 2,]", { expect: "object" })).toBeNull();
+    expect(extractJson('{"a": 1,}', { expect: "array" })).toBeNull();
+  });
 });

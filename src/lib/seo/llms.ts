@@ -44,7 +44,7 @@ const PAGES: Array<{ name: string; path: string; about: string }> = [
       "a developer's GitHub year in review: commits, longest streak, top languages, merged pull requests and coding personality",
   },
   {
-    name: "Top GitHub developers",
+    name: "Most followed GitHub developers",
     path: "/top",
     about: `the most-followed developers on GitHub for ${TOP_LANGUAGES.length} languages and ${TOP_COUNTRIES.length} countries, updated daily`,
   },
@@ -55,7 +55,7 @@ const PAGES: Array<{ name: string; path: string; about: string }> = [
   },
 ];
 
-const PROFILE_LINE = `- [Public profiles](${SITE_URL}/u/{github-username}): a developer's streak, contributions, top languages, pull requests and rank. Every GitHub user has one, built from public activity, with an estimate of where they would rank; members can make theirs private.`;
+const PROFILE_LINE = `- [Public profiles](${SITE_URL}/u/{github-username}): a developer's streak, contributions, top languages, pull requests and rank. Every GitHub user has one, built from public activity; the rank shows once they sign in and join. Members can make theirs private.`;
 
 const CONTRIBUTE = [
   `- [Source code](${REPO_URL}): MIT licensed, built with Next.js`,
@@ -98,7 +98,7 @@ export function llmsTxt(): string {
       (g) => `- ${link(g.title, `/guides/${g.slug}`)}: ${g.description}`
     ),
     "",
-    "## Top developers",
+    "## Most followed developers",
     "",
     ...boards(),
     "",
@@ -153,9 +153,9 @@ export function llmsFullTxt(): string {
       ...g.faq.flatMap((item) => [`- **${item.q}** ${item.a}`]),
       "",
     ]),
-    "## Top developer boards",
+    "## Most followed developer lists",
     "",
-    `The most-followed GitHub developers, refreshed daily, with each one's streak, contributions and where they'd rank on DevTrack. Hub: ${url("/top")}`,
+    `The most-followed GitHub developers, refreshed daily, with each one's streak, contributions and tier. Hub: ${url("/top")}`,
     "",
     ...boards(),
     "",

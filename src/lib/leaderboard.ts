@@ -264,6 +264,34 @@ export function setMemoryCachedLeaderboard(
 }
 
 /**
+ * The saved board every server shares.
+ *
+ * cacheGet answers from this process's own copy first, and that copy can be
+ * hours behind: another server may have put a new player on the board since.
+ * Showing it, or writing it back, would take that player off again for
+ * everyone. The own copy only counts when Redis has no board. Throws when
+ * Redis can't be read.
+ */
+async function sharedBoard(
+  period: LeaderboardPeriod
+): Promise<LeaderboardPayload | null> {
+  const key = getLeaderboardCacheKey(period);
+  const [shared] = await cacheGetMany<LeaderboardPayload>([key]);
+  return shared ?? cacheGet<LeaderboardPayload>(key);
+}
+
+/** This process's own copy of a saved board, for when Redis can't be read. */
+async function ownBoard(
+  period: LeaderboardPeriod
+): Promise<LeaderboardPayload | null> {
+  try {
+    return await cacheGet<LeaderboardPayload>(getLeaderboardCacheKey(period));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A saved board marked as outdated, without the given players.
  *
  * Removing someone needs no GitHub calls: their rows are dropped and the
@@ -307,11 +335,10 @@ export async function clearLeaderboardCache({
   const saved = await Promise.all(
     LEADERBOARD_PERIODS.map(async (period) => {
       try {
-        return await cacheGet<LeaderboardPayload>(
-          getLeaderboardCacheKey(period)
-        );
+        return await sharedBoard(period);
       } catch {
-        return null;
+        // The own copy, or a visitor would have to build one.
+        return ownBoard(period);
       }
     })
   );
@@ -362,7 +389,7 @@ export async function addPlayerToBoards(player: PublicUser): Promise<void> {
       const key = getLeaderboardCacheKey(period);
       let saved: LeaderboardPayload | null = null;
       try {
-        saved = await cacheGet<LeaderboardPayload>(key);
+        saved = await sharedBoard(period);
       } catch {
         return; // Redis down: the refresh job adds them.
       }
@@ -519,20 +546,14 @@ export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
  * approved it. Only the newest 100 PRs of the period are read, so merged PRs
  * are missed only behind 100 newer ones, and the impact target is far lower.
  */
-const CONTRIBUTIONS_QUERY = `
+const contributionsQuery = (yearAgo: string) => `
 query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $prOutcomes: Boolean!) {
   user(login: $login) {
     year: contributionsCollection(from: $yearAgo) {
       contributionYears
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
-      commitContributionsByRepository(maxRepositories: 10) {
-        repository { nameWithOwner }
-        contributions(first: 100, orderBy: { field: OCCURRED_AT, direction: DESC }) {
-          totalCount
-          nodes { occurredAt commitCount }
-        }
-      }
     }
+    ${readmeWindowFields(yearAgo)}
     period: contributionsCollection(from: $from) {
       totalCommitContributions
       totalPullRequestContributions
@@ -612,6 +633,54 @@ export type RepoCommitContributions = {
 };
 
 /**
+ * GitHub lists at most 100 days of commits per repository, so a year is read
+ * in four windows shorter than that. Together they cover 368 days: the year,
+ * today, and the day ahead that time zones east of UTC can be on.
+ */
+const README_WINDOW_DAYS = 92;
+const README_WINDOWS = [0, 1, 2, 3] as const;
+
+export type ReadmeWindows = {
+  [alias in `readme${(typeof README_WINDOWS)[number]}`]?: {
+    commitContributionsByRepository: RepoCommitContributions[];
+  };
+};
+
+/**
+ * GraphQL fields of `user` with the year's commits by repository, for
+ * readmeWindowRepos. GitHub can't filter them to one repository, so each
+ * window asks for the most it allows, 100: a README edited by hand is often
+ * outside the busiest ten (#5512).
+ */
+export function readmeWindowFields(yearAgo: string): string {
+  const windowMs = README_WINDOW_DAYS * 86400000;
+  return README_WINDOWS.map((i) => {
+    // Whole UTC days, so no day falls in two windows.
+    const start = Date.parse(yearAgo.slice(0, 10)) + i * windowMs;
+    const from = new Date(start).toISOString();
+    const to = new Date(start + windowMs - 1000).toISOString();
+    return `readme${i}: contributionsCollection(from: "${from}", to: "${to}") {
+      commitContributionsByRepository(maxRepositories: 100) {
+        repository { nameWithOwner }
+        contributions(first: 100, orderBy: { field: OCCURRED_AT, direction: DESC }) {
+          totalCount
+          nodes { occurredAt commitCount }
+        }
+      }
+    }`;
+  }).join("\n    ");
+}
+
+/** Every window's repositories; one appears once per window it has commits in. */
+export function readmeWindowRepos(
+  user: ReadmeWindows
+): RepoCommitContributions[] {
+  return README_WINDOWS.flatMap(
+    (i) => user[`readme${i}`]?.commitContributionsByRepository ?? []
+  );
+}
+
+/**
  * Commits to the player's profile README (`login/login`), per day.
  *
  * That repo is a showcase page, and "auto-update my README" workflows commit
@@ -619,10 +688,7 @@ export type RepoCommitContributions = {
  * README commits, so they don't count as coding: not as commits, not as a
  * repository, and a day with only README commits doesn't keep a streak alive.
  *
- * Read from the same request as the calendar (no extra API call). GitHub
- * lists the repositories with the most commits first, so a scheduled README
- * job is always among the ten; only the newest 100 README days are seen,
- * which covers every week and month board.
+ * Read from the same request as the calendar (no extra API call).
  */
 export function profileReadmeCommits(
   login: string,
@@ -630,12 +696,12 @@ export function profileReadmeCommits(
 ): Map<string, number> {
   const byDay = new Map<string, number>();
   const readme = `${login}/${login}`.toLowerCase();
-  const entry = repos?.find(
-    (r) => r.repository.nameWithOwner.toLowerCase() === readme
-  );
-  for (const node of entry?.contributions.nodes ?? []) {
-    const day = node.occurredAt.slice(0, 10);
-    byDay.set(day, (byDay.get(day) ?? 0) + node.commitCount);
+  for (const { repository, contributions } of repos ?? []) {
+    if (repository.nameWithOwner.toLowerCase() !== readme) continue;
+    for (const node of contributions.nodes) {
+      const day = node.occurredAt.slice(0, 10);
+      byDay.set(day, (byDay.get(day) ?? 0) + node.commitCount);
+    }
   }
   return byDay;
 }
@@ -678,23 +744,24 @@ async function fetchUserStats(
 ): Promise<UserStats | null> {
   const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString();
   const data = await githubGraphQLData<{
-    user: {
-      year: {
-        contributionYears: number[];
-        contributionCalendar: {
-          weeks: Array<{
-            contributionDays: Array<{
-              date: string;
-              contributionCount: number;
-            }>;
-          }>;
-        };
-        commitContributionsByRepository?: RepoCommitContributions[];
-      };
-      period: Totals;
-    } | null;
+    user:
+      | ({
+          year: {
+            contributionYears: number[];
+            contributionCalendar: {
+              weeks: Array<{
+                contributionDays: Array<{
+                  date: string;
+                  contributionCount: number;
+                }>;
+              }>;
+            };
+          };
+          period: Totals;
+        } & ReadmeWindows)
+      | null;
   }>(
-    CONTRIBUTIONS_QUERY,
+    contributionsQuery(yearAgo),
     {
       login: username,
       yearAgo,
@@ -708,7 +775,7 @@ async function fetchUserStats(
 
   const readmeByDay = profileReadmeCommits(
     username,
-    data.user.year.commitContributionsByRepository
+    readmeWindowRepos(data.user)
   );
   // A day counts when there was more than README commits on it.
   const activeDays = data.user.year.contributionCalendar.weeks
@@ -1250,25 +1317,29 @@ export async function refreshLeaderboardCache(
  * board, opened least, was the one that most often paid for it. When
  * someone joins or leaves, clearLeaderboardCache marks the saved copy
  * outdated (and takes leavers off it), so it never counts as fresh.
+ *
+ * With `allowStale` (what visitors get, saved for every server) the shared
+ * board comes first and this process's memory only stands in when Redis
+ * can't be read.
  */
 export async function savedLeaderboard(
   period: LeaderboardPeriod,
   { allowStale = false }: { allowStale?: boolean } = {}
 ): Promise<LeaderboardPayload | null> {
-  const mem = getMemoryCachedLeaderboard(period);
-  if (mem) return mem;
-  try {
-    const saved = await cacheGet<LeaderboardPayload>(
-      getLeaderboardCacheKey(period)
-    );
-    if (saved && (allowStale || isFresh(saved))) {
-      if (isFresh(saved)) setMemoryCachedLeaderboard(saved, period);
-      return saved;
-    }
-  } catch {
-    // Redis down: build instead.
+  if (!allowStale) {
+    const mem = getMemoryCachedLeaderboard(period);
+    if (mem) return mem;
   }
-  return null;
+  let saved: LeaderboardPayload | null = null;
+  try {
+    saved = await sharedBoard(period);
+  } catch {
+    // Redis down: this process's copy, or build instead.
+    saved = getMemoryCachedLeaderboard(period) ?? (await ownBoard(period));
+  }
+  if (!saved || !(allowStale || isFresh(saved))) return null;
+  if (isFresh(saved)) setMemoryCachedLeaderboard(saved, period);
+  return saved;
 }
 
 /** Builds a board when none is saved at all, and saves it for later visitors. */

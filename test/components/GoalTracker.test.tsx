@@ -47,7 +47,7 @@ describe("GoalTracker load states", () => {
 
     renderGoalTracker();
 
-    expect(await screen.findByText(`⚠️ ${loadFailed}`)).toBeInTheDocument();
+    expect(await screen.findByText(loadFailed)).toBeInTheDocument();
     expect(screen.queryByText(emptyHint)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: refreshLabel })).toBeEnabled();
   });
@@ -66,7 +66,7 @@ describe("GoalTracker load states", () => {
     renderGoalTracker();
 
     expect(await screen.findByText(emptyHint)).toBeInTheDocument();
-    expect(screen.queryByText(`⚠️ ${loadFailed}`)).not.toBeInTheDocument();
+    expect(screen.queryByText(loadFailed)).not.toBeInTheDocument();
   });
 
   it("shows the empty hint after retrying a failed load that then returns no goals", async () => {
@@ -89,7 +89,7 @@ describe("GoalTracker load states", () => {
 
     renderGoalTracker();
 
-    expect(await screen.findByText(`⚠️ ${loadFailed}`)).toBeInTheDocument();
+    expect(await screen.findByText(loadFailed)).toBeInTheDocument();
     expect(screen.queryByText(emptyHint)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: refreshLabel }));
@@ -97,7 +97,7 @@ describe("GoalTracker load states", () => {
     await waitFor(() => {
       expect(screen.getByText(emptyHint)).toBeInTheDocument();
     });
-    expect(screen.queryByText(`⚠️ ${loadFailed}`)).not.toBeInTheDocument();
+    expect(screen.queryByText(loadFailed)).not.toBeInTheDocument();
   });
 
   it("keeps the empty hint hidden after dismissing a failed initial load", async () => {
@@ -113,10 +113,10 @@ describe("GoalTracker load states", () => {
 
     renderGoalTracker();
 
-    expect(await screen.findByText(`⚠️ ${loadFailed}`)).toBeInTheDocument();
+    expect(await screen.findByText(loadFailed)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: dismissError }));
 
-    expect(screen.queryByText(`⚠️ ${loadFailed}`)).not.toBeInTheDocument();
+    expect(screen.queryByText(loadFailed)).not.toBeInTheDocument();
     expect(screen.queryByText(emptyHint)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: refreshLabel })).toBeEnabled();
   });
@@ -145,7 +145,7 @@ describe("GoalTracker load states", () => {
     goalsOk = false;
     fireEvent.click(screen.getByRole("button", { name: refreshLabel }));
 
-    expect(await screen.findByText(`⚠️ ${syncNetwork}`)).toBeInTheDocument();
+    expect(await screen.findByText(syncNetwork)).toBeInTheDocument();
     expect(screen.queryByText(emptyHint)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: refreshLabel })).toBeEnabled();
   });
@@ -169,7 +169,7 @@ describe("GoalTracker load states", () => {
     expect(await screen.findByText(emptyHint)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: refreshLabel }));
 
-    expect(await screen.findByText(`⚠️ ${syncFailed}`)).toBeInTheDocument();
+    expect(await screen.findByText(syncFailed)).toBeInTheDocument();
     expect(screen.queryByText(emptyHint)).not.toBeInTheDocument();
   });
 
@@ -192,12 +192,12 @@ describe("GoalTracker load states", () => {
     expect(await screen.findByText(emptyHint)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: refreshLabel }));
 
-    expect(await screen.findByText(`⚠️ ${syncFailed}`)).toBeInTheDocument();
+    expect(await screen.findByText(syncFailed)).toBeInTheDocument();
     expect(screen.queryByText(emptyHint)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: dismissError }));
 
-    expect(screen.queryByText(`⚠️ ${syncFailed}`)).not.toBeInTheDocument();
+    expect(screen.queryByText(syncFailed)).not.toBeInTheDocument();
     expect(screen.getByText(emptyHint)).toBeInTheDocument();
   });
 
@@ -224,7 +224,7 @@ describe("GoalTracker load states", () => {
       await expect(syncDashboard()).rejects.toThrow();
     });
 
-    expect(await screen.findByText(`⚠️ ${syncFailed}`)).toBeInTheDocument();
+    expect(await screen.findByText(syncFailed)).toBeInTheDocument();
     expect(screen.queryByText(emptyHint)).not.toBeInTheDocument();
   });
 
@@ -252,10 +252,10 @@ describe("GoalTracker load states", () => {
     goalsOk = false;
     fireEvent.click(screen.getByRole("button", { name: refreshLabel }));
 
-    expect(await screen.findByText(`⚠️ ${syncNetwork}`)).toBeInTheDocument();
+    expect(await screen.findByText(syncNetwork)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: dismissError }));
 
-    expect(screen.queryByText(`⚠️ ${syncNetwork}`)).not.toBeInTheDocument();
+    expect(screen.queryByText(syncNetwork)).not.toBeInTheDocument();
     expect(screen.queryByText(emptyHint)).not.toBeInTheDocument();
   });
 
@@ -282,7 +282,7 @@ describe("GoalTracker load states", () => {
 
     goalsOk = false;
     fireEvent.click(screen.getByRole("button", { name: refreshLabel }));
-    expect(await screen.findByText(`⚠️ ${syncNetwork}`)).toBeInTheDocument();
+    expect(await screen.findByText(syncNetwork)).toBeInTheDocument();
     expect(screen.queryByText(emptyHint)).not.toBeInTheDocument();
 
     goalsOk = true;
@@ -291,6 +291,6 @@ describe("GoalTracker load states", () => {
     await waitFor(() => {
       expect(screen.getByText(emptyHint)).toBeInTheDocument();
     });
-    expect(screen.queryByText(`⚠️ ${syncNetwork}`)).not.toBeInTheDocument();
+    expect(screen.queryByText(syncNetwork)).not.toBeInTheDocument();
   });
 });
