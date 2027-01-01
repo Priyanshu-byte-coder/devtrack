@@ -262,52 +262,6 @@ html.stage-on .lp-flat-bit {
   display: none;
 }
 
-.lp-result > * + * {
-  margin-top: 22px;
-}
-
-.lp-result__who {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.lp-result__who img {
-  clip-path: var(--step);
-}
-
-.lp-result__who p {
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.lp-result__who b {
-  display: block;
-  color: var(--foreground);
-  font-size: 22px;
-  overflow-wrap: anywhere;
-}
-
-.lp-result__tier {
-  margin-left: 16px;
-  font: 400 40px / 1 var(--font-game);
-  text-transform: uppercase;
-}
-
-.lp .lp-result__rank {
-  color: var(--foreground);
-  font: 400 clamp(84px, min(11vw, 20vh), 190px) / 0.78 var(--font-game);
-  text-transform: uppercase;
-}
-
-.lp-result__rank + p {
-  margin-top: 14px;
-}
-
-.lp-result .lp-stats b {
-  font-size: clamp(40px, 4vw, 64px);
-}
-
 /* ── A year is 365 squares ── */
 html.stage-on .lp-graph {
   height: 210vh;
