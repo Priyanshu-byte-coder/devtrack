@@ -158,16 +158,21 @@ export function useSettingsPageController() {
       }
     };
 
+    const settingsUrl = window.location.href;
+    const settingsState = window.history.state;
+
     const handlePopState = () => {
       if (allowBackRef.current) {
         allowBackRef.current = false;
         return;
       }
       if (isDirty) {
-        // Push state back to keep the user on Settings until they confirm.
+        // When popstate fires, the browser is already on the previous entry.
+        // Re-pushing the Settings entry keeps the URL intact on Cancel, and
+        // confirming Leave calls go(-1) to return to the previous page.
         setPendingPath("BACK");
         setShowConfirmModal(true);
-        window.history.pushState(null, "", window.location.href);
+        window.history.pushState(settingsState, "", settingsUrl);
       }
     };
 
@@ -184,10 +189,10 @@ export function useSettingsPageController() {
     setIsDirty(false);
     setShowConfirmModal(false);
     if (pendingPath === "BACK") {
-      // Pop both the synthetic entry pushed by handlePopState and the Settings page.
+      // Pop the entry pushed by handlePopState to return to the previous page.
       allowBackRef.current = true;
       setPendingPath(null);
-      window.history.go(-2);
+      window.history.go(-1);
     } else if (pendingPath) {
       const nextPath = pendingPath;
       setPendingPath(null);

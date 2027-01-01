@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 
 const mockPush = vi.fn();
 const mockReplace = vi.fn();
@@ -60,9 +60,10 @@ describe("useSettingsPageController navigation guard", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("steps back two entries when confirming Leave after popstate", () => {
-    const pushStateSpy = vi.spyOn(window.history, "pushState");
-    const goSpy = vi.spyOn(window.history, "go").mockImplementation(() => {});
+  it("returns to the previous history entry when confirming Leave after Back", async () => {
+    window.history.pushState({}, "", "/home");
+    window.history.pushState({}, "", "/dashboard");
+    window.history.pushState({}, "", "/dashboard/settings");
 
     const { result } = renderHook(() => useSettingsPageController());
 
@@ -71,18 +72,49 @@ describe("useSettingsPageController navigation guard", () => {
     });
 
     act(() => {
-      window.dispatchEvent(new PopStateEvent("popstate"));
+      window.history.back();
     });
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(1);
-    expect(result.current.showConfirmModal).toBe(true);
+    await waitFor(() => {
+      expect(result.current.showConfirmModal).toBe(true);
+    });
+    expect(window.location.pathname).toBe("/dashboard/settings");
 
     act(() => {
       result.current.handleConfirmLeave();
     });
 
+    await waitFor(() => {
+      expect(window.location.pathname).toBe("/dashboard");
+    });
     expect(result.current.showConfirmModal).toBe(false);
-    expect(goSpy).toHaveBeenCalledWith(-2);
+  });
+
+  it("stays on Settings when cancelling Leave after Back", async () => {
+    window.history.pushState({}, "", "/home");
+    window.history.pushState({}, "", "/dashboard");
+    window.history.pushState({}, "", "/dashboard/settings");
+
+    const { result } = renderHook(() => useSettingsPageController());
+
+    act(() => {
+      result.current.setIsDirty(true);
+    });
+
+    act(() => {
+      window.history.back();
+    });
+
+    await waitFor(() => {
+      expect(result.current.showConfirmModal).toBe(true);
+    });
+
+    act(() => {
+      result.current.handleCancelLeave();
+    });
+
+    expect(result.current.showConfirmModal).toBe(false);
+    expect(window.location.pathname).toBe("/dashboard/settings");
   });
 
   it("does not intercept mailto, tel, target=_blank, or modifier clicks", () => {
