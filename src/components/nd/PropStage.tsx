@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { CreateProp } from "./stage/mountProp";
 import { early } from "./stage/early";
+import { reportStageError } from "./stage/reportStageError";
 import { takeTurn } from "./stage/turn";
 
 const loadStage = early(() =>
@@ -60,8 +61,9 @@ export default function PropStage<D = undefined>({
           latest.current.data as D,
           done
         );
-      } catch {
+      } catch (error) {
         // No WebGL after all, or the chunk didn't load: the page works without.
+        reportStageError("prop", error);
         done();
       }
     };
