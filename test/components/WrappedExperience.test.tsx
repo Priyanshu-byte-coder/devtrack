@@ -135,6 +135,7 @@ describe("WrappedExperience", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    vi.setSystemTime(new Date(mockStats.generatedAt));
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     window.history.replaceState({}, "", "/wrapped");
@@ -143,6 +144,7 @@ describe("WrappedExperience", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
