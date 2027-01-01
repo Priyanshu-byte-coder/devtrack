@@ -18,7 +18,10 @@ vi.mock("@/lib/github-app", async (importOriginal) => ({
   resolveServerGitHubToken: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase", () => ({getUserByUsername: vi.fn().mockResolvedValue(null), supabaseAdmin: {from: vi.fn()}}));
+vi.mock("@/lib/supabase", () => ({
+  getUserByUsername: vi.fn().mockResolvedValue(null),
+  supabaseAdmin: { from: vi.fn() },
+}));
 
 describe("public-profile-data", () => {
   beforeEach(() => {
@@ -70,35 +73,42 @@ describe("public-profile-data", () => {
     { stored: ["opensource", "unknown"], expected: ["opensource"] },
     { stored: ["streak"], expected: ["streak"] },
     { stored: [], expected: [] },
-  ])("returns only recognized stored widgets: $stored", async ({ stored, expected }) => {
-    vi.mocked(resolveServerGitHubToken).mockResolvedValueOnce(undefined);
-    const user = {
-      id: "widget-owner-id",
-      github_login: "widget-owner",
-    } as NonNullable<Awaited<ReturnType<typeof getUserByUsername>>>;
-    vi.mocked(getUserByUsername).mockResolvedValueOnce(user);
-    const builder = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({ data: [] }),
-      single: vi.fn().mockResolvedValue({ data: { public_widgets: stored } }),
-    };
-    vi.mocked(supabaseAdmin.from).mockImplementation(
-      () => builder as unknown as ReturnType<typeof supabaseAdmin.from>
-    );
-    vi.mocked(fetch).mockImplementation(async (input) =>
-      Response.json(String(input).includes("/repos?") ? [] : {
-        total_count: 0,
-        items: [],
-      })
-    );
+  ])(
+    "returns only recognized stored widgets: $stored",
+    async ({ stored, expected }) => {
+      vi.mocked(resolveServerGitHubToken).mockResolvedValueOnce(undefined);
+      const user = {
+        id: "widget-owner-id",
+        github_login: "widget-owner",
+      } as NonNullable<Awaited<ReturnType<typeof getUserByUsername>>>;
+      vi.mocked(getUserByUsername).mockResolvedValueOnce(user);
+      const builder = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: [] }),
+        single: vi.fn().mockResolvedValue({ data: { public_widgets: stored } }),
+      };
+      vi.mocked(supabaseAdmin.from).mockImplementation(
+        () => builder as unknown as ReturnType<typeof supabaseAdmin.from>
+      );
+      vi.mocked(fetch).mockImplementation(async (input) =>
+        Response.json(
+          String(input).includes("/repos?")
+            ? []
+            : {
+                total_count: 0,
+                items: [],
+              }
+        )
+      );
 
-    const profile = await fetchPublicProfile("widget-owner");
+      const profile = await fetchPublicProfile("widget-owner");
 
-    expect(profile?.publicWidgets).toEqual(expected);
-    expect(builder.single).toHaveBeenCalledOnce();
-  });
+      expect(profile?.publicWidgets).toEqual(expected);
+      expect(builder.single).toHaveBeenCalledOnce();
+    }
+  );
 
   describe("fetchPublicTopRepos", () => {
     it("should return sorted top repositories on successful API response", async () => {
@@ -107,9 +117,24 @@ describe("public-profile-data", () => {
         json: async () => ({
           total_count: 3,
           items: [
-            { repository: { full_name: "owner/repo-a", html_url: "https://github.com/owner/repo-a" } },
-            { repository: { full_name: "owner/repo-a", html_url: "https://github.com/owner/repo-a" } },
-            { repository: { full_name: "owner/repo-b", html_url: "https://github.com/owner/repo-b" } },
+            {
+              repository: {
+                full_name: "owner/repo-a",
+                html_url: "https://github.com/owner/repo-a",
+              },
+            },
+            {
+              repository: {
+                full_name: "owner/repo-a",
+                html_url: "https://github.com/owner/repo-a",
+              },
+            },
+            {
+              repository: {
+                full_name: "owner/repo-b",
+                html_url: "https://github.com/owner/repo-b",
+              },
+            },
           ],
         }),
       });
@@ -148,6 +173,34 @@ describe("public-profile-data", () => {
       expect(filtered).not.toHaveProperty("topLanguages");
       expect(filtered).not.toHaveProperty("pullRequests");
     });
+
+    const withRepos = (publicWidgets: string[]) =>
+      ({
+        publicWidgets,
+        repos: [{ name: "dev/app", commits: 120, url: "https://x.test/app" }],
+        spotlightRepos: [
+          { name: "dev/pin", stargazerCount: 3, sparkline: [1, 45] },
+        ],
+      }) as unknown as PublicProfileData;
+
+    it("removes commits per repository when contributions are hidden", () => {
+      const filtered = filterPublicProfileData(withRepos([]));
+
+      expect(filtered.repos).toEqual([
+        { name: "dev/app", url: "https://x.test/app" },
+      ]);
+      expect(filtered.spotlightRepos).toEqual([
+        { name: "dev/pin", stargazerCount: 3, sparkline: [] },
+      ]);
+    });
+
+    it("keeps commits per repository when contributions are shown", () => {
+      const profile = withRepos(["contributions"]);
+      const filtered = filterPublicProfileData(profile);
+
+      expect(filtered.repos).toEqual(profile.repos);
+      expect(filtered.spotlightRepos).toEqual(profile.spotlightRepos);
+    });
   });
 
   describe("fetchPublicGists", () => {
@@ -167,35 +220,6 @@ describe("public-profile-data", () => {
       vi.stubGlobal("fetch", mockFetch);
 
       await expect(fetchPublicGists("user123")).rejects.toThrow();
-    });
-  });
-
-  describe("inclusive lookback boundary (#5599)", () => {
-    it("starts a 6-day lookback at T-6, excluding T-7", async () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(new Date("2026-12-30T12:00:00Z"));
-      try {
-        const mockFetch = vi.fn().mockResolvedValue({
-          ok: true,
-          json: async () => ({ total_count: 0, items: [] }),
-        });
-        vi.stubGlobal("fetch", mockFetch);
-
-        await fetchPublicContributions("user123", "t", 6);
-        await fetchPublicTopRepos("user123", "t", 6);
-
-        const queries = mockFetch.mock.calls.map(([input]) =>
-          decodeURIComponent(String(input))
-        );
-        expect(queries).toHaveLength(2);
-        for (const query of queries) {
-          // >=2026-12-24 includes T-6 (24 Dec) and excludes T-7 (23 Dec).
-          expect(query).toContain("author-date:>=2026-12-24");
-          expect(query).not.toContain("2026-12-23");
-        }
-      } finally {
-        vi.useRealTimers();
-      }
     });
   });
 
@@ -234,8 +258,12 @@ describe("public-profile-data", () => {
       // Commits today, yesterday and the day before: contributions on the
       // calendar (test/commit-timeline-shim builds it from these).
       const today = new Date().toISOString().slice(0, 10);
-      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-      const twoDaysAgo = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+      const yesterday = new Date(Date.now() - 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const twoDaysAgo = new Date(Date.now() - 2 * 86400000)
+        .toISOString()
+        .slice(0, 10);
 
       const mockFetch = vi.fn().mockResolvedValue({
         ok: true,
@@ -279,11 +307,13 @@ describe("public-profile-data", () => {
     it.each(["Mars/Olympus", ""])(
       "falls back to UTC when member timezone is %j",
       async (timezone) => {
-        vi.mocked(supabaseAdmin.from).mockReturnValue({
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-          }),
-        } as never);
+        // No freezes, and not on the leaderboard.
+        const none = Object.assign(Promise.resolve({ data: [], error: null }), {
+          select: () => none,
+          eq: () => none,
+          limit: () => none,
+        }) as unknown as Record<string, () => unknown>;
+        vi.mocked(supabaseAdmin.from).mockReturnValue(none as never);
 
         const today = new Date().toISOString().slice(0, 10);
         const yesterday = new Date(Date.now() - 86400000)

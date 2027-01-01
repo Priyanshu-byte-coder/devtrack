@@ -136,6 +136,8 @@ export async function GET(req: Request) {
         const frozeToday = (streakData.freezeDates ?? []).includes(todayStr);
         if (
           !frozeToday &&
+          // Without the days nobody can say today is missing.
+          streakData.complete !== false &&
           streakData.lastCommitDate !== todayStr &&
           streakData.current > 0
         ) {
@@ -169,7 +171,7 @@ export async function GET(req: Request) {
         try {
           // A missing PR count is left out of the summary rather than sent as 0.
           const [contribData, prs] = await Promise.all([
-            fetchPublicContributions(user.github_login, token, 7),
+            fetchPublicContributions(user.github_login, token, 6),
             token
               ? fetchWeeklyMergedPrs(user.github_login, token).catch(() => null)
               : null,
@@ -177,8 +179,8 @@ export async function GET(req: Request) {
           const stats = {
             commits: contribData.total,
             prs,
-            // The 7-day search spans today and the 7 days before it, so it can
-            // hold 8 dates; the summary shows active days out of 7.
+            // The helper includes the cutoff date, so a 6-day lookback spans
+            // today and the 6 days before it: the 7 dates of the week.
             activeDays: Math.min(Object.keys(contribData.data).length, 7),
           };
           await sendWeeklySummary(

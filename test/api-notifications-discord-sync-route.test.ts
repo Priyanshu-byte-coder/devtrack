@@ -163,6 +163,13 @@ describe("GET /api/notifications/discord-sync weekly summary", () => {
     const res = await GET(cronRequest());
 
     expect(res.status).toBe(200);
+    // Regression (#5599): the helper includes the cutoff date, so the
+    // weekly summary searches 6 days back, not 7 (which counted 8 dates).
+    expect(mocks.fetchPublicContributions).toHaveBeenCalledWith(
+      "octocat",
+      "gh-token",
+      6
+    );
     expect(mocks.fetchWeeklyMergedPrs).toHaveBeenCalledWith(
       "octocat",
       "gh-token"
