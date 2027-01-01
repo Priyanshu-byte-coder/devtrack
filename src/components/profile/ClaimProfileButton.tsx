@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { setFlag } from "@/components/claim/raise";
 import { useUserSettings } from "@/hooks/useUserSettings";
 
 /** Publishes the signed-in user's profile and joins the leaderboard. */
@@ -25,18 +25,27 @@ export default function ClaimProfileButton({ login }: { login: string }) {
       });
       if (!res.ok) throw new Error(String(res.status));
       await refetch();
+      setFlag("raised");
       toast.success(t("publishSuccess"));
       router.push(`/u/${login.toLowerCase()}`);
       router.refresh();
     } catch {
       toast.error(t("publishError"));
+      setFlag("low");
       setSaving(false);
     }
   };
 
   return (
-    <Button onClick={claim} disabled={saving}>
+    <button
+      type="button"
+      onClick={claim}
+      onPointerEnter={() => setFlag("near")}
+      onPointerLeave={() => !saving && setFlag("low")}
+      disabled={saving}
+      className="nd-btn cl-go"
+    >
       {saving ? t("publishing") : t("publishButton")}
-    </Button>
+    </button>
   );
 }

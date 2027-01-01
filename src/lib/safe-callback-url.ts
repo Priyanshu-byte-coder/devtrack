@@ -20,6 +20,8 @@ export function safeCallbackPath(
     return fallback;
   }
   if (url.origin !== new URL(origin).origin) return fallback;
+  // "/x/..//evil.example" resolves to a path a browser reads as another site.
+  if (url.pathname.startsWith("//")) return fallback;
   if (/^\/(api|auth)(\/|$)/.test(url.pathname)) return fallback;
   return `${url.pathname}${url.search}${url.hash}`;
 }

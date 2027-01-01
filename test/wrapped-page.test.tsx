@@ -13,16 +13,7 @@ vi.mock("@/lib/server-session", () => ({
 
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 
-vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
-}));
-
-// Signed-out visitors are sent to sign-in on mount; jsdom can't navigate.
-vi.mock("@/components/wrapped/WrappedSignInRedirect", () => ({
-  default: ({ href }: { href: string }) => (
-    <div data-testid="signin-redirect" data-href={href} />
-  ),
-}));
+vi.mock("@/components/wrapped/YearStage", () => ({ default: () => null }));
 
 vi.mock("@/components/WrappedExperience", () => ({
   default: () => <div data-testid="wrapped-experience" />,
@@ -65,10 +56,36 @@ describe("WrappedPage", () => {
       "href",
       "/auth/signin?callbackUrl=%2Fwrapped%3Fyear%3D2024"
     );
-    expect(screen.getByTestId("signin-redirect")).toHaveAttribute(
-      "data-href",
+    expect(
+      screen.getByRole("link", { name: "Sign in with GitHub" })
+    ).toHaveAttribute(
+      "href",
       "/auth/signin?callbackUrl=%2Fwrapped%3Fyear%3D2024"
     );
+  });
+
+  it("stays on the page for signed-out visitors and shows what's in it", async () => {
+    const before = window.location.href;
+    const { container } = await renderPage("2026");
+
+    expect(window.location.href).toBe(before);
+    // Nothing covers it.
+    expect(container.querySelector(".fixed")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Longest streak" })
+    ).toBeInTheDocument();
+  });
+
+  it("shows it to members whose GitHub access was revoked too", async () => {
+    vi.mocked(getServerSession).mockResolvedValue({
+      githubId: "123",
+      error: "TokenRevoked",
+    } as never);
+    await renderPage("2026");
+    expect(
+      screen.getByRole("link", { name: "See your 2026 recap" })
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("wrapped-experience")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -104,7 +121,6 @@ describe("WrappedPage", () => {
     await renderPage("2024");
 
     expect(screen.getByTestId("wrapped-experience")).toBeInTheDocument();
-    expect(screen.queryByTestId("signin-redirect")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: /GitHub Wrapped/ })
     ).not.toBeInTheDocument();

@@ -36,23 +36,32 @@ const IMPORT = /(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
 // The namespace is the first segment: useTranslations("settings.share").
 const USES = /useTranslations\(\s*["'`]([A-Za-z]+)/g;
 
-/** Namespaces reachable from a file, stopping at an <IntlScope namespaces="all">. */
+const CLIENT = /^["']use client["']/m;
+
+/**
+ * Namespaces client components reach from a file, stopping at an
+ * <IntlScope namespaces="all">. A component only server components import
+ * reads its texts on the server, so the browser never needs them.
+ */
 function reachable(entry: string): Set<string> {
   const seen = new Set<string>();
   const found = new Set<string>();
-  const stack = [entry];
+  const stack = [{ file: entry, client: false }];
   while (stack.length) {
-    const file = stack.pop()!;
-    if (seen.has(file)) continue;
-    seen.add(file);
+    const { file, client: inClient } = stack.pop()!;
     const source = readFileSync(file, "utf8");
-    for (const [, ns] of source.matchAll(USES)) found.add(ns);
+    // Everything a client component imports is in the browser too.
+    const client = inClient || CLIENT.test(source);
+    const key = `${file}:${client}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (client) for (const [, ns] of source.matchAll(USES)) found.add(ns);
     // Below this, the signed-in app gets every namespace.
     if (file !== entry && source.includes('<IntlScope namespaces="all"'))
       continue;
     for (const [, spec] of source.matchAll(IMPORT)) {
       const next = resolveImport(spec, file);
-      if (next) stack.push(next);
+      if (next) stack.push({ file: next, client });
     }
   }
   return found;

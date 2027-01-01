@@ -34,6 +34,13 @@ const mocks = vi.hoisted(() => ({
   decryptToken: vi.fn(),
   externalFetch: vi.fn(),
   isSafeUrl: vi.fn(),
+  rateLimit: vi.fn(async (): Promise<{ allowed: boolean }> => ({
+    allowed: true,
+  })),
+}));
+
+vi.mock("@/lib/upstash-rest", () => ({
+  upstashRateLimitFixedWindow: mocks.rateLimit,
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -271,6 +278,34 @@ describe("POST /api/integrations/jira/credentials — encryption at rest (#1797)
     expect(body.error).toMatch(/could not connect to jira/i);
     expect(mocks.encryptToken).not.toHaveBeenCalled();
     expect(upsertMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/integrations/jira/credentials — rate limit", () => {
+  it("returns 429 without contacting Jira", async () => {
+    vi.clearAllMocks();
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "1",
+      githubLogin: "alice",
+    });
+    mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+    mocks.rateLimit.mockResolvedValueOnce({ allowed: false });
+    const { POST } =
+      await import("@/app/api/integrations/jira/credentials/route");
+
+    const res = await POST(
+      new NextRequest("http://localhost/api/integrations/jira/credentials", {
+        method: "POST",
+        body: JSON.stringify({
+          jiraDomain: "acme.atlassian.net",
+          email: "a@b.co",
+          apiToken: "t",
+        }),
+      })
+    );
+
+    expect(res.status).toBe(429);
+    expect(mocks.externalFetch).not.toHaveBeenCalled();
   });
 });
 

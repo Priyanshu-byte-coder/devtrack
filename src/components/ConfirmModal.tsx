@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Button } from "@/components/ui/button";
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -9,7 +8,7 @@ interface ConfirmModalProps {
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  confirmVariant?: React.ComponentProps<typeof Button>["variant"];
+  confirmVariant?: "default" | "destructive";
   onConfirm: () => void;
   onCancel: () => void;
   disabled?: boolean;
@@ -27,6 +26,14 @@ export default function ConfirmModal({
   disabled = false,
 }: ConfirmModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
+
+  // Focus goes into the dialog, and back to the button that opened it.
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement as HTMLElement | null;
+    modalRef.current?.focus();
+    return () => opener?.focus?.();
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -50,45 +57,40 @@ export default function ConfirmModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-black/75"
         onClick={disabled ? undefined : onCancel}
         aria-hidden="true"
       />
-
-      {/* Modal Content */}
       <div
         ref={modalRef}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
-        className="relative w-full max-w-md transform overflow-hidden px-frame bg-[var(--card)] p-6 transition-[opacity,transform] animate-in fade-in zoom-in duration-200"
+        aria-labelledby="confirm-modal-title"
+        className="nd-panel w-full max-w-lg transition-[opacity,transform] animate-in fade-in zoom-in duration-200 ![--line:var(--c-gold)]"
       >
-        <div className="mb-4">
-          <h3 className="text-lg font-bold text-[var(--foreground)]">
-            {title}
-          </h3>
-          <p className="mt-2 text-sm text-[var(--muted-foreground)] leading-relaxed">
-            {message}
-          </p>
-        </div>
-
-        <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Button
-            variant="outline"
-            onClick={onCancel}
-            className="w-full sm:w-auto"
-          >
-            {cancelLabel}
-          </Button>
-          <Button
-            variant={confirmVariant}
+        <h3 id="confirm-modal-title" className="nd-h2 !text-[40px]">
+          {title}
+        </h3>
+        <p className="mb-7 mt-4 text-lg leading-snug">{message}</p>
+        <div className="nd-row">
+          <button
+            type="button"
             onClick={onConfirm}
-            className="w-full sm:w-auto shadow-lg shadow-accent/20"
+            className="nd-btn"
+            data-danger={confirmVariant === "destructive" || undefined}
           >
             {confirmLabel}
-          </Button>
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="nd-btn nd-btn-alt"
+          >
+            {cancelLabel}
+          </button>
         </div>
       </div>
     </div>

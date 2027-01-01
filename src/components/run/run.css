@@ -1,0 +1,102 @@
+/* Bit's little level (public/bit-run.js) in the middle of the screen, with
+   whatever belongs to it underneath. */
+.run-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 30px;
+  box-sizing: border-box;
+  min-height: calc(100svh - 78px);
+  padding: 24px var(--pad);
+  margin-inline: calc(-1 * var(--bleed, 0px));
+  color: var(--foreground);
+  text-align: center;
+  touch-action: manipulation;
+  /* Quick navigations are over before this shows. */
+  animation: run-in 0.2s 0.12s backwards;
+}
+
+.nd-frame:has(> .run-view) {
+  padding-block: 0;
+}
+
+@media (max-width: 767px) {
+  .run-view {
+    min-height: calc(100svh - 64px);
+  }
+}
+
+/* The dashboard loads before its header is there. */
+body:not(:has(header)) .run-view {
+  min-height: 100svh;
+}
+
+/* Bit is in the level, so he isn't in the corner too. */
+body:has(.run-view) :is(.buddy-dock, .buddy-peek) {
+  display: none;
+}
+
+/* The signed-in shell: a lower header, and a tab bar on phones. */
+.app-shell .run-view {
+  min-height: calc(100svh - 56px);
+}
+
+@media (max-width: 1023px) {
+  .app-shell .run-view {
+    min-height: calc(100svh - 56px - 7rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-shell .nd-frame:has(.run-view) {
+    padding-bottom: 0;
+  }
+}
+
+/* The dots have their own room, so the word stays put while they come. */
+.run-loading::after {
+  content: "...";
+  position: absolute;
+  width: 3ch;
+  overflow: hidden;
+  text-align: left;
+  animation: run-dots 1.2s steps(4) infinite;
+}
+
+.run-copy {
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+  max-width: 100%;
+}
+
+.run-copy .nd-h1 {
+  font-size: clamp(52px, 7vw, 96px);
+}
+
+.run-copy .nd-note {
+  max-width: 46ch;
+}
+
+.run-copy .nd-row {
+  justify-content: center;
+}
+
+@keyframes run-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes run-dots {
+  from {
+    width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-loading::after {
+    animation: none;
+  }
+}
