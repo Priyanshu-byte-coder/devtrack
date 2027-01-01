@@ -130,6 +130,122 @@ describe("GET /api/metrics/productive-hours", () => {
     expect(mocks.githubAuthErrorResponse).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["UTC", "10:00"],
+    ["Asia/Kolkata", "04:30"],
+    ["America/New_York", "15:00"],
+  ])("uses actual weekday occurrences for the peak in %s", async (tz, hour) => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        makeCommit(`2026-01-05T${hour}:00.000Z`),
+        makeCommit(`2026-01-05T${hour}:10.000Z`),
+        makeCommit(`2026-01-12T${hour}:20.000Z`),
+        makeCommit(`2026-01-06T${hour}:00.000Z`),
+        makeCommit(`2026-01-06T${hour}:10.000Z`),
+      ],
+      total: 5,
+    });
+
+    const res = await GET(
+      makeRequest(`?from=2026-01-05&to=2026-01-12&tz=${encodeURIComponent(tz)}`)
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.total).toBe(5);
+    expect(
+      body.grid.find(
+        (cell: { day: number; hour: number }) =>
+          cell.day === 1 && cell.hour === 10
+      )
+    ).toEqual({ day: 1, hour: 10, count: 3, avg: 1.5 });
+    expect(
+      body.grid.find(
+        (cell: { day: number; hour: number }) =>
+          cell.day === 2 && cell.hour === 10
+      )
+    ).toEqual({ day: 2, hour: 10, count: 2, avg: 2 });
+    expect(body.peak).toEqual({ day: 2, hour: 10, count: 2, avg: 2 });
+  });
+
+  it("keeps averages equal for complete weeks", async () => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        makeCommit("2026-01-05T10:00:00Z"),
+        makeCommit("2026-01-06T10:00:00Z"),
+      ],
+      total: 2,
+    });
+    const res = await GET(makeRequest("?from=2026-01-05&to=2026-01-11&tz=UTC"));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(
+      body.grid.filter((cell: { count: number }) => cell.count > 0)
+    ).toEqual([
+      { day: 1, hour: 10, count: 1, avg: 1 },
+      { day: 2, hour: 10, count: 1, avg: 1 },
+    ]);
+  });
+
+  it("returns finite zeroes for weekdays absent from an empty partial week", async () => {
+    const res = await GET(makeRequest("?from=2026-01-05&to=2026-01-05&tz=UTC"));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.grid).toHaveLength(168);
+    expect(
+      body.grid.every(
+        (cell: { count: number; avg: number }) =>
+          cell.count === 0 && cell.avg === 0
+      )
+    ).toBe(true);
+    expect(body.peak).toBeNull();
+    expect(body.total).toBe(0);
+  });
+
+  it("retains the days-only API's legacy week average", async () => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        makeCommit("2026-01-06T10:00:00Z"),
+        makeCommit("2026-01-06T10:10:00Z"),
+      ],
+      total: 2,
+    });
+    const res = await GET(makeRequest("?days=8&tz=UTC"));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.peak).toEqual({ day: 2, hour: 10, count: 2, avg: 1 });
+  });
+
+  it("uses the same weekday denominators after combining accounts", async () => {
+    mocks.resolveAppUser.mockResolvedValueOnce({ id: "user-uuid-1" });
+    mocks.getAllAccounts.mockResolvedValueOnce([
+      { token: "gho_token", githubId: "gh-1", githubLogin: "octocat" },
+      { token: "gho_work", githubId: "gh-2", githubLogin: "octocat-work" },
+    ]);
+    mocks.collectAuthorCommits
+      .mockResolvedValueOnce({
+        items: [
+          makeCommit("2026-01-05T10:00:00Z"),
+          makeCommit("2026-01-06T10:00:00Z"),
+        ],
+        total: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          makeCommit("2026-01-12T10:00:00Z"),
+          makeCommit("2026-01-12T10:10:00Z"),
+          makeCommit("2026-01-06T10:10:00Z"),
+        ],
+        total: 3,
+      });
+    const res = await GET(
+      makeRequest("?from=2026-01-05&to=2026-01-12&tz=UTC&accountId=combined")
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.total).toBe(5);
+    expect(body.peak).toEqual({ day: 2, hour: 10, count: 2, avg: 2 });
+  });
+
   describe("date range validation", () => {
     it.each([
       "?from=2026-01-01",
@@ -180,7 +296,7 @@ describe("GET /api/metrics/productive-hours", () => {
       day: 1,
       hour: 14,
       count: 1,
-      avg: 0.2,
+      avg: 0.25,
     });
     const tuesday9 = body.grid.find(
       (c: { day: number; hour: number }) => c.day === 2 && c.hour === 9
@@ -262,7 +378,7 @@ describe("GET /api/metrics/productive-hours", () => {
       "gh-1",
       "productive-hours",
       expect.objectContaining({
-        v: 2,
+        v: 3,
         from: "2026-01-01",
         to: "2026-01-01",
       })
@@ -477,7 +593,7 @@ describe("GET /api/metrics/productive-hours", () => {
 
     const body = await res.json();
     expect(body.total).toBe(2);
-    expect(body.peak).toEqual({ day: 1, hour: 14, count: 2, avg: 0.4 });
+    expect(body.peak).toEqual({ day: 1, hour: 14, count: 2, avg: 0.5 });
   });
 
   it("returns 404 when a requested linked account is not found", async () => {
