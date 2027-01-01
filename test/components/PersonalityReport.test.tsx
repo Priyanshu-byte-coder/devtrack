@@ -29,6 +29,11 @@ vi.mock("sonner", () => ({
   },
 }));
 
+// jsdom has no WebGL.
+vi.mock("@/components/dashboard/mind/MindStage", () => ({
+  default: () => null,
+}));
+
 // The radar (chart) is not under test here.
 vi.mock("@/components/PersonalityRadar", () => ({
   default: ({ report }: { report: PersonalityReportData }) => (
@@ -139,7 +144,7 @@ describe("PersonalityReport", () => {
     const generateButton = screen.getByRole("button", {
       name: /Generate My Personality Report/i,
     });
-    expect(generateButton).toHaveClass("px-btn");
+    expect(generateButton).toHaveClass("nd-btn");
     fireEvent.click(generateButton);
 
     await waitFor(() => {
@@ -149,10 +154,11 @@ describe("PersonalityReport", () => {
       expect(screen.getByTestId("personality-radar")).toBeInTheDocument();
     });
 
-    expect(screen.getByRole("button", { name: /Regenerate report/i })).toHaveClass(
-      "px-btn",
-      "px-btn-ghost"
-    );
+    expect(
+      screen.getByRole("button", { name: /Regenerate report/i })
+    ).toHaveClass("nd-btn", "nd-btn-alt");
+    // The scores behind the columns are on the page as text too.
+    expect(screen.getByText("72")).toBeInTheDocument();
     // The component sends the browser time zone so commit hours are
     // bucketed on the developer's clock.
     expect(fetchMock).toHaveBeenCalledWith(
@@ -281,6 +287,27 @@ describe("PersonalityReport", () => {
     expect(
       screen.getByRole("button", { name: /Generate My Personality Report/i })
     ).toBeInTheDocument();
+  });
+
+  it("asks to sign in again when the session has expired", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ error: "Unauthorized" }, { status: 401 })
+        )
+    );
+    renderWithIntl(<PersonalityReport />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /Generate My Personality Report/i })
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "You're signed out. Sign in and try again."
+    );
+    expect(alert).not.toHaveTextContent("Unauthorized");
   });
 
   it("shows the not-enough-activity state instead of a report", async () => {

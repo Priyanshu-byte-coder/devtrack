@@ -14,7 +14,7 @@ export default function GitHubBusy({
       data-github-busy=""
       className="mx-auto max-w-xl px-4 py-16 text-center"
     >
-      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
+      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent-ink)]">
         Loading…
       </p>
       <h1 className="mt-3 font-pixel text-3xl uppercase text-[var(--foreground)]">

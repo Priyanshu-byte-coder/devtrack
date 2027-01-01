@@ -1,3 +1,4 @@
+import { serverMessage } from "@/i18n/server-message";
 import { isActivityDerivedGoalUnit } from "@/lib/goal-units";
 
 type Recurrence = "none" | "weekly" | "monthly";
@@ -34,6 +35,8 @@ interface SubmitGoalOptions {
   payload: CreateGoalPayload;
   handleSync: () => Promise<unknown>;
   loadGoals: () => Promise<unknown>;
+  /** The API's own message is only shown to people reading in English. */
+  locale?: string;
   messages?: {
     createFailed?: string;
     refreshFailed?: string;
@@ -55,6 +58,7 @@ export async function submitGoalWithRefresh({
   payload,
   handleSync,
   loadGoals,
+  locale = "en",
   messages,
 }: SubmitGoalOptions): Promise<SubmitGoalResult> {
   const createFailedMessage =
@@ -80,7 +84,7 @@ export async function submitGoalWithRefresh({
     let message = createFailedMessage;
     try {
       const data = (await response.json()) as { error?: string };
-      if (data.error) message = data.error;
+      message = serverMessage(locale, data.error, createFailedMessage);
     } catch {
       // keep fallback message
     }

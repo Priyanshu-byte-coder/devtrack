@@ -1,0 +1,178 @@
+/* The personality page: pink, with one colour per trait. */
+.mind-hero,
+.mind-page {
+  --nav-c: #ff7cc3;
+}
+
+@media (min-width: 900px) {
+  .nd .mind-hero h1 {
+    font-size: clamp(64px, 6.4vw, 100px);
+  }
+}
+
+/* The longest label of all the buttons has to fit a small phone. */
+@media (max-width: 639px) {
+  .nd .mind-hero .nd-btn {
+    padding-inline: 14px;
+    font-size: 22px;
+    white-space: normal;
+  }
+}
+
+/* Every trait, in the colour of its column. */
+.mind-traits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px 14px;
+  max-width: 440px;
+}
+
+.nd .mind-traits li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--foreground);
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.nd .mind-traits b {
+  min-width: 38px;
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
+  font: 400 38px / 0.85 var(--font-game);
+}
+
+.mind-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px 72px;
+}
+
+@media (min-width: 1200px) {
+  .mind-page {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .mind-page {
+    padding-top: 40px;
+  }
+}
+
+html[data-theme="light"] .mind-page .recharts-polar-grid * {
+  stroke: #a9bbdc;
+}
+
+html[data-theme="light"] .mind-page .recharts-polar-angle-axis text {
+  fill: var(--foreground);
+}
+
+/* ── The card people download ── */
+.mind-card {
+  background: #120c1a;
+  color: #f1ecfb;
+}
+
+html[data-theme="light"] .mind-card {
+  background: #fff5fb;
+}
+
+.mind-card__top {
+  padding: 22px clamp(18px, 3vw, 36px) 26px;
+  background: var(--nav-c);
+}
+
+.nd .mind-card__top > p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 24px;
+  color: #12040c;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.nd .mind-card h2 {
+  margin: 20px 0 10px;
+  color: #12040c;
+  font: 400 clamp(46px, 5.4vw, 84px) / 0.84 var(--font-game);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.nd .mind-card__top > p:last-child {
+  font-size: clamp(18px, 1.5vw, 21px);
+  line-height: 1.35;
+}
+
+.mind-card__body {
+  display: grid;
+  gap: 30px;
+  padding: 28px clamp(18px, 3vw, 36px) 34px;
+}
+
+.nd .mind-card__body > p {
+  color: #f1ecfb;
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+.mind-card dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 20px 24px;
+}
+
+.nd .mind-card dt {
+  color: #cfc4e6;
+  font-size: 16px;
+}
+
+.nd .mind-card dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  color: oklch(from var(--tone) min(l, var(--text-l)) c h);
+  font: 400 32px / 1 var(--font-game);
+}
+
+html[data-theme="light"] .nd .mind-card__body :is(p, dt, li) {
+  color: #2b1030;
+}
+
+.mind-card dd svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.mind-card__body > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+}
+
+.nd .mind-card__body li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.mind-card li::before {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  background: var(--nav-c);
+  content: "";
+}
+
+.nd .mind-card__fact {
+  padding-left: 18px;
+  border-left: 8px solid var(--c-gold);
+}
