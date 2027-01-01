@@ -61,7 +61,7 @@
           "blurb": "You vs a friend"
         },
         "topDevs": {
-          "label": "Top devs",
+          "label": "Most followed",
           "blurb": "By language & country"
         },
         "guides": {
@@ -89,7 +89,7 @@
       "leaderboard": "Leaderboard",
       "places": "Places",
       "duel": "Duel a friend",
-      "topDevs": "Top devs",
+      "topDevs": "Most followed",
       "yearInCode": "Year in Code",
       "activity": "Activity",
       "pullRequests": "Pull requests",
@@ -2620,6 +2620,8 @@
     "saving": "Saving…",
     "loading": "Loading milestones…",
     "empty": "No milestones yet. Set a big target and track the climb.",
+    "loadError": "We couldn't load your milestones.",
+    "retry": "Try again",
     "createError": "Failed to create milestone.",
     "updateError": "Couldn't update the milestone. Try again.",
     "deleteError": "Couldn't delete the milestone. Try again.",

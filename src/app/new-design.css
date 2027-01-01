@@ -176,6 +176,12 @@ html[data-theme="light"] .nd-btn:disabled:not(.nd-btn-cyan) {
   background: #9beeff;
 }
 
+/* The ring's own colour is cyan too. */
+.nd .nd-btn-cyan:focus-visible {
+  background: var(--foreground);
+  color: var(--background);
+}
+
 .nd .nd-btn-cyan:disabled {
   background: #0d5566;
   color: #9beeff;
@@ -385,6 +391,18 @@ html.stage-on .nd-score {
   }
 }
 
+/* Logo, score, links and buttons all fit on an upright tablet. */
+@media (min-width: 768px) and (max-width: 900px) {
+  .nd .nd-nav-row {
+    gap: 14px;
+    padding-inline: 20px;
+  }
+
+  .nd .nd-nav-row nav a {
+    padding-inline: 7px;
+  }
+}
+
 @media (max-width: 767px) {
   .nd .nd-nav-row {
     height: 64px;
@@ -584,4 +602,107 @@ html:not([data-theme="light"]) .theme-switch__moon {
 
 ::view-transition-new(root) {
   z-index: 1;
+}
+
+/*
+ * ── Loading ──
+ * .dash-wait holds the place of a chart or list: blocks with a wave of light
+ * running through them, and a tag that says so. Give it a height. The word
+ * comes from the root layout, in the page's language.
+ */
+.dash-wait {
+  --wait: var(--tone, var(--nav-c, var(--c-cyan)));
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  container-type: size;
+  place-items: center;
+}
+
+.dash-wait::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in oklab, var(--wait) 85%, transparent) 50%,
+      transparent 70%
+    )
+    0 0 / 250% 100% color-mix(in oklab, var(--wait) 20%, var(--background));
+  mask:
+    repeating-linear-gradient(90deg, #000 0 26px, transparent 26px 30px),
+    repeating-linear-gradient(0deg, #000 0 13px, transparent 13px 16px);
+  mask-composite: intersect;
+  animation: wait-wave 1.6s steps(24) infinite;
+}
+
+/* Only where there's room, and once for a stack of them. */
+@container (min-width: 200px) and (min-height: 80px) {
+  .dash-wait::after {
+    content: var(--wait-word, "Loading");
+    position: relative;
+    padding: 6px 18px 10px;
+    background: var(--wait);
+    box-shadow: 0 0 0 6px var(--background);
+    color: #05070f;
+    font: 400 30px / 1 var(--font-game);
+    text-transform: uppercase;
+  }
+
+  .dash-wait + .dash-wait::after {
+    content: none;
+  }
+}
+
+/* A number: three blocks as tall as its digits, lighting up in turn. */
+.num-wait {
+  display: inline-flex;
+  gap: 0.07em;
+  vertical-align: baseline;
+}
+
+.num-wait i {
+  width: 0.24em;
+  height: 0.56em;
+  background: currentColor;
+  opacity: 0.22;
+  animation: wait-blink 1.2s steps(1) infinite;
+}
+
+.num-wait i:nth-child(2) {
+  animation-delay: 0.3s;
+}
+
+.num-wait i:nth-child(3) {
+  animation-delay: 0.6s;
+}
+
+@keyframes wait-wave {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes wait-blink {
+  0% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0.22;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-wait::before,
+  .num-wait i {
+    animation: none;
+  }
+
+  .num-wait i {
+    opacity: 0.5;
+  }
 }

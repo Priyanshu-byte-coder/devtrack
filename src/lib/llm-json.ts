@@ -62,7 +62,10 @@ function tryParse(
   text: string,
   expected?: "object" | "array"
 ): object | undefined {
-  const value = parseJson(text) ?? parseJson(stripTrailingCommas(text));
+  const value =
+    parseJson(text) ??
+    parseJson(stripTrailingCommas(text)) ??
+    parseJson(escapeStringControlChars(stripTrailingCommas(text)));
   if (typeof value !== "object" || value === null) return undefined;
   if (expected && Array.isArray(value) !== (expected === "array")) {
     return undefined;
@@ -103,6 +106,48 @@ function stripTrailingCommas(text: string): string {
       while (next < text.length && /\s/.test(text[next])) next++;
       if (text[next] === "}" || text[next] === "]") continue;
     }
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * Models also write literal line breaks and tabs inside string values
+ * ("{"summary": "line one<newline>line two"}"), which strict JSON rejects
+ * because control characters must be escaped. Escapes only the ones inside
+ * string literals, so the parsed value holds exactly the characters the
+ * model wrote and whitespace between tokens is untouched. Anything else
+ * malformed is left for the parser to reject.
+ */
+function escapeStringControlChars(text: string): string {
+  let out = "";
+  let inString = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (ch === "\\") {
+        out += ch;
+        if (i + 1 < text.length) out += text[++i];
+        continue;
+      }
+      if (ch === '"') inString = false;
+      else if (ch < " ") {
+        out +=
+          ch === "\n"
+            ? "\\n"
+            : ch === "\r"
+              ? "\\r"
+              : ch === "\t"
+                ? "\\t"
+                : ch === "\b"
+                  ? "\\b"
+                  : ch === "\f"
+                    ? "\\f"
+                    : `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`;
+        continue;
+      }
+    } else if (ch === '"') inString = true;
     out += ch;
   }
   return out;

@@ -1,8 +1,7 @@
 import { collectGitHubSearch } from "@/lib/github-search";
-import { fetchPublicContributionDays } from "@/lib/contribution-days";
 import { githubRequest } from "@/lib/github-request";
-import { calculateStreakFromDates } from "@/lib/streak";
-import { resolveStreakTimeZone } from "@/lib/streak-timezone";
+import { githubFailure } from "@/lib/github-rate-limit";
+import { countPublicStreak } from "@/lib/public-streak";
 import type { GitHubAchievement } from "@/lib/github-achievements";
 import { syncGitHubAchievementsForUser } from "@/lib/github-achievements";
 import {
@@ -220,10 +219,9 @@ export async function fetchPublicContributions(
 }
 
 /**
- * A member's current and longest streak as everyone sees it: contribution
- * days counted like the leaderboard (lib/contribution-days), plus their
- * streak freezes, in their timezone. The badge, profile, digest and Discord
- * all show this number.
+ * A member's current and longest streak as everyone sees it (see
+ * lib/public-streak). The badge, profile, duels, digest and Discord all show
+ * this number.
  * @param username - The GitHub username.
  * @param member - The DevTrack user, when the caller already has it; looked
  *   up from the public profile otherwise. Its timezone, else UTC.
@@ -234,13 +232,9 @@ export async function fetchPublicStreak(
 ): Promise<StreakData> {
   const user =
     member === undefined ? await getUserByUsername(username) : member;
-  const timeZone = resolveStreakTimeZone(user?.timezone, null);
-  const [dates, freezes] = await Promise.all([
-    fetchPublicContributionDays(username),
-    user ? fetchStreakFreezes(user.id) : new Set<string>(),
-  ]);
+  const { streak, dates } = await countPublicStreak(username, user);
   return {
-    ...calculateStreakFromDates(dates, freezes, timeZone),
+    ...streak,
     complete: dates.complete,
     partialReason: dates.partialReason,
   };
@@ -346,15 +340,6 @@ const PROFILE_WINDOW_DAYS = 30;
 const MAX_PUBLIC_LANGUAGE_EXTRA_PAGES = 5;
 
 /** Streak freeze days a member has used; they keep a streak alive. */
-async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
-  const { data, error } = await supabaseAdmin
-    .from("streak_freezes")
-    .select("freeze_date")
-    .eq("user_id", userId);
-  if (error) throw new Error("Public streak freezes unavailable");
-  return new Set((data ?? []).map((row) => row.freeze_date));
-}
-
 /**
  * Gists, PRs, 30-day commits by day and repository and languages, in one
  * GraphQL request (see lib/profile-stats.ts). The streak comes from
@@ -379,7 +364,7 @@ export async function fetchProfileStatsGraphql(login: string, token: string) {
       },
     }),
   });
-  if (!res.ok) throw new Error(`Public profile stats failed: ${res.status}`);
+  if (!res.ok) throw githubFailure("Public profile stats", res.status);
   const json = (await res.json()) as {
     data?: {
       user: ProfileStatsNode | null;

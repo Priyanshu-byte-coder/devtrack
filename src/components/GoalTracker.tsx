@@ -502,7 +502,7 @@ export default function GoalTracker() {
   }, [goals, setSummary, t]);
 
   // The launch site above shows the same list.
-  goalScene.useShare(goalsLoaded ? goals : null);
+  goalScene.useShare(goalsLoaded ? goals : null, loading);
 
   const filterVisibility = shouldShowGoalFilters(goals);
 

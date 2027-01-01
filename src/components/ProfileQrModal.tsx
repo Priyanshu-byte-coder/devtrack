@@ -4,6 +4,7 @@ import { useEffect, useRef, useCallback } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
+import { keepFocusInside } from "@/components/shell/keepFocusInside";
 
 interface ProfileQrModalProps {
   /** The full public profile URL to encode, e.g. https://devtrack.live/u/johndoe */
@@ -77,14 +78,23 @@ export function ProfileQrModal({
   onClose,
 }: ProfileQrModalProps) {
   const t = useTranslations("settings.qrModal");
-  // Close on Escape key
+  const dialog = useRef<HTMLDivElement>(null);
+  // Escape closes it, and Tab stays inside.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      keepFocusInside(e, dialog.current);
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
+
+  // Focus starts on the close button and goes back to where it was.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    dialog.current?.querySelector("button")?.focus();
+    return () => opener?.focus();
+  }, []);
 
   // Prevent background scroll while modal is open. Restore the previous
   // inline overflow instead of hardcoding "" so we don't clobber a value
@@ -106,6 +116,7 @@ export function ProfileQrModal({
 
   return (
     <div
+      ref={dialog}
       className="pf-qr"
       role="dialog"
       aria-modal="true"

@@ -6,6 +6,7 @@ import { useAccount } from "@/components/AccountContext";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import { useLocale, useTranslations } from "next-intl";
 import { showOnScreen } from "@/components/dashboard/cabinet/screen";
+import NumberWait from "@/components/shell/NumberWait";
 
 type WeeklySummary = {
   commits: { current: number; previous: number };
@@ -60,6 +61,7 @@ export default function StatStrip() {
   const [data, setData] = useState<WeeklySummary | null>(null);
   const [failed, setFailed] = useState(false);
   const t = useTranslations("dashboard");
+  const common = useTranslations("common");
   const locale = useLocale();
 
   useEffect(() => {
@@ -79,12 +81,18 @@ export default function StatStrip() {
         if (!isWeeklySummary(json)) throw new Error("Invalid weekly summary");
         if (cancelled || request !== latest) return;
         setData(json);
-        showOnScreen({ streak: json.streak });
+        showOnScreen({ streak: json.streak, loading: false });
       } catch (error) {
-        if (!cancelled && request === latest) setFailed(true);
+        if (!cancelled && request === latest) {
+          setFailed(true);
+          showOnScreen({ loading: false });
+        }
         if (sync) throw error;
       }
     }
+    // Another account's numbers must not stand in for this one's.
+    setData(null);
+    showOnScreen({ streak: null, loading: true });
     void refresh();
     const unregister = registerDashboardRefresh(() => refresh(true));
     return () => {
@@ -126,9 +134,7 @@ export default function StatStrip() {
     ) : failed ? (
       <span aria-hidden="true">?</span>
     ) : (
-      <span className="hq-wait" aria-hidden="true">
-        00
-      </span>
+      <NumberWait />
     );
 
   return (
@@ -137,9 +143,13 @@ export default function StatStrip() {
         <b>{number(data?.streak)}</b>
         <span>
           <strong>{t("streak")}</strong>
-          {data
-            ? t(data.streak > 0 ? "keepItGoing" : "commitTodayToStart")
-            : failed && <span role="status">{t("unavailableRightNow")}</span>}
+          {data ? (
+            t(data.streak > 0 ? "keepItGoing" : "commitTodayToStart")
+          ) : (
+            <span role="status">
+              {failed ? t("unavailableRightNow") : common("loading")}
+            </span>
+          )}
         </span>
       </p>
       <ul className="nd-stats hq-totals">
@@ -147,7 +157,7 @@ export default function StatStrip() {
           <li key={label}>
             <b style={{ ["--tone" as string]: color }}>
               {number(value)}
-              {unit}
+              {(data || failed) && unit}
             </b>
             <strong>
               {label}

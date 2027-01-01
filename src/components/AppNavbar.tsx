@@ -19,6 +19,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import ThemeSwitch from "@/components/theme/ThemeSwitch";
 import StripMenu from "@/components/StripMenu";
+import { keepFocusInside } from "@/components/shell/keepFocusInside";
 import { useTranslations } from "next-intl";
 import { safeCallbackPath } from "@/lib/safe-callback-url";
 import { signInHref, signInReturnPath } from "@/lib/sign-in-href";
@@ -131,6 +132,7 @@ export default function AppNavbar() {
     panelRef.current?.querySelector<HTMLElement>("a, button")?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileOpen(false);
+      keepFocusInside(e, toggle, panelRef.current);
     };
     window.addEventListener("keydown", onKey);
     return () => {

@@ -20,9 +20,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { country: slug } = await params;
   const country = findTopCountry(slug);
-  if (!country) return { title: "Top developers" };
+  if (!country) return { title: "Most followed developers" };
   const path = `/top/country/${country.slug}`;
-  const title = `Top GitHub developers in ${country.name}`;
+  const title = `Most followed GitHub developers in ${country.name}`;
   const description = `The most-followed developers on GitHub in ${country.name}, with their streaks, contributions and tier. Updated daily.`;
   return {
     title,
@@ -49,7 +49,7 @@ export default async function TopCountryPage({
       board={{ kind: "country", slug: country.slug }}
       crumb={shortName}
       path={`/top/country/${country.slug}`}
-      title={`Top developers in ${country.name}`}
+      title={`Most followed devs in ${country.name}`}
       intro={
         <>
           The most-followed GitHub users who list {country.name} as their
