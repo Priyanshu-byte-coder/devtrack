@@ -506,4 +506,61 @@ describe("generateResumeContent: numbers must come from the user's data", () => 
       "Merged 15 pull requests across 2 repositories using TypeScript and Python.",
     ]);
   });
+
+  it("drops bullets that name a repo in the text but hide behind a generic repository field", async () => {
+    mocks.groqChatCompletion.mockImplementation(
+      async ({ messages }: { messages: Array<{ content: string }> }) => {
+        const prompt = messages[0].content;
+        if (prompt.includes("resume bullet points")) {
+          return reply(
+            JSON.stringify([
+              {
+                text: "Merged 15 pull requests in pixel-bot.",
+                repository: "various",
+                technologies: ["Python"],
+                confidence: 90,
+              },
+              {
+                text: "Merged 15 pull requests in acme/pixel-bot.",
+                repository: "various",
+                technologies: ["Python"],
+                confidence: 90,
+              },
+              {
+                text: "Merged 3 pull requests in pixel-bot.",
+                repository: "various",
+                technologies: ["Python"],
+                confidence: 90,
+              },
+              {
+                text: "Merged 15 pull requests across 2 repositories.",
+                repository: "various",
+                technologies: [],
+                confidence: 90,
+              },
+            ])
+          );
+        }
+        if (prompt.includes("project descriptions"))
+          return reply(JSON.stringify(PROJECTS));
+        if (prompt.includes("professional summary")) return reply(SUMMARY);
+        return reply(
+          JSON.stringify({
+            summary: "Strong TypeScript and Python skills.",
+            skills: [{ category: "Languages", skills: ["TypeScript"] }],
+          })
+        );
+      }
+    );
+
+    const content = await generateResumeContent(
+      classification,
+      "Frontend Developer"
+    );
+
+    expect(content.bulletPoints.map((b) => b.text)).toEqual([
+      "Merged 3 pull requests in pixel-bot.",
+      "Merged 15 pull requests across 2 repositories.",
+    ]);
+  });
 });

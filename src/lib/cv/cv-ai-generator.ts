@@ -30,6 +30,7 @@ import {
   buildGroundingFacts,
   buildProjectGroundingFacts,
   findUngroundedClaims,
+  reposNamedInText,
   type GroundingFacts,
 } from "@/lib/cv/cv-grounding";
 import {
@@ -299,26 +300,37 @@ function validateBulletPoints(
       return [];
     }
 
+    const text = candidate.text;
     const repository =
       typeof candidate.repository === "string" ? candidate.repository : "";
     const resolvedRepo = repository.trim()
       ? resolveRepo(classification, repository)
       : null;
-    const bulletFacts = buildBulletGroundingFacts(
-      candidate.text,
-      resolvedRepo,
-      facts,
-      classification.repositoryAnalyses.length
-    );
+    // A repo named in the text limits the claim too, even when the
+    // repository field is generic or points somewhere else.
+    const groundingRepos = [
+      ...new Set(
+        [resolvedRepo, ...reposNamedInText(classification, text)].filter(
+          (repo): repo is RepositoryAnalysis => repo !== null
+        )
+      ),
+    ];
+    const groundedAgainst = (repo: RepositoryAnalysis | null) =>
+      isGrounded(
+        text,
+        buildBulletGroundingFacts(
+          text,
+          repo,
+          facts,
+          classification.repositoryAnalyses.length
+        ),
+        "bullet"
+      ) && isQualitativelyGrounded(text, qualitativeFacts, "bullet", repo);
 
     if (
-      !isGrounded(candidate.text, bulletFacts, "bullet") ||
-      !isQualitativelyGrounded(
-        candidate.text,
-        qualitativeFacts,
-        "bullet",
-        resolvedRepo
-      )
+      groundingRepos.length > 0
+        ? !groundingRepos.every(groundedAgainst)
+        : !groundedAgainst(null)
     ) {
       return [];
     }
