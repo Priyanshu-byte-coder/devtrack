@@ -1,6 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bringBuddyHome, getTrip } from "@/components/buddy/flight";
+import {
+  bringBuddyHome,
+  getTrip,
+  returnBit,
+  takeBit,
+} from "@/components/buddy/flight";
 import { useBitOnStage } from "@/components/buddy/useBitOnStage";
 
 const scrollTo = (y: number) =>
@@ -45,6 +50,24 @@ describe("useBitOnStage", () => {
     bringBuddyHome();
     scrollTo(0);
     expect(getTrip().away).toBe(false);
+  });
+
+  it("brings him home from a scene that never showed up, every time", () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = "";
+    const { unmount } = renderHook(() => useBitOnStage());
+    vi.advanceTimersByTime(9000);
+    expect(getTrip().away).toBe(false);
+
+    // Taken onto the page, and given back to the scene that isn't there.
+    takeBit();
+    vi.advanceTimersByTime(9000);
+    expect(getTrip().away).toBe(true);
+    returnBit("scene");
+    vi.advanceTimersByTime(9000);
+    expect(getTrip().away).toBe(false);
+    unmount();
+    vi.useRealTimers();
   });
 
   it("leaves him in the corner when the scene never showed up", () => {
