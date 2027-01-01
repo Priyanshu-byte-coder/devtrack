@@ -20,8 +20,29 @@ export interface ContributionInsightsResult {
   bestMonthTotal: number;
 }
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
 /**
  * Sorts contribution days chronologically
@@ -33,7 +54,9 @@ function sortDays<T extends { date: Date }>(days: T[]): T[] {
 /**
  * Calculate the weekday with the highest average contributions
  */
-export function calculateMostProductiveWeekday(days: ContributionDay[]): string {
+export function calculateMostProductiveWeekday(
+  days: ContributionDay[]
+): string {
   if (!days || days.length === 0) return "N/A";
 
   const weekdaySums = new Array(7).fill(0);
@@ -59,7 +82,7 @@ export function calculateMostProductiveWeekday(days: ContributionDay[]): string 
   }
 
   if (bestWeekdayIdx === -1 || maxAvg === 0) {
-    const hasAnyContribution = days.some(d => d.count > 0);
+    const hasAnyContribution = days.some((d) => d.count > 0);
     if (!hasAnyContribution) return "N/A";
   }
 
@@ -69,7 +92,9 @@ export function calculateMostProductiveWeekday(days: ContributionDay[]): string 
 /**
  * Calculate the average contributions per week (total commits / (number of days / 7))
  */
-export function calculateAverageWeeklyContributions(days: ContributionDay[]): number {
+export function calculateAverageWeeklyContributions(
+  days: ContributionDay[]
+): number {
   if (!days || days.length === 0) return 0;
   const totalCommits = days.reduce((sum, d) => sum + d.count, 0);
   const weeks = days.length / 7;
@@ -92,7 +117,9 @@ export function calculateLongestStreak(
 /**
  * Calculate the longest inactive period (consecutive days with 0 contributions)
  */
-export function calculateLongestInactivePeriod(days: ContributionDay[]): number {
+export function calculateLongestInactivePeriod(
+  days: ContributionDay[]
+): number {
   if (!days || days.length === 0) return 0;
 
   const sorted = sortDays(days);
@@ -116,7 +143,9 @@ export function calculateLongestInactivePeriod(days: ContributionDay[]): number 
 /**
  * Compare recent months and indicate whether activity is Increasing, Decreasing, or Stable
  */
-export function calculateMonthlyTrend(days: ContributionDay[]): "Increasing" | "Decreasing" | "Stable" {
+export function calculateMonthlyTrend(
+  days: ContributionDay[]
+): "Increasing" | "Decreasing" | "Stable" {
   if (!days || days.length === 0) return "Stable";
 
   const monthData: Record<string, { total: number; count: number }> = {};
@@ -142,18 +171,13 @@ export function calculateMonthlyTrend(days: ContributionDay[]): "Increasing" | "
   const latest = monthData[latestKey];
   const prev = monthData[prevKey];
 
-  const latestAvg = latest.total / latest.count;
-  const prevAvg = prev.total / prev.count;
+  // Put both daily averages over the same denominator before comparing thresholds.
+  const latestScaled = latest.total * prev.count;
+  const prevScaled = prev.total * latest.count;
 
-  if (prevAvg === 0) {
-    return latestAvg > 0 ? "Increasing" : "Stable";
-  }
-
-  const diffRatio = (latestAvg - prevAvg) / prevAvg;
-
-  if (diffRatio > 0.10) {
+  if (10 * latestScaled > 11 * prevScaled) {
     return "Increasing";
-  } else if (diffRatio < -0.10) {
+  } else if (10 * latestScaled < 9 * prevScaled) {
     return "Decreasing";
   } else {
     return "Stable";
@@ -163,10 +187,16 @@ export function calculateMonthlyTrend(days: ContributionDay[]): "Increasing" | "
 /**
  * Display the month with the highest total contributions
  */
-export function calculateBestContributionMonth(days: ContributionDay[]): { monthName: string; total: number } {
+export function calculateBestContributionMonth(days: ContributionDay[]): {
+  monthName: string;
+  total: number;
+} {
   if (!days || days.length === 0) return { monthName: "N/A", total: 0 };
 
-  const monthTotals: Record<string, { total: number; year: number; monthIdx: number }> = {};
+  const monthTotals: Record<
+    string,
+    { total: number; year: number; monthIdx: number }
+  > = {};
 
   for (const day of days) {
     const year = day.date.getFullYear();

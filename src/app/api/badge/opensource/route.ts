@@ -19,20 +19,19 @@ const CACHE_CONTROL =
 
 export async function GET(req: NextRequest) {
   const ip = getBadgeClientIp(req);
-  const rl = checkBadgeRateLimit(ip);
+  const rl = checkBadgeRateLimit(ip, "stored");
   if (!rl.allowed) {
-    // Still an image, so a README shows a badge rather than a broken icon.
+    // A 200, because GitHub's image proxy shows a broken icon for anything else.
     return svgBadgeResponse(
       renderOpenSourceBadge({ state: "rate-limited" }),
       req,
       {
-        status: 429,
         cacheControl: "no-store",
         extraHeaders: {
           "Retry-After": String(
             Math.max(rl.reset - Math.floor(Date.now() / 1000), 1)
           ),
-          "X-RateLimit-Limit": "20",
+          "X-RateLimit-Limit": "120",
           "X-RateLimit-Remaining": "0",
           "X-RateLimit-Reset": String(rl.reset),
         },

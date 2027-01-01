@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
+import { useNoteHeight } from "@/components/shell/useNoteHeight";
 
 const THRESHOLD = 3;
 const WINDOW_MS = 30_000;
@@ -10,6 +11,7 @@ const WINDOW_MS = 30_000;
 export default function ThrottleBanner() {
   const t = useTranslations("dashboard.throttleBanner");
   const [visible, setVisible] = useState(false);
+  const note = useNoteHeight("--throttle-note");
   const timestamps = useRef<number[]>([]);
 
   useEffect(() => {
@@ -42,17 +44,18 @@ export default function ThrottleBanner() {
 
   return (
     <div
+      ref={note}
       role="status"
-      className="border border-warning/40 bg-warning/10 px-5 py-3.5 flex items-center justify-between gap-4"
+      className="flex items-center justify-between gap-4 bg-[var(--c-gold)] py-3 pl-5 pr-2 text-[17px] font-semibold text-[#05070f]"
     >
-      <p className="text-sm text-[var(--card-foreground)]">{t("message")}</p>
+      <p>{t("message")}</p>
       <button
         type="button"
         onClick={() => setVisible(false)}
-        className="shrink-0 p-1 text-warning hover:bg-warning/20 transition-colors"
+        className="dash-close"
         aria-label={t("dismissAria")}
       >
-        <X className="h-4 w-4" />
+        <X aria-hidden="true" />
       </button>
     </div>
   );

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   cacheGet: vi.fn(),
+  cacheGetMany: vi.fn(),
   from: vi.fn(),
   scan: vi.fn(),
   del: vi.fn(),
@@ -40,6 +41,10 @@ describe("cold leaderboard load", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(metricsCache, "cacheGet").mockImplementation(mocks.cacheGet);
+    vi.spyOn(metricsCache, "cacheGetMany").mockImplementation(
+      mocks.cacheGetMany
+    );
+    mocks.cacheGet.mockResolvedValue(null);
     mocks.from.mockImplementation(() => {
       throw new Error("rebuilt the board instead of using the saved one");
     });
@@ -47,12 +52,12 @@ describe("cold leaderboard load", () => {
 
   it("serves the fresh board saved in Redis without rebuilding", async () => {
     const saved = board(30);
-    mocks.cacheGet.mockResolvedValue(saved);
+    mocks.cacheGetMany.mockResolvedValue([saved]);
 
     const result = await getLeaderboardData(false, { period: "week" });
 
     expect(result?.generatedAt).toBe(saved.generatedAt);
-    expect(mocks.cacheGet).toHaveBeenCalledWith("leaderboard:v1:week");
+    expect(mocks.cacheGetMany).toHaveBeenCalledWith(["leaderboard:v1:week"]);
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
@@ -60,7 +65,7 @@ describe("cold leaderboard load", () => {
     // A build takes longer than Netlify lets a page request run; the
     // leaderboard-refresh job rebuilds old boards instead.
     const saved = board(4 * 60);
-    mocks.cacheGet.mockResolvedValue(saved);
+    mocks.cacheGetMany.mockResolvedValue([saved]);
 
     const result = await getLeaderboardData(false, { period: "month" });
 
@@ -69,7 +74,7 @@ describe("cold leaderboard load", () => {
   });
 
   it("builds when no board is saved at all", async () => {
-    mocks.cacheGet.mockResolvedValue(null);
+    mocks.cacheGetMany.mockResolvedValue([null]);
 
     await getLeaderboardData(false, { period: "month" });
 

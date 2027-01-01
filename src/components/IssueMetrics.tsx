@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
-import { SkeletonBlock } from "./WidgetSkeleton";
+import Facts, { type Fact } from "@/components/dashboard/Facts";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import { ShownError, shownMessage } from "@/lib/shown-error";
 
 interface IssueData {
   opened: number;
@@ -38,13 +40,15 @@ export default function IssueMetrics() {
       .then(async (r) => {
         // A rate-limited or failed response is JSON too; rendering it showed
         // "undefined" and "NaN fewer than last month".
-        if (r.status === 429) throw new Error(t("errors.rateLimited"));
+        if (r.status === 429) throw new ShownError(t("errors.rateLimited"));
         const data = (await r.json()) as Partial<IssueData>;
         if (!r.ok || typeof data.opened !== "number") throw new Error();
         return data as IssueData;
       })
       .then((data) => setMetrics(data))
-      .catch((e: Error) => setError(e.message || t("issueAnalytics.loadError")))
+      .catch((e: unknown) =>
+        setError(shownMessage(e, t("issueAnalytics.loadError")))
+      )
       .finally(() => setLoading(false));
   }, [selectedAccount, t]);
 
@@ -52,22 +56,47 @@ export default function IssueMetrics() {
     fetchMetrics();
   }, [fetchMetrics]);
 
-  const stats = metrics
+  const trendLabel =
+    metrics &&
+    metrics.trendAvailable !== false &&
+    Number.isFinite(metrics.trend) &&
+    metrics.trend !== 0
+      ? metrics.trend > 0
+        ? t("issueAnalytics.trendMore", {
+            count: numberFormat.format(metrics.trend),
+          })
+        : t("issueAnalytics.trendFewer", {
+            count: numberFormat.format(Math.abs(metrics.trend)),
+          })
+      : null;
+
+  const stats: Fact[] = metrics
     ? [
         {
           label: t("issueAnalytics.tiles.opened"),
           value: numberFormat.format(metrics.opened),
-          color: "#6ba8ff",
+          color: "var(--c-cyan)",
+          note: trendLabel && (
+            <span
+              className={
+                metrics.trend > 0
+                  ? "text-[var(--success)]"
+                  : "text-[var(--destructive)]"
+              }
+            >
+              {trendLabel}
+            </span>
+          ),
         },
         {
           label: t("issueAnalytics.tiles.closed"),
           value: numberFormat.format(metrics.closed),
-          color: "#34d399",
+          color: "var(--c-green)",
         },
         {
           label: t("issueAnalytics.tiles.stillOpen"),
           value: numberFormat.format(metrics.currentlyOpen),
-          color: "#fb923c",
+          color: "var(--c-orange)",
         },
         {
           label: t("issueAnalytics.tiles.avgCloseTime"),
@@ -78,27 +107,13 @@ export default function IssueMetrics() {
                   count: numberFormat.format(metrics.avgCloseTimeDays ?? 0),
                 })
               : "—",
-          color: "#c77dff",
+        },
+        {
+          label: t("issueAnalytics.mostActiveRepo"),
+          value: metrics.mostActiveRepo ?? "—",
         },
       ]
     : [];
-
-  const trendLabel =
-    metrics && metrics.trendAvailable !== false &&
-    Number.isFinite(metrics.trend) && metrics.trend !== 0
-      ? metrics.trend > 0
-        ? t("issueAnalytics.trendMore", {
-            count: numberFormat.format(metrics.trend),
-          })
-        : t("issueAnalytics.trendFewer", {
-            count: numberFormat.format(Math.abs(metrics.trend)),
-          })
-      : null;
-
-  const trendColor =
-    metrics && metrics.trend > 0
-      ? "text-green-400"
-      : "text-[var(--destructive)]";
 
   const hasNoIssueData =
     !!metrics &&
@@ -109,97 +124,54 @@ export default function IssueMetrics() {
     metrics.mostActiveRepo === null;
 
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        {t("issueAnalytics.title")}
-      </h2>
-
+    <Widget title={t("issueAnalytics.title")} tone="var(--c-gold)">
       {loading ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-        >
+        <div role="status" aria-live="polite" aria-busy="true">
           <span className="sr-only">{t("issueAnalytics.loading")}</span>
-          {[1, 2, 3, 4].map((i) => (
-            <SkeletonBlock key={i} className="h-24" />
-          ))}
+          <div aria-hidden="true" className="dash-wait h-28" />
         </div>
       ) : error ? (
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={fetchMetrics}
-            className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
-          >
-            {t("errors.tryAgain")}
-          </button>
-        </div>
-      ) : hasNoIssueData ? (
-        <div className="flex flex-col items-center justify-center py-10 text-center">
-          <div className="mb-3 text-4xl">🐞</div>
-
-          <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
-            {t("issueAnalytics.emptyTitle")}
-          </h3>
-
-          <p className="mt-2 max-w-sm text-sm text-[var(--muted-foreground)]">
-            {t("issueAnalytics.emptyText")}
-          </p>
-
-          <a
-            href="https://github.com/issues"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-flex rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--control)]"
-          >
-            {t("issueAnalytics.exploreIssues")}
-          </a>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 stagger-children">
-            {stats.map((stat, idx) => (
-              <div
-                key={stat.label}
-                className="stat-cell min-w-0 p-4 text-center animate-fade-in-up"
-                style={{ "--stat-c": stat.color } as CSSProperties}
-              >
-                <div className="stat-value text-2xl">{stat.value}</div>
-                <div className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  {stat.label}
-                </div>
-                {idx === 0 && trendLabel && (
-                  <div className={`mt-1 text-xs font-medium ${trendColor}`}>
-                    {trendLabel}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          {metrics?.complete === false && (
-            <p
-              role="status"
-              className="text-xs text-[var(--muted-foreground)]"
+        <WidgetMessage
+          error
+          action={
+            <button
+              type="button"
+              onClick={fetchMetrics}
+              className="nd-line nd-chip"
             >
+              {t("errors.tryAgain")}
+            </button>
+          }
+        >
+          {error}
+        </WidgetMessage>
+      ) : hasNoIssueData ? (
+        <WidgetMessage
+          action={
+            <a
+              href="https://github.com/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nd-btn nd-btn-alt"
+              style={{ ["--line" as string]: "var(--c-gold)" }}
+            >
+              {t("issueAnalytics.exploreIssues")}
+            </a>
+          }
+        >
+          <h3 className="nd-h3">{t("issueAnalytics.emptyTitle")}</h3>
+          <p className="mt-2">{t("issueAnalytics.emptyText")}</p>
+        </WidgetMessage>
+      ) : (
+        <>
+          <Facts facts={stats} />
+          {metrics?.complete === false && (
+            <p role="status" className="nd-note mt-6">
               {t("issueAnalytics.partialResults")}
             </p>
           )}
-          <div className="flex items-center justify-between gap-3 border border-dashed border-[var(--border)] px-4 py-3 text-sm">
-            <span className="shrink-0 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-              {t("issueAnalytics.mostActiveRepo")}
-            </span>
-            <span
-              className="min-w-0 truncate font-medium text-[var(--card-foreground)]"
-              title={metrics?.mostActiveRepo ?? undefined}
-            >
-              {metrics?.mostActiveRepo ?? "—"}
-            </span>
-          </div>
-        </div>
+        </>
       )}
-    </div>
+    </Widget>
   );
 }

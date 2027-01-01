@@ -30,7 +30,7 @@ describe.skipIf(!live)("project tutor eval (live model)", () => {
             max_tokens: 1024,
             temperature: 0.7,
           },
-          { signal: AbortSignal.timeout(30_000) }
+          { feature: "project_tutor", signal: AbortSignal.timeout(30_000) }
         ),
         groqChatCompletion(
           {
@@ -38,7 +38,7 @@ describe.skipIf(!live)("project tutor eval (live model)", () => {
             max_tokens: 700,
             temperature: 0.7,
           },
-          { signal: AbortSignal.timeout(30_000) }
+          { feature: "project_tutor", signal: AbortSignal.timeout(30_000) }
         ),
         groqChatCompletion(
           {
@@ -46,7 +46,7 @@ describe.skipIf(!live)("project tutor eval (live model)", () => {
             max_tokens: 400,
             temperature: 0.7,
           },
-          { signal: AbortSignal.timeout(30_000) }
+          { feature: "project_tutor", signal: AbortSignal.timeout(30_000) }
         ),
       ]);
 

@@ -7,8 +7,15 @@ import {
   isActivityAlertEvent,
   ACTIVITY_ALERT_EVENTS,
 } from "@/lib/webhooks";
+import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
+import { upstashRateLimitFixedWindow } from "@/lib/upstash-rest";
 
 export const dynamic = "force-dynamic";
+
+// The data is copied into every webhook delivery and its log row.
+const MAX_BODY_BYTES = 8 * 1024;
+const MAX_DATA_KEYS = 20;
+const ALERTS_PER_HOUR = 10;
 
 interface ActivityAlertBody {
   event: string;
@@ -29,8 +36,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   let body: ActivityAlertBody;
   try {
-    body = await req.json();
-  } catch {
+    body = JSON.parse(await readBoundedText(req, MAX_BODY_BYTES));
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Request too large" }, { status: 413 });
+    }
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
@@ -60,6 +70,35 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         validEvents: ACTIVITY_ALERT_EVENTS,
       },
       { status: 400 }
+    );
+  }
+
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return NextResponse.json(
+      { error: "data must be an object" },
+      { status: 400 }
+    );
+  }
+  // Re-serialized numbers can be much longer than they were sent (1e20).
+  if (
+    Object.keys(data).length > MAX_DATA_KEYS ||
+    JSON.stringify(data).length > MAX_BODY_BYTES
+  ) {
+    return NextResponse.json({ error: "data is too large" }, { status: 400 });
+  }
+
+  const limit = await upstashRateLimitFixedWindow({
+    key: `activity-alert:${user.id}:${event}`,
+    limit: ALERTS_PER_HOUR,
+    windowSeconds: 60 * 60,
+  });
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many activity alerts. Please try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfter ?? 3600) },
+      }
     );
   }
 
