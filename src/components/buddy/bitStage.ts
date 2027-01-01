@@ -37,16 +37,27 @@ export function mountBit(
   onLost: () => void
 ): BitStage {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    alpha: true,
-    antialias: true,
-    failIfMajorPerformanceCaveat: true,
-  });
+  const create = (gpuOnly: boolean) =>
+    new THREE.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: gpuOnly,
+      failIfMajorPerformanceCaveat: gpuOnly,
+    });
+  // He is small enough for a CPU to draw when the browser won't use the GPU.
+  // A failed request leaves the canvas without a context, so it can ask again.
+  let software = false;
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = create(true);
+  } catch {
+    renderer = create(false);
+    software = true;
+  }
   renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.1;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, software ? 1 : 2));
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
 
   const scene = new THREE.Scene();
