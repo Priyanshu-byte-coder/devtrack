@@ -95,7 +95,6 @@ const EXPERTISE_CLAUSE_END_RE =
 const EXPERTISE_WITH_RE = /\s+with\s+/i;
 const LIST_SPLIT_RE = /\s*(?:,\s*(?:and\s+)?|\band\b|&)\s*/i;
 const LEADING_ARTICLE_RE = /^(?:a|an|the)\s+/i;
-const MAX_EXPERTISE_LIST_ITEMS = 6;
 const MAX_TECH_NAME_WORDS = 3;
 
 // Compound terms whose internal "/" is part of the name, not a list separator.
@@ -316,7 +315,10 @@ function extractExpertiseItems(
     items.push(...segmentItems);
     if (end !== -1) break;
   }
-  return items.slice(0, MAX_EXPERTISE_LIST_ITEMS);
+  // No cap on list length: truncating here let an unsupported technology
+  // past the cap (e.g. the 7th item) escape validation entirely, while the
+  // caller only checks later items that actually name a technology.
+  return items;
 }
 
 /**

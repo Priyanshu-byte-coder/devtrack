@@ -195,6 +195,18 @@ describe("expertise claims (evidence-gated on technology confidence)", () => {
       withWebStackExpert,
       false,
     ],
+    // Every item is validated, however long the list: an unsupported
+    // technology in 7th place must not escape the check.
+    [
+      "Expert in TypeScript, React, Next.js, TypeScript, React, Next.js, and Kubernetes.",
+      withWebStackExpert,
+      true,
+    ],
+    [
+      "Expert in TypeScript, React, Next.js, TypeScript, React, Next.js, and TypeScript.",
+      withWebStackExpert,
+      false,
+    ],
     // Lowercase non-expert technologies from the profile are still flagged.
     ["Expertise in TypeScript and lua.", withWebStackExpert, true],
     // Later items are only checked when they name a technology, so domain
