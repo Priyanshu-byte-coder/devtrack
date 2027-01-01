@@ -209,6 +209,7 @@ describe("findUngroundedClaims", () => {
     ["Shipped five new projects.", ["five"]],
     ["Cut page load time by 40%.", ["40%"]],
     ["Reduced latency by twenty percent", ["twenty"]],
+    ["Delivered a twenty-percent reduction in latency.", ["twenty"]],
     ["Reduced latency by 20 per cent", ["20 per cent"]],
     ["Cut load time by 40 percent.", ["40 percent"]],
     ["Made the API 3x faster.", ["3x"]],
@@ -404,6 +405,20 @@ describe("findUngroundedClaims", () => {
     ).toEqual([]);
     expect(
       findUngroundedClaims("Reduced latency by thirty percent", ratioFacts)
+    ).toEqual(["thirty"]);
+    // The hyphenated form is the same claim as the spaced form, in both
+    // the bullet and the quoted evidence.
+    expect(
+      findUngroundedClaims(
+        "Delivered a twenty-percent reduction in latency.",
+        ratioFacts
+      )
+    ).toEqual([]);
+    expect(
+      findUngroundedClaims(
+        "Delivered a thirty-percent reduction in latency.",
+        ratioFacts
+      )
     ).toEqual(["thirty"]);
     expect(
       findUngroundedClaims(

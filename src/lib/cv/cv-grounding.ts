@@ -231,7 +231,9 @@ function spelledNumbers(text: string): SpelledNumber[] {
   return numbers;
 }
 
-const PERCENT_SUFFIX = /^\s*(?:%|per\s*cent\b(?!-[a-z]))/i;
+// "twenty percent" and the hyphenated "twenty-percent" are the same claim,
+// so the separator before "percent" may be a hyphen as well as whitespace.
+const PERCENT_SUFFIX = /^[\s-]*(?:%|per\s*cent\b(?!-[a-z]))/i;
 // A scale word multiplies the digit just like a k/m suffix: "300 thousand"
 // is 300,000, not 300 with "thousand" as a describing word.
 const NUMBER =

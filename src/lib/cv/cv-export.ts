@@ -132,10 +132,40 @@ export function resumeToMarkdown(content: ResumeContent): string {
 /*  PDF                                                                */
 /* ------------------------------------------------------------------ */
 
+/** Anything jsPDF's built-in Helvetica (WinAnsi) cannot draw. */
+const NOT_IN_PDF_FONT = /[^\x09\x0a\x0d\x20-\x7e¡-ÿŒœŠšŸŽž–—‘’‚“”„†‡•…‰€™]/gu;
+
+/** Latin letters with no Unicode decomposition, so NFD leaves them whole. */
+const BASE_LETTERS: Record<string, string> = {
+  Đ: "D",
+  đ: "d",
+  Ħ: "H",
+  ħ: "h",
+  ı: "i",
+  Ł: "L",
+  ł: "l",
+  Ŧ: "T",
+  ŧ: "t",
+};
+
+/**
+ * What to write instead of a character the font lacks: "ś" becomes "s" and
+ * "Ł" becomes "L", so a name keeps all its letters. Emoji, symbols and other
+ * scripts are dropped.
+ */
+function toBaseLetter(char: string): string {
+  if (BASE_LETTERS[char]) return BASE_LETTERS[char];
+  // Letters only: "≠" also decomposes, into "=" and a combining slash.
+  if (!/\p{L}/u.test(char)) return "";
+  const base = char.normalize("NFD").replace(/\p{M}/gu, "");
+  return base.search(NOT_IN_PDF_FONT) === -1 ? base : "";
+}
+
 /**
  * jsPDF's built-in Helvetica only covers WinAnsi. AI output regularly
  * contains arrows, non-breaking hyphens and emoji, which otherwise come
- * out as garbage glyphs, so map the common ones and drop the rest.
+ * out as garbage glyphs, so map the common ones, write accented letters as
+ * their base letter and drop the rest.
  */
 export function toPdfSafeText(text: string): string {
   return text
@@ -148,7 +178,7 @@ export function toPdfSafeText(text: string): string {
     .replace(/≈/g, "~")
     .replace(/ | | | /g, " ")
     .replace(/[​-‍﻿]/g, "")
-    .replace(/[^\x09\x0a\x0d\x20-\x7e¡-ÿ–—‘’‚“”„†‡•…‰€™]/g, "")
+    .replace(NOT_IN_PDF_FONT, toBaseLetter)
     .replace(/[ \t]{2,}/g, " ")
     .trim();
 }

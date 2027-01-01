@@ -18,6 +18,7 @@ import type {
 } from "@/types/cv-types";
 import { domainLabel } from "@/lib/cv/domain-labels";
 import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
+import { truncateWithEllipsis } from "@/lib/truncate-text";
 
 export { domainLabel };
 
@@ -60,8 +61,7 @@ function sanitizePromptText(value: string, maxChars: number): string {
     .replace(/\s+/g, " ")
     .trim();
 
-  if (cleaned.length <= maxChars) return cleaned;
-  return `${cleaned.slice(0, Math.max(0, maxChars - 3)).trimEnd()}...`;
+  return truncateWithEllipsis(cleaned, maxChars);
 }
 
 /**

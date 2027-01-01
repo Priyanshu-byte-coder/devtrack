@@ -170,6 +170,9 @@ const PROJECTS = [
       "Merged 3 pull requests and added 450 lines.",
       "Changed 490 lines, a net increase of 410 lines.",
       "Contributed 490 net lines.",
+      "Added 40 lines and removed 450 lines.",
+      "Shipped +40/-450 lines.",
+      "Shipped +450/-40 lines.",
     ],
   },
 ];
@@ -264,6 +267,7 @@ describe("generateResumeContent: numbers must come from the user's data", () => 
       highlights: [
         "Merged 3 pull requests and added 450 lines.",
         "Changed 490 lines, a net increase of 410 lines.",
+        "Shipped +450/-40 lines.",
       ],
     });
   });
