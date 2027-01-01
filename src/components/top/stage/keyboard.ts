@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { bitIsOut, hostBit } from "@/components/buddy/flight";
 import type { CreateProp } from "@/components/nd/stage/mountProp";
 import { BIT_HEIGHT, createBit } from "@/components/landing/arcade/stage/bit";
 import { FLOOR } from "@/components/landing/arcade/stage/world";
@@ -9,6 +10,7 @@ import {
 } from "@/components/pixel/top-icons";
 import { flagColors } from "../flags";
 import { LANGUAGE_LOOKS } from "../glyphs";
+import { sightOf, tileOf } from "./sight";
 import { createLabel } from "./sign";
 
 export interface KeyboardData {
@@ -264,10 +266,39 @@ export const createKeyboard: CreateProp<KeyboardData> = (
   let hovered = -1;
   let typed = 0;
   let stop = -1;
+  /** He has been away, and comes back on his own feet. */
+  let met = false;
   const target = new THREE.Vector3();
   const middle = (key: Key) => ({
     x: key.x + (key.width - 1) / 2,
     z: key.z + DEPTH * 0.62,
+  });
+
+  // He can leave the board, for the page's buttons and lists (guide.ts).
+  const stand = new THREE.Object3D();
+  object.add(stand);
+  const leaveBoard = hostBit({
+    sight: () => view && sightOf(bit.root, view, canvas),
+    key(href) {
+      const k = at(href);
+      if (!view || k < 0) return null;
+      const key = keys[k];
+      const { x, z } = middle(key);
+      stand.position.set(x, 0.2, z);
+      stand.rotation.y = -object.rotation.y;
+      stand.scale.setScalar((wide ? 10 : 13) / BIT_HEIGHT);
+      return {
+        ...sightOf(stand, view, canvas),
+        tile: tileOf(
+          object,
+          [x, 0.2, key.z + (DEPTH - 1) / 2],
+          // A flag has an edge around it; a language is the whole key.
+          key.flag ? [18, 12] : [key.width, DEPTH],
+          view,
+          canvas
+        ),
+      };
+    },
   });
 
   return {
@@ -308,15 +339,16 @@ export const createKeyboard: CreateProp<KeyboardData> = (
       const from = route[step % route.length];
       const to = route[(step + 1) % route.length];
       const flight = clamp01((beat % 1) * (1 / AIR) - (1 / AIR - 1));
+      const gone = bitIsOut();
       if (step !== stop && age > 2) {
         stop = step;
-        push(from);
+        if (!gone) push(from);
       }
 
       const wave = reduced ? 0 : ((t * 34) % 330) - 60;
       state.forEach((s, k) => {
         const key = keys[k];
-        const on = k === hovered || (k === from && flight === 0);
+        const on = k === hovered || (k === from && flight === 0 && !gone);
         const held = on ? 0.9 : 0;
         s.press += (held - s.press) * (1 - Math.exp(-9 * dt));
         s.lit += ((on ? 0.8 : 0) - s.lit) * (1 - Math.exp(-3.4 * dt));
@@ -331,8 +363,10 @@ export const createKeyboard: CreateProp<KeyboardData> = (
       const a = middle(keys[from]);
       const b = middle(keys[to]);
       const hop = Math.sin(flight * Math.PI);
-      const landed = easeOut(clamp01((age - 1.5) / 0.6));
+      met ||= gone;
+      const landed = met ? 1 : easeOut(clamp01((age - 1.5) / 0.6));
       const size = (wide ? 10 : 13) / BIT_HEIGHT;
+      bit.root.visible = !gone;
       bit.root.scale.setScalar(size * Math.min(1, landed * 3) || 0.001);
       bit.root.position.set(
         a.x + (b.x - a.x) * flight,
@@ -363,7 +397,7 @@ export const createKeyboard: CreateProp<KeyboardData> = (
           view!,
         ] as const;
       };
-      const standing = flight < 0.12 && landed === 1;
+      const standing = flight < 0.12 && landed === 1 && !gone;
       if (standing) bitLabel.show(...label(from, wide ? 11.5 : 14.5));
       else bitLabel.hide();
       if (hovered >= 0 && !(standing && hovered === from))
@@ -371,6 +405,7 @@ export const createKeyboard: CreateProp<KeyboardData> = (
       else hoverLabel.hide();
     },
     dispose() {
+      leaveBoard();
       bitLabel.remove();
       hoverLabel.remove();
     },

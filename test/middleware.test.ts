@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { proxy as middleware } from "../src/proxy";
+import { proxy as middleware, config } from "../src/proxy";
 import {
   checkAuthRateLimit,
   isAuthSensitivePath,
@@ -169,4 +169,20 @@ describe("Middleware - where signed-out visitors go", () => {
       vi.unstubAllEnvs();
     }
   );
+});
+
+describe("Middleware matcher", () => {
+  const matcher = new RegExp(`^${config.matcher[0]}`);
+
+  it("still runs on pages and write endpoints", () => {
+    expect(matcher.test("/dashboard")).toBe(true);
+    expect(matcher.test("/api/milestones")).toBe(true);
+  });
+
+  it("skips public endpoints that set their own cache headers", () => {
+    expect(matcher.test("/api/users/octocat/open-source")).toBe(false);
+    expect(matcher.test("/api/public/octocat")).toBe(false);
+    expect(matcher.test("/api/score-preview")).toBe(false);
+    expect(matcher.test("/api/badge/commits/octocat")).toBe(false);
+  });
 });
