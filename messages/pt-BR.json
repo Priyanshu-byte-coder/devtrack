@@ -1,5 +1,6 @@
 {
   "common": {
+    "copyFailed": "Não foi possível copiar. Tente de novo.",
     "appName": "DevTrack",
     "save": "Salvar",
     "saving": "Salvando…",
@@ -21,7 +22,10 @@
     "allBadges": "Todos os badges",
     "copyAll": "Copiar tudo",
     "copyReadmeSnippet": "Copiar trecho do README",
-    "copyMarkdownFailed": "Falha ao copiar o Markdown. Copie-o manualmente."
+    "copyMarkdownFailed": "Falha ao copiar o Markdown. Copie-o manualmente.",
+    "skipToContent": "Pular para o conteúdo principal",
+    "backToTop": "Voltar ao topo",
+    "offline": "Sem conexão. Mostrando dados salvos."
   },
   "navigation": {
     "main": "Navegação principal",
@@ -36,6 +40,7 @@
     "loggedInAs": "Conectado como",
     "settings": "Configurações",
     "signInCta": "Entrar",
+    "signInShort": "Entrar",
     "signOutCta": "Sair",
     "openDashboard": "Abrir painel",
     "compare": "Comparar",
@@ -45,7 +50,6 @@
       "closeButton": "Fechar",
       "selectStage": "Escolha a fase",
       "signInWithGitHub": "Entrar com GitHub",
-      "theme": "Tema",
       "starOnGitHub": "Dê uma estrela no GitHub",
       "stages": {
         "leaderboard": {
@@ -57,7 +61,7 @@
           "blurb": "Você contra um amigo"
         },
         "topDevs": {
-          "label": "Top devs",
+          "label": "Mais seguidos",
           "blurb": "Por linguagem e país"
         },
         "guides": {
@@ -85,7 +89,7 @@
       "leaderboard": "Classificação",
       "places": "Lugares",
       "duel": "Desafiar um amigo",
-      "topDevs": "Top devs",
+      "topDevs": "Mais seguidos",
       "yearInCode": "Ano em código",
       "activity": "Atividade",
       "pullRequests": "Pull requests",
@@ -161,9 +165,7 @@
       "modalTitle": "Atalhos de teclado",
       "closeAria": "Fechar atalhos",
       "gotIt": "Entendido",
-      "themeAnnouncement": "{name} ativado",
       "actions": {
-        "toggleTheme": "Alternar tema",
         "toggleChart": "Alternar gráfico",
         "reloadData": "Recarregar dados",
         "goToDashboard": "Ir para o painel",
@@ -207,6 +209,10 @@
           "description": "Suba no ranking, mostre seus emblemas no README e desafie amigos para duelos."
         }
       }
+    },
+    "theme": {
+      "toLight": "Mudar para o modo dia",
+      "toDark": "Mudar para o modo noite"
     }
   },
   "dashboard": {
@@ -255,8 +261,8 @@
       "monthSeason": "Temporada de {month}",
       "notOnLeaderboardTitle": "Você ainda não está na classificação",
       "notOnLeaderboardDescription": "Torne seu perfil público e entre na classificação para conquistar um nível, ganhar XP e ver sua posição global.",
-      "joiningLeaderboardTitle": "Você está entrando na classificação",
-      "joiningLeaderboardDescription": "Estamos adicionando suas estatísticas. Sua posição, nível e pontuação aparecerão aqui em breve.",
+      "joiningLeaderboardTitle": "Contando o seu ano",
+      "joiningLeaderboardDescription": "Sua posição, nível e pontuação aparecem aqui sozinhos.",
       "joinLeaderboard": "Entrar na classificação",
       "seeWhosOnIt": "Ver participantes",
       "addToReadme": "Adicionar ao seu README →",
@@ -265,7 +271,15 @@
       "scoreOutOfThousand": "{score} / 1000 pontos",
       "xpAppearsAfterUpdate": "O XP aparecerá após a próxima atualização diária.",
       "bestThisFar": "Melhor até agora: {tier}",
-      "bestRank": "melhor posição #{rank}"
+      "bestRank": "melhor posição #{rank}",
+      "rankReadyTitle": "Sua posição chegou",
+      "rankReadyDescription": "Colocando na classificação…",
+      "rankLateTitle": "Sua posição ainda não está pronta",
+      "rankLateDescription": "O GitHub está demorando. Sua posição estará aqui em algumas horas.",
+      "rankPrivateTitle": "Seu perfil é privado",
+      "rankPrivateDescription": "Só perfis públicos na classificação têm posição.",
+      "checkRankAgain": "Verificar de novo",
+      "openSettings": "Abrir Configurações"
     },
     "nextTier": {
       "title": "Missão: próximo nível",
@@ -289,8 +303,6 @@
       "longestStreak": "Maior Sequência",
       "activeDaysWindow": "Dias Ativos ({days}d)",
       "lastCommit": "Último Dia Ativo",
-      "currentStreakTooltip": "Dias consecutivos atuais programando",
-      "longestStreakTooltip": "Sua maior sequência histórica",
       "activeDaysTooltip": "Dias em que você contribuiu no GitHub nos {window}",
       "lastCommitTooltip": "Seu dia mais recente com uma contribuição",
       "dataWindowLabel": "Últimos {days} dias",
@@ -339,7 +351,6 @@
       "copyStatsAriaLabel": "Copiar estatísticas de sequência para a área de transferência",
       "saveImageButton": "Salvar imagem",
       "downloadStatsAriaLabel": "Baixar estatísticas de sequência como imagem",
-      "moreInfoAbout": "Mais informações sobre {label}",
       "prevMonth": "← Ant",
       "nextMonth": "Próx →",
       "prevMonthAriaLabel": "Mês anterior",
@@ -348,7 +359,6 @@
       "legendFrozen": "Congelado",
       "legendMissed": "Não comitado",
       "legendFuture": "Futuro",
-      "calendarFootnote": "Dias congelados são definidos pela função de congelamento de sequência acima.",
       "statusFrozen": "Congelado",
       "statusCommitted": "Comitado",
       "statusMissed": "Não comitado"
@@ -405,7 +415,7 @@
     },
     "errorScreen": {
       "title": "Algo deu errado",
-      "description": "O painel encontrou um erro inesperado. Seus dados estão seguros — isso é apenas um problema de exibição.",
+      "description": "Seus dados estão seguros. Tente de novo daqui a pouco.",
       "tryAgain": "Tentar novamente",
       "tryAgainLabel": "Tentar carregar o painel novamente"
     },
@@ -449,12 +459,12 @@
   "auth": {
     "signInFailed": "Falha ao entrar",
     "githubError": "Falha no login com GitHub. Isso geralmente é causado por credenciais OAuth incorretas ou URL de retorno incompatível. Verifique as configurações do seu aplicativo OAuth no GitHub e tente novamente.",
-    "oauthCallbackError": "Não foi possível concluir o retorno do OAuth. Tente entrar novamente.",
+    "oauthCallbackError": "O GitHub não concluiu seu login. Tente de novo.",
     "oauthSigninError": "Não foi possível iniciar o fluxo de login com o GitHub. Tente novamente.",
-    "configurationError": "Erro de configuração no servidor. Entre em contato com o administrador do site.",
+    "configurationError": "O login não está funcionando agora. Tente mais tarde.",
     "accessDeniedError": "Acesso negado. Você pode ter cancelado a autorização do GitHub.",
     "verificationError": "O link de acesso expirou ou já foi utilizado.",
-    "defaultError": "Ocorreu um erro inesperado de autenticação. Tente novamente.",
+    "defaultError": "Algo deu errado ao entrar. Tente de novo.",
     "welcome": "BEM-VINDO",
     "back": "DE VOLTA.",
     "tagline": "Acompanhe sequências, velocidade de PRs e evolução no código.",
@@ -462,8 +472,8 @@
     "licenseLine": "Licença MIT · Auto-hospedável · Gratuito para sempre",
     "rateLimitError": "Muitas tentativas de login. Tente novamente mais tarde.",
     "rateLimitErrorWait": "Muitas tentativas de autenticação. Aguarde um minuto e tente novamente.",
-    "csrfMismatchError": "Falha ao entrar devido a uma incompatibilidade de segurança. Se estiver rodando localmente, acesse por localhost (ou pelo NEXTAUTH_URL exato) e não por 127.0.0.1.",
-    "unexpectedSignInError": "Ocorreu um erro inesperado ao entrar.",
+    "csrfMismatchError": "Esta página de login ficou desatualizada. Recarregue e tente de novo.",
+    "unexpectedSignInError": "Algo deu errado ao entrar. Tente de novo.",
     "gameOverSignInFailed": "Fim de jogo · falha ao entrar",
     "backToHome": "Voltar ao início",
     "creditsFreePlay": "Créditos: jogo livre",
@@ -493,7 +503,42 @@
     "readTheCode": "ler o código",
     "demoModeHeading": "Modo demo: login desativado",
     "demoModeSignInOff": "pnpm dev:demo roda sem um app OAuth do GitHub, então entrar terminaria em um erro 404 do GitHub. Explore as páginas públicas com dados de exemplo, ou siga o DEVELOPMENT.md para configurar o OAuth e rodar pnpm dev.",
-    "demoModeExplore": "Explorar o ranking"
+    "demoModeExplore": "Explorar o ranking",
+    "reasonClaim": "Entre para reivindicar seu perfil e ver sua posição.",
+    "reasonDuel": "Entre e que comece o duelo.",
+    "reasonRecap": "Entre para rever o seu ano em código.",
+    "reasonPlace": "Entre para ver sua posição onde você mora.",
+    "reasonBoard": "Entre para ver em que posição você está.",
+    "reasonReadme": "Entre e seus selos de README são preenchidos para você.",
+    "continueAs": "Continuar como @{login}",
+    "signInAgain": "Entrar com o GitHub de novo",
+    "notFinishedHeading": "O login não foi concluído",
+    "callbackError": "Se você clicou em Cancelar, nada foi compartilhado.",
+    "lookAround": "Dar uma olhada sem entrar",
+    "permissionsHeading": "O que o GitHub vai pedir",
+    "permissions": {
+      "repositories": {
+        "name": "Repositórios",
+        "use": "Conta seus commits, pull requests e linguagens, inclusive os privados. O tutor de projetos lê os arquivos dos repositórios públicos que você escolher."
+      },
+      "organizations": {
+        "name": "Organizações",
+        "use": "Permite filtrar suas estatísticas por organização."
+      },
+      "discussions": {
+        "name": "Discussões",
+        "use": "Conta as discussões de que você participa."
+      },
+      "email": {
+        "name": "E-mail",
+        "use": "Envia seu resumo semanal. Desative quando quiser."
+      },
+      "profile": {
+        "name": "Perfil",
+        "use": "Lê seu nome de usuário, foto e calendário de contribuições."
+      }
+    },
+    "readOnlyNote": "O GitHub não tem uma versão somente leitura do acesso a repositórios, por isso a página dele também menciona escrita. O DevTrack só lê: nunca escreve nos seus repositórios."
   },
   "careerIntelligence": {
     "openSavedResume": {
@@ -724,6 +769,7 @@
       "label": "Carregando comparação de repositórios"
     },
     "error": {
+      "description": "Seus repositórios estão bem. Tente de novo daqui a pouco.",
       "heading": "Algo deu errado",
       "tryAgain": "Tentar novamente"
     }
@@ -737,14 +783,11 @@
     "title": "Configurações",
     "loadingLabel": "Carregando configurações",
     "languageTitle": "Idioma",
-    "languageDescription": "Escolha o idioma de exibição usado no DevTrack.",
     "languageSelectLabel": "Idioma de exibição",
     "languageSaved": "Preferência de idioma salva",
     "languageSaveFailed": "Falha ao salvar preferência de idioma",
     "profileTitle": "Configurações de perfil",
     "profileDescription": "Gerencie seu perfil público, preferências do painel e integrações.",
-    "appearanceTitle": "Aparência",
-    "appearanceDescription": "Escolha o tema adequado ao seu fluxo de trabalho.",
     "weeklyDigestTitle": "Resumo semanal por e-mail",
     "weeklyDigestDescription": "Um e-mail semanal resumindo seus hábitos de programação. Ativado por padrão; desative aqui quando quiser.",
     "notificationsTitle": "Notificações",
@@ -770,7 +813,6 @@
     "stayAndSave": "Ficar e salvar",
     "privacy": {
       "title": "Privacidade e dados",
-      "description": "Gerencie seus dados e configurações de privacidade",
       "exportTitle": "Exportar dados",
       "exportDescription": "Baixe um arquivo ZIP portátil de todos os seus dados do DevTrack.",
       "exportDetails": "Inclui: perfil e configurações, metas e histórico de metas, dados de ofensiva e métricas de contribuição. Credenciais confidenciais nunca são incluídas. Com limite de uma vez por hora.",
@@ -825,6 +867,7 @@
       "shareOnXAria": "Compartilhar o perfil de {username} no X",
       "post": "Publicar",
       "shareOnLinkedInAria": "Compartilhar o perfil de {username} no LinkedIn",
+      "shareOnWhatsAppAria": "Compartilhar o perfil de {username} no WhatsApp",
       "linkedIn": "LinkedIn",
       "downloadCard": "Baixar cartão",
       "preparing": "Preparando…",
@@ -840,14 +883,15 @@
       "addWebhook": "Adicionar webhook",
       "cancel": "Cancelar",
       "createdTitle": "Webhook criado!",
-      "createdHint": "Salve este token secreto — ele não será mostrado novamente. Use-o para verificar o cabeçalho <code>X-Webhook-Signature</code> (HMAC-SHA256) em seu endpoint.",
+      "createdHint": "Salve este token secreto: ele não será mostrado novamente. Use-o para verificar o cabeçalho <code>X-Webhook-Signature</code> (HMAC-SHA256) em seu endpoint.",
       "copy": "Copiar",
       "copySecretFailed": "Falha ao copiar o segredo. Selecione-o e copie-o manualmente.",
       "nameLabel": "Nome",
       "namePlaceholder": "Minha integração de painel",
       "urlLabel": "URL de payload",
       "contentTypeLabel": "Content-Type",
-      "secretTokenLabel": "Token secreto <optional>(opcional — deixe em branco para gerar automaticamente)</optional>",
+      "contentTypeDefault": "{type} (padrão)",
+      "secretTokenLabel": "Token secreto <optional>(opcional, deixe em branco para gerar automaticamente)</optional>",
       "secretTokenPlaceholder": "meu-segredo-compartilhado",
       "secretTokenHint": "O DevTrack assina payloads com HMAC-SHA256. A assinatura é enviada no cabeçalho <code>X-Webhook-Signature</code> como <code>sha256='<hex>'</code>.",
       "eventsLabel": "Quais eventos acionam este webhook?",
@@ -940,7 +984,86 @@
     "loading": "Carregando conquistas do GitHub",
     "loadFailed": "Não foi possível carregar as conquistas do GitHub no momento.",
     "empty": "Nenhuma conquista pública do GitHub disponível ainda.",
-    "badgeAlt": "Emblema de conquista do GitHub: {title}"
+    "badgeAlt": "Emblema de conquista do GitHub: {title}",
+    "about": {
+      "arctic-code-vault-contributor": "Tem código no Arctic Code Vault do GitHub de 2020",
+      "galaxy-brain": "Respondeu em discussões e as respostas foram aceitas",
+      "pair-extraordinaire": "Foi coautor de commits que foram mesclados",
+      "pull-shark": "Abriu pull requests que foram mesclados",
+      "quickdraw": "Fechou uma issue ou um pull request logo depois de abrir",
+      "starstruck": "Criou um repositório que ganhou estrelas",
+      "yolo": "Mesclou um pull request sem revisão"
+    }
+  },
+  "badges": {
+    "title": "Hall da Fama",
+    "count": "<b>{won, number}</b> de {total, number} níveis de insígnias",
+    "closest": "Mais perto",
+    "locked": "Bloqueada",
+    "complete": "Nível máximo alcançado",
+    "completed": "{badge}: nível máximo alcançado",
+    "progressTo": "{badge}: progresso até {tier}",
+    "stripTitle": "Suas próximas insígnias",
+    "seeAll": "Ver todas as {count, number} insígnias",
+    "joinToStart": "Suas insígnias começam a contar quando você entra no ranking.",
+    "name": {
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Revisões",
+      "streak": "Melhor sequência",
+      "opensource": "Código aberto",
+      "rank": "Melhor posição",
+      "activeDays": "O ano todo",
+      "repos": "Explorador",
+      "owners": "Em equipe",
+      "stars": "Liga principal",
+      "level": "Nível"
+    },
+    "about": {
+      "commits": "Commits de todos os tempos",
+      "prs": "Pull requests de todos os tempos",
+      "reviews": "Revisões de código de todos os tempos",
+      "streak": "Mais dias seguidos",
+      "opensource": "Pull requests mesclados em repositórios com mais de 1.000 estrelas",
+      "rank": "Melhor posição no ranking da temporada",
+      "activeDays": "Mais dias ativos em um ano",
+      "repos": "Mais repositórios com commits em um ano",
+      "owners": "Donos de repositórios com mais de 1.000 estrelas que mesclaram seu trabalho",
+      "stars": "Estrelas do maior repositório que mesclou seu trabalho",
+      "level": "Nível no DevTrack"
+    },
+    "value": {
+      "commits": "{n, number}",
+      "prs": "{n, number}",
+      "reviews": "{n, number}",
+      "rank": "#{n, number}",
+      "level": "{n, number}",
+      "streak": "{n, number} <unit>{n, plural, one {dia} other {dias}}</unit>",
+      "activeDays": "{n, number} <unit>{n, plural, one {dia} other {dias}}</unit>",
+      "opensource": "{n, number} <unit>{n, plural, one {mesclado} other {mesclados}}</unit>",
+      "repos": "{n, number} <unit>{n, plural, one {repositório} other {repositórios}}</unit>",
+      "owners": "{n, number} <unit>{n, plural, one {dono} other {donos}}</unit>",
+      "stars": "{n, number} <unit>{n, plural, one {estrela} other {estrelas}}</unit>"
+    },
+    "next": {
+      "commits": "{left, number} {left, plural, one {commit} other {commits}}{started, select, yes { a mais} other {}} para {tier}",
+      "prs": "{left, number} {left, plural, one {pull request} other {pull requests}}{started, select, yes { a mais} other {}} para {tier}",
+      "reviews": "{left, number} {left, plural, one {revisão de código} other {revisões de código}}{started, select, yes { a mais} other {}} para {tier}",
+      "streak": "Uma sequência de {target, number} dias para {tier}",
+      "opensource": "{left, number} {left, plural, one {PR mesclado} other {PRs mesclados}}{started, select, yes { a mais} other {}} em repositórios com mais de 1.000 estrelas para {tier}",
+      "rank": "{target, plural, =1 {Chegue ao #1} other {Entre no top {target, number}}} para {tier}",
+      "activeDays": "{target, number} dias ativos em um ano para {tier}",
+      "repos": "Commits em {target, number} repositórios em um ano para {tier}",
+      "owners": "{left, number} {left, plural, one {dono} other {donos}}{started, select, yes { a mais} other {}} de repositórios com mais de 1.000 estrelas para {tier}",
+      "stars": "Um PR mesclado em um repositório com {target, number} estrelas ou mais para {tier}",
+      "level": "{started, select, yes {{left, number} {left, plural, one {nível} other {níveis}} a mais} other {Nível {target, number}}} para {tier}"
+    },
+    "projects": {
+      "title": "Código aberto",
+      "about": "Contribuiu com projetos com mais de 1.000 estrelas.",
+      "empty": "Ainda não há pull requests mesclados em repositórios com mais de 1.000 estrelas.",
+      "more": "+{count, number}"
+    }
   },
   "personality": {
     "header": {
@@ -1010,7 +1133,8 @@
       "errorPrefix": "Erro:",
       "rateLimitWithRetry": "Limite de taxa atingido. Tente novamente em {minutes} min.",
       "rateLimit": "Limite de taxa atingido. Tente novamente mais tarde.",
-      "generateFailed": "Falha ao gerar seu relatório de personalidade"
+      "generateFailed": "Falha ao gerar seu relatório de personalidade",
+      "unauthorized": "Você saiu da conta. Entre e tente de novo."
     },
     "fallback": {
       "archetypes": {
@@ -1275,10 +1399,10 @@
       "chatFailed": "Falha ao obter uma resposta. Tente novamente.",
       "tutorUnavailable": "O tutor está indisponível no momento.",
       "tutorTimedOut": "O serviço de IA demorou muito para responder. Tente novamente.",
-      "unauthorized": "Não autorizado",
-      "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
+      "unauthorized": "Você saiu da conta. Entre e tente de novo.",
+      "rateLimitExceeded": "Você perguntou muito em pouco tempo. Tente de novo mais tarde.",
       "githubRateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",
-      "repoUrlRequired": "URL do repositório obrigatória",
+      "repoUrlRequired": "Primeiro cole o link de um repositório do GitHub.",
       "invalidGithubUrl": "URL do GitHub inválida",
       "repoNotPublic": "O tutor só funciona com repositórios públicos, e sua conta do GitHub não vê nenhum nesse endereço.",
       "somethingWentWrong": "Algo deu errado"
@@ -1331,7 +1455,7 @@
       "themeGroupAria": "Tema do mapa de calor",
       "themeDefault": "Padrão",
       "themeColourBlind": "Acessível para daltônicos",
-      "themeCustom": "Tema",
+      "themeCustom": "Roxo",
       "filterLabel": "Filtro:",
       "filterRepoAria": "Filtrar por repositório",
       "filterLangAria": "Filtrar por linguagem",
@@ -1419,7 +1543,8 @@
       "vsLastWeek": "em relação à semana passada",
       "streak": "Sequência",
       "dayStreak": "Sequência de {count} dias",
-      "topRepo": "Repositório principal"
+      "topRepo": "Repositório principal",
+      "unauthorized": "Você saiu da conta. Entre e tente de novo."
     },
     "consistencyScore": {
       "title": "Pontuação de consistência",
@@ -1464,7 +1589,7 @@
       "themeGroupAria": "Tema do gráfico",
       "themeDefault": "Padrão",
       "themeColourBlind": "Acessível para daltônicos",
-      "themeCustom": "Tema",
+      "themeCustom": "Roxo",
       "legendLess": "Menos",
       "legendMore": "Mais",
       "errorLoading": "Falha ao carregar dados de horas produtivas.",
@@ -1512,6 +1637,7 @@
       "consistency": "Consistência",
       "weeklyConsistency": "{score}% de consistência semanal",
       "productivity": "Produtividade",
+      "productivityLevel": "Nível de produtividade: {level}",
       "dailyAverage": "Média diária",
       "commitsPerDay": "{count} commits/dia",
       "bestDay": "Melhor dia",
@@ -1542,28 +1668,322 @@
       "description": "Você tem uma sequência de {streak} dias. Não a quebre!",
       "viewStreak": "Ver sequência",
       "dismiss": "Dispensar aviso"
+    },
+    "personalRecords": {
+      "title": "Recordes pessoais",
+      "longestStreak": "Maior sequência",
+      "bestDay": "Melhor dia",
+      "bestWeek": "Melhor semana",
+      "bestMonth": "Mês mais ativo",
+      "busiestRepo": "Repositório mais ativo",
+      "allTime": "em todo o período",
+      "weekOf": "Semana de {date}",
+      "days": "{count, plural, one {dia} other {dias}}",
+      "commits": "{count, plural, one {commit} other {commits}}",
+      "openRepo": "Abrir {repo} no GitHub",
+      "loadFailed": "Não foi possível carregar seus recordes pessoais. Tente novamente em instantes.",
+      "tryAgain": "Tentar novamente"
     }
   },
-  "themeMenu": {
-    "label": "Tema",
-    "chooseTheme": "Escolher tema",
-    "triggerAria": "Tema: {name}. Escolher tema",
-    "optionsAria": "Opções de tema",
-    "selectTheme": "Selecionar tema",
-    "descriptions": {
-      "arcade": "Noite azul-marinho, neon azul",
-      "daylight": "Claro e nítido",
-      "terminal": "CRT fósforo verde",
-      "synthwave": "Noite roxa, rosa e ciano"
-    }
+  "hq": {
+    "range": {
+      "30d": "30 d",
+      "90d": "90 d",
+      "6mo": "6 meses",
+      "1yr": "1 ano"
+    },
+    "loading": "Carregando seu QG",
+    "loadingItem": "Carregando {title}…",
+    "titles": {
+      "career": "Inteligência de carreira",
+      "personality": "Personalidade de código",
+      "repoHealth": "Saúde dos repositórios",
+      "repoHealthDescription": "Detalhamento interativo de saúde, gráfico de radar, análise de pontuação e recomendações para seus repositórios mais ativos no GitHub."
+    },
+    "widgets": {
+      "contributionGraph": "Gráfico de contribuições",
+      "personalRecords": "Recordes pessoais",
+      "prMetrics": "Métricas de PR",
+      "issueMetrics": "Métricas de issues",
+      "ciAnalytics": "Análises de CI",
+      "repoAnalytics": "Análises de repositórios",
+      "topRepos": "Principais repositórios",
+      "pinnedRepos": "Repositórios fixados",
+      "inactiveRepos": "Repositórios inativos",
+      "repoDistribution": "Distribuição de contribuições por repositório",
+      "linesChanged": "Linhas alteradas"
+    },
+    "tiers": {
+      "bronze": "Bronze",
+      "silver": "Prata",
+      "gold": "Ouro",
+      "platinum": "Platina",
+      "diamond": "Diamante",
+      "legend": "Lenda"
+    },
+    "xp": {
+      "level": "NV",
+      "toLevel": "{xp} para NV {level}",
+      "progress": "Progresso do nível {level}",
+      "progressValue": "{current} de {needed} XP para o nível {level}"
+    },
+    "movement": {
+      "up": "Subiu {places, plural, one {# posição} other {# posições}}",
+      "down": "Caiu {places, plural, one {# posição} other {# posições}}",
+      "newOnBoard": "Novo na classificação",
+      "new": "Novo",
+      "same": "Sem mudança"
+    },
+    "accounts": {
+      "combined": "Combinadas",
+      "select": "Escolha uma conta ou organização do GitHub"
+    },
+    "filterByRepo": "Filtrar por repositório",
+    "otherLanguages": "Outras",
+    "repos": {
+      "rateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",
+      "loadFailed": "Não foi possível carregar seus repositórios agora.",
+      "partialReason": "Histórico de commits incompleto"
+    },
+    "resume": {
+      "newSkill": "Habilidade {number}"
+    },
+    "streak": {
+      "summary": "Sequência atual: {current} dias. Maior sequência: {longest} dias.",
+      "loadFailed": "Não foi possível carregar os dados da sua sequência. Tente novamente em instantes.",
+      "freezeOn": "Congelamento de sequência ativado para hoje!",
+      "freezeFailed": "Não foi possível ativar o congelamento de sequência.",
+      "freezeCancelFailed": "Não foi possível cancelar o congelamento de sequência.",
+      "copyTitle": "🔥 Estatísticas do DevTrack",
+      "copyCurrent": "Sequência atual: {days} dias",
+      "copyLongest": "Maior sequência: {days} dias",
+      "copyActive": "Dias ativos: {days}",
+      "copied": "Estatísticas da sequência copiadas!",
+      "copyFailed": "Não foi possível copiar as estatísticas da sequência.",
+      "pictureFailed": "Não foi possível criar a imagem. Tente de novo em instantes."
+    },
+    "wrapped": {
+      "ready": "Seu Ano em código {year} está pronto",
+      "play": "Ver"
+    },
+    "welcome": {
+      "label": "Você está na classificação",
+      "title": "Novo desafiante!",
+      "seeBoard": "Ver a classificação",
+      "hide": "Ocultar meu perfil",
+      "hiding": "Ocultando…",
+      "dismiss": "Dispensar",
+      "text": "Todos podem ver sua pontuação, nível, sequência e totais de contribuições na classificação. Os nomes e o código dos seus repositórios privados continuam privados.",
+      "hidden": "Seu perfil está oculto. Volte quando quiser em Configurações.",
+      "hideFailed": "Não foi possível ocultar seu perfil. Tente em Configurações."
+    },
+    "place": {
+      "label": "Classificações por lugar",
+      "checkTitle": "É daqui que você joga?",
+      "confirm": "Está certo",
+      "change": "Alterar",
+      "fromGitHub": "<b>{place}</b>, do seu perfil do GitHub. Agora você também aparece nessas classificações.",
+      "addCollege": "Você também pode adicionar sua faculdade.",
+      "joinTitle": "Entre na classificação da sua cidade",
+      "set": "Definir meu lugar",
+      "notNow": "Agora não",
+      "joinText": "Veja sua posição no seu país, estado, cidade e faculdade.",
+      "hint": "Segundo o GitHub, você está em <b>{place}</b>."
+    },
+    "settings": {
+      "nav": {
+        "aria": "Seções de configurações",
+        "profile": "Perfil",
+        "language": "Idioma",
+        "leaderboard": "Classificação",
+        "spotlight": "Destaques",
+        "digest": "Resumo por e-mail",
+        "notifications": "Notificações",
+        "accounts": "Contas",
+        "organizations": "Organizações",
+        "discord": "Discord",
+        "privacy": "Privacidade e dados",
+        "webhooks": "Webhooks"
+      },
+      "profile": {
+        "title": "Perfil público",
+        "toggle": "Ativar ou desativar o perfil público",
+        "public": "Público",
+        "private": "Privado",
+        "url": "URL do perfil público",
+        "copyUrl": "Copiar a URL do perfil público",
+        "copy": "Copiar",
+        "privateNote": "Ninguém pode abrir este link até você tornar seu perfil público.",
+        "publicSince": "Público desde {date}.",
+        "goalsTitle": "Progresso das metas semanais",
+        "goalsNote": "Mostra quanto das suas metas semanais você concluiu.",
+        "goalsToggle": "Mostrar ou ocultar o progresso semanal no perfil",
+        "widgetsTitle": "Widgets visíveis",
+        "widgetsBoard": "Estas opções não mudam a <link>classificação pública</link>. Enquanto você estiver nela, todos podem ver sua posição, pontuação, categoria, nível, sequência, commits e pull requests.",
+        "widgetsBadges": "Seus emblemas de pull requests e revisões sempre aparecem em um perfil público.",
+        "widgetsSave": "Salvar widgets",
+        "widgets": {
+          "streak": {
+            "label": "Estatísticas de sequência",
+            "note": "Sequência atual, maior sequência, dias ativos"
+          },
+          "contributions": {
+            "label": "Gráfico de contribuições",
+            "note": "Mapa de calor de commits de 30 dias"
+          },
+          "languages": {
+            "label": "Principais linguagens",
+            "note": "Divisão de linguagens dos repositórios recentes"
+          },
+          "prs": {
+            "label": "Pull requests",
+            "note": "Total de PRs criados"
+          },
+          "opensource": {
+            "label": "Contribuições de código aberto",
+            "note": "Projetos do Hall of Fame para os quais você contribuiu"
+          }
+        },
+        "bioTitle": "Bio do perfil",
+        "bioHide": "Ocultar prévia",
+        "bioShow": "Mostrar prévia",
+        "bioPlaceholder": "Escreva uma bio curta com **negrito**, _itálico_, `código` ou links.",
+        "bioEmpty": "Nada para mostrar ainda.",
+        "bioCount": "{count}/{limit} caracteres",
+        "bioSave": "Salvar bio",
+        "heatmapTitle": "Cores do mapa de calor",
+        "heatmap": {
+          "default": "Padrão",
+          "colour-blind-friendly": "Para daltônicos",
+          "theme": "Roxo"
+        },
+        "heatmapOption": "Cores do mapa de calor: {name}",
+        "saved": "Configurações salvas!",
+        "saveChanges": "Salvar alterações"
+      },
+      "leaderboard": {
+        "title": "Classificação pública",
+        "toggle": "Ativar ou desativar a classificação pública",
+        "note": "Ao ativar, seu perfil também fica público, para que sua linha na classificação possa apontar para ele."
+      },
+      "digestToggle": "Ativar ou desativar o resumo semanal por e-mail",
+      "place": {
+        "loadFailed": "Não foi possível carregar seu lugar. Atualize a página para tentar de novo.",
+        "title": "Seu lugar",
+        "suggested": "Preenchido com seu perfil do GitHub. Confira e salve.",
+        "country": "País",
+        "state": "Estado",
+        "region": "Estado ou região",
+        "city": "Cidade",
+        "college": "Faculdade",
+        "notSet": "Não definido",
+        "example": "ex.: {name}",
+        "pickCountry": "Escolha um país",
+        "note": "Tudo opcional. Aparece na classificação pública enquanto você estiver nela.",
+        "save": "Salvar lugar",
+        "undo": "Desfazer",
+        "saved": "Lugar salvo",
+        "saveFailed": "Não foi possível salvar seu lugar"
+      },
+      "spotlight": {
+        "title": "Repositórios em destaque",
+        "pinned": "Repositórios fixados ({count}/{max})",
+        "empty": "Fixe seus melhores projetos no painel e no perfil público.",
+        "moveUp": "Mover para cima",
+        "moveUpRepo": "Mover {repo} para cima",
+        "moveDown": "Mover para baixo",
+        "moveDownRepo": "Mover {repo} para baixo",
+        "unpin": "Desafixar",
+        "unpinRepo": "Desafixar {repo}",
+        "searchTitle": "Buscar e fixar repositórios",
+        "searchPlaceholder": "Digite o nome de um repositório",
+        "searchAria": "Buscar repositórios para fixar",
+        "loading": "Carregando seus repositórios…",
+        "none": "Nenhum repositório disponível para fixar.",
+        "pin": "Fixar",
+        "pinRepo": "Fixar {repo}",
+        "updated": "Repositórios em destaque atualizados!",
+        "updateFailed": "Não foi possível atualizar os repositórios em destaque.",
+        "max": "Você pode fixar no máximo 3 repositórios!"
+      },
+      "orgs": {
+        "title": "Organizações do GitHub",
+        "actionRequired": "Ação necessária:",
+        "scope": "O acesso às organizações não está totalmente autorizado. Para contar o trabalho privado, saia, entre de novo e permita \"read:org\" quando o GitHub pedir.",
+        "none": "Nenhuma organização encontrada.",
+        "note": "Desative uma para deixá-la fora dos números do seu painel.",
+        "noneForAccount": "Esta conta não está em nenhuma organização.",
+        "toggle": "Ativar ou desativar {org}",
+        "enabled": "Sincronização de {org} ativada.",
+        "disabled": "Sincronização de {org} desativada.",
+        "updateFailed": "Não foi possível atualizar a sincronização das organizações."
+      },
+      "accounts": {
+        "added": "Adicionada em {date}",
+        "remove": "Remover {login}",
+        "loadFailed": "Não foi possível carregar as contas vinculadas. Atualize a página.",
+        "removeFailed": "Não foi possível remover a conta"
+      },
+      "link": {
+        "linked": "Conta vinculada com sucesso",
+        "already_linked": "Esta conta já está vinculada",
+        "cannot_link_primary_account": "Você não pode vincular sua conta principal",
+        "invalid_state": "A conta não foi vinculada porque o pedido expirou. Tente de novo.",
+        "oauth_cancelled": "A vinculação da conta foi cancelada",
+        "rate_limited": "O limite de solicitações do GitHub foi atingido. Tente novamente em alguns minutos.",
+        "token_exchange_failed": "O GitHub não aprovou a vinculação. Tente de novo.",
+        "github_profile_failed": "Não foi possível obter o perfil do GitHub. Tente novamente.",
+        "user_not_found": "Usuário não encontrado. Entre novamente.",
+        "insert_failed": "Não foi possível salvar a conta. Tente novamente.",
+        "failed": "Não foi possível vincular a conta. Tente novamente."
+      },
+      "discord": {
+        "unlinkHint": "Apague isto e salve para desvincular o Discord.",
+        "zones": {
+          "newYork": "Horário do Leste dos EUA (ET)",
+          "chicago": "Horário Central dos EUA (CT)",
+          "denver": "Horário da Montanha (MT)",
+          "losAngeles": "Horário do Pacífico (PT)",
+          "london": "Londres (GMT/BST)",
+          "paris": "Horário da Europa Central (CET)",
+          "kolkata": "Horário Padrão da Índia (IST)",
+          "tokyo": "Horário Padrão do Japão (JST)",
+          "sydney": "Horário do Leste da Austrália (AET)",
+          "saoPaulo": "Horário de Brasília (BRT)",
+          "dubai": "Horário Padrão do Golfo (GST)",
+          "singapore": "Horário Padrão de Singapura (SGT)"
+        },
+        "mutedUntil": "Silenciado até <b>{date}</b>",
+        "muteDuration": "Duração do silêncio do Discord",
+        "days": "{count, plural, one {# dia} other {# dias}}",
+        "removed": "Webhook do Discord removido",
+        "saved": "Configurações do Discord salvas!",
+        "saveFailed": "Não foi possível atualizar as configurações do Discord",
+        "needUrl": "Informe primeiro a URL do webhook",
+        "testSent": "Notificação de teste enviada! Confira seu servidor do Discord.",
+        "testFailed": "Não foi possível enviar a notificação de teste",
+        "muted": "Notificações do Discord silenciadas por {count, plural, one {# dia} other {# dias}}",
+        "muteFailed": "Não foi possível silenciar as notificações",
+        "unmuted": "Notificações do Discord reativadas",
+        "unmuteFailed": "Não foi possível reativar as notificações"
+      },
+      "toasts": {
+        "publicFailed": "Não foi possível atualizar o perfil público",
+        "leaderboardFailed": "Não foi possível atualizar a classificação",
+        "widgetsSaved": "Widgets visíveis salvos!",
+        "widgetsFailed": "Não foi possível salvar os widgets.",
+        "bioSaved": "Bio salva!",
+        "bioFailed": "Não foi possível atualizar a bio",
+        "linkCopied": "Link copiado!",
+        "linkCopyFailed": "Não foi possível copiar a URL do perfil"
+      }
+    },
+    "copied": "Copiado!",
+    "webhookFailedStatus": "Falhou (HTTP {status})"
   },
   "buddy": {
     "bringBack": "Trazer o Bit de volta",
-    "dialogAria": "Bit diz, {stage}",
-    "close": "Fechar",
     "hide": "Ocultar Bit",
-    "skip": "Pular",
-    "next": "Próximo",
     "buttonAria": "Bit, o guia do DevTrack. Dica sobre {stage}"
   },
   "repositories": {
@@ -2140,8 +2560,7 @@
     "pageTitle": "Contato",
     "pageDescription": "Envie feedback, dúvidas ou solicitações de suporte para a equipe do DevTrack.",
     "eyebrow": "Contate o DevTrack",
-    "heading": "Entre em contato com feedback, dúvidas ou solicitações de suporte.",
-    "intro": "Use este formulário para feedback do produto, relatos de bugs ou qualquer outra coisa que você queira compartilhar com a equipe do DevTrack.",
+    "heading": "Contate o DevTrack",
     "responseFocusTitle": "Foco na resposta",
     "responseFocusDescription": "As mensagens são analisadas pensando em produto e suporte, para que você mantenha tudo em um só lugar.",
     "preferIssueTitle": "Prefere uma issue?",
@@ -2201,6 +2620,8 @@
     "saving": "Salvando…",
     "loading": "Carregando metas…",
     "empty": "Ainda não há metas. Defina um objetivo e acompanhe seu progresso.",
+    "loadError": "Não foi possível carregar seus marcos.",
+    "retry": "Tentar novamente",
     "createError": "Não foi possível criar a meta.",
     "updateError": "Não foi possível atualizar a meta. Tente novamente.",
     "deleteError": "Não foi possível excluir a meta. Tente novamente.",
@@ -2371,9 +2792,8 @@
     "deleteTitle": "Excluir meta",
     "share": {
       "title": "Compartilhar esta meta",
-      "description": "Torne esta meta visível em uma página pública compartilhada.",
-      "publicLabel": "Pública",
-      "publicAriaLabel": "Tornar \"{title}\" pública",
+      "publicLabel": "Página pública",
+      "publicAriaLabel": "Página pública de \"{title}\"",
       "copyLink": "Copiar link",
       "copied": "Copiado!"
     },
@@ -2414,8 +2834,8 @@
     },
     "errors": {
       "rateLimit": "Limite de requisições do GitHub atingido. Tente novamente mais tarde.",
-      "unauthorized": "Não autorizado. Faça login novamente.",
-      "badGateway": "Falha ao sincronizar com o GitHub: token expirado ou permissão repo ausente.",
+      "unauthorized": "Você saiu da conta. Entre e tente de novo.",
+      "badGateway": "O GitHub não nos deixou ler sua atividade. Saia, entre de novo e tente outra vez.",
       "syncFailed": "Falha na sincronização. Tente novamente.",
       "syncNetwork": "Erro de rede. Não foi possível sincronizar as metas.",
       "loadFailed": "Falha ao carregar metas. Tente novamente.",
@@ -2455,5 +2875,70 @@
       "saveFailed": "Não foi possível salvar seu plano. Tente novamente.",
       "tryAgain": "Tentar novamente"
     }
+  },
+  "shareStudio": {
+    "title": "Crie seu cartão",
+    "tabs": {
+      "card": "Cartão",
+      "readme": "README",
+      "qr": "QR code"
+    },
+    "backdrop": "Fundo",
+    "scenes": {
+      "trophy": "Troféu",
+      "pyramid": "Pirâmide",
+      "rocket": "Foguete",
+      "arcade": "Arcade"
+    },
+    "color": "Cor",
+    "colors": {
+      "tier": "Meu nível",
+      "cyan": "Ciano",
+      "green": "Verde",
+      "orange": "Laranja",
+      "pink": "Rosa"
+    },
+    "stats": "Estatísticas",
+    "stat": {
+      "score": "Pontos",
+      "streak": "Sequência",
+      "commits": "Commits",
+      "prs": "Pull requests",
+      "reviews": "Revisões",
+      "level": "Nível",
+      "opensource": "PRs open source",
+      "badges": "Insígnias"
+    },
+    "hidden": "Oculto nas suas configurações",
+    "noRank": "Entre no ranking para mostrar sua posição e seus números",
+    "counting": "Sua posição e seus números aparecem aqui assim que forem contados.",
+    "size": "Tamanho",
+    "sizes": {
+      "wide": "Link",
+      "square": "Quadrado",
+      "story": "Story",
+      "readme": "README"
+    },
+    "previewAlt": "Prévia do cartão do DevTrack de {username}",
+    "download": "Baixar",
+    "making": "Desenhando…",
+    "shuffle": "Me surpreenda",
+    "copyLink": "Copiar link",
+    "copyReadme": "Copiar código do README",
+    "copied": "Copiado!",
+    "downloadFailed": "Não foi possível baixar o cartão. Tente de novo em instantes.",
+    "copyFailed": "Não foi possível copiar. Tente de novo.",
+    "makeYourOwn": "Crie seu próprio cartão",
+    "onReadme": "Coloque no seu README"
+  },
+  "celebration": {
+    "tierUp": "Novo nível!",
+    "levelUp": "Subiu de nível!",
+    "reachedTier": "Você chegou ao nível {tier}",
+    "reachedLevel": "Você chegou ao nível {level}",
+    "levelChange": "LV {from} → LV {to}",
+    "shareCard": "Compartilhar meu card",
+    "addToReadme": "Adicionar ao README",
+    "close": "Fechar"
   }
 }

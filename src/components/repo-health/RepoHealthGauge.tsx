@@ -76,8 +76,10 @@ function RepoHealthGauge({ score, grade }: Props) {
         textAnchor="middle"
         dominantBaseline="middle"
         fontSize="28"
-        fill={color}
-        style={{ fontFamily: "var(--font-pixel), ui-monospace, monospace" }}
+        style={{
+          fill: `oklch(from ${color} min(l, var(--text-l)) c h)`,
+          fontFamily: "var(--font-pixel), ui-monospace, monospace",
+        }}
         aria-hidden="true"
       >
         {formattedScore}

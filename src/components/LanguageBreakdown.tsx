@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
-import LanguageShareInfo from "@/components/LanguageShareInfo";
-import { SkeletonBlock } from "./WidgetSkeleton";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
+import { languageColor } from "@/lib/language-colors";
+import "@/components/dashboard/parts.css";
+import "@/components/dashboard/repos/repos.css";
 
 interface Language {
   name: string;
@@ -13,38 +15,11 @@ interface Language {
   percentage: number;
 }
 
-const LANG_COLORS: Record<string, string> = {
-  TypeScript: "#3178c6",
-  JavaScript: "#f7df1e",
-  Python: "#3572A5",
-  Go: "#00ADD8",
-  Rust: "#dea584",
-  Java: "#b07219",
-  CSS: "#563d7c",
-  HTML: "#e34c26",
-  Ruby: "#701516",
-  Shell: "#89e051",
-  Swift: "#F05138",
-  Kotlin: "#7F52FF",
-  "C++": "#f34b7d",
-  C: "#555555",
-  "C#": "#178600",
-  PHP: "#4F5D95",
-  Dart: "#00B4AB",
-  Scala: "#c22d40",
-  Vue: "#41b883",
-  Other: "#6b7280",
-};
-
-const FALLBACK_COLOR = "#6b7280";
-
-function getColor(name: string): string {
-  return LANG_COLORS[name] ?? FALLBACK_COLOR;
-}
-
 export default function LanguageBreakdown() {
   const { selectedAccount } = useAccount();
   const t = useTranslations("dashboard.languageBreakdown");
+  const how = useTranslations("languageShares");
+  const hq = useTranslations("hq");
   const [languages, setLanguages] = useState<Language[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -132,139 +107,90 @@ export default function LanguageBreakdown() {
   const chartData: Language[] = [...named];
   if (finalOthersPct > 0 || othersBytes > 0) {
     chartData.push({
-      name: "Others",
+      name: hq("otherLanguages"),
       bytes: othersBytes,
       percentage: finalOthersPct,
     });
   }
 
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <div className="relative mb-4 flex items-baseline justify-between gap-3">
-        {/* Inline heading: when it wraps on a phone, the (i) follows its last word. */}
-        <div className="min-w-0">
-          <h2 className="inline font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            {t("title")}
-          </h2>
-          {!loading && languages.length > 0 && (
-            <LanguageShareInfo className="ml-2" />
-          )}
-        </div>
-        {!loading && languages.length > 0 && (
-          <span className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-            {t("count", { count: languages.length })}
-          </span>
-        )}
-      </div>
-
+    <Widget
+      title={t("title")}
+      tone="var(--c-purple)"
+      controls={
+        !loading &&
+        languages.length > 0 && (
+          <span>{t("count", { count: languages.length })}</span>
+        )
+      }
+    >
       {loading ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          className="space-y-3"
-        >
+        <div role="status" aria-live="polite" aria-busy="true">
           <span className="sr-only">{t("loading")}</span>
-          <SkeletonBlock className="h-6" />
-          <div
-            aria-hidden="true"
-            className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3"
-          >
-            {[1, 2, 3, 4].map((i) => (
-              <SkeletonBlock key={i} className="h-5 rounded" />
-            ))}
-          </div>
+          <div aria-hidden="true" className="dash-wait h-56" />
         </div>
       ) : error ? (
-        <p className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-          {t("error")}
-        </p>
+        <WidgetMessage error>{t("error")}</WidgetMessage>
       ) : languages.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-10 text-center">
-          <div className="mb-3 text-4xl">🧩</div>
-
-          <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
-            {t("emptyTitle")}
-          </h3>
-
-          <p className="mt-2 max-w-sm text-sm text-[var(--muted-foreground)]">
-            {t("emptyBody")}
-          </p>
-
-          <a
-            href="https://github.com/new"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-flex rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--control)]"
-          >
-            {t("createRepository")}
-          </a>
-        </div>
+        <WidgetMessage
+          action={
+            <a
+              href="https://github.com/new"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nd-btn nd-btn-alt"
+              style={{ ["--line" as string]: "var(--c-purple)" }}
+            >
+              {t("createRepository")}
+            </a>
+          }
+        >
+          <h3 className="nd-h3">{t("emptyTitle")}</h3>
+          <p className="mt-2">{t("emptyBody")}</p>
+        </WidgetMessage>
       ) : (
-        <div className="space-y-5">
-          {/* Loadout bar: every language's share, side by side. */}
+        <>
+          {/* Every language's share, side by side. */}
           <div
-            className="relative flex h-6 w-full overflow-hidden bg-[var(--control)]"
+            className="dash-shares"
             role="img"
             aria-label={chartData
               .map((lang) => `${lang.name} ${lang.percentage}%`)
               .join(", ")}
           >
-            {chartData.map((lang, index) => (
+            {chartData.map((lang) => (
               <span
                 key={lang.name}
-                className="lang-seg h-full"
                 title={`${lang.name} ${lang.percentage}%`}
-                style={
-                  {
-                    width: `${lang.percentage}%`,
-                    backgroundColor: getColor(lang.name),
-                    animationDelay: `${index * 90}ms`,
-                  } as CSSProperties
-                }
+                style={{
+                  width: `${lang.percentage}%`,
+                  background: languageColor(lang.name),
+                }}
               />
             ))}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_10px,var(--card)_10px_12px)]"
-            />
           </div>
 
-          {/* One row per language, scaled to the top one. */}
-          <ul className="space-y-2.5">
-            {chartData.map((lang, index) => (
+          <ul className="repo-langs">
+            {chartData.map((lang) => (
               <li
                 key={lang.name}
-                className="grid grid-cols-[minmax(0,7rem)_1fr_3.5rem] items-center gap-3 text-sm"
+                style={{ ["--tone" as string]: languageColor(lang.name) }}
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="h-2.5 w-2.5 shrink-0"
-                    style={{ backgroundColor: getColor(lang.name) }}
-                  />
-                  <span className="truncate text-[var(--card-foreground)]">
-                    {lang.name}
-                  </span>
-                </span>
-                <span aria-hidden="true" className="h-2 bg-[var(--control)]">
-                  <span
-                    className="lang-seg block h-full"
-                    style={{
-                      width: `${Math.max(2, (lang.percentage / (chartData[0]?.percentage || 1)) * 100)}%`,
-                      backgroundColor: getColor(lang.name),
-                      animationDelay: `${index * 90}ms`,
-                    }}
-                  />
-                </span>
-                <span className="text-right font-pixel text-xs tabular-nums text-[var(--muted-foreground)]">
-                  {lang.percentage}%
-                </span>
+                <i aria-hidden="true" />
+                <b>{lang.percentage}%</b>
+                <span>{lang.name}</span>
               </li>
             ))}
           </ul>
-        </div>
+
+          <details className="repo-how">
+            <summary>{how("infoLabel")}</summary>
+            <p>{how("body")}</p>
+            <p className="whitespace-pre-line">{how("example")}</p>
+            <p>{how("scopeRecent")}</p>
+          </details>
+        </>
       )}
-    </div>
+    </Widget>
   );
 }

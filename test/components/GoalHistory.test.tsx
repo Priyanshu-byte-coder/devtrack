@@ -179,7 +179,7 @@ describe("GoalHistory", () => {
         exact: false,
       })
     ).toBeInTheDocument();
-    const completedBar = items[0].querySelector(".bg-success");
+    const completedBar = items[0].querySelector(".dash-meter > span");
     expect(completedBar).toHaveStyle({ width: "100%" });
 
     // Missed entry (2/4 -> 50%)
@@ -196,7 +196,7 @@ describe("GoalHistory", () => {
         { exact: false }
       )
     ).toBeInTheDocument();
-    const missedBar = items[1].querySelector(".bg-accent\\/50");
+    const missedBar = items[1].querySelector(".dash-meter > span");
     expect(missedBar).toHaveStyle({ width: "50%" });
 
     // Zero target edge case -> 0%
@@ -206,7 +206,7 @@ describe("GoalHistory", () => {
         enT("goals.history.missedCount", { achieved: 3, target: 0 })
       )
     ).toBeInTheDocument();
-    const zeroBar = items[2].querySelector(".bg-accent\\/50");
+    const zeroBar = items[2].querySelector(".dash-meter > span");
     expect(zeroBar).toHaveStyle({ width: "0%" });
   });
 
@@ -232,6 +232,22 @@ describe("GoalHistory", () => {
       expect(screen.getByText("Daily Commits")).toBeInTheDocument();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["en", enMessages],
+    ["es", esMessages],
+  ])("asks to sign in again after a 401 (%s)", async (locale, messages) => {
+    fetchMock.mockImplementation(() => reply(401, { error: "Unauthorized" }));
+    renderWithIntl(<GoalHistory />, locale, messages);
+    fireEvent.click(
+      screen.getByRole("button", { name: messages.goals.history.toggle })
+    );
+
+    expect(
+      await screen.findByText(messages.goals.errors.unauthorized)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Unauthorized")).not.toBeInTheDocument();
   });
 
   it("displays fallback error on network failure and non-JSON error responses", async () => {

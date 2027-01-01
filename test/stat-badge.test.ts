@@ -7,17 +7,17 @@ import {
   type OpenSourceBadgeData,
 } from "@/lib/gamification/stat-badge";
 
-// Records every string drawn with the pixel font, so tests can check that a
+// Records every string drawn, so tests can check that a
 // badge only uses characters the font has (anything else renders as "?").
 const drawn = vi.hoisted(() => [] as string[]);
-vi.mock("@/lib/gamification/pixel-font", async (importOriginal) => {
+vi.mock("@/lib/gamification/block-font", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@/lib/gamification/pixel-font")>();
+    await importOriginal<typeof import("@/lib/gamification/block-font")>();
   return {
     ...actual,
-    pixelTextPath: (t: string, x: number, y: number, scale: number) => {
+    blockTextPath: (t: string, x: number, y: number, scale: number) => {
       drawn.push(t);
-      return actual.pixelTextPath(t, x, y, scale);
+      return actual.blockTextPath(t, x, y, scale);
     },
   };
 });
@@ -39,7 +39,6 @@ describe("renderStreakBadge", () => {
     expect(svg).toMatch(/^<svg [^>]*role="img"/);
     expect(title(svg)).toBe("DevTrack: 12-day streak, best 40 days");
   });
-
 
   it("lights one cell per active day of the last week", () => {
     const svg = renderStreakBadge({
@@ -126,7 +125,7 @@ describe("lastSevenDays", () => {
 });
 
 describe("renderOpenSourceBadge", () => {
-  const FONT = /^[A-Z0-9 #\-/.,:+^?]*$/;
+  const FONT = /^[A-Z0-9 #\-/.,:+?]*$/;
 
   beforeEach(() => {
     drawn.length = 0;
@@ -176,7 +175,7 @@ describe("renderOpenSourceBadge", () => {
   it("lights one cell per org, capped at six", () => {
     const cells = (orgs: number) =>
       renderOpenSourceBadge({ state: "ok", orgs, mergedPrs: orgs }).match(
-        /fill="#4ade80"><animate/g
+        /fill="#2fe06a"><animate/g
       ) ?? [];
     expect(cells(2)).toHaveLength(2);
     expect(cells(40)).toHaveLength(6);
@@ -190,7 +189,7 @@ describe("renderOpenSourceBadge", () => {
     expect(drawn).toEqual(
       expect.arrayContaining(["0", "ORGS", "NO MERGES YET"])
     );
-    expect(svg).not.toContain("#4ade80");
+    expect(svg).not.toContain("#2fe06a");
     expect(svg).not.toContain("<animate");
     expect(svg).not.toContain("clip-path");
   });

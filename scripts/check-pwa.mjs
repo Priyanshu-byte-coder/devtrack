@@ -75,6 +75,12 @@ assert.match(
   /url:"\/offline\.html"/,
   "The offline fallback page must be precached"
 );
+for (const needed of ["/bit-run\\.js", "/fonts/jersey-10\\.woff2"])
+  assert.match(
+    file,
+    new RegExp(`url:"${needed}"`),
+    "The offline page's game and font must be precached"
+  );
 assert.match(
   file,
   /importScripts\([^)]*worker-/,

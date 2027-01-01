@@ -7,6 +7,7 @@ export const SITE_URL =
   process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live";
 export const SITE_NAME = "DevTrack";
 export const REPO_URL = "https://github.com/Priyanshu-byte-coder/devtrack";
+export const LINKEDIN_URL = "https://www.linkedin.com/company/devtrack-live";
 
 /** One id for DevTrack everywhere, so every page's schema points at the same entity. */
 export const ORGANIZATION_ID = `${SITE_URL}/#organization`;
@@ -14,10 +15,10 @@ export const ORGANIZATION_ID = `${SITE_URL}/#organization`;
 /**
  * DevTrack's own profiles on other sites, for `sameAs`. Only official
  * profiles of the project belong here (not personal accounts, share links
- * or invite links). Add a LinkedIn page, X account or YouTube channel here
+ * or invite links). Add an X account or YouTube channel here
  * once one exists.
  */
-export const BRAND_PROFILES = [REPO_URL];
+export const BRAND_PROFILES = [REPO_URL, LINKEDIN_URL];
 
 /** The project's public contact address (README, Code of Conduct). */
 export const CONTACT_EMAIL = "contact@devtrack.live";
@@ -109,16 +110,12 @@ export function siteJsonLd() {
         url: `${SITE_URL}/contact`,
         availableLanguage: "English",
       },
-      // The creator and copyright holder (LICENSE), with the profiles the
-      // site's footer links to.
+      // The creator and copyright holder (LICENSE).
       founder: {
         "@type": "Person",
         name: "Priyanshu Doshi",
         url: "https://github.com/Priyanshu-byte-coder",
-        sameAs: [
-          "https://github.com/Priyanshu-byte-coder",
-          "https://www.linkedin.com/in/priyanshu-doshi-21a54230a/",
-        ],
+        sameAs: ["https://github.com/Priyanshu-byte-coder"],
       },
       // No address: DevTrack is an online open-source project with no
       // published postal address.

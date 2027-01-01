@@ -3,7 +3,8 @@
 import Link from "@/components/Link";
 import { useEffect, useState } from "react";
 import { useAccount } from "@/components/AccountContext";
-import { AlertTriangle, X } from "lucide-react";
+import { X } from "lucide-react";
+import Notice from "@/components/dashboard/Notice";
 import { useLocale, useTranslations } from "next-intl";
 
 interface StreakAtRiskBannerProps {
@@ -149,43 +150,31 @@ export default function StreakAtRiskBanner({
   if (!isAtRisk || dismissed || hasStreakFreezeState !== false) return null;
 
   return (
-    <div
+    <Notice
       role="status"
-      aria-live="polite"
-      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-2 border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_12%,var(--card))] p-4 text-[var(--warning)] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4"
+      tone="var(--c-orange)"
+      title={t("streakAtRisk.title")}
+      actions={
+        <>
+          <Link href="/dashboard/activity#streaks" className="nd-btn">
+            {t("streakAtRisk.viewStreak")}
+          </Link>
+          <button
+            type="button"
+            onClick={handleDismiss}
+            className="dash-close"
+            aria-label={t("streakAtRisk.dismiss")}
+          >
+            <X aria-hidden="true" />
+          </button>
+        </>
+      }
     >
-      <div className="flex items-start sm:items-center gap-3">
-        <AlertTriangle
-          size={20}
-          className="flex-shrink-0 mt-0.5 sm:mt-0"
-          aria-hidden="true"
-        />
-        <div>
-          <p className="font-semibold">{t("streakAtRisk.title")}</p>
-          <p className="text-sm opacity-90">
-            {t("streakAtRisk.description", {
-              streak: numberFormat.format(currentStreak ?? 0),
-            })}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-3 self-end sm:self-auto">
-        <Link
-          href="/dashboard/activity#streaks"
-          className="inline-flex items-center justify-center border-2 border-[var(--warning)] bg-warning/20 px-3.5 py-1.5 text-xs font-semibold hover:bg-warning/30 transition-colors active:translate-y-0.5"
-        >
-          {t("streakAtRisk.viewStreak")}
-        </Link>
-
-        <button
-          onClick={handleDismiss}
-          className="border border-warning/40 p-1.5 opacity-80 hover:bg-warning/20 hover:opacity-100 transition-colors active:translate-y-0.5"
-          aria-label={t("streakAtRisk.dismiss")}
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+      <p>
+        {t("streakAtRisk.description", {
+          streak: numberFormat.format(currentStreak ?? 0),
+        })}
+      </p>
+    </Notice>
   );
 }

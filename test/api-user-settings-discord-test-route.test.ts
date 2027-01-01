@@ -5,6 +5,11 @@ import { POST } from "@/app/api/user/settings/discord-test/route";
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   sendTestNotification: vi.fn(),
+  rateLimit: vi.fn(),
+}));
+
+vi.mock("@/lib/upstash-rest", () => ({
+  upstashRateLimitFixedWindow: mocks.rateLimit,
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -36,6 +41,15 @@ describe("POST /api/user/settings/discord-test", () => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.getServerSession.mockResolvedValue({ githubLogin: "testuser" });
+    mocks.rateLimit.mockResolvedValue({ allowed: true });
+  });
+
+  it("returns 429 without sending once the user is over the limit", async () => {
+    mocks.rateLimit.mockResolvedValue({ allowed: false, retryAfter: 60 });
+    const res = await POST(makeRequest({ webhookUrl: VALID_URL }));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("60");
+    expect(mocks.sendTestNotification).not.toHaveBeenCalled();
   });
 
   it("returns 401 without a session", async () => {

@@ -111,6 +111,45 @@ describe("GET /api/metrics/repos/[owner]/[name]/commits", () => {
     expect(mocks.githubRequest).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["acme", ".."],
+    ["..", "app"],
+    [".", "app"],
+    ["acme", "app/../../../user"],
+    ["acme", "app#"],
+    ["acme", "app?per_page=1"],
+    ["acme", "%2e%2e"],
+    ["acme", "my app"],
+    ["acme", ""],
+    ["acme", "a".repeat(101)],
+  ])("refuses %j/%j without calling GitHub", async (owner, name) => {
+    const res = await GET(request(), {
+      params: Promise.resolve({ owner, name }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Invalid repository name" });
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["octocat", "Hello-World"],
+    ["octocat", ".github"],
+    ["octocat", "linux-2.6_fork"],
+    // Enterprise Managed Users have an underscore in their login.
+    ["jane_acme", "app"],
+    // Some early accounts end in a hyphen.
+    ["old-login-", "app"],
+  ])("accepts the real GitHub name %s/%s", async (owner, name) => {
+    const res = await GET(request(), {
+      params: Promise.resolve({ owner, name }),
+    });
+
+    expect(res.status).toBe(200);
+    const url = new URL(mocks.githubRequest.mock.calls[0][0]);
+    expect(url.pathname).toBe(`/repos/${owner}/${name}/commits`);
+  });
+
   it("groups the commit dates into a heatmap", async () => {
     mocks.githubRequest.mockResolvedValue(
       json(

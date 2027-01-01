@@ -1,12 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider, createTranslator } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LanguageBreakdown from "@/components/LanguageBreakdown";
@@ -296,7 +290,7 @@ describe("LanguageBreakdown", () => {
       reply(200, {
         languages: [
           { name: "TypeScript", bytes: 6000, percentage: 60 },
-          { name: "Elixir", bytes: 4000, percentage: 40 },
+          { name: "Zig", bytes: 4000, percentage: 40 },
         ],
       })
     );
@@ -310,15 +304,12 @@ describe("LanguageBreakdown", () => {
     });
 
     const chart = screen.getByRole("img");
-    expect(chart).toHaveAttribute("aria-label", "TypeScript 60%, Elixir 40%");
+    expect(chart).toHaveAttribute("aria-label", "TypeScript 60%, Zig 40%");
 
     const tsSegment = screen.getByTitle("TypeScript 60%");
-    const elixirSegment = screen.getByTitle("Elixir 40%");
-    expect(tsSegment).toHaveStyle({ backgroundColor: "#3178c6", width: "60%" });
-    expect(elixirSegment).toHaveStyle({
-      backgroundColor: "#6b7280",
-      width: "40%",
-    });
+    const zigSegment = screen.getByTitle("Zig 40%");
+    expect(tsSegment).toHaveStyle({ background: "#3178c6", width: "60%" });
+    expect(zigSegment).toHaveStyle({ background: "#8b949e", width: "40%" });
     // The summary is published from an effect after the chart renders, so
     // on a busy CI runner it can lag the chart by a tick.
     await waitFor(() => {
@@ -363,7 +354,7 @@ describe("LanguageBreakdown", () => {
     expect(screen.queryByText("HTML")).not.toBeInTheDocument();
     expect(screen.queryByText("Shell")).not.toBeInTheDocument();
   });
-  it("explains how the shares are counted behind an (i)", async () => {
+  it("explains how the shares are counted under the list", async () => {
     fetchMock.mockImplementation(() =>
       reply(200, {
         languages: [
@@ -374,13 +365,8 @@ describe("LanguageBreakdown", () => {
     );
     renderWidget();
 
-    const info = await screen.findByRole("button", {
-      name: en.languageShares.infoLabel,
-    });
-    expect(info).toHaveAttribute("aria-expanded", "false");
-
-    fireEvent.click(info);
-    expect(info).toHaveAttribute("aria-expanded", "true");
+    const info = await screen.findByText(en.languageShares.infoLabel);
+    expect(info.closest("details")).not.toHaveAttribute("open");
     expect(screen.getByText(en.languageShares.body)).toBeInTheDocument();
     expect(screen.getByText(en.languageShares.scopeRecent)).toBeInTheDocument();
     // The heading keeps its own name.
@@ -426,7 +412,7 @@ describe("LanguageBreakdown", () => {
       reply(200, {
         languages: [
           { name: "TypeScript", bytes: 6000, percentage: 60 },
-          { name: "Elixir", bytes: 4000, percentage: 40 },
+          { name: "Zig", bytes: 4000, percentage: 40 },
         ],
       })
     );

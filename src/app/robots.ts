@@ -5,8 +5,7 @@ const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live";
 /**
  * Signed-in and per-visitor pages: nothing indexable, and each crawl is a
  * render billed as Active CPU. "/dashboard" has no trailing slash so the
- * bare URL, which the footer links to and which redirects signed-out
- * visitors to the home page, is covered too. /claim and ?vs= duels sit
+ * bare URL, which sends signed-out visitors to sign in, is covered too. /claim and ?vs= duels sit
  * behind a link on every profile; crawling them rendered a page per
  * profile for nothing indexable.
  */
@@ -18,6 +17,9 @@ const PRIVATE_PATHS = [
   "/claim",
   "/compare?vs=",
 ];
+
+/** Cards people made for themselves: link previews and image search load them. */
+const PUBLIC_PATHS = ["/", "/api/badge/card/"];
 
 /**
  * AI search and answer engines, named so DevTrack can be found and cited in
@@ -62,8 +64,8 @@ const BLOCKED_CRAWLERS = [
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: "*", allow: "/", disallow: PRIVATE_PATHS },
-      { userAgent: AI_CRAWLERS, allow: "/", disallow: PRIVATE_PATHS },
+      { userAgent: "*", allow: PUBLIC_PATHS, disallow: PRIVATE_PATHS },
+      { userAgent: AI_CRAWLERS, allow: PUBLIC_PATHS, disallow: PRIVATE_PATHS },
       { userAgent: BLOCKED_CRAWLERS, disallow: "/" },
     ],
     sitemap: `${BASE_URL}/sitemap.xml`,
