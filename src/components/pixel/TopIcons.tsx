@@ -21,11 +21,13 @@ function Glyph({
   paths,
   scale,
   className,
+  stretch,
 }: {
   icon: PixelGlyphData;
   paths: ReturnType<typeof frameToPaths>;
   scale: number;
   className?: string;
+  stretch?: boolean;
 }) {
   const width = icon.rows[0].length;
   const height = icon.rows.length;
@@ -34,6 +36,7 @@ function Glyph({
       width={width * scale}
       height={height * scale}
       viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio={stretch ? "none" : undefined}
       shapeRendering="crispEdges"
       aria-hidden="true"
       focusable="false"
@@ -71,10 +74,13 @@ export function CountryFlag({
   slug,
   scale = 2,
   className = "",
+  stretch,
 }: {
   slug: CountrySlug;
   scale?: number;
   className?: string;
+  /** Fills whatever box it's given instead of keeping its proportions. */
+  stretch?: boolean;
 }) {
   return (
     <Glyph
@@ -82,6 +88,7 @@ export function CountryFlag({
       paths={FLAG_PATHS[slug]}
       scale={scale}
       className={`shadow-[0_0_0_2px_var(--border)] ${className}`}
+      stretch={stretch}
     />
   );
 }
