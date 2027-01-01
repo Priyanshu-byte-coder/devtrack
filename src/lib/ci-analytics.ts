@@ -21,7 +21,15 @@ interface WorkflowRun {
   run_started_at: string | null;
   name: string | null;
   updated_at: string;
+  workflow_id?: number;
 }
+
+type WorkflowStats = { failures: number; total: number };
+type IdentifiedWorkflowStats = WorkflowStats & { name: string };
+
+// Workflow identities are needed only when combining fresh account results.
+// A symbol keeps this data out of the serialized API and cache payloads.
+const workflowStatsById = Symbol("workflowStatsById");
 
 export interface CIAnalyticsResponse {
   successRate: number;
@@ -33,25 +41,38 @@ export interface CIAnalyticsResponse {
   totalRuns: number;
   reposChecked: number;
   failedRepos?: string[];
-  workflowStats?: Record<string, { failures: number; total: number }>;
+  workflowStats?: Record<string, WorkflowStats>;
+  [workflowStatsById]?: Map<string, IdentifiedWorkflowStats>;
   isComplete?: boolean;
   failedAccountsCount?: number;
   partialReason?: string;
 }
 
 function selectFlakiestWorkflow(
-  stats: Record<string, { failures: number; total: number }>
+  stats: Iterable<[string, WorkflowStats & { name?: string }]>
 ): string | null {
-  return (
-    Object.entries(stats)
-      .filter(([, value]) => value.failures > 0 && value.total > 0)
-      .sort(
-        ([nameA, a], [nameB, b]) =>
-          b.failures / b.total - a.failures / a.total ||
-          b.failures - a.failures ||
-          nameA.localeCompare(nameB)
-      )[0]?.[0] ?? null
-  );
+  const winner = Array.from(stats)
+    .filter(([, value]) => value.failures > 0 && value.total > 0)
+    .sort(
+      ([keyA, a], [keyB, b]) =>
+        b.failures / b.total - a.failures / a.total ||
+        b.failures - a.failures ||
+        (a.name ?? keyA).localeCompare(b.name ?? keyB)
+    )[0];
+  return winner ? (winner[1].name ?? winner[0]) : null;
+}
+
+function addWorkflowStats<T extends WorkflowStats>(
+  workflows: Map<string, T>,
+  key: string,
+  stats: T
+) {
+  const previous = workflows.get(key);
+  workflows.set(key, {
+    ...stats,
+    failures: (previous?.failures ?? 0) + stats.failures,
+    total: (previous?.total ?? 0) + stats.total,
+  });
 }
 
 // Conclusions that say whether CI passed. Skipped, cancelled, neutral, stale
@@ -115,15 +136,21 @@ export function mergeCIAnalytics(
     Math.round((a.successRate / 100) * a.totalRuns) +
     Math.round((b.successRate / 100) * b.totalRuns);
 
-  const workflowStats = { ...(a.workflowStats ?? {}) };
-
+  const workflowStats = new Map(Object.entries(a.workflowStats ?? {}));
   for (const [name, stats] of Object.entries(b.workflowStats ?? {})) {
-    const existing = workflowStats[name] ?? { failures: 0, total: 0 };
+    addWorkflowStats(workflowStats, name, stats);
+  }
 
-    workflowStats[name] = {
-      failures: existing.failures + stats.failures,
-      total: existing.total + stats.total,
-    };
+  const aById = a[workflowStatsById];
+  const bById = b[workflowStatsById];
+  const hasLegacyStats =
+    (!aById && Object.keys(a.workflowStats ?? {}).length > 0) ||
+    (!bById && Object.keys(b.workflowStats ?? {}).length > 0);
+  const byId = !hasLegacyStats && (aById || bById) ? new Map(aById) : undefined;
+  if (byId && bById) {
+    for (const [id, stats] of bById) {
+      addWorkflowStats(byId, id, stats);
+    }
   }
 
   const hasWorkflowStats =
@@ -136,12 +163,15 @@ export function mergeCIAnalytics(
     durationSampleCount,
     durationTotalMinutes,
     flakiestWorkflow: hasWorkflowStats
-      ? selectFlakiestWorkflow(workflowStats)
+      ? selectFlakiestWorkflow(byId ?? workflowStats)
       : (a.flakiestWorkflow ?? b.flakiestWorkflow),
     totalRuns,
     reposChecked: a.reposChecked + b.reposChecked,
     failedRepos: [...(a.failedRepos ?? []), ...(b.failedRepos ?? [])],
-    ...(hasWorkflowStats && { workflowStats }),
+    ...(hasWorkflowStats && {
+      workflowStats: Object.fromEntries(workflowStats),
+    }),
+    ...(byId && { [workflowStatsById]: byId }),
   };
 }
 
@@ -219,7 +249,8 @@ export async function fetchCIAnalyticsForAccount(
           nextUrl = getNextPageUrl(res.headers?.get("Link") ?? null);
         }
 
-        return repoRuns;
+        const repoName = repo.name.toLowerCase();
+        return repoRuns.map((run) => ({ ...run, repoName }));
       } catch (err) {
         if (
           err instanceof GitHubRateLimitError ||
@@ -244,21 +275,19 @@ export async function fetchCIAnalyticsForAccount(
     (r: WorkflowRun) => r.conclusion === "success"
   );
 
-  const workflowStats = new Map<string, { failures: number; total: number }>();
+  const workflowStats = new Map<string, WorkflowStats>();
+  const byId = new Map<string, IdentifiedWorkflowStats>();
 
   for (const run of runs) {
     const name = run.name ?? "Unnamed workflow";
-    const stats = workflowStats.get(name) ?? { failures: 0, total: 0 };
-
-    stats.total += 1;
-
-    if (run.conclusion !== "success") stats.failures += 1;
-
-    workflowStats.set(name, stats);
+    const workflowKey = run.workflow_id ?? `name:${name}`;
+    const id = `${run.repoName}:${workflowKey}`;
+    const stats = { failures: Number(run.conclusion !== "success"), total: 1 };
+    addWorkflowStats(workflowStats, name, stats);
+    addWorkflowStats(byId, id, { ...stats, name });
   }
 
-  const workflowStatsRecord = Object.fromEntries(workflowStats);
-  const flakiestWorkflow = selectFlakiestWorkflow(workflowStatsRecord);
+  const flakiestWorkflow = selectFlakiestWorkflow(byId);
 
   const durations = runs
     .map(getRunDurationMinutes)
@@ -283,7 +312,8 @@ export async function fetchCIAnalyticsForAccount(
     totalRuns: runs.length,
     reposChecked: repos.length,
     failedRepos,
-    workflowStats: workflowStatsRecord,
+    workflowStats: Object.fromEntries(workflowStats),
+    [workflowStatsById]: byId,
     isComplete: failedRepos.length === 0,
   };
 }

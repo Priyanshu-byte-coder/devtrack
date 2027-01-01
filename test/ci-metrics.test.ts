@@ -37,6 +37,73 @@ describe("CI Metrics Route Helpers", () => {
   });
 
   describe("fetchCIAnalyticsForAccount", () => {
+    it.each(["repositories", "accounts", "one repository"])(
+      "ranks workflows with the same name independently across %s",
+      async (scope) => {
+        const failedCI = { workflow_id: 1, name: "CI", conclusion: "failure" };
+        const passingCI = {
+          workflow_id: scope === "one repository" ? 2 : 1,
+          name: "CI",
+          conclusion: "success",
+        };
+        const failedLint = {
+          workflow_id: 3,
+          name: "Lint",
+          conclusion: "failure",
+        };
+        const otherRuns = [
+          passingCI,
+          failedLint,
+          failedLint,
+          { ...failedLint, conclusion: "success" },
+        ];
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (url: string) => {
+            const request = new URL(url);
+            if (request.pathname === "/search/commits") {
+              const query = request.searchParams.get("q") ?? "";
+              const repos =
+                scope === "accounts"
+                  ? [query.includes("author:other") ? "docs" : "app"]
+                  : scope === "one repository"
+                    ? ["app"]
+                    : ["app", "docs"];
+              return Response.json({
+                items: repos.map((repo) => ({
+                  repository: { full_name: `acme/${repo}` },
+                  commit: { author: { date: new Date().toISOString() } },
+                })),
+                total_count: repos.length,
+              });
+            }
+            const runs = request.pathname.includes("/acme/docs/")
+              ? otherRuns
+              : scope === "one repository"
+                ? [failedCI, ...otherRuns]
+                : [failedCI];
+            return Response.json({ workflow_runs: runs });
+          })
+        );
+
+        const first = await fetchCIAnalyticsForAccount("token", "user");
+        const result =
+          scope === "accounts"
+            ? mergeCIAnalytics(
+                first,
+                await fetchCIAnalyticsForAccount("other-token", "other")
+              )
+            : first;
+
+        expect(result.totalRuns).toBe(5);
+        expect(result.flakiestWorkflow).toBe("CI");
+        expect(JSON.parse(JSON.stringify(result)).workflowStats).toEqual({
+          CI: { failures: 1, total: 2 },
+          Lint: { failures: 2, total: 3 },
+        });
+      }
+    );
+
     it("should compile CI analytics when all repo requests succeed", async () => {
       const mockFetch = vi.fn().mockImplementation((url: string) => {
         if (url.includes("/search/commits")) {
