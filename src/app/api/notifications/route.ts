@@ -57,8 +57,27 @@ export async function GET() {
       );
     }
 
-    const unreadCount = (data ?? []).filter((n) => !n.read).length;
-    return NextResponse.json({ notifications: data ?? [], unreadCount });
+    // The list above is one page of ten. Counting unread from it made the
+    // badge stop at ten once a user had more, so ask the database for the
+    // real total.
+    const { count: unreadCount, error: countError } = await supabaseAdmin
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("read", false);
+
+    if (countError) {
+      console.error("Failed to count unread notifications:", countError);
+      return NextResponse.json(
+        { error: "Failed to fetch notifications" },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      notifications: data ?? [],
+      unreadCount: unreadCount ?? 0,
+    });
   } catch (error) {
     console.error("Unexpected error in notifications GET:", error);
     return NextResponse.json(

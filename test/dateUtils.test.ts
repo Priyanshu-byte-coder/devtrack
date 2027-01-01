@@ -9,6 +9,7 @@ import {
 // 每个测试后恢复真实时间
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe("toDateStr", () => {
@@ -92,6 +93,19 @@ describe("getThisWeekRange", () => {
 });
 
 describe("getLastWeekRange", () => {
+  it("keeps Monday at midnight UTC when DST ends in New York", () => {
+    const timeZone = "America/New_York";
+    vi.stubEnv("TZ", timeZone);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-03T12:00:00.000Z"));
+
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(timeZone);
+    expect(getLastWeekRange()).toEqual({
+      start: "2026-10-26T00:00:00.000Z",
+      end: "2026-11-01T23:59:59.000Z",
+    });
+  });
+
   it("should return previous Monday-Sunday range", () => {
     const mockNow = new Date("2024-04-17T10:00:00Z"); // Wednesday
     vi.useFakeTimers();
