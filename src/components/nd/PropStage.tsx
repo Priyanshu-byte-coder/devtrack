@@ -49,7 +49,13 @@ export default function PropStage<D = undefined>({
         ]);
         if (cancelled || !canvas.current) return;
         dispose = mountProp(
-          openStage(canvas.current),
+          // A software renderer that can't keep up: the page without it.
+          openStage(canvas.current, () => {
+            if (cancelled) return;
+            dispose?.();
+            dispose = undefined;
+            delete canvas.current?.dataset.ready;
+          }),
           create,
           latest.current.data as D,
           done

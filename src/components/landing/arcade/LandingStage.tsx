@@ -41,7 +41,13 @@ export default function LandingStage() {
         if (cancelled || !canvas.current) return;
         if (!bitButton.current || !bubble.current) return;
         dispose = mountStage({
-          stage: openStage(canvas.current),
+          // A software renderer that can't keep up: the flat page after all.
+          stage: openStage(canvas.current, () => {
+            if (cancelled) return;
+            dispose?.();
+            dispose = undefined;
+            html.classList.remove("stage-on");
+          }),
           root,
           bitButton: bitButton.current,
           bubble: bubble.current,
