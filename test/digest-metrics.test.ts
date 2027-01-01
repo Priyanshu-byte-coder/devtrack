@@ -104,6 +104,15 @@ describe("buildDigestMetrics", () => {
     expect(m.streak).toMatchObject({ current: null, longest: null });
   });
 
+  it("searches only the displayed week, not the day before it", async () => {
+    // Regression (#5599): the helpers subtract the given days and include
+    // the cutoff date, so a 7-day lookback counted a commit from the day
+    // before the labelled week. Today plus six days back is the week.
+    await buildDigestMetrics("octocat", "t");
+    expect(mocks.contributions).toHaveBeenCalledWith("octocat", "t", 6);
+    expect(mocks.repos).toHaveBeenCalledWith("octocat", "t", 6);
+  });
+
   it("reads the member's public streak with their id and timezone", async () => {
     const member = { id: "user-1", timezone: "Asia/Kolkata" };
     await buildDigestMetrics("octocat", "t", member);
