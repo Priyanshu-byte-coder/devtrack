@@ -157,6 +157,51 @@ describe("CommitSearchPanel", () => {
     expect(screen.getByText("chore: update deps")).toBeInTheDocument();
   });
 
+  it("lets users collapse and reopen filtered results without clearing the query", () => {
+    const commits = [makeCommit(1), makeCommit(2)];
+    renderWithIntl(<CommitSearchPanel commits={commits} loading={false} />);
+    const input = screen.getByLabelText(
+      "Search commits by message or repository"
+    );
+    fireEvent.change(input, { target: { value: "message 1" } });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(
+      screen.getByText("Showing 1 of 1 commit matching “message 1”")
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Collapse commit list" })
+    );
+    expect(
+      screen.getByRole("button", { name: "Expand commit list" })
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(input).toHaveValue("message 1");
+    expect(
+      screen.queryByText("Showing 1 of 1 commit matching “message 1”")
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand commit list" }));
+    expect(
+      screen.getByText("Showing 1 of 1 commit matching “message 1”")
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Collapse commit list" })
+    );
+    fireEvent.change(input, { target: { value: "message 2" } });
+    expect(
+      screen.getByRole("button", { name: "Collapse commit list" })
+    ).toHaveAttribute("aria-expanded", "true");
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(
+      screen.getByText("Showing 1 of 1 commit matching “message 2”")
+    ).toBeInTheDocument();
+  });
+
   it("shows empty search message when no commits match", () => {
     const commits = [makeCommit(1)];
     renderWithIntl(<CommitSearchPanel commits={commits} loading={false} />);
