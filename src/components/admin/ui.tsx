@@ -86,7 +86,7 @@ export function Bars({
         const part = most > 0 ? count / most : 0;
         const bar = (
           <>
-            <span title={label}>{label}</span>
+            <span>{label}</span>
             <span className="adm-bars__bar" aria-hidden="true">
               <i style={{ width: `${part * 100}%` }} />
             </span>
