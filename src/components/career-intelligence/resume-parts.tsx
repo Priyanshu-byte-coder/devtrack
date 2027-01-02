@@ -129,3 +129,14 @@ export function DeleteButton({
     </button>
   );
 }
+
+export function Technologies({ names }: { names: string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <ul className="cv-techs">
+      {names.map((name, i) => (
+        <li key={`${name}-${i}`}>{name}</li>
+      ))}
+    </ul>
+  );
+}

@@ -700,6 +700,36 @@
         "addBullet": "Add Bullet Point",
         "newBulletText": "New achievement bullet point…"
       },
+      "evidence": {
+        "toggle": "Why this line?",
+        "highlights": "Some of your work in this repository",
+        "repo": {
+          "none": "This line isn't about one repository, so its numbers are checked against your whole profile.",
+          "ambiguous": "More than one of your repositories is called “{name}”. Use the full owner/name to see its data.",
+          "unknown": "“{name}” isn't in your GitHub analysis, so there is no data about it here.",
+          "stats": "{prs, plural, one {# merged pull request} other {# merged pull requests}}, {added, number} lines added, {removed, number} removed",
+          "statsAtLeast": "{prs, plural, one {# merged pull request} other {# merged pull requests}}, at least {added, number} lines added and {removed, number} removed"
+        },
+        "numbers": {
+          "title": "Where the numbers come from",
+          "none": "There are no numbers to check in this line.",
+          "unsupported": "doesn't match the GitHub data for this line"
+        },
+        "sources": {
+          "inRepo": "{figure} in {repo}",
+          "inProfile": "{figure} across your profile",
+          "prs": "{value, plural, one {# merged pull request} other {# merged pull requests}}",
+          "additions": "{value, plural, one {# line added} other {# lines added}}",
+          "deletions": "{value, plural, one {# line removed} other {# lines removed}}",
+          "linesChanged": "{value, plural, one {# line changed} other {# lines changed}}",
+          "netLines": "{value, plural, one {a net change of # line} other {a net change of # lines}}",
+          "avgPRSize": "{value, plural, one {an average of # line per pull request} other {an average of # lines per pull request}}",
+          "commits": "{value, plural, one {# commit} other {# commits}}",
+          "reviews": "{value, plural, one {# review} other {# reviews}}",
+          "repos": "{value, plural, one {# repository} other {# repositories}}",
+          "description": "{value} in the description of {repo}"
+        }
+      },
       "projects": {
         "title": "Project Highlights",
         "copyTitle": "Copy All Projects",

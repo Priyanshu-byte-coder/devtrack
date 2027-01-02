@@ -700,6 +700,36 @@
         "addBullet": "मुख्य बिंदु जोड़ें",
         "newBulletText": "नया उपलब्धि बिंदु…"
       },
+      "evidence": {
+        "toggle": "यह पंक्ति क्यों?",
+        "highlights": "इस रिपॉजिटरी में आपका कुछ काम",
+        "repo": {
+          "none": "यह पंक्ति किसी एक रिपॉजिटरी के बारे में नहीं है, इसलिए इसकी संख्याएं आपकी पूरी प्रोफ़ाइल से मिलाई जाती हैं।",
+          "ambiguous": "आपकी एक से ज़्यादा रिपॉजिटरी का नाम “{name}” है। डेटा देखने के लिए पूरा owner/name लिखें।",
+          "unknown": "“{name}” आपके GitHub विश्लेषण में नहीं है, इसलिए यहां उसका कोई डेटा नहीं है।",
+          "stats": "{prs, plural, other {# मर्ज किए गए PR}}, {added, number} पंक्तियां जोड़ी गईं, {removed, number} हटाई गईं",
+          "statsAtLeast": "{prs, plural, other {# मर्ज किए गए PR}}, कम से कम {added, number} पंक्तियां जोड़ी गईं और {removed, number} हटाई गईं"
+        },
+        "numbers": {
+          "title": "ये संख्याएं कहां से आईं",
+          "none": "इस पंक्ति में जांचने के लिए कोई संख्या नहीं है।",
+          "unsupported": "इस पंक्ति के GitHub डेटा से मेल नहीं खाता"
+        },
+        "sources": {
+          "inRepo": "{repo} में {figure}",
+          "inProfile": "आपकी पूरी प्रोफ़ाइल में {figure}",
+          "prs": "{value, plural, other {# मर्ज किए गए PR}}",
+          "additions": "{value, plural, one {# जोड़ी गई पंक्ति} other {# जोड़ी गई पंक्तियां}}",
+          "deletions": "{value, plural, one {# हटाई गई पंक्ति} other {# हटाई गई पंक्तियां}}",
+          "linesChanged": "{value, plural, one {# बदली गई पंक्ति} other {# बदली गई पंक्तियां}}",
+          "netLines": "{value, plural, one {# पंक्ति का शुद्ध बदलाव} other {# पंक्तियों का शुद्ध बदलाव}}",
+          "avgPRSize": "{value, plural, one {प्रति PR औसतन # पंक्ति} other {प्रति PR औसतन # पंक्तियां}}",
+          "commits": "{value, plural, other {# कमिट}}",
+          "reviews": "{value, plural, one {# समीक्षा} other {# समीक्षाएं}}",
+          "repos": "{value, plural, other {# रिपॉजिटरी}}",
+          "description": "{repo} के विवरण में {value}"
+        }
+      },
       "projects": {
         "title": "परियोजना की मुख्य बातें",
         "copyTitle": "सभी परियोजनाएं कॉपी करें",
