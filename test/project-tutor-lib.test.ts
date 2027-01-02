@@ -486,7 +486,7 @@ describe("parseInterviewQuestionsStrict", () => {
     ).toBeNull();
   });
 
-  it("rejects empty strings and non-string entries", () => {
+  it("rejects empty strings and numbers, and accepts question objects", () => {
     expect(
       parseInterviewQuestionsStrict(
         JSON.stringify({
@@ -505,7 +505,38 @@ describe("parseInterviewQuestionsStrict", () => {
         })
       )
     ).toBeNull();
+    expect(
+      parseInterviewQuestionsStrict(
+        JSON.stringify({
+          ...valid,
+          easy: [valid.easy[0], { question: valid.easy[1] }, valid.easy[2]],
+        })
+      )
+    ).toEqual(valid);
   });
+
+  it("normalizes question objects into strings across all three levels", () => {
+    const wrap = (question: string) => ({ question: `  ${question}  ` });
+    const raw = JSON.stringify({
+      easy: valid.easy.map(wrap),
+      medium: valid.medium.map(wrap),
+      advanced: valid.advanced.map(wrap),
+    });
+
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+  });
+
+  it.each([{}, { question: "" }, { question: "  " }, { question: 42 }])(
+    "rejects invalid question objects: %j",
+    (entry) => {
+      const raw = JSON.stringify({
+        ...valid,
+        easy: [valid.easy[0], entry, valid.easy[2]],
+      });
+
+      expect(parseInterviewQuestionsStrict(raw)).toBeNull();
+    }
+  );
 
   it("rejects a missing level or an extra key", () => {
     expect(
@@ -518,6 +549,15 @@ describe("parseInterviewQuestionsStrict", () => {
         JSON.stringify({ ...valid, bonus: ["Nope?"] })
       )
     ).toBeNull();
+  });
+
+  it("rejects duplicates across string and object formats", () => {
+    const raw = JSON.stringify({
+      ...valid,
+      medium: [{ question: valid.easy[0] }, ...valid.medium.slice(1)],
+    });
+
+    expect(parseInterviewQuestionsStrict(raw)).toBeNull();
   });
 
   it.each(["Easy  one?", "EASY\none?", "Easy\tone?"])(
