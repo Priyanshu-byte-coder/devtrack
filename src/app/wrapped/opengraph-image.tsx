@@ -1,6 +1,7 @@
-import { ImageResponse } from "next/og";
 import { recapYear } from "@/content/wrapped";
 import { SHARE_CARD_SIZE } from "@/lib/gamification/share-card";
+import { cardArt } from "@/lib/og/card-files";
+import { cardResponse } from "@/lib/og/card-response";
 import { WrappedCard } from "@/lib/og/site-card";
 
 /**
@@ -10,9 +11,12 @@ import { WrappedCard } from "@/lib/og/site-card";
  */
 export const alt = "GitHub Wrapped: your year in code on DevTrack";
 export const size = SHARE_CARD_SIZE;
-export const contentType = "image/png";
+export const contentType = "image/jpeg";
 export const revalidate = 86400;
 
-export default function Image() {
-  return new ImageResponse(<WrappedCard year={recapYear()} />, size);
+export default async function Image() {
+  return cardResponse(
+    <WrappedCard year={recapYear()} art={await cardArt("year")} />,
+    { format: "jpeg" }
+  );
 }

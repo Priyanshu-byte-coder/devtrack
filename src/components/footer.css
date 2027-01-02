@@ -1,0 +1,165 @@
+.nd .site-footer {
+  position: relative;
+  z-index: 3;
+  margin-top: auto;
+  padding: clamp(36px, 6vw, 72px) max(var(--pad), calc(50% - 720px)) 40px;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+
+/* The name across the whole width, a tier colour per letter. */
+.ft-name {
+  display: flex;
+  justify-content: space-between;
+  font: 400 min(23.5vw, 380px) / 0.62 var(--font-game);
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.ft-name span {
+  transition: translate 0.16s steps(3);
+}
+
+.ft-name span:hover {
+  translate: 0 -10%;
+}
+
+.ft-cols {
+  display: grid;
+  margin-top: clamp(40px, 6vw, 76px);
+}
+
+.ft-group > button,
+.ft-group h3 {
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
+  font: 400 30px / 1 var(--font-game);
+  text-transform: uppercase;
+}
+
+.ft-group h3 {
+  display: none;
+}
+
+.ft-group > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 60px;
+  border-bottom: 2px solid oklch(from var(--line) min(l, var(--edge-l)) c h);
+}
+
+.ft-group > button svg {
+  transition: rotate 0.2s;
+}
+
+.ft-group > button[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+.ft-group nav {
+  display: none;
+  flex-direction: column;
+  padding-block: 8px 14px;
+}
+
+.ft-group > button[aria-expanded="true"] + nav {
+  display: flex;
+}
+
+.ft-link {
+  width: fit-content;
+  padding-block: 10px;
+  color: var(--foreground);
+  font-size: 17px;
+  line-height: 24px;
+  text-align: start;
+}
+
+.ft-link:hover {
+  color: oklch(from var(--line) min(l, var(--text-l)) c h);
+}
+
+.ft-social {
+  display: flex;
+  /* Five 52px icons are 308px: wrap on 320px phones instead of widening. */
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.ft-social a {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+}
+
+.ft-small {
+  display: grid;
+  gap: 8px;
+  margin-top: 36px;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* The last lines stay clear of Bit and the back-to-top block. */
+.ft-small {
+  padding-bottom: 72px;
+}
+
+@media (min-width: 768px) {
+  .ft-small {
+    padding: 0 200px 0 0;
+  }
+}
+
+.ft-small a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 640px) {
+  .ft-cols {
+    grid-template-columns: repeat(3, auto) 1fr;
+    column-gap: clamp(28px, 6vw, 96px);
+  }
+
+  .ft-group h3 {
+    display: block;
+  }
+
+  .ft-group > button {
+    display: none;
+  }
+
+  .ft-group nav {
+    display: flex;
+    padding-block: 12px 0;
+  }
+
+  .ft-link {
+    padding-block: 6px;
+  }
+
+  .ft-social {
+    justify-content: end;
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 899px) {
+  .ft-social {
+    grid-column: 1 / -1;
+    justify-content: start;
+    margin-top: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-name span,
+  .ft-group > button svg {
+    transition: none;
+  }
+}

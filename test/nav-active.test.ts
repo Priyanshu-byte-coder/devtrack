@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  APP_NAV,
-  activeNavItem,
-  isNavItemActive,
-} from "@/components/shell/nav";
+import { APP_NAV, isNavItemActive } from "@/components/shell/nav";
 
 const item = (href: string) =>
   APP_NAV.flatMap((section) => section.items).find((i) => i.href === href)!;
+const activeNavItem = (pathname: string) =>
+  APP_NAV.flatMap((section) => section.items).find((i) =>
+    isNavItemActive(i, pathname)
+  );
 
 describe("menu highlight", () => {
   it("marks Places, not Leaderboard, on the places board", () => {

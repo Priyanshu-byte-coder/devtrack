@@ -1,14 +1,14 @@
-import { ImageResponse } from "next/og";
-import { SHARE_CARD_SIZE } from "@/lib/gamification/share-card";
+import { cardArt } from "@/lib/og/card-files";
+import { cardResponse } from "@/lib/og/card-response";
 import { SiteCard } from "@/lib/og/site-card";
 
 /**
- * The default share image (DEFAULT_OG_IMAGE in lib/seo/metadata). Drawn once
- * at build time, so link-preview crawlers cost no render. The .png path keeps
- * it out of the proxy, like the other static images.
+ * The PNG share image that pages linked to before site.jpg. Kept because
+ * chat apps and feeds store a card's address for weeks. Drawn once at build
+ * time; the .png path keeps it out of the proxy.
  */
 export const dynamic = "force-static";
 
-export function GET() {
-  return new ImageResponse(<SiteCard />, SHARE_CARD_SIZE);
+export async function GET() {
+  return cardResponse(<SiteCard art={await cardArt("bit")} />);
 }

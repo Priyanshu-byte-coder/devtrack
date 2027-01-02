@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { existsSync } from "node:fs";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import {
   isValidDiscordWebhookUrl,
   sendDiscordWebhook,
@@ -161,5 +162,70 @@ describe("sendWeeklySummary", () => {
       "Commits",
       "Active Days",
     ]);
+  });
+});
+
+describe("every message", () => {
+  const HOOK = "https://discord.com/api/webhooks/1234567890/abc-xyz";
+  const messages = {
+    test: () => sendTestNotification(HOOK, "testuser"),
+    risk: () => sendStreakAtRisk(HOOK, "testuser", 1),
+    milestone: () => sendMilestoneReached(HOOK, "testuser", 30),
+    weekly: () =>
+      sendWeeklySummary(HOOK, "testuser", {
+        commits: 10,
+        prs: 3,
+        activeDays: 5,
+      }),
+  };
+  const send = async (name: keyof typeof messages) => {
+    const fetched = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", fetched);
+    await messages[name]();
+    return JSON.parse(fetched.mock.calls[0][1].body);
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["test", "/dashboard", 0x2fdc6c],
+    ["risk", "/dashboard/activity", 0xff7a2a],
+    ["milestone", "/dashboard/activity", 0xffbe2e],
+    ["weekly", "/dashboard", 0x22d8ff],
+  ] as const)(
+    "%s comes from Bit and links back",
+    async (name, path, colour) => {
+      vi.stubEnv("NEXTAUTH_URL", "https://devtrack.example/");
+      const { avatar_url, embeds } = await send(name);
+      expect(avatar_url).toBe("https://devtrack.example/email/bit.png");
+      expect(existsSync("public/email/bit.png")).toBe(true);
+      expect(embeds[0].url).toBe(`https://devtrack.example${path}`);
+      expect(embeds[0].description).toContain(
+        `](https://devtrack.example${path})`
+      );
+      expect(embeds[0].color).toBe(colour);
+      expect(embeds[0].description).toContain("testuser");
+    }
+  );
+
+  it("uses the live site when the app runs on a private address", async () => {
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
+    const { avatar_url, embeds } = await send("test");
+    expect(avatar_url).toBe("https://devtrack.live/email/bit.png");
+    expect(embeds[0].url).toBe("https://devtrack.live/dashboard");
+  });
+
+  it("counts one day as one day", async () => {
+    const { embeds } = await send("risk");
+    expect(embeds[0].description).toContain("**1 day**");
+  });
+
+  it("points the milestone picture at a file that exists", async () => {
+    const { embeds } = await send("milestone");
+    const { pathname } = new URL(embeds[0].image.url);
+    expect(existsSync(`public${pathname}`)).toBe(true);
   });
 });

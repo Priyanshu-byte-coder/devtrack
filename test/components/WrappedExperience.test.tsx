@@ -49,6 +49,10 @@ vi.mock("../../src/components/wrapped/chiptune", () => ({
   isChiptuneSupported: () => true,
 }));
 
+vi.mock("../../src/components/buddy/useBitOnStage", () => ({
+  useBitOnStage: () => {},
+}));
+
 vi.mock("html-to-image", () => ({
   toBlob: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
 }));
@@ -131,6 +135,9 @@ describe("WrappedExperience", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    // The recap's default year follows the calendar; keep it in 2026.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 15, 12));
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     window.history.replaceState({}, "", "/wrapped");
@@ -139,11 +146,38 @@ describe("WrappedExperience", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
 
   describe("before the stories start", () => {
+    it("opens on last year's recap during January", async () => {
+      vi.setSystemTime(new Date(2027, 0, 1, 9));
+      fetchMock.mockReturnValue(reply(200, mockStats));
+      renderWrapped();
+
+      expect(await screen.findByText("Your 2026 in code")).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/wrapped?year=2026",
+        expect.objectContaining({ cache: "no-store" })
+      );
+      // The new year can still be picked.
+      expect(screen.getByRole("option", { name: "2027" })).toBeInTheDocument();
+    });
+
+    it("opens on the current year from February", async () => {
+      vi.setSystemTime(new Date(2027, 1, 1, 9));
+      fetchMock.mockReturnValue(reply(200, { ...mockStats, year: 2027 }));
+      renderWrapped();
+
+      expect(await screen.findByText("Your 2027 in code")).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/wrapped?year=2027",
+        expect.anything()
+      );
+    });
+
     it("shows the loader, then the start screen for the year", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
       renderWrapped();
@@ -237,7 +271,9 @@ describe("WrappedExperience", () => {
       await startStories();
 
       expect(mocks.start).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("Hey @octocat")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Hey @octocat" })
+      ).toBeInTheDocument();
       expect(screen.getByText("Story 1 of 12")).toBeInTheDocument();
       expect(
         screen.getByRole("group", { name: "Story progress" })
@@ -260,7 +296,9 @@ describe("WrappedExperience", () => {
 
       fireEvent.keyDown(window, { key: "ArrowLeft" });
       fireEvent.keyDown(window, { key: "ArrowLeft" });
-      expect(screen.getByText("Hey @octocat")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Hey @octocat" })
+      ).toBeInTheDocument();
       expect(mocks.blip).toHaveBeenCalledTimes(4);
     });
 
@@ -268,7 +306,7 @@ describe("WrappedExperience", () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
       await startStories();
 
-      const fill = document.querySelector(".story-fill");
+      const fill = document.querySelector(".wr-fill");
       expect(fill).not.toBeNull();
       // jsdom has no AnimationEvent, so React listens for the prefixed name.
       const name =
@@ -280,7 +318,7 @@ describe("WrappedExperience", () => {
     it("pauses with the button and with Space", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
       await startStories();
-      const frame = () => document.querySelector(".wrapped-frame")!;
+      const frame = () => document.querySelector(".wr")!;
 
       fireEvent.click(screen.getByRole("button", { name: "Pause" }));
       expect(frame()).toHaveAttribute("data-paused", "true");
@@ -396,7 +434,7 @@ describe("WrappedExperience", () => {
         name: "How languages are counted",
       });
       fireEvent.focus(info);
-      expect(document.querySelector(".wrapped-frame")).toHaveAttribute(
+      expect(document.querySelector(".wr")).toHaveAttribute(
         "data-paused",
         "true"
       );
@@ -468,7 +506,9 @@ describe("WrappedExperience", () => {
       ).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "↺ Replay" }));
-      expect(screen.getByText("Hey @octocat")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Hey @octocat" })
+      ).toBeInTheDocument();
     });
 
     it("copies the recap link", async () => {

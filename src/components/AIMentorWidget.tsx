@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import DOMPurify from "dompurify";
-import { Sparkles } from "lucide-react";
+import { ChevronDown, Compass, ThumbsUp, TriangleAlert } from "lucide-react";
+import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 import { useAccount } from "@/components/AccountContext";
+import AiMarkdown from "@/components/AiMarkdown";
 
 interface Insight {
   id: string;
@@ -27,48 +28,13 @@ interface AIData {
   generatedAt: string;
 }
 
-const severityClasses: Record<Insight["severity"], string> = {
-  positive: "bg-success/10 border-success/30 text-[var(--success)]",
-  neutral: "bg-accent/10 border-accent/30 text-[var(--accent-foreground)]",
-  warning: "bg-destructive/10 border-destructive/30 text-[var(--destructive)]",
-};
+const SEVERITY = {
+  positive: { color: "var(--c-green)", icon: ThumbsUp },
+  neutral: { color: "var(--c-cyan)", icon: Compass },
+  warning: { color: "var(--c-red)", icon: TriangleAlert },
+} satisfies Record<Insight["severity"], object>;
 
-const severityIcon: Record<Insight["severity"], string> = {
-  positive: "✦",
-  neutral: "◈",
-  warning: "⚠",
-};
-
-function SkeletonCard() {
-  const t = useTranslations("aiMentorWidget");
-  return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-live="polite"
-      className="px-frame bg-[var(--card)] p-6 animate-pulse"
-    >
-      <span className="sr-only">{t("loading")}</span>
-      <div className="flex items-center justify-between mb-4">
-        <div className="space-y-2">
-          <div className="h-4 w-24 rounded bg-[var(--card-muted)]" />
-          <div className="h-3 w-40 rounded bg-[var(--card-muted)]" />
-        </div>
-        <div className="h-3 w-16 rounded bg-[var(--card-muted)]" />
-      </div>
-      <div className="rounded-lg h-20 bg-[var(--card-muted)] mb-4" />
-      {[1, 2, 3].map((i) => (
-        <div
-          key={i}
-          aria-hidden="true"
-          className="rounded-lg h-14 bg-[var(--card-muted)] mb-2"
-        />
-      ))}
-    </div>
-  );
-}
-
-function InsightCard({ insight }: { insight: Insight }) {
+function InsightRow({ insight }: { insight: Insight }) {
   const t = useTranslations("aiMentorWidget.insights");
   // Payloads cached before params existed, and unknown ids, keep the server's English text.
   const translated =
@@ -79,18 +45,18 @@ function InsightCard({ insight }: { insight: Insight }) {
   const description = translated
     ? t(`${insight.id}.description`, insight.params)
     : insight.description;
+  const { color, icon: Icon } = SEVERITY[insight.severity];
   return (
-    <div
-      className={`rounded-lg border px-4 py-3 text-sm ${severityClasses[insight.severity]}`}
-    >
-      <p className="font-medium">
-        <span aria-hidden="true" className="mr-1.5">
-          {severityIcon[insight.severity]}
-        </span>
-        {title}
+    <li>
+      <span style={{ background: color }}>
+        <Icon aria-hidden="true" />
+      </span>
+      <p>
+        <b>{title}</b>
+        <br />
+        {description}
       </p>
-      <p className="mt-1 text-xs opacity-80 leading-relaxed">{description}</p>
-    </div>
+    </li>
   );
 }
 
@@ -204,47 +170,41 @@ export function AIMentorWidget() {
     };
   }, [selectedAccount, retryCount]);
 
-  if (loading) return <SkeletonCard />;
-
-  if (error) {
+  if (loading || error || !data)
     return (
-      <div className="px-frame bg-[var(--card)] p-6">
-        <p className="text-sm text-[var(--muted-foreground)]">
-          {t("unavailable")}
-        </p>
-        <button
-          type="button"
-          className="px-btn px-btn-sm mt-3 disabled:opacity-50 disabled:cursor-not-allowed"
-          disabled={retrySeconds > 0}
-          onClick={() => {
-            if (inFlight.current || (retryAt !== null && Date.now() < retryAt))
-              return;
-            inFlight.current = true;
-            setLoading(true);
-            setRetryCount((count) => count + 1);
-          }}
+      <Widget title={t("title")} tone="var(--c-purple)" busy={loading}>
+        <WidgetMessage
+          error={error}
+          action={
+            error && (
+              <button
+                type="button"
+                className="nd-btn nd-btn-alt"
+                disabled={retrySeconds > 0}
+                onClick={() => {
+                  if (
+                    inFlight.current ||
+                    (retryAt !== null && Date.now() < retryAt)
+                  )
+                    return;
+                  inFlight.current = true;
+                  setLoading(true);
+                  setRetryCount((count) => count + 1);
+                }}
+              >
+                {retrySeconds > 0
+                  ? t("retryIn", { seconds: retrySeconds })
+                  : t("retry")}
+              </button>
+            )
+          }
         >
-          {retrySeconds > 0
-            ? t("retryIn", { seconds: retrySeconds })
-            : t("retry")}
-        </button>
-      </div>
+          <p role={loading ? "status" : undefined}>
+            {loading ? t("loading") : error ? t("unavailable") : t("empty")}
+          </p>
+        </WidgetMessage>
+      </Widget>
     );
-  }
-
-  if (!data) {
-    return (
-      <div className="px-frame bg-[var(--card)] p-6">
-        <div className="flex h-[200px] flex-col items-center justify-center text-center">
-          <Sparkles
-            className="mb-3 h-8 w-8 text-[var(--muted-foreground)]"
-            aria-hidden="true"
-          />
-          <p className="text-sm text-[var(--muted-foreground)]">{t("empty")}</p>
-        </div>
-      </div>
-    );
-  }
 
   const formattedDate = mounted
     ? format.dateTime(new Date(data.generatedAt), {
@@ -264,90 +224,74 @@ export function AIMentorWidget() {
       : "trend";
 
   return (
-    <div className="px-frame bg-[var(--card)] p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] flex items-center gap-2">
-            <span aria-hidden="true" className="text-accent">
-              ✦
-            </span>
-            {t("title")}
-          </h2>
-          {!data.trend.noData && (
-            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-              {t.rich(trendMessage, {
-                change: (label) => (
-                  <span
-                    className={
-                      flatTrend
-                        ? "font-medium"
-                        : data.trend.direction === "up"
-                          ? "text-[var(--success)] font-medium"
-                          : "text-[var(--destructive)] font-medium"
-                    }
-                  >
-                    {!flatTrend && (
-                      <>{data.trend.direction === "up" ? "↑" : "↓"}&nbsp;</>
-                    )}
-                    {data.trend.fromZero || flatTrend
-                      ? label
-                      : format.number(data.trend.percentage / 100, {
-                          style: "percent",
-                          maximumFractionDigits: 2,
-                        })}
-                  </span>
-                ),
-              })}
-            </p>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-[var(--muted-foreground)]">
-            {formattedDate}
-          </span>
+    <Widget
+      title={t("title")}
+      tone="var(--c-purple)"
+      controls={
+        <>
+          <span>{formattedDate}</span>
           <button
             type="button"
             onClick={() => setIsCollapsed((v) => !v)}
-            className="text-sm text-[var(--muted-foreground)] hover:text-[var(--card-foreground)] transition-colors"
+            className="nd-line dash-key ![--line:#b061ff]"
             aria-expanded={!isCollapsed}
             aria-label={isCollapsed ? t("expand") : t("collapse")}
           >
-            {isCollapsed ? "›" : "‹"}
+            <ChevronDown
+              className={isCollapsed ? undefined : "rotate-180"}
+              aria-hidden="true"
+            />
           </button>
-        </div>
-      </div>
+        </>
+      }
+    >
+      {!data.trend.noData && (
+        <p>
+          {t.rich(trendMessage, {
+            change: (label) => (
+              <b
+                className={
+                  flatTrend
+                    ? undefined
+                    : data.trend.direction === "up"
+                      ? "!text-[var(--success)]"
+                      : "!text-[var(--destructive)]"
+                }
+              >
+                {!flatTrend && (
+                  <>{data.trend.direction === "up" ? "↑" : "↓"}&nbsp;</>
+                )}
+                {data.trend.fromZero || flatTrend
+                  ? label
+                  : format.number(data.trend.percentage / 100, {
+                      style: "percent",
+                      maximumFractionDigits: 2,
+                    })}
+              </b>
+            ),
+          })}
+        </p>
+      )}
 
       {!isCollapsed && (
-        <div className="mt-4 space-y-3">
+        <div className="hq-mentor">
           {data.aiSummary && (
-            <div className="rounded-lg bg-accent/10 border border-accent/30 p-4">
-              <p className="text-xs font-semibold text-accent mb-1.5 uppercase tracking-wide">
-                {t("weeklySummary")}
-              </p>
-              <p
-                className="text-sm text-[var(--card-foreground)] leading-relaxed"
-                dangerouslySetInnerHTML={{
-                  __html:
-                    mounted && typeof window !== "undefined"
-                      ? DOMPurify.sanitize(data.aiSummary)
-                      : "",
-                }}
-              />
+            <div aria-label={t("weeklySummary")} className="hq-mentor__summary">
+              <AiMarkdown text={data.aiSummary} />
             </div>
           )}
 
           {data.insights.length > 0 ? (
-            data.insights.map((insight) => (
-              <InsightCard key={insight.id} insight={insight} />
-            ))
+            <ul>
+              {data.insights.map((insight) => (
+                <InsightRow key={insight.id} insight={insight} />
+              ))}
+            </ul>
           ) : !data.aiSummary ? (
-            <p className="text-sm text-[var(--muted-foreground)]">
-              {t("noInsights")}
-            </p>
+            <p>{t("noInsights")}</p>
           ) : null}
         </div>
       )}
-    </div>
+    </Widget>
   );
 }

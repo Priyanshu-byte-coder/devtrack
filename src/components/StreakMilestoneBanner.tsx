@@ -15,17 +15,16 @@ export default function StreakMilestoneBanner({ streak, onDismiss }: Props) {
     <div
       role="status"
       aria-live="polite"
-      className="mb-4 flex items-center justify-between gap-3 border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-4 text-[var(--card-foreground)]"
+      className="mb-8 flex items-center justify-between gap-4 bg-[var(--c-gold)] py-3 pl-5 pr-2 text-lg font-semibold text-[#05070f]"
     >
-      <div>{t("celebration", { streak })}</div>
-
+      <p>{t("celebration", { streak })}</p>
       <button
         type="button"
         onClick={() => onDismiss?.()}
         aria-label={t("dismiss")}
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--accent)] text-[var(--card-foreground)] transition-colors hover:bg-[var(--control)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+        className="dash-close"
       >
-        <X size={16} aria-hidden="true" />
+        <X aria-hidden="true" />
       </button>
     </div>
   );

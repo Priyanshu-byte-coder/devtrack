@@ -18,6 +18,7 @@ Look anyone up, duel your friends, flex it in your README. Free and open source.
 [![Stars](https://img.shields.io/github/stars/Priyanshu-byte-coder/devtrack?style=flat&color=yellow)](https://github.com/Priyanshu-byte-coder/devtrack/stargazers)
 [![Contributors](https://img.shields.io/github/contributors/Priyanshu-byte-coder/devtrack?color=brightgreen)](https://github.com/Priyanshu-byte-coder/devtrack/graphs/contributors)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/zpWbS2Aajs)
+[![WhatsApp](https://img.shields.io/badge/whatsapp-join-25D366?logo=whatsapp&logoColor=white)](https://chat.whatsapp.com/GhFkhp12iPyL80XST2jwZs)
 
 <br />
 
@@ -42,22 +43,22 @@ Look anyone up, duel your friends, flex it in your README. Free and open source.
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/leaderboard.png" alt="DevTrack leaderboard with a podium for the top three players and a season countdown" width="100%" />
+      <img src="./.github/assets/readme/leaderboard.png" alt="DevTrack leaderboard: a 3D pyramid of players with the top three at its peak, and a season countdown" width="100%" />
       <br /><sub><b>Leaderboard</b>: overall, streak, commits and PRs, by language, per week, month or all time</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/duel.png" alt="A DevTrack duel between torvalds and gaearon, won 5 to 3" width="100%" />
+      <img src="./.github/assets/readme/duel.png" alt="A DevTrack duel between torvalds and gaearon, won 5 to 2" width="100%" />
       <br /><sub><b>Duels</b>: any two GitHub users, eight rounds, one shareable result</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/player-card.png" alt="A DevTrack player card with global rank, streak, level, an XP bar, a share card and score history" width="100%" />
+      <img src="./.github/assets/readme/player-card.png" alt="A DevTrack player page with tier, level, XP, global rank, score and streak beside a giant 3D coin" width="100%" />
       <br /><sub><b>Player cards</b>: rank, tier, level, XP and score history</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/dashboard-hq.png" alt="The DevTrack dashboard HQ with a weekly HUD, a season rank card, Today's focus and the next tier quest" width="100%" />
-      <br /><sub><b>Dashboard</b>: your week as a game HUD, plus PR, review, streak and repo analytics</sub>
+      <img src="./.github/assets/readme/dashboard-hq.png" alt="The DevTrack dashboard: the current streak, this week's commits, merged PRs and active days, and Bit playing a 3D arcade machine" width="100%" />
+      <br /><sub><b>Dashboard</b>: your week on an arcade machine, plus PR, review, streak and repo analytics</sub>
     </td>
   </tr>
 </table>
@@ -197,7 +198,7 @@ Not ready to sponsor? A [star](https://github.com/Priyanshu-byte-coder/devtrack/
 
 ## Community
 
-[Discord](https://discord.gg/zpWbS2Aajs) · [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions) · [Issues](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose) · [contact@devtrack.live](mailto:contact@devtrack.live)
+[WhatsApp community](https://chat.whatsapp.com/GhFkhp12iPyL80XST2jwZs) · [Discord](https://discord.gg/zpWbS2Aajs) · [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions) · [Issues](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose) · [contact@devtrack.live](mailto:contact@devtrack.live)
 
 Please follow the [Code of Conduct](./CODE_OF_CONDUCT.md). Found a security issue? See [SECURITY.md](./SECURITY.md).
 

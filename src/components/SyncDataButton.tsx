@@ -37,9 +37,12 @@ export default function SyncDataButton() {
       aria-busy={isSyncing}
       title={t("syncButton.title")}
       aria-label={t("syncButton.ariaLabel")}
-      className="inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--control)] p-2 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control-hover)] hover:text-[var(--foreground)] disabled:opacity-60"
+      className="nd-line dash-key"
     >
-      <RefreshCw className={"h-4 w-4 " + (isSyncing ? "animate-spin" : "")} />
+      <RefreshCw
+        className={isSyncing ? "animate-spin" : undefined}
+        aria-hidden="true"
+      />
     </button>
   );
 }

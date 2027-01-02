@@ -139,6 +139,31 @@ describe("extractJson", () => {
     expect(extractJson("{oops,}")).toBeNull();
   });
 
+  it("accepts literal line breaks and tabs inside string values", () => {
+    expect(
+      extractJson('{"summary": "line one\nline two", "tip": "press\ttab"}')
+    ).toEqual({ summary: "line one\nline two", tip: "press\ttab" });
+    expect(
+      extractJson('Here is your report:\n{"archetype": "The\r\nOwl"}')
+    ).toEqual({ archetype: "The\r\nOwl" });
+  });
+
+  it("accepts control characters together with a trailing comma", () => {
+    expect(extractJson('{"summary": "line one\nline two",}')).toEqual({
+      summary: "line one\nline two",
+    });
+  });
+
+  it("keeps escaped sequences and quotes in strings exactly as written", () => {
+    expect(extractJson('{"q": "say \\"hi\\"\nthen \\\\ done"}')).toEqual({
+      q: 'say "hi"\nthen \\ done',
+    });
+  });
+
+  it("still returns null when a string with a line break never closes", () => {
+    expect(extractJson('{"summary": "line one\nline two}')).toBeNull();
+  });
+
   it("applies the requested shape after removing trailing commas", () => {
     expect(
       extractJson('Scores: [80, 90,] -> {"summary": "x",}', {
