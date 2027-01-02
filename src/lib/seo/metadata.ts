@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 
-/** The site's 1200x630 share card (app/og/site.png). */
+/**
+ * The site's 1200x630 share card (app/og/site.jpg). JPEG, because WhatsApp
+ * drops preview images over about 300 KB and the PNG is 356 KB.
+ */
 export const DEFAULT_OG_IMAGE = {
-  url: "/og/site.png",
+  url: "/og/site.jpg",
+  type: "image/jpeg",
   width: 1200,
   height: 630,
   alt: "DevTrack: turn your GitHub activity into a high score",
