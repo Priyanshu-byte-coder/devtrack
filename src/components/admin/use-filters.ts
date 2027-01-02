@@ -4,40 +4,53 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 /**
- * Filters kept in the URL. `shown` changes at once, before the server has
- * sent the new rows; `go` opens the URL for a change.
+ * Filters that live in the URL, while the server sends what they show. Until
+ * that arrives, a second change builds on the first one and not on the
+ * address, which still has the old filters.
  */
 export function useFilters<T extends object>(
   filters: T,
-  hrefFor: (filters: T) => string
+  {
+    hrefFor,
+    merge,
+    onLeave,
+  }: {
+    hrefFor: (filters: T) => string;
+    merge: (filters: T, change: Partial<T>) => T;
+    /**
+     * The address changed by itself: back, a quick view or the pager. Keep it
+     * the same function: the effect may only run for new filters, or it would
+     * undo a change that isn't marked as pending yet.
+     */
+    onLeave?: (filters: T) => void;
+  }
 ) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [shown, setShown] = useState(filters);
+  const [wanted, setWanted] = useState(filters);
+  // For a search timer, which runs later than the render that started it.
+  const latest = useRef(filters);
 
-  // The page's own filters win when they change: back, a chip, a quick view.
-  const here = hrefFor(filters);
-  const [last, setLast] = useState(here);
-  if (here !== last) {
-    setLast(here);
-    setShown(filters);
-  }
-
-  // Delayed and quick changes build on the newest filters.
-  const current = useRef(shown);
   useEffect(() => {
-    current.current = shown;
-  }, [shown]);
+    if (pending || hrefFor(filters) === hrefFor(latest.current)) return;
+    latest.current = filters;
+    setWanted(filters);
+    onLeave?.(filters);
+  }, [filters, pending, hrefFor, onLeave]);
 
-  const go = (change: Partial<T>, { replace = false } = {}) => {
-    const next = { ...current.current, ...change };
-    current.current = next;
-    setShown(next);
-    const href = hrefFor(next);
-    startTransition(() =>
-      router[replace ? "replace" : "push"](href, { scroll: false })
-    );
+  return {
+    /** What was asked for last, which the page may not show yet. */
+    wanted,
+    pending,
+    latest,
+    /** Changes some filters and keeps the rest. */
+    go(change: Partial<T>, replace = false) {
+      const next = merge(latest.current, change);
+      latest.current = next;
+      setWanted(next);
+      startTransition(() =>
+        router[replace ? "replace" : "push"](hrefFor(next), { scroll: false })
+      );
+    },
   };
-
-  return { shown, pending, go, current };
 }

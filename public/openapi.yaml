@@ -134,7 +134,8 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/admin/export:
     get:
       operationId: get_api_admin_export
@@ -145,7 +146,60 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
+  /api/admin/links/{code}/archive:
+    post:
+      operationId: post_api_admin_links_code_archive
+      summary: POST /api/admin/links/{code}/archive
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/admin/links/{code}/restore:
+    post:
+      operationId: post_api_admin_links_code_restore
+      summary: POST /api/admin/links/{code}/restore
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/admin/links:
+    post:
+      operationId: post_api_admin_links
+      summary: Create a short link for a post
+      tags:
+        - Admin
+      responses:
+        '201':
+          description: The new link, as `link`.
+        '400':
+          description: A field is missing or wrong. `errors` has a message per field.
+        '409':
+          description: The short code is already used.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/admin/players/{id}/hide:
     post:
       operationId: post_api_admin_players_id_hide
@@ -156,7 +210,8 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
       parameters:
         - name: id
           in: path
@@ -173,7 +228,8 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
       parameters:
         - name: id
           in: path
@@ -190,7 +246,8 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
       parameters:
         - name: id
           in: path
@@ -207,7 +264,8 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/admin/views/{id}:
     delete:
       operationId: delete_api_admin_views_id_
@@ -218,7 +276,8 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
       parameters:
         - name: id
           in: path
@@ -228,14 +287,19 @@ paths:
   /api/admin/views:
     post:
       operationId: post_api_admin_views
-      summary: POST /api/admin/views
+      summary: Save filters of the players table
       tags:
         - Admin
       responses:
-        '200':
-          description: Successful response. See the route contract for the returned JSON fields.
+        '201':
+          description: The view was saved. `name` is its name.
+        '400':
+          description: The name is missing or too long, or there are no filters to save.
+        '409':
+          description: The name is taken, or there are too many views.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cookieAuth: []
   /api/ai-insights:
     get:
       operationId: get_api_ai_insights

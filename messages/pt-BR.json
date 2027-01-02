@@ -126,6 +126,7 @@
       "defaultName": "Conta",
       "publicProfile": "Perfil público",
       "settings": "Configurações",
+      "admin": "Administração",
       "signOut": "Sair"
     },
     "shell": {
@@ -2606,7 +2607,8 @@
     "publishButton": "Publicar e entrar na classificação",
     "publishing": "Publicando…",
     "publishSuccess": "Perfil publicado. Bem-vindo à classificação!",
-    "publishError": "Não foi possível publicar seu perfil. Tente novamente em instantes."
+    "publishError": "Não foi possível publicar seu perfil. Tente novamente em instantes.",
+    "leaderboardBlocked": "A equipe do DevTrack retirou sua conta da classificação. Fale conosco se achar que é um engano."
   },
   "milestonePlanner": {
     "title": "Planejador de metas",

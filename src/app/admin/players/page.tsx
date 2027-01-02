@@ -1,13 +1,15 @@
-import { ArrowDown, ArrowUp, Download, X } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import BulkSelect, { SelectPlayer } from "@/components/admin/BulkSelect";
-import {
-  COLUMN_LABEL,
-  COLUMN_SORT,
-  NUMBER_COLUMNS,
-} from "@/components/admin/columns";
+import ExportButton from "@/components/admin/ExportButton";
+import { whyLocked } from "@/components/admin/locked";
 import PlayerControls from "@/components/admin/PlayerControls";
+import PlayerFilterState, {
+  FilterLink,
+} from "@/components/admin/PlayerFilterState";
+import ScrollBox from "@/components/admin/ScrollBox";
 import {
   ColumnPicker,
   DeleteView,
@@ -23,7 +25,6 @@ import {
   TierTag,
 } from "@/components/admin/ui";
 import Link from "@/components/Link";
-import { isAdminId } from "@/lib/admin/access";
 import {
   EXPORT_LIMIT,
   listPlaceOptions,
@@ -31,15 +32,16 @@ import {
   listViews,
 } from "@/lib/admin/data";
 import {
+  COLUMN_LABEL,
+  columnSort,
   DEFAULT_COLUMNS,
+  lastPage,
   PAGE_SIZE,
   parseFilters,
-  pickCountries,
-  PLACE_STATE_LABEL,
   playersHref,
-  playersQuery,
-  RANGES,
+  PRESETS,
   readParams,
+  SORT_BY,
   type Column,
   type PlayerFilters,
   type RawParams,
@@ -47,26 +49,30 @@ import {
 } from "@/lib/admin/filters";
 import { formatDay, formatNumber } from "@/lib/admin/format";
 import { requireAdminPage } from "@/lib/admin/require-admin";
-import {
-  STATUS_LABEL,
-  type AdminPlayer,
-  type PlaceOptions,
-} from "@/lib/admin/types";
-import { TIERS } from "@/lib/gamification/scoring";
+import type { AdminPlayer } from "@/lib/admin/types";
 import { countryName } from "@/lib/places";
 
 export const metadata: Metadata = { title: "Players" };
 
-const VIEWS: { label: string; filters: Partial<PlayerFilters> }[] = [
-  { label: "All", filters: {} },
-  { label: "New this week", filters: { new: 7 } },
-  {
-    label: "Top 100",
-    filters: { rank_max: 100, sort: "rank", dir: "asc" },
-  },
-  { label: "Flagged", filters: { flagged: true, sort: "rate" } },
-  { label: "Hidden", filters: { status: "hidden" } },
-];
+const NUMBER_COLUMNS: ReadonlySet<Column> = new Set<Column>([
+  "rank",
+  "score",
+  "level",
+  "commits",
+  "rate",
+  "prs",
+  "reviews",
+  "streak",
+]);
+
+/** These may take a second line before the table gets wider than the page. */
+const WORD_COLUMNS: ReadonlySet<Column> = new Set<Column>([
+  "country",
+  "region",
+  "city",
+  "college",
+  "source",
+]);
 
 const cell: Record<Column, (player: AdminPlayer) => ReactNode> = {
   status: (p) => <StatusTag status={p.status} />,
@@ -83,20 +89,18 @@ const cell: Record<Column, (player: AdminPlayer) => ReactNode> = {
   region: (p) => p.region ?? "–",
   city: (p) => p.city ?? "–",
   college: (p) => p.college ?? "–",
+  source: (p) => p.source ?? "–",
   joined: (p) => formatDay(p.joined_at),
 };
 
 function SortHeader({
   label,
   sort,
-  first,
   number,
   filters,
 }: {
   label: string;
   sort?: Sort;
-  /** The direction a column starts in when you sort by it. */
-  first?: "asc" | "desc";
   number?: boolean;
   filters: PlayerFilters;
 }) {
@@ -116,18 +120,10 @@ function SortHeader({
       }
     >
       {sort ? (
-        <Link
-          scroll={false}
-          href={playersHref({
-            ...filters,
-            sort,
-            dir: active ? flip : first,
-            page: 1,
-          })}
-        >
+        <FilterLink change={{ sort, dir: active ? flip : SORT_BY[sort].first }}>
           {label}
           {active && <Arrow aria-hidden="true" />}
-        </Link>
+        </FilterLink>
       ) : (
         label
       )}
@@ -135,81 +131,32 @@ function SortHeader({
   );
 }
 
-/** What is filtered now, each with the filters that are left without it. */
-function activeFilters(filters: PlayerFilters, options: PlaceOptions) {
-  const chips: { label: string; without: Partial<PlayerFilters> }[] = [];
-  const add = (label: string, ...keys: (keyof PlayerFilters)[]) =>
-    chips.push({
-      label,
-      without: Object.fromEntries(keys.map((key) => [key, undefined])),
-    });
-  const range = (name: string, min?: number | string, max?: number | string) =>
-    min !== undefined && max !== undefined
-      ? `${name}: ${min} to ${max}`
-      : min !== undefined
-        ? `${name}: from ${min}`
-        : `${name}: up to ${max}`;
-
-  if (filters.q) add(`Username: ${filters.q}`, "q");
-  for (const tier of filters.tiers ?? [])
-    chips.push({
-      label: `Tier: ${tier}`,
-      without: { tiers: filters.tiers!.filter((other) => other !== tier) },
-    });
-  if (filters.status) add(`Status: ${STATUS_LABEL[filters.status]}`, "status");
-  for (const country of filters.countries ?? [])
-    chips.push({
-      label: `Country: ${countryName(country)}`,
-      without: pickCountries(
-        filters,
-        filters.countries!.filter((other) => other !== country)
-      ),
-    });
-  if (filters.region) add(`State: ${filters.region}`, "region", "city");
-  if (filters.city) add(`City: ${filters.city}`, "city");
-  if (filters.college) {
-    const known = options.colleges.find(({ key }) => key === filters.college);
-    add(`College: ${known?.name ?? filters.college}`, "college");
-  }
-  if (filters.place) add(PLACE_STATE_LABEL[filters.place], "place");
-  if (filters.new) add(`New in ${filters.new} days`, "new");
-  if (filters.joined_from || filters.joined_to)
-    add(
-      range("Joined", filters.joined_from, filters.joined_to),
-      "joined_from",
-      "joined_to"
-    );
-  for (const { key, label } of RANGES) {
-    const min = `${key}_min` as const;
-    const max = `${key}_max` as const;
-    if (filters[min] !== undefined || filters[max] !== undefined)
-      add(range(label, filters[min], filters[max]), min, max);
-  }
-  if (filters.rank_max) add(`Top ${filters.rank_max}`, "rank_max");
-  if (filters.flagged) add("Flagged", "flagged");
-  if (filters.sponsor) add("Sponsor", "sponsor");
-  if (filters.checked !== undefined)
-    add(filters.checked ? "Checked" : "Not checked", "checked");
-  return chips;
-}
-
 export default async function PlayersPage({
   searchParams,
 }: {
   searchParams: Promise<RawParams>;
 }) {
-  await requireAdminPage();
+  const viewer = await requireAdminPage();
   const filters = parseFilters(await searchParams);
-  const [{ total, rows }, options, saved] = await Promise.all([
+  const [{ total, rows, sources }, options, saved] = await Promise.all([
     listPlayers(filters),
     listPlaceOptions(),
     listViews(),
   ]);
-  const chips = activeFilters(filters, options);
+  if (rows.length === 0 && total > 0)
+    redirect(playersHref({ ...filters, page: lastPage(total) }));
   const columns = filters.columns ?? DEFAULT_COLUMNS;
   const here = playersHref({ ...filters, page: 1 });
+  const {
+    sort: _sort,
+    dir: _dir,
+    page,
+    columns: _columns,
+    ...picked
+  } = filters;
+  const filtered = Object.keys(picked).length > 0;
   const views = [
-    ...VIEWS.map((view) => ({
+    ...PRESETS.map((view) => ({
       id: undefined,
       label: view.label,
       href: playersHref(view.filters),
@@ -222,30 +169,32 @@ export default async function PlayersPage({
     })),
   ];
   const view = views.find(({ href }) => href === here);
-  const exportHref = here.replace("/admin/players", "/api/admin/export");
 
   return (
-    <>
+    <PlayerFilterState filters={filters}>
       <PageHead
         title="Players"
-        note={`${formatNumber(total)} ${total === 1 ? "player" : "players"}${chips.length ? " match" : ""}`}
+        note={
+          <>
+            <span>
+              {formatNumber(total)} {total === 1 ? "player" : "players"}
+              {filtered && " match"}
+            </span>
+            {total > EXPORT_LIMIT && (
+              <span>
+                The CSV stops at {formatNumber(EXPORT_LIMIT)}: narrow the
+                filters to get the rest.
+              </span>
+            )}
+          </>
+        }
       >
-        <ColumnPicker filters={filters} />
-        {!view && <SaveView query={playersQuery({ ...filters, page: 1 })} />}
+        <ColumnPicker />
+        {!view && <SaveView />}
         {total > 0 && (
-          // A download, not a page: no client-side navigation.
-          <a
-            className="adm-btn"
-            href={exportHref}
-            title={
-              total > EXPORT_LIMIT
-                ? `The first ${formatNumber(EXPORT_LIMIT)} players`
-                : undefined
-            }
-          >
-            <Download aria-hidden="true" />
-            Export CSV
-          </a>
+          <ExportButton
+            href={here.replace("/admin/players", "/api/admin/export")}
+          />
         )}
       </PageHead>
 
@@ -261,69 +210,25 @@ export default async function PlayersPage({
         ))}
       </nav>
       {view?.id && (
-        <p className="adm-note">
+        <div className="adm-note">
           Saved view, shared by all admins.{" "}
           <DeleteView id={view.id} name={view.label} />
-        </p>
+        </div>
       )}
 
-      <div className="adm-filters">
-        <PlayerControls filters={filters} options={options} />
-        <ul className="adm-tierpick" aria-label="Filter by tier">
-          {TIERS.toReversed().map((tier) => {
-            const on = filters.tiers?.includes(tier) ?? false;
-            const tiers = on
-              ? filters.tiers!.filter((other) => other !== tier)
-              : [...(filters.tiers ?? []), tier];
-            return (
-              <li key={tier}>
-                <Link
-                  href={playersHref({ ...filters, tiers, page: 1 })}
-                  scroll={false}
-                  data-tier={tier}
-                  data-on={on || undefined}
-                  aria-label={`${on ? "Remove" : "Add"} tier filter: ${tier}`}
-                >
-                  {tier}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-        {chips.length > 0 && (
-          <ul className="adm-chips" aria-label="Active filters">
-            {chips.map(({ label, without }) => (
-              <li key={label}>
-                <Link
-                  href={playersHref({ ...filters, ...without, page: 1 })}
-                  scroll={false}
-                  aria-label={`Remove filter ${label}`}
-                >
-                  {label}
-                  <X aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-            <li>
-              <Link href="/admin/players" scroll={false} className="adm-link">
-                Clear all
-              </Link>
-            </li>
-          </ul>
-        )}
-      </div>
+      <PlayerControls options={options} sources={sources} />
 
       {rows.length === 0 ? (
         <Empty>
-          {total > 0
-            ? "There is no such page. Go back to the first one."
-            : chips.length
-              ? "No player matches these filters. Remove one to see more."
-              : "No players yet."}
+          {filtered
+            ? "No player matches these filters. Remove one to see more."
+            : "No players yet."}
         </Empty>
       ) : (
-        <BulkSelect page={rows.map(({ id }) => id).join()}>
-          <div className="adm-scroll">
+        <BulkSelect
+          page={rows.map(({ id, status }) => `${id} ${status}`).join()}
+        >
+          <ScrollBox top={playersHref(filters)}>
             <table className="adm-table" data-cards>
               <caption className="sr-only">Players</caption>
               <thead>
@@ -331,17 +236,12 @@ export default async function PlayersPage({
                   <td data-select>
                     <span className="sr-only">Select</span>
                   </td>
-                  <SortHeader
-                    label="Player"
-                    sort="login"
-                    first="asc"
-                    filters={filters}
-                  />
+                  <SortHeader label="Player" sort="login" filters={filters} />
                   {columns.map((column) => (
                     <SortHeader
                       key={column}
                       label={COLUMN_LABEL[column]}
-                      {...COLUMN_SORT[column]}
+                      sort={columnSort(column)}
                       number={NUMBER_COLUMNS.has(column)}
                       filters={filters}
                     />
@@ -352,9 +252,12 @@ export default async function PlayersPage({
                 {rows.map((player) => (
                   <tr key={player.id}>
                     <td data-select>
-                      {/* Admins can't be hidden, so there's nothing to select. */}
-                      {!isAdminId(player.github_id) && (
-                        <SelectPlayer id={player.id} login={player.login} />
+                      {!whyLocked(player, viewer.githubId) && (
+                        <SelectPlayer
+                          id={player.id}
+                          login={player.login}
+                          hidden={player.status === "hidden"}
+                        />
                       )}
                     </td>
                     <th scope="row">
@@ -372,6 +275,7 @@ export default async function PlayersPage({
                         key={column}
                         data-label={COLUMN_LABEL[column]}
                         data-number={NUMBER_COLUMNS.has(column) || undefined}
+                        data-words={WORD_COLUMNS.has(column) || undefined}
                       >
                         {cell[column](player)}
                       </td>
@@ -380,15 +284,15 @@ export default async function PlayersPage({
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollBox>
         </BulkSelect>
       )}
       <Pager
-        page={filters.page}
+        page={page}
         pageSize={PAGE_SIZE}
         total={total}
-        href={(page) => playersHref({ ...filters, page })}
+        href={(to) => playersHref({ ...filters, page: to })}
       />
-    </>
+    </PlayerFilterState>
   );
 }

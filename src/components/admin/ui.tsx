@@ -22,7 +22,8 @@ export function PageHead({
   return (
     <header className="adm-head">
       <div>
-        <h1>{title}</h1>
+        {/* ModerateButton moves the focus here when it is done. */}
+        <h1 tabIndex={-1}>{title}</h1>
         {note && <p>{note}</p>}
       </div>
       {children && <div className="adm-head__actions">{children}</div>}
@@ -85,7 +86,7 @@ export function Bars({
         const part = most > 0 ? count / most : 0;
         const bar = (
           <>
-            <span title={label}>{label}</span>
+            <span>{label}</span>
             <span className="adm-bars__bar" aria-hidden="true">
               <i style={{ width: `${part * 100}%` }} />
             </span>

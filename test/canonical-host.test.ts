@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalRedirectUrl,
+  isCanonicalHost,
   lowercaseProfilePath,
 } from "@/lib/canonical-host";
 
@@ -57,6 +58,25 @@ describe("canonicalRedirectUrl", () => {
     expect(
       canonicalRedirectUrl("devtrack-abc.vercel.app", "/apis", true)
     ).not.toBeNull();
+  });
+});
+
+describe("isCanonicalHost", () => {
+  it("knows production's own address from every other one", () => {
+    expect(isCanonicalHost("devtrack.live", true)).toBe(true);
+    expect(isCanonicalHost("DevTrack.live", true)).toBe(true);
+    for (const host of [
+      "6939a1b2--devtrack-984.netlify.app",
+      "www.devtrack.live",
+      "devtrack.live.evil.example",
+      "",
+      null,
+    ])
+      expect(isCanonicalHost(host, true), String(host)).toBe(false);
+  });
+
+  it("doesn't matter outside production", () => {
+    expect(isCanonicalHost("localhost:3000", false)).toBe(true);
   });
 });
 

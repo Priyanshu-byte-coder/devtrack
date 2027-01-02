@@ -1088,3 +1088,44 @@ it("fails explicitly when an export dataset cannot be read", async () => {
   });
   expect(auditDeleteEq).toHaveBeenCalledWith("id", "claim-1");
 });
+
+it("includes how they came, the days they were here and a leaderboard block", async () => {
+  mocks.getServerSession.mockResolvedValue({
+    githubId: "101",
+    githubLogin: "alice",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+  setupSupabase();
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+  const filters: unknown[] = [];
+  const records: Record<string, unknown> = {
+    signup_sources: { source: "whatsapp", via_user_id: null },
+    user_activity_days: [{ day: "2027-01-02" }],
+    leaderboard_blocks: { reason: "Automated commits" },
+    admin_reviews: { note: "Squashes late" },
+  };
+  mocks.supabaseFrom.mockImplementation((table: string) => {
+    if (!(table in records)) return original(table);
+    const { chain } = buildChain({ data: records[table], error: null });
+    chain.eq = (column: string, value: string) => {
+      filters.push([table, column, value]);
+      return chain;
+    };
+    return { select: () => chain };
+  });
+  const { GET } = await import("@/app/api/user/export/route");
+  const response = await GET(makeRequest());
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  expect(JSON.parse(strFromU8(files["profile.json"]))).toMatchObject({
+    signupSource: { source: "whatsapp", through_a_member: false },
+    activeDays: ["2027-01-02"],
+    leaderboardBlock: { reason: "Automated commits" },
+    leaderboardReview: { note: "Squashes late" },
+  });
+  expect(filters).toEqual([
+    ["signup_sources", "user_id", "user-1"],
+    ["user_activity_days", "user_id", "user-1"],
+    ["leaderboard_blocks", "github_id", "101"],
+    ["admin_reviews", "user_id", "user-1"],
+  ]);
+});

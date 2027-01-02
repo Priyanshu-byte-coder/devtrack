@@ -1,11 +1,15 @@
-import { ArrowDown, ArrowUp, Download } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import type { Metadata } from "next";
 import Form from "next/form";
+import { redirect } from "next/navigation";
 import { Fragment } from "react";
+import ExportButton from "@/components/admin/ExportButton";
+import ScrollBox from "@/components/admin/ScrollBox";
 import { Empty, PageHead, Pager } from "@/components/admin/ui";
 import Link from "@/components/Link";
 import { listPlaceOptions, listPlaces } from "@/lib/admin/data";
 import {
+  lastPage,
   PAGE_SIZE,
   parsePlaces,
   placePlayersHref,
@@ -74,6 +78,8 @@ export default async function PlacesPage({
     listPlaces(filters),
     listPlaceOptions(),
   ]);
+  if (rows.length === 0 && total > 0)
+    redirect(placesHref({ ...filters, page: lastPage(total) }));
   const { label: title, one } = KINDS.find((k) => k.kind === kind)!;
   const filtered = Boolean(filters.q || filters.country);
   // Countries are stored as codes, and searched by them.
@@ -83,19 +89,15 @@ export default async function PlacesPage({
     <>
       <PageHead
         title="Places"
-        note="Where players say they are, whether they are on the board or not. Most haven't set a place."
+        note="Everyone with a place, on the board or not. It is guessed from their GitHub profile unless they set it."
       >
         {total > 0 && (
-          <a
-            className="adm-btn"
-            href={placesHref(filters).replace(
+          <ExportButton
+            href={placesHref({ ...filters, page: 1 }).replace(
               "/admin/places",
               "/api/admin/export/places"
             )}
-          >
-            <Download aria-hidden="true" />
-            Export CSV
-          </a>
+          />
         )}
       </PageHead>
       <nav className="adm-tabs" aria-label="Kind of place">
@@ -157,20 +159,28 @@ export default async function PlacesPage({
 
       {rows.length === 0 ? (
         <Empty>
-          {total > 0
-            ? "There is no such page. Go back to the first one."
-            : filtered
-              ? "No place matches. Clear the search to see all."
-              : "No player has set one yet."}
+          {filtered
+            ? "No place matches. Clear the search to see all."
+            : "No player has one yet."}
         </Empty>
       ) : (
-        <div className="adm-scroll">
+        <ScrollBox top={placesHref(filters)}>
           <table className="adm-table" data-cards>
             <caption className="sr-only">{title}</caption>
             <thead>
               <tr>
-                <th scope="col" aria-sort={ariaSort(filters, "name")}>
-                  <SortLink label={one} sort="name" filters={filters} />
+                <th
+                  scope="col"
+                  aria-sort={
+                    kind === "country" ? undefined : ariaSort(filters, "name")
+                  }
+                >
+                  {/* Countries are stored as codes: DE, not Germany. */}
+                  {kind === "country" ? (
+                    one
+                  ) : (
+                    <SortLink label={one} sort="name" filters={filters} />
+                  )}
                 </th>
                 {kind === "city" && <th scope="col">State</th>}
                 {(kind === "region" || kind === "city") && (
@@ -247,7 +257,7 @@ export default async function PlacesPage({
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollBox>
       )}
       <Pager
         page={filters.page}

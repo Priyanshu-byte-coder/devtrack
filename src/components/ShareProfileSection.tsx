@@ -10,7 +10,11 @@ import Link from "@/components/Link";
 import type { StudioCard } from "@/components/profile/CardStudio";
 import ShareLinks from "@/components/profile/ShareLinks";
 import { downloadImage } from "@/lib/download-image";
-import { buildShareText, type ShareRank } from "@/lib/gamification/share-text";
+import {
+  buildShareText,
+  shareUrl,
+  type ShareRank,
+} from "@/lib/gamification/share-text";
 import "@/components/profile/studio.css";
 
 const Waiting = () => (
@@ -201,7 +205,10 @@ function OwnerShare({
         ) : (
           <div className="cs-qr">
             <ProfileQrCode username={username} profileUrl={profileUrl} />
-            <CopyLinkButton url={profileUrl} className="nd-line nd-chip" />
+            <CopyLinkButton
+              url={shareUrl(profileUrl, "copy")}
+              className="nd-line nd-chip"
+            />
           </div>
         )}
       </div>
@@ -287,7 +294,10 @@ function VisitorShare({
               <QrCode size={18} aria-hidden="true" />
               {t("qrCode")}
             </button>
-            <CopyLinkButton url={profileUrl} className="nd-line nd-chip" />
+            <CopyLinkButton
+              url={shareUrl(profileUrl, "copy")}
+              className="nd-line nd-chip"
+            />
           </div>
           <Link
             href="/claim"

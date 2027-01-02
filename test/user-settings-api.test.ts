@@ -405,7 +405,14 @@ describe("User Settings API Endpoints", () => {
 
     it("returns 500 when persisting the settings update fails", async () => {
       mockUpdate.mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: { message: "DB Error" } }),
+        eq: () => ({
+          select: () => ({
+            single: async () => ({
+              data: null,
+              error: { message: "DB Error" },
+            }),
+          }),
+        }),
       });
 
       const req = new NextRequest("http://localhost/api/user/settings", {

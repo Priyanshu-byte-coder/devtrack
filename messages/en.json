@@ -126,6 +126,7 @@
       "defaultName": "Account",
       "publicProfile": "Public profile",
       "settings": "Settings",
+      "admin": "Admin",
       "signOut": "Sign out"
     },
     "shell": {
@@ -2606,7 +2607,8 @@
     "publishButton": "Publish and join the leaderboard",
     "publishing": "Publishing…",
     "publishSuccess": "Profile published. Welcome to the board!",
-    "publishError": "Couldn't publish your profile. Try again in a moment."
+    "publishError": "Couldn't publish your profile. Try again in a moment.",
+    "leaderboardBlocked": "The DevTrack team has taken your account off the leaderboard. Contact us if you think this is a mistake."
   },
   "milestonePlanner": {
     "title": "Milestone Planner",

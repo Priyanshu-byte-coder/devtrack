@@ -52,7 +52,10 @@ export async function GET(req: Request) {
       Date.now() + CRON_TIME_BUDGET_MS
     );
     syncCompleted = true;
-    await batch.finish(summary.nextCursor);
+    // Released with no cursor means "done" to the admin Jobs page, so a run
+    // that synced nobody keeps its lease until that expires.
+    if (!summary.noToken || summary.nextCursor)
+      await batch.finish(summary.nextCursor);
     if (summary.noToken) {
       // Not a success: nobody was synced. The cursor is kept, and the failed
       // status shows in the workflow instead of a green run. 500, not 503:
@@ -77,7 +80,7 @@ export async function GET(req: Request) {
     return Response.json({ ...summary, hasMore: summary.nextCursor !== null });
   } catch (error) {
     console.error("[cron/open-source] failed:", error);
-    if (!syncCompleted) {
+    if (!syncCompleted && batch.cursor) {
       try {
         await batch.finish(batch.cursor);
       } catch (finishError) {

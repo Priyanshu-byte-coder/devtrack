@@ -2,7 +2,13 @@
 
 import Link from "@/components/Link";
 import { clearUserStorage } from "@/components/user-storage";
-import { ExternalLink, LogOut, Settings, UserRound } from "lucide-react";
+import {
+  ExternalLink,
+  LogOut,
+  Settings,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
@@ -66,6 +72,12 @@ export default function AccountMenu({
           <Settings aria-hidden="true" />
           {t("settings")}
         </Link>
+        {session?.isAdmin && (
+          <Link href="/admin">
+            <ShieldCheck aria-hidden="true" />
+            {t("accountMenu.admin")}
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => {

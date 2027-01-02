@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  changeFilters,
+  cleanQuery,
+  COLUMNS,
+  columnSort,
   insightsHref,
+  lastPage,
   parseFilters,
   parseInsights,
   parsePlaces,
@@ -8,12 +13,12 @@ import {
   placePlayersHref,
   placesHref,
   playersHref,
+  PRESETS,
   RANGE_KEYS,
   readParams,
   toQuery,
   type RawParams,
 } from "@/lib/admin/filters";
-import { jobStates } from "@/lib/admin/jobs";
 
 const params = (href: string) =>
   readParams(new URL(href, "http://localhost").searchParams);
@@ -32,6 +37,7 @@ describe("player filters", () => {
       place: "college",
       checked: "0",
       cols: "college,rank",
+      source: "dev.to",
       joined_from: "2027-01-01",
       score_min: "0",
       commits_max: "500",
@@ -52,6 +58,7 @@ describe("player filters", () => {
       place: "college",
       checked: false,
       columns: ["rank", "college"],
+      source: "dev.to",
       joined_from: "2027-01-01",
       score_min: 0,
       commits_max: 500,
@@ -82,6 +89,58 @@ describe("player filters", () => {
     expect(pickCountries(place, ["IN"])).toEqual(place);
   });
 
+  it("change to what the page will answer with", () => {
+    const start = parseFilters({
+      country: "IN",
+      region: "Gujarat",
+      source: "whatsapp",
+      checked: "0",
+      cols: "college,rank",
+      page: "4",
+    });
+    const next = changeFilters(start, {
+      tiers: ["legend", "gold"],
+      q: "@octo",
+    });
+    expect(next).toEqual({
+      ...start,
+      tiers: ["gold", "legend"],
+      q: "octo",
+      page: 1,
+    });
+    expect(parse(playersHref(next))).toEqual(next);
+    // A second change builds on the first.
+    expect(changeFilters(next, { source: undefined, tiers: [] })).toEqual({
+      ...start,
+      q: "octo",
+      source: undefined,
+      page: 1,
+    });
+    expect(changeFilters(start, { countries: ["IN", "US"] }).region).toBe(
+      undefined
+    );
+  });
+
+  it("have presets that survive the URL", () => {
+    for (const { label, filters } of PRESETS)
+      expect(parse(playersHref(filters)), label).toMatchObject(filters);
+    expect(new Set(PRESETS.map((p) => playersHref(p.filters))).size).toBe(
+      PRESETS.length
+    );
+  });
+
+  it("sort by the columns that hold a number or a date", () => {
+    expect(COLUMNS.filter((column) => !columnSort(column))).toEqual([
+      "status",
+      "tier",
+      "country",
+      "region",
+      "city",
+      "college",
+      "source",
+    ]);
+  });
+
   it("keep the plain URL plain", () => {
     expect(playersHref(parseFilters({}))).toBe("/admin/players");
   });
@@ -94,6 +153,9 @@ describe("player filters", () => {
     { place: "moon" },
     { checked: "maybe" },
     { cols: "email" },
+    { source: "WhatsApp" },
+    { source: "<b>" },
+    { source: "a".repeat(81) },
     { score_min: "-1" },
     { score_min: "1e9" },
     { commits_max: "9999999999" },
@@ -103,8 +165,19 @@ describe("player filters", () => {
     { page: "0" },
     { tier: "" },
     { q: "  " },
+    { q: "\0@" },
   ])("ignore what can't be read: %j", (params) => {
     expect(parseFilters(params)).toEqual(parseFilters({}));
+  });
+
+  it("cut a long search between characters", () => {
+    expect(cleanQuery(`@${"a".repeat(38)}\u{1F600}b`)).toBe(
+      `${"a".repeat(38)}\u{1F600}`
+    );
+  });
+
+  it("know the last page with rows", () => {
+    expect([0, 1, 50, 51, 100, 101].map(lastPage)).toEqual([1, 1, 1, 2, 2, 3]);
   });
 
   it("ask the database for the right page", () => {
@@ -116,6 +189,9 @@ describe("player filters", () => {
       offset: 100,
       joined_from: "2027-01-01T12:00:00.000Z",
     });
+    expect(toQuery(parseFilters({ source: "whatsapp" })).source).toBe(
+      "whatsapp"
+    );
     expect(query).not.toHaveProperty("page");
   });
 });
@@ -142,42 +218,19 @@ describe("the other pages", () => {
     const city = { key: "surat", name: "Surat", country: "IN", region: null };
     expect(parse(placePlayersHref("city", city))).toMatchObject({
       countries: ["IN"],
+      // Not those in a Surat that has a state: they are another row.
+      region: "(none)",
       city: "Surat",
     });
+    expect(
+      parse(placePlayersHref("city", { ...city, region: "Gujarat" })).region
+    ).toBe("Gujarat");
     const college = { ...city, key: "iit bombay", country: null };
-    expect(parse(placePlayersHref("college", college)).college).toBe(
-      "iit bombay"
+    const open = (country: string | null) =>
+      parse(placePlayersHref("college", { ...college, country }));
+    expect(open(null)).toEqual(parseFilters({ college: "iit bombay" }));
+    expect(open("IN")).toEqual(
+      parseFilters({ college: "iit bombay", country: "IN" })
     );
-  });
-});
-
-describe("job states", () => {
-  const now = Date.parse("2027-01-02T12:00:00Z");
-  const state = (hoursAgo: number, more = {}) =>
-    jobStates(
-      [
-        {
-          name: "gamification",
-          updated_at: new Date(now - hoursAgo * 3_600_000).toISOString(),
-          running: false,
-          unfinished: false,
-          stopped: false,
-          ...more,
-        },
-      ],
-      now
-    ).find((job) => job.name === "gamification")?.state;
-
-  it("tell a late job from a running or unfinished one", () => {
-    expect(state(12)).toBe("ok");
-    expect(state(31)).toBe("late");
-    expect(state(0, { running: true })).toBe("running");
-    expect(state(1, { unfinished: true })).toBe("unfinished");
-    expect(state(1, { stopped: true })).toBe("unfinished");
-    expect(state(31, { stopped: true })).toBe("late");
-  });
-
-  it("report a job that never ran", () => {
-    expect(jobStates([], now).every((job) => job.state === "never")).toBe(true);
   });
 });

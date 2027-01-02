@@ -1,11 +1,21 @@
 "use client";
 
-import { insightsHref, type InsightFilters } from "@/lib/admin/filters";
+import Link from "@/components/Link";
+import {
+  INSIGHT_RANGES,
+  insightsHref,
+  type InsightFilters,
+} from "@/lib/admin/filters";
 import type { PlaceOptions } from "@/lib/admin/types";
 import PlacePicker from "./PlacePicker";
 import { useFilters } from "./use-filters";
 
-/** The place every graph on the Insights page is about. */
+const merge = (filters: InsightFilters, change: Partial<InsightFilters>) => ({
+  ...filters,
+  ...change,
+});
+
+/** The period and the place every graph on the Insights page is about. */
 export default function InsightControls({
   filters,
   options,
@@ -13,11 +23,31 @@ export default function InsightControls({
   filters: InsightFilters;
   options: PlaceOptions;
 }) {
-  const { shown, pending, go } = useFilters(filters, insightsHref);
+  const { wanted, pending, go } = useFilters(filters, {
+    hrefFor: insightsHref,
+    merge,
+  });
   return (
-    <div className="adm-controls" aria-busy={pending}>
-      <PlacePicker value={shown} options={options} onChange={go} />
-      {pending && <span role="status">Loading</span>}
-    </div>
+    <>
+      <nav className="adm-tabs" aria-label="Period">
+        {INSIGHT_RANGES.map(({ days, label }) => (
+          <Link
+            key={days}
+            href={insightsHref({ ...wanted, days })}
+            aria-current={days === wanted.days ? "page" : undefined}
+            onNavigate={(event) => {
+              event.preventDefault();
+              go({ days });
+            }}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <div className="adm-controls" aria-busy={pending}>
+        <PlacePicker value={wanted} options={options} onChange={go} />
+        {pending && <span role="status">Loading</span>}
+      </div>
+    </>
   );
 }

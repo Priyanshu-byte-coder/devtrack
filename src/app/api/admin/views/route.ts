@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { saveView } from "@/lib/admin/data";
 import { parseFilters, playersQuery, readParams } from "@/lib/admin/filters";
-import { fail, readBody } from "@/lib/admin/moderate";
 import { withAdmin } from "@/lib/admin/require-admin";
+import { fail, readBody } from "@/lib/admin/respond";
 
 export const dynamic = "force-dynamic";
 

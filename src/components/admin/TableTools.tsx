@@ -5,20 +5,21 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
+  COLUMN_LABEL,
   COLUMNS,
   DEFAULT_COLUMNS,
-  playersHref,
+  playersQuery,
   type Column,
-  type PlayerFilters,
 } from "@/lib/admin/filters";
-import { send } from "./api";
-import { COLUMN_LABEL } from "./columns";
+import ActionDialog from "./ActionDialog";
+import { callAdmin, type Failure } from "./api";
+import FailureText from "./FailureText";
+import { usePlayerFilters } from "./PlayerFilterState";
 import Popover from "./Popover";
-import { useFilters } from "./use-filters";
 
-export function ColumnPicker({ filters }: { filters: PlayerFilters }) {
-  const { shown, go } = useFilters(filters, playersHref);
-  const columns: readonly Column[] = shown.columns ?? DEFAULT_COLUMNS;
+export function ColumnPicker() {
+  const { wanted, go } = usePlayerFilters();
+  const columns: readonly Column[] = wanted.columns ?? DEFAULT_COLUMNS;
   return (
     <Popover
       className="adm-pop--list adm-pop--end"
@@ -58,10 +59,11 @@ export function ColumnPicker({ filters }: { filters: PlayerFilters }) {
 }
 
 /** Saves the filters and columns on screen for every admin. */
-export function SaveView({ query }: { query: string }) {
+export function SaveView() {
+  const { wanted } = usePlayerFilters();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   return (
     <Popover
       className="adm-pop--end"
@@ -80,13 +82,13 @@ export function SaveView({ query }: { query: string }) {
             const form = event.currentTarget;
             const name = new FormData(form).get("name");
             setSaving(true);
-            const failed = await send("/api/admin/views", "POST", {
+            const result = await callAdmin("/api/admin/views", "POST", {
               name,
-              query,
+              query: playersQuery({ ...wanted, page: 1 }),
             });
             setSaving(false);
-            setError(failed);
-            if (failed) return;
+            setFailure(result.ok ? null : result);
+            if (!result.ok) return;
             form.reset();
             close();
             toast.success("View saved for all admins");
@@ -97,11 +99,7 @@ export function SaveView({ query }: { query: string }) {
             Name, for all admins to see
             <input className="adm-input" name="name" required maxLength={40} />
           </label>
-          {error && (
-            <p role="alert" className="adm-error">
-              {error}
-            </p>
-          )}
+          <FailureText failure={failure} />
           <button
             type="submit"
             className="adm-btn"
@@ -116,24 +114,19 @@ export function SaveView({ query }: { query: string }) {
   );
 }
 
-export function DeleteView({ id, name }: { id: string; name: string }) {
-  const router = useRouter();
-  const [deleting, setDeleting] = useState(false);
-  return (
-    <button
-      type="button"
-      className="adm-link"
-      disabled={deleting}
-      onClick={async () => {
-        setDeleting(true);
-        const failed = await send(`/api/admin/views/${id}`, "DELETE");
-        setDeleting(false);
-        if (failed) toast.error(failed);
-        else toast.success(`View "${name}" deleted`);
-        router.refresh();
-      }}
-    >
-      Delete this view
-    </button>
-  );
-}
+/** Asks first: the filters of a deleted view can't be brought back. */
+export const DeleteView = ({ id, name }: { id: string; name: string }) => (
+  <ActionDialog
+    label="Delete this view"
+    name={`Delete this view: ${name}`}
+    danger
+    title={`Delete the view “${name}”?`}
+    effects={[
+      "It goes away for every admin.",
+      "This can't be undone. The players in it don't change.",
+    ]}
+    submit="Delete view"
+    send={() => callAdmin(`/api/admin/views/${id}`, "DELETE")}
+    done={() => "View deleted"}
+  />
+);

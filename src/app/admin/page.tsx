@@ -1,5 +1,5 @@
 import { AlertTriangle, CircleCheck } from "lucide-react";
-import { SignupsChart } from "@/components/admin/charts";
+import SignupsPanel from "@/components/admin/SignupsPanel";
 import {
   Bars,
   Change,
@@ -35,6 +35,8 @@ export default async function OverviewPage() {
   const lateJobs = jobStates(jobRows).filter((job) =>
     needsAttention(job.state)
   );
+  // The days of the chart, so a list has as many players as its number.
+  const since = overview.signups[0]?.day;
   const stats = [
     { label: "Players", value: overview.players, href: playersHref({}) },
     {
@@ -49,7 +51,7 @@ export default async function OverviewPage() {
       value: overview.new_30,
       before: overview.previous_30,
       period: "30 days",
-      href: playersHref({ new: 30 }),
+      href: playersHref({ joined_from: since }),
     },
     {
       label: "Listed",
@@ -85,7 +87,7 @@ export default async function OverviewPage() {
         {overview.flagged === 0 && lateJobs.length === 0 ? (
           <p className="adm-clear">
             <CircleCheck aria-hidden="true" />
-            No flagged players and no late jobs.
+            No flagged players, and no late or failed jobs.
           </p>
         ) : (
           <ul className="adm-attention">
@@ -112,6 +114,8 @@ export default async function OverviewPage() {
                     {job.label}: {JOB_STATE_LABEL[job.state].toLowerCase()}.
                   </b>
                   {job.updatedAt && ` Last run ${timeAgo(job.updatedAt)}.`}
+                  {job.succeededAt &&
+                    ` Last finished ${timeAgo(job.succeededAt)}.`}
                 </span>
                 <Link href="/admin/jobs" className="adm-btn">
                   Open jobs
@@ -123,10 +127,18 @@ export default async function OverviewPage() {
       </Panel>
 
       <div className="adm-split">
-        <Panel title="Sign-ups per day" note="Last 30 days, UTC">
-          <SignupsChart data={overview.signups} />
-        </Panel>
-        <Panel title="Tiers" note="Listed players, all-time board">
+        <SignupsPanel days={overview.signups} hours={overview.signups_24h} />
+        <Panel
+          title="Tiers"
+          note={
+            <>
+              Listed players, all-time board.{" "}
+              <Link className="adm-link" href="/admin/insights">
+                Over time
+              </Link>
+            </>
+          }
+        >
           <ul className="adm-tiers">
             {TIERS.toReversed().map((tier) => {
               const count = overview.tiers[tier] ?? 0;
@@ -171,7 +183,9 @@ export default async function OverviewPage() {
                     key: `${place.country} ${place.key}`,
                     label: place.name,
                     count: place.new_30,
-                    href: placePlayersHref(kind, place, { new: 30 }),
+                    href: placePlayersHref(kind, place, {
+                      joined_from: since,
+                    }),
                   }))}
                 />
               ) : (

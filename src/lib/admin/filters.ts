@@ -18,6 +18,9 @@ import {
  */
 export const PAGE_SIZE = 50;
 
+const oneOf = <T extends string>(list: readonly T[], value?: string) =>
+  list.find((item) => item === value);
+
 export const SORTS = [
   "joined",
   "login",
@@ -48,6 +51,7 @@ export const COLUMNS = [
   "region",
   "city",
   "college",
+  "source",
   "joined",
 ] as const;
 export type Column = (typeof COLUMNS)[number];
@@ -56,12 +60,52 @@ export const DEFAULT_COLUMNS: readonly Column[] = COLUMNS.filter(
     !["level", "reviews", "region", "city", "college"].includes(column)
 );
 
-/** Numbers that have a smallest and largest value to filter by. */
+export const COLUMN_LABEL: Record<Column, string> = {
+  status: "Status",
+  rank: "Rank",
+  score: "Score",
+  tier: "Tier",
+  level: "Level",
+  commits: "Commits",
+  rate: "Per active day",
+  prs: "PRs",
+  reviews: "Reviews",
+  streak: "Streak",
+  country: "Country",
+  region: "State",
+  city: "City",
+  college: "College",
+  source: "Source",
+  joined: "Joined",
+};
+
+/** `first` is the direction a column starts in when you sort by it. */
+export const SORT_BY: Record<Sort, { label: string; first: "asc" | "desc" }> = {
+  joined: { label: COLUMN_LABEL.joined, first: "desc" },
+  login: { label: "Player", first: "asc" },
+  rank: { label: COLUMN_LABEL.rank, first: "asc" },
+  score: { label: COLUMN_LABEL.score, first: "desc" },
+  streak: { label: COLUMN_LABEL.streak, first: "desc" },
+  commits: { label: COLUMN_LABEL.commits, first: "desc" },
+  prs: { label: COLUMN_LABEL.prs, first: "desc" },
+  reviews: { label: COLUMN_LABEL.reviews, first: "desc" },
+  level: { label: COLUMN_LABEL.level, first: "desc" },
+  rate: { label: COLUMN_LABEL.rate, first: "desc" },
+};
+
+/** The sort of a column, if it has one: both go by the same name. */
+export const columnSort = (column: Column): Sort | undefined =>
+  oneOf(SORTS, column);
+
+/**
+ * Numbers that have a smallest and largest value to filter by. Commits, pull
+ * requests and reviews are all-time, the rate is from the last 30 days.
+ */
 export const RANGES = [
   { key: "score", label: "Score" },
   { key: "commits", label: "Commits" },
-  { key: "rate", label: "Commits per active day" },
-  { key: "active", label: "Active days" },
+  { key: "rate", label: "Commits per active day (30 days)" },
+  { key: "active", label: "Active days (last year)" },
   { key: "prs", label: "Pull requests" },
   { key: "reviews", label: "Reviews" },
   { key: "streak", label: "Streak (days)" },
@@ -88,9 +132,12 @@ export const PLACE_STATE_LABEL: Record<PlaceState, string> = {
   college: "Has a college",
 };
 
+/** The state of players who haven't set one. */
+export const NO_REGION = "(none)";
+
 export interface PlaceFilters {
   countries?: string[];
-  /** A state, in the one country chosen. */
+  /** A state, in the one country chosen, or NO_REGION. */
   region?: string;
   city?: string;
   /** A college's key, see normalizeCollegeKey. */
@@ -103,6 +150,8 @@ export interface PlayerFilters
   tiers?: Tier[];
   status?: PlayerStatus;
   place?: PlaceState;
+  /** First known source, as stored: "whatsapp", or a site like "dev.to". */
+  source?: string;
   joined_from?: string;
   joined_to?: string;
   flagged?: true;
@@ -124,9 +173,6 @@ const getter = (params: RawParams) => (key: string) => {
   const value = params[key];
   return Array.isArray(value) ? value[0] : value;
 };
-
-const oneOf = <T extends string>(list: readonly T[], value?: string) =>
-  list.find((item) => item === value);
 
 function wholeNumber(value: string | undefined, max = MAX_INTEGER) {
   if (!value || !/^\d{1,10}$/.test(value)) return undefined;
@@ -171,6 +217,13 @@ function parsePlace(params: RawParams): PlaceFilters {
   return place;
 }
 
+/** What a search box or a URL says, as the username to look for. */
+export const cleanQuery = (value?: string) => {
+  const name = value?.replace(/\0/g, "").trim().replace(/^@/, "") ?? "";
+  // By character: half an emoji is an error in Postgres.
+  return [...name].slice(0, 39).join("") || undefined;
+};
+
 export function parseFilters(params: RawParams): PlayerFilters {
   const get = getter(params);
   const filters: PlayerFilters = {
@@ -179,7 +232,7 @@ export function parseFilters(params: RawParams): PlayerFilters {
     dir: get("dir") === "asc" ? "asc" : "desc",
     page: readPage(get("page")),
   };
-  const q = get("q")?.trim().replace(/^@/, "").replace(/\0/g, "").slice(0, 39);
+  const q = cleanQuery(get("q"));
   if (q) filters.q = q;
   const wanted = get("tier")?.split(",") ?? [];
   const tiers = TIERS.filter((tier) => wanted.includes(tier));
@@ -188,6 +241,9 @@ export function parseFilters(params: RawParams): PlayerFilters {
   if (status) filters.status = status;
   const place = oneOf(PLACE_STATES, get("place"));
   if (place) filters.place = place;
+  const source = get("source");
+  if (source && /^[a-z0-9][a-z0-9._-]{0,79}$/.test(source))
+    filters.source = source;
   for (const key of ["joined_from", "joined_to"] as const) {
     const value = day(get(key));
     if (value) filters[key] = value;
@@ -206,6 +262,16 @@ export function parseFilters(params: RawParams): PlayerFilters {
     filters.columns = columns;
   return filters;
 }
+
+/**
+ * These filters with a change, back on page 1. Goes through the URL's rules, so
+ * the filters a control shows are exactly those the page will answer with.
+ */
+export const changeFilters = (
+  filters: PlayerFilters,
+  change: Partial<PlayerFilters>
+): PlayerFilters =>
+  parseFilters(readParams(playersQuery({ ...filters, ...change, page: 1 })));
 
 /** The query string for these filters, without "?". Defaults are left out. */
 export function playersQuery(filters: Partial<PlayerFilters>): string {
@@ -243,6 +309,19 @@ const withQuery = (path: string, query: string) =>
 
 export const playersHref = (filters: Partial<PlayerFilters>): string =>
   withQuery("/admin/players", playersQuery(filters));
+
+/** The last page with rows, for an address that points past it. */
+export const lastPage = (total: number) =>
+  Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+/** Ready-made filters, next to the views admins save. */
+export const PRESETS: { label: string; filters: Partial<PlayerFilters> }[] = [
+  { label: "All", filters: {} },
+  { label: "New this week", filters: { new: 7 } },
+  { label: "Top 100", filters: { rank_max: 100, sort: "rank", dir: "asc" } },
+  { label: "Flagged", filters: { flagged: true, sort: "rate" } },
+  { label: "Hidden", filters: { status: "hidden" } },
+];
 
 /** The argument of admin_list_players(). */
 export function toQuery(
@@ -375,14 +454,18 @@ export function placePlayersHref(
   },
   more: Partial<PlayerFilters> = {}
 ): string {
-  if (kind === "college") return playersHref({ ...more, college: place.key });
+  const countries = place.country ? [place.country] : undefined;
+  if (kind === "college")
+    return playersHref({ ...more, countries, college: place.key });
   return playersHref({
     ...more,
-    countries: place.country ? [place.country] : undefined,
+    countries,
     region:
       kind === "region"
         ? place.name
-        : (kind === "city" && place.region) || undefined,
+        : kind === "city"
+          ? (place.region ?? NO_REGION)
+          : undefined,
     city: kind === "city" ? place.name : undefined,
   });
 }

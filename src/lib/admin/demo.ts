@@ -2,19 +2,24 @@ import "server-only";
 import { TIERS, tierForScore } from "@/lib/gamification/scoring";
 import { normalizeCollegeKey } from "@/lib/places";
 import type { ModerationResult, SavedBoard } from "./data";
-import type {
-  InsightFilters,
-  PlaceFilters,
-  PlacesFilters,
-  toQuery,
+import {
+  NO_REGION,
+  type InsightFilters,
+  type PlaceFilters,
+  type PlacesFilters,
+  type toQuery,
 } from "./filters";
+import type { LinkInput } from "./links";
 import type { Admin } from "./require-admin";
 import type {
   ActionList,
   AdminAction,
   AdminActionName,
+  AdminLink,
   AdminPlayer,
+  CreateLinkResult,
   Flag,
+  Growth,
   Insights,
   JobRow,
   Overview,
@@ -64,13 +69,32 @@ const PLACES: Place[] = [
   ["IN", "Sikkim", "Majitar", "SMIT Sikkim"],
 ];
 
+/** Sources and visits are only known for this long. */
+const TRACKED_DAYS = 60;
+// Source, campaign and whether a member's page brought them.
+const SOURCES: [string | null, string | null, boolean][] = [
+  ["whatsapp", "winter-of-code", false],
+  ["linkedin", "top-devs", false],
+  [null, null, false],
+  ["whatsapp", "winter-of-code", false],
+  ["whatsapp", "share", true],
+  ["google", null, false],
+  ["linkedin", "top-devs", false],
+  [null, null, false],
+  ["referral", null, true],
+  ["github", "share-card", true],
+  ["instagram", "year-in-code", false],
+];
+
 type DemoPlayer = AdminPlayer & {
   block: PlayerDetail["block"];
   review: PlayerDetail["review"];
 };
 
+const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
+
 function makePlayers(now: number): DemoPlayer[] {
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = utcDay(now);
   const players = SUFFIXES.flatMap((suffix, s) =>
     NAMES.map((name, n): DemoPlayer => {
       const i = s * NAMES.length + n;
@@ -86,19 +110,27 @@ function makePlayers(now: number): DemoPlayer[] {
             : i === 31
               ? ["commit_rate", "burst"]
               : [];
-      const days = flags.includes("burst") ? 6 : active_days;
+      const active_days_30d = flags.includes("burst")
+        ? 6
+        : Math.max(1, 26 - Math.floor(i / 2.5));
+      const commits_30d = flags.includes("commit_rate")
+        ? active_days_30d * 164
+        : active_days_30d * (9 - (i % 5));
+      const prs_30d = flags.includes("pr_rate")
+        ? active_days_30d * 32
+        : 14 - (i % 13);
+      const joined = now - ((i * 37) % 120) * DAY - 3_600_000;
+      const [source, campaign, via] =
+        now - joined < TRACKED_DAYS * DAY
+          ? SOURCES[i % SOURCES.length]
+          : [null, null, false];
       const [country, region, city, college] = PLACES[i % PLACES.length];
-      const commits = flags.includes("commit_rate")
-        ? days * 940
-        : 4200 - i * 65;
       return {
         id: `demo-${i + 1}`,
         // Far above any real account id.
         github_id: String(900_000_000_000_001 + i),
         login: `${name}_${suffix}`,
-        joined_at: new Date(
-          now - ((i * 37) % 120) * DAY - 3_600_000
-        ).toISOString(),
+        joined_at: new Date(joined).toISOString(),
         country,
         region,
         city,
@@ -112,17 +144,24 @@ function makePlayers(now: number): DemoPlayer[] {
         score,
         tier: tierForScore(score),
         streak: (i * 13) % 90,
-        commits,
-        prs: flags.includes("pr_rate") ? days * 32 : 380 - i * 6,
+        commits: 4200 - i * 65 + commits_30d,
+        prs: 380 - i * 6 + prs_30d,
         reviews: flags.includes("burst") ? 0 : 90 - i,
-        active_days: days,
+        active_days,
         repos: 24 - (i % 20),
         stats_on: today,
         level: Math.max(1, 60 - i),
         xp: 90_000 - i * 1_400,
-        commits_per_day: Math.floor(commits / days),
+        commits_30d,
+        prs_30d,
+        reviews_30d: flags.includes("burst") ? 0 : 8 - (i % 8),
+        active_days_30d,
+        commits_per_day: Math.floor(commits_30d / active_days_30d),
         flags,
         checked: false,
+        source,
+        campaign,
+        via_login: via ? `${NAMES[i % 3]}_dev` : null,
         block: null,
         review: null,
       };
@@ -143,9 +182,75 @@ function makePlayers(now: number): DemoPlayer[] {
     stats_on: null,
     level: null,
     xp: null,
+    commits_30d: null,
+    prs_30d: null,
+    reviews_30d: null,
+    active_days_30d: null,
     commits_per_day: null,
   });
   return players;
+}
+
+/** What the store keeps of a link. Sign-ups are counted from the players. */
+type DemoLink = Omit<AdminLink, "signups" | "could_return" | "came_back">;
+
+function makeLinks(now: number): DemoLink[] {
+  const link = (
+    code: string,
+    name: string,
+    destination: string,
+    tags: [source: string, medium: string, campaign: string],
+    age: number,
+    clicks: number,
+    more?: Partial<DemoLink>
+  ): DemoLink => ({
+    code,
+    name,
+    destination,
+    source: tags[0],
+    medium: tags[1],
+    campaign: tags[2],
+    note: null,
+    created_by_login: "asha_dev",
+    created_at: new Date(now - age * DAY).toISOString(),
+    archived_at: null,
+    clicks,
+    clicks_7d: Math.round(clicks / 9),
+    last_click_on: utcDay(now),
+    ...more,
+  });
+  return [
+    link(
+      "top-devs",
+      "Top developers post",
+      "/leaderboard",
+      ["linkedin", "social", "top-devs"],
+      12,
+      184
+    ),
+    link(
+      "woc-group",
+      "Winter of Code group",
+      "/",
+      ["whatsapp", "community", "winter-of-code"],
+      31,
+      263,
+      { note: "Pinned in the announcements group" }
+    ),
+    link(
+      "year-in-code",
+      "Year in code story",
+      "/wrapped",
+      ["instagram", "social", "year-in-code"],
+      40,
+      71,
+      {
+        archived_at: new Date(now - 2 * DAY).toISOString(),
+        clicks_7d: 0,
+        last_click_on: utcDay(now - 9 * DAY),
+      }
+    ),
+  ];
 }
 
 // Pages and route handlers can be separate copies of this module.
@@ -153,6 +258,7 @@ const store = globalThis as typeof globalThis & {
   __adminDemo?: {
     players: DemoPlayer[];
     actions: AdminAction[];
+    links: DemoLink[];
     views: SavedView[];
   };
 };
@@ -160,6 +266,7 @@ const state = () =>
   (store.__adminDemo ??= {
     players: makePlayers(Date.now()),
     actions: [],
+    links: makeLinks(Date.now()),
     views: [],
   });
 
@@ -185,6 +292,7 @@ function log(
     actor_login: admin.login,
     action,
     target_id: target?.id ?? null,
+    target_github_id: target?.github_id ?? null,
     target_login: target?.login ?? null,
     reason,
     created_at: new Date().toISOString(),
@@ -208,6 +316,41 @@ const SORT_VALUE = {
   rate: (p: AdminPlayer) => p.commits_per_day,
 };
 
+/** The number in the player's id: made-up answers that stay the same. */
+const seed = (p: AdminPlayer) => Number(p.id.slice(5));
+const setGoal = (p: AdminPlayer) => seed(p) % 5 < 2;
+const couldReturn = (p: AdminPlayer, now = Date.now()) => {
+  const joined = Date.parse(utcDay(Date.parse(p.joined_at)));
+  const today = Date.parse(utcDay(now));
+  return joined <= today - 7 * DAY && joined >= today - TRACKED_DAYS * DAY;
+};
+const cameBack = (p: AdminPlayer) => couldReturn(p) && seed(p) % 7 < 3;
+
+function counts(players: AdminPlayer[]) {
+  return {
+    signups: players.length,
+    could_return: players.filter((p) => couldReturn(p)).length,
+    came_back: players.filter(cameBack).length,
+  };
+}
+
+const withResults = (link: DemoLink): AdminLink => ({
+  ...link,
+  ...counts(
+    state().players.filter(
+      (p) => p.source === link.source && p.campaign === link.campaign
+    )
+  ),
+});
+
+function groupBy<T>(items: T[], key: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items)
+    groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
+  return [...groups.values()].sort((a, b) => b.length - a.length);
+}
+
+/** As in the Players table, which has neither. */
 const plain = ({
   block: _block,
   review: _review,
@@ -216,17 +359,20 @@ const plain = ({
 
 const inPlace = (r: AdminPlayer, p: PlaceFilters) =>
   (!p.countries || (r.country !== null && p.countries.includes(r.country))) &&
-  (!p.region || r.region?.toLowerCase() === p.region.toLowerCase()) &&
+  (!p.region ||
+    (r.region ?? NO_REGION).toLowerCase() === p.region.toLowerCase()) &&
   (!p.city || r.city?.toLowerCase() === p.city.toLowerCase()) &&
   (!p.college || r.college_key === p.college);
 
+/** UTC days since they joined: 0 is today. */
 const joinedAgo = (p: AdminPlayer) =>
-  (Date.now() - Date.parse(p.joined_at)) / DAY;
+  (Date.parse(utcDay(Date.now())) - Date.parse(p.joined_at.slice(0, 10))) / DAY;
 
 /** Places with their players. The demo types a place one way, bar a college. */
 function groupPlaces(
   players: AdminPlayer[],
-  kind: PlacesFilters["kind"]
+  kind: PlacesFilters["kind"],
+  country?: string
 ): PlaceList["rows"] {
   const groups = new Map<string, AdminPlayer[]>();
   for (const player of players) {
@@ -241,13 +387,13 @@ function groupPlaces(
     return {
       key,
       name: members[0][kind]!,
-      country: kind === "college" ? null : members[0].country,
+      country: kind === "college" ? (country ?? null) : members[0].country,
       region: kind === "region" || kind === "city" ? members[0].region : null,
       players: members.length,
       listed: members.filter((p) => p.status === "listed").length,
-      new_30: members.filter((p) => joinedAgo(p) <= 30).length,
+      new_30: members.filter((p) => joinedAgo(p) < 30).length,
       previous_30: members.filter(
-        (p) => joinedAgo(p) > 30 && joinedAgo(p) <= 60
+        (p) => joinedAgo(p) >= 30 && joinedAgo(p) < 60
       ).length,
       average_score: top
         ? Math.round(
@@ -281,6 +427,7 @@ export const demoAdmin = {
             (p.place === "college"
               ? r.college !== null
               : (r.country !== null) === (p.place === "set"))) &&
+          (!p.source || r.source === p.source) &&
           (p.checked === undefined || r.checked === p.checked) &&
           (!p.joined_from ||
             Date.parse(r.joined_at) >= Date.parse(p.joined_from)) &&
@@ -308,8 +455,16 @@ export const demoAdmin = {
     return {
       total: rows.length,
       rows: rows.slice(p.offset, p.offset + p.limit).map(plain),
-      countries: ["BR", "DE", "GB", "IN", "US"],
+      sources: [
+        ...new Set(state().players.flatMap((r) => r.source ?? [])),
+      ].sort(),
     };
+  },
+
+  findPlayer(login: string): AdminPlayer | null {
+    const wanted = login.toLowerCase();
+    const player = ranked().find((p) => p.login.toLowerCase() === wanted);
+    return player ? plain(player) : null;
   },
 
   getPlayer(id: string): PlayerDetail | null {
@@ -322,9 +477,7 @@ export const demoAdmin = {
         player.score === null
           ? []
           : Array.from({ length: 60 }, (_, i) => ({
-              day: new Date(Date.now() - (59 - i) * DAY)
-                .toISOString()
-                .slice(0, 10),
+              day: utcDay(Date.now() - (59 - i) * DAY),
               rank: Math.max(
                 1,
                 base + Math.round((59 - i) / 4 + 3 * Math.sin(i / 5))
@@ -332,7 +485,9 @@ export const demoAdmin = {
               score: player.score!,
               commits: player.commits!,
             })),
-      actions: state().actions.filter((a) => a.target_id === id),
+      actions: state().actions.filter(
+        (a) => a.target_github_id === player.github_id
+      ),
     };
   },
 
@@ -362,7 +517,8 @@ export const demoAdmin = {
     const sort = PLACE_SORT[p.sort];
     const rows = groupPlaces(
       ranked().filter((r) => !p.country || r.country === p.country),
-      p.kind
+      p.kind,
+      p.country
     )
       .filter((r) => !p.q || r.name.toLowerCase().includes(p.q.toLowerCase()))
       .sort((a, b) => {
@@ -382,8 +538,7 @@ export const demoAdmin = {
   }: InsightFilters & { step: number }): Insights {
     const players = ranked().filter((r) => inPlace(r, place));
     const listed = players.filter((p) => p.status === "listed");
-    const dayOf = (ago: number) =>
-      new Date(Date.now() - ago * DAY).toISOString().slice(0, 10);
+    const dayOf = (ago: number) => utcDay(Date.now() - ago * DAY);
     const daysAgo = Array.from({ length: days }, (_, i) => days - 1 - i);
     const top = (kind: PlacesFilters["kind"], from = players) =>
       groupPlaces(from, kind)
@@ -446,47 +601,63 @@ export const demoAdmin = {
   overview(): Overview {
     const players = ranked();
     const listed = players.filter((p) => p.status === "listed");
+    const now = Date.now();
     const since = (days: number) =>
-      players.filter((p) => Date.parse(p.joined_at) >= Date.now() - days * DAY)
-        .length;
+      players.filter((p) => Date.parse(p.joined_at) >= now - days * DAY).length;
+    const signups = Array.from({ length: 30 }, (_, i) => {
+      const day = utcDay(now - (29 - i) * DAY);
+      return {
+        day,
+        count: players.filter((p) => p.joined_at.startsWith(day)).length,
+      };
+    });
     return {
       players: players.length,
       new_7: since(7),
-      new_30: since(30),
       previous_7: since(14) - since(7),
-      previous_30: since(60) - since(30),
+      new_30: signups.reduce((sum, { count }) => sum + count, 0),
+      previous_30: players.filter(
+        (p) => joinedAgo(p) >= 30 && joinedAgo(p) < 60
+      ).length,
       listed: listed.length,
       hidden: players.filter((p) => p.status === "hidden").length,
       flagged: listed.filter((p) => p.flags.length > 0 && !p.checked).length,
       tiers: Object.fromEntries(
         TIERS.map((t) => [t, listed.filter((p) => p.tier === t).length])
       ),
-      signups: Array.from({ length: 30 }, (_, i) => {
-        const day = new Date(Date.now() - (29 - i) * DAY)
+      signups,
+      signups_24h: Array.from({ length: 24 }, (_, i) => {
+        // "2027-01-02T09"
+        const hour = new Date(now - (23 - i) * 3_600_000)
           .toISOString()
-          .slice(0, 10);
+          .slice(0, 13);
         return {
-          day,
-          count: players.filter((p) => p.joined_at.startsWith(day)).length,
+          hour: `${hour}:00:00+00:00`,
+          count: players.filter((p) => p.joined_at.startsWith(hour)).length,
         };
       }),
     };
   },
 
   jobs(): JobRow[] {
+    const ago = (hours: number) =>
+      new Date(Date.now() - hours * 3_600_000).toISOString();
     const row = (name: string, hours: number, more?: Partial<JobRow>) => ({
       name,
-      updated_at: new Date(Date.now() - hours * 3_600_000).toISOString(),
+      updated_at: ago(hours),
+      succeeded_at: ago(hours),
+      saved_on: null,
       running: false,
       unfinished: false,
       stopped: false,
       ...more,
     });
     return [
-      row("leaderboard-refresh", 0.05, { running: true }),
-      row("gamification", 9),
+      row("leaderboard-refresh", 0.05, { running: true, succeeded_at: ago(5) }),
+      row("gamification", 9, { saved_on: utcDay(Date.now()) }),
       row("goals-sync", 26),
-      row("open-source", 9, { unfinished: true }),
+      row("open-source", 9, { unfinished: true, succeeded_at: ago(57) }),
+      row("weekly-webhooks", 9),
     ];
   },
 
@@ -546,10 +717,18 @@ export const demoAdmin = {
       });
   },
 
-  review(id: string, checked: boolean, note: string | null, admin: Admin) {
+  review(
+    id: string,
+    checked: boolean,
+    seen: Flag[] | null,
+    note: string | null,
+    admin: Admin
+  ) {
     const player = state().players.find((p) => p.id === id);
     if (!player) return null;
     if (player.checked === checked || player.flags.length === 0)
+      return { changed: false };
+    if (checked && !player.flags.every((flag) => seen?.includes(flag)))
       return { changed: false };
     player.checked = checked;
     player.review = checked
@@ -584,5 +763,138 @@ export const demoAdmin = {
     log(admin, "delete_view", views[index].name);
     views.splice(index, 1);
     return true;
+  },
+
+  growth(days: number): Growth {
+    const now = Date.now();
+    const today = Date.parse(utcDay(now));
+    const trackedFrom = today - TRACKED_DAYS * DAY;
+    const players = state().players;
+    const joinedOn = (p: AdminPlayer) => Date.parse(p.joined_at.slice(0, 10));
+    const recent = players.filter((p) => joinedOn(p) > today - days * DAY);
+    const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * DAY;
+    // New accounts join the leaderboard by default since this day.
+    const listedFrom = Date.parse("2026-11-04");
+    const leftBoard = (p: AdminPlayer) => p.status === "opted_out";
+    return {
+      days,
+      signups: recent.length,
+      known_source: recent.filter((p) => p.source !== null).length,
+      tracking_since: new Date(trackedFrom + 36_000_000).toISOString(),
+      sources: groupBy(recent, (p) => `${p.source} ${p.campaign}`).map(
+        (group) => ({
+          source: group[0].source,
+          campaign: group[0].campaign,
+          ...counts(group),
+          set_goal: group.filter(setGoal).length,
+        })
+      ),
+      members: groupBy(
+        recent.filter((p) => p.via_login !== null),
+        (p) => p.via_login!
+      ).map((group) => {
+        const member = players.find((p) => p.login === group[0].via_login)!;
+        return {
+          id: member.id,
+          login: member.login,
+          github_id: member.github_id,
+          signups: group.length,
+        };
+      }),
+      weeks: Array.from({ length: 12 }, (_, i) => {
+        const week = monday - (11 - i) * 7 * DAY;
+        const joined = players.filter(
+          (p) => joinedOn(p) >= week && joinedOn(p) < week + 7 * DAY
+        );
+        const count = (test: (p: AdminPlayer) => boolean) =>
+          joined.filter(test).length;
+        return {
+          week: utcDay(week),
+          joined: joined.length,
+          toured: count((p) => seed(p) % 4 !== 0),
+          goal_7d: count(setGoal),
+          left_board: week >= listedFrom ? count(leftBoard) : null,
+          back_week_2:
+            week >= trackedFrom && week + 20 * DAY <= today
+              ? count(cameBack)
+              : null,
+        };
+      }),
+      active: Array.from({ length: 30 }, (_, i) => ({
+        day: utcDay(today - (29 - i) * DAY),
+        active_7d: 17 + Math.round(i / 4 + 2 * Math.sin(i / 3)),
+      })),
+      active_since: utcDay(trackedFrom),
+      digest: {
+        reachable: 41,
+        no_email: 15,
+        off: 4,
+        got_one_7d: 36,
+        overdue: 2,
+        last_sent_at: new Date(now - 7 * 3_600_000).toISOString(),
+      },
+      deleted_in_period: Math.ceil(Math.min(days, TRACKED_DAYS) / 20),
+      left_board_total: players.filter(
+        (p) => leftBoard(p) && joinedOn(p) >= listedFrom
+      ).length,
+      members_total: players.length,
+      features: [
+        { name: "goals", users: players.filter(setGoal).length },
+        { name: "insights", users: 19 },
+        { name: "pinned_repos", users: 14 },
+        { name: "linked_accounts", users: 8 },
+        { name: "wakatime", users: 5 },
+        { name: "discord", users: 4 },
+        { name: "resume", users: 3 },
+        { name: "webhooks", users: 2 },
+        { name: "jira", users: 0 },
+      ],
+    };
+  },
+
+  listLinks(): AdminLink[] {
+    return state()
+      .links.map(withResults)
+      .sort(
+        (a, b) =>
+          Number(a.archived_at !== null) - Number(b.archived_at !== null) ||
+          Date.parse(b.created_at) - Date.parse(a.created_at)
+      );
+  },
+
+  createLink(input: LinkInput, admin: Admin): CreateLinkResult {
+    const { links } = state();
+    if (links.some(({ code }) => code === input.code))
+      return { ok: false, reason: "taken" };
+    const link: DemoLink = {
+      ...input,
+      created_by_login: admin.login,
+      created_at: new Date().toISOString(),
+      archived_at: null,
+      clicks: 0,
+      clicks_7d: 0,
+      last_click_on: null,
+    };
+    links.push(link);
+    log(admin, "link_create", `/go/${link.code} to ${link.destination}`);
+    return { ok: true, link: withResults(link) };
+  },
+
+  setLinkArchived(
+    code: string,
+    archived: boolean,
+    admin: Admin
+  ): AdminLink | null {
+    const link = state().links.find((l) => l.code === code);
+    if (!link) return null;
+    if ((link.archived_at !== null) !== archived) {
+      link.archived_at = archived ? new Date().toISOString() : null;
+      log(
+        admin,
+        archived ? "link_archive" : "link_restore",
+        `/go/${link.code} to ${link.destination}`
+      );
+    }
+    return withResults(link);
   },
 };

@@ -30,16 +30,20 @@ export default function ChartPanel({
         <button
           type="button"
           className="adm-link"
-          aria-label={
-            table ? `Show ${title} as a graph` : `Show ${title} as a table`
-          }
+          aria-label={`${table ? "Show graph" : "Show table"}: ${title}`}
           onClick={() => setTable(!table)}
         >
           {table ? "Show graph" : "Show table"}
         </button>
       </div>
       {table ? (
-        <div className="adm-scroll adm-scroll--chart">
+        // Focusable, so the arrow keys scroll it.
+        <div
+          className="adm-scroll adm-scroll--chart"
+          tabIndex={0}
+          role="region"
+          aria-label={title}
+        >
           <table className="adm-table">
             <caption className="sr-only">{title}</caption>
             <thead>

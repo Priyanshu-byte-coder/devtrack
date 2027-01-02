@@ -9,6 +9,7 @@ const day = new Intl.DateTimeFormat("en-GB", {
 const time = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
+  year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
   timeZone: "UTC",
@@ -21,6 +22,9 @@ export const formatDay = (value: string) => day.format(new Date(value));
 
 export const formatTime = (value: string) =>
   `${time.format(new Date(value))} UTC`;
+
+export const daysAgo = (value: string, now = Date.now()) =>
+  Math.floor((now - Date.parse(value)) / 86_400_000);
 
 export function timeAgo(value: string, now = Date.now()): string {
   const minutes = Math.floor((now - Date.parse(value)) / 60_000);

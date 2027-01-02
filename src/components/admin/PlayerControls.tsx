@@ -1,16 +1,21 @@
 "use client";
 
-import { Search, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Search, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import Link from "@/components/Link";
 import {
   MAX_INTEGER,
+  NO_REGION,
+  pickCountries,
   PLACE_STATE_LABEL,
   PLACE_STATES,
-  playersHref,
   RANGE_KEYS,
   RANGES,
+  SORT_BY,
+  SORTS,
   type PlaceState,
   type PlayerFilters,
+  type Sort,
 } from "@/lib/admin/filters";
 import {
   STATUSES,
@@ -18,11 +23,11 @@ import {
   type PlaceOptions,
   type PlayerStatus,
 } from "@/lib/admin/types";
+import { TIERS } from "@/lib/gamification/scoring";
+import { countryName } from "@/lib/places";
 import PlacePicker from "./PlacePicker";
+import { FilterLink, usePlayerFilters } from "./PlayerFilterState";
 import Popover from "./Popover";
-import { useFilters } from "./use-filters";
-
-const SEARCH_DELAY_MS = 300;
 
 const MORE_KEYS = [
   ...RANGE_KEYS,
@@ -51,7 +56,7 @@ function MoreFilters({
     (c) =>
       c.country === country &&
       (!filters.region ||
-        c.region?.toLowerCase() === filters.region.toLowerCase())
+        (c.region ?? NO_REGION).toLowerCase() === filters.region.toLowerCase())
   );
 
   const apply = (form: FormData) => {
@@ -196,29 +201,82 @@ function MoreFilters({
   );
 }
 
-/**
- * The filters that need typing or picking. Every change goes to the URL and
- * the server sends the new rows.
- */
-export default function PlayerControls({
-  filters,
-  options,
-}: {
-  filters: PlayerFilters;
-  options: PlaceOptions;
-}) {
-  const { shown, pending, go, current } = useFilters(filters, playersHref);
-  const change = (next: Partial<PlayerFilters>) => go({ ...next, page: 1 });
-  const [query, setQuery] = useState(filters.q ?? "");
-  const search = useRef<HTMLInputElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+/** What is filtered now, each with the change that removes it. */
+function activeFilters(filters: PlayerFilters, options: PlaceOptions) {
+  const chips: { label: string; change: Partial<PlayerFilters> }[] = [];
+  const add = (label: string, ...keys: (keyof PlayerFilters)[]) =>
+    chips.push({
+      label,
+      change: Object.fromEntries(keys.map((key) => [key, undefined])),
+    });
+  const range = (name: string, min?: number | string, max?: number | string) =>
+    min !== undefined && max !== undefined
+      ? `${name}: ${min} to ${max}`
+      : min !== undefined
+        ? `${name}: from ${min}`
+        : `${name}: up to ${max}`;
 
-  // Back, a quick view or "Clear all" changed the search from outside.
-  const [lastQuery, setLastQuery] = useState(filters.q);
-  if (filters.q !== lastQuery) {
-    setLastQuery(filters.q);
-    if ((filters.q ?? "") !== query.trim()) setQuery(filters.q ?? "");
+  if (filters.q) add(`Username: ${filters.q}`, "q");
+  for (const tier of filters.tiers ?? [])
+    chips.push({
+      label: `Tier: ${tier}`,
+      change: { tiers: filters.tiers!.filter((other) => other !== tier) },
+    });
+  if (filters.status) add(`Status: ${STATUS_LABEL[filters.status]}`, "status");
+  for (const country of filters.countries ?? [])
+    chips.push({
+      label: `Country: ${countryName(country)}`,
+      change: pickCountries(
+        filters,
+        filters.countries!.filter((other) => other !== country)
+      ),
+    });
+  if (filters.region)
+    add(
+      filters.region === NO_REGION
+        ? "No state set"
+        : `State: ${filters.region}`,
+      "region",
+      "city"
+    );
+  if (filters.city) add(`City: ${filters.city}`, "city");
+  if (filters.college) {
+    const known = options.colleges.find(({ key }) => key === filters.college);
+    add(`College: ${known?.name ?? filters.college}`, "college");
   }
+  if (filters.place) add(PLACE_STATE_LABEL[filters.place], "place");
+  if (filters.source) add(`Source: ${filters.source}`, "source");
+  if (filters.new) add(`New in ${filters.new} days`, "new");
+  if (filters.joined_from || filters.joined_to)
+    add(
+      range("Joined", filters.joined_from, filters.joined_to),
+      "joined_from",
+      "joined_to"
+    );
+  for (const { key, label } of RANGES) {
+    const min = `${key}_min` as const;
+    const max = `${key}_max` as const;
+    if (filters[min] !== undefined || filters[max] !== undefined)
+      add(range(label, filters[min], filters[max]), min, max);
+  }
+  if (filters.rank_max) add(`Top ${filters.rank_max}`, "rank_max");
+  if (filters.flagged) add("Flagged", "flagged");
+  if (filters.sponsor) add("Sponsor", "sponsor");
+  if (filters.checked !== undefined)
+    add(filters.checked ? "Checked" : "Not checked", "checked");
+  return chips;
+}
+
+/** The search box, the filters, the sort on phones, and what is active. */
+export default function PlayerControls({
+  options,
+  sources,
+}: {
+  options: PlaceOptions;
+  sources: string[];
+}) {
+  const { wanted, pending, go, query, type, search } = usePlayerFilters();
+  const box = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -232,102 +290,177 @@ export default function PlayerControls({
       )
         return;
       event.preventDefault();
-      search.current?.focus();
+      box.current?.focus();
     };
     document.addEventListener("keydown", focusSearch);
-    return () => {
-      document.removeEventListener("keydown", focusSearch);
-      clearTimeout(timer.current);
-    };
+    return () => document.removeEventListener("keydown", focusSearch);
   }, []);
 
-  const searchFor = (text: string) => {
-    clearTimeout(timer.current);
-    const q = text.trim() || undefined;
-    if (q !== current.current.q) go({ q, page: 1 }, { replace: true });
-  };
-
-  const more = MORE_KEYS.filter((key) => shown[key] !== undefined).length;
+  const more = MORE_KEYS.filter((key) => wanted[key] !== undefined).length;
+  const chips = activeFilters(wanted, options);
+  // A bookmark can name a source that no player has any more.
+  const knownSources =
+    wanted.source && !sources.includes(wanted.source)
+      ? [wanted.source, ...sources]
+      : sources;
+  const Arrow = wanted.dir === "asc" ? ArrowUp : ArrowDown;
 
   return (
-    <div className="adm-controls" aria-busy={pending}>
-      <form
-        role="search"
-        className="adm-search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          searchFor(query);
-        }}
-      >
-        <Search aria-hidden="true" />
-        <input
-          ref={search}
-          type="search"
-          value={query}
-          maxLength={39}
-          aria-label="Search by GitHub username"
-          aria-keyshortcuts="/"
-          placeholder="Search username"
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => {
-            const text = event.target.value;
-            setQuery(text);
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => searchFor(text), SEARCH_DELAY_MS);
+    <div className="adm-filters">
+      <div className="adm-controls" aria-busy={pending}>
+        <form
+          role="search"
+          className="adm-search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            search();
           }}
-        />
-        <kbd aria-hidden="true">/</kbd>
-      </form>
+        >
+          <Search aria-hidden="true" />
+          <input
+            ref={box}
+            type="search"
+            value={query}
+            maxLength={39}
+            aria-label="Search by GitHub username"
+            aria-keyshortcuts="/"
+            placeholder="Search username"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => type(event.target.value)}
+          />
+          <kbd aria-hidden="true">/</kbd>
+        </form>
 
-      <PlacePicker value={shown} options={options} onChange={change} />
+        <PlacePicker value={wanted} options={options} onChange={go} />
 
-      <select
-        className="adm-input"
-        aria-label="Board status"
-        value={shown.status ?? ""}
-        onChange={(event) =>
-          change({ status: (event.target.value as PlayerStatus) || undefined })
-        }
-      >
-        <option value="">Any status</option>
-        {STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {STATUS_LABEL[status]}
-          </option>
-        ))}
-      </select>
+        <select
+          className="adm-input"
+          aria-label="Board status"
+          value={wanted.status ?? ""}
+          onChange={(event) =>
+            go({ status: (event.target.value as PlayerStatus) || undefined })
+          }
+        >
+          <option value="">Any status</option>
+          {STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {STATUS_LABEL[status]}
+            </option>
+          ))}
+        </select>
 
-      <Popover
-        className="adm-pop--sheet"
-        label={
-          <>
-            <SlidersHorizontal aria-hidden="true" />
-            More filters{more > 0 && ` (${more})`}
-          </>
-        }
-      >
-        {(close) => (
-          <>
-            <button
-              type="button"
-              className="adm-btn adm-sheet-close"
-              onClick={close}
-            >
-              <X aria-hidden="true" />
-              Close
-            </button>
-            <MoreFilters
-              filters={shown}
-              options={options}
-              onApply={(next) => {
-                change(next);
-                close();
-              }}
-            />
-          </>
-        )}
-      </Popover>
+        <select
+          className="adm-input"
+          aria-label="Source"
+          value={wanted.source ?? ""}
+          onChange={(event) => go({ source: event.target.value || undefined })}
+        >
+          <option value="">Any source</option>
+          {knownSources.map((source) => (
+            <option key={source} value={source}>
+              {source}
+            </option>
+          ))}
+        </select>
+
+        <Popover
+          className="adm-pop--sheet"
+          label={
+            <>
+              <SlidersHorizontal aria-hidden="true" />
+              More filters{more > 0 && ` (${more})`}
+            </>
+          }
+        >
+          {(close) => (
+            <>
+              <button
+                type="button"
+                className="adm-btn adm-sheet-close"
+                onClick={close}
+              >
+                <X aria-hidden="true" />
+                Close
+              </button>
+              <MoreFilters
+                filters={wanted}
+                options={options}
+                onApply={(change) => {
+                  go(change);
+                  close();
+                }}
+              />
+            </>
+          )}
+        </Popover>
+
+        {/* The column headers sort the table; cards on phones have none. */}
+        <div className="adm-sort">
+          <select
+            className="adm-input"
+            aria-label="Sort by"
+            value={wanted.sort}
+            onChange={(event) => {
+              const sort = event.target.value as Sort;
+              go({ sort, dir: SORT_BY[sort].first });
+            }}
+          >
+            {SORTS.map((sort) => (
+              <option key={sort} value={sort}>
+                Sort by {SORT_BY[sort].label.toLowerCase()}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="adm-btn"
+            onClick={() => go({ dir: wanted.dir === "asc" ? "desc" : "asc" })}
+          >
+            <Arrow aria-hidden="true" />
+            {wanted.dir === "asc" ? "Ascending" : "Descending"}
+          </button>
+        </div>
+      </div>
+
+      <ul className="adm-tierpick" aria-label="Filter by tier">
+        {TIERS.toReversed().map((tier) => {
+          const picked = wanted.tiers ?? [];
+          const on = picked.includes(tier);
+          return (
+            <li key={tier} data-tier={tier}>
+              <FilterLink
+                change={{
+                  tiers: on
+                    ? picked.filter((other) => other !== tier)
+                    : TIERS.filter((t) => t === tier || picked.includes(t)),
+                }}
+                data-on={on || undefined}
+                aria-label={`${on ? "Remove" : "Add"} tier filter: ${tier}`}
+              >
+                {tier}
+              </FilterLink>
+            </li>
+          );
+        })}
+      </ul>
+      {chips.length > 0 && (
+        <ul className="adm-chips" aria-label="Active filters">
+          {chips.map(({ label, change }) => (
+            <li key={label}>
+              <FilterLink change={change} aria-label={`Remove filter ${label}`}>
+                {label}
+                <X aria-hidden="true" />
+              </FilterLink>
+            </li>
+          ))}
+          <li>
+            <Link href="/admin/players" scroll={false} className="adm-link">
+              Clear all
+            </Link>
+          </li>
+        </ul>
+      )}
     </div>
   );
 }

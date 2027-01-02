@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { deleteView } from "@/lib/admin/data";
-import { fail } from "@/lib/admin/moderate";
 import { withAdmin } from "@/lib/admin/require-admin";
+import { fail } from "@/lib/admin/respond";
 
 export const dynamic = "force-dynamic";
 

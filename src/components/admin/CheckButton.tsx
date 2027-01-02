@@ -3,82 +3,68 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { send } from "./api";
-import Popover from "./Popover";
+import ActionDialog from "./ActionDialog";
+import type { Flag } from "@/lib/admin/types";
+import { callAdmin, toastFailure } from "./api";
 
 /** Marks a flagged player as checked, with a note, or takes the mark back. */
 export default function CheckButton({
   id,
   login,
+  flags,
   checked,
 }: {
   id: string;
   login: string;
+  /** The ones on screen: a check must not cover a flag nobody saw. */
+  flags: readonly Flag[];
   checked: boolean;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
+  const send = (note?: string) =>
+    callAdmin(`/api/admin/players/${encodeURIComponent(id)}/review`, "POST", {
+      checked: !checked,
+      note,
+      flags: checked ? undefined : flags,
+    });
 
-  const save = async (note?: FormDataEntryValue | null) => {
-    setSaving(true);
-    const failed = await send(
-      `/api/admin/players/${encodeURIComponent(id)}/review`,
-      "POST",
-      { checked: !checked, note }
-    );
-    setSaving(false);
-    if (failed) toast.error(failed);
-    else
-      toast.success(
-        checked ? `${login} is back on the review list` : `${login} is checked`
-      );
-    router.refresh();
-  };
-
-  if (checked)
+  if (!checked)
     return (
-      <button
-        type="button"
-        className="adm-btn"
-        disabled={saving}
-        aria-label={`Put ${login} back on the review list`}
-        onClick={() => void save()}
-      >
-        Put back on review
-      </button>
+      <ActionDialog
+        label="Mark as checked"
+        name={`Mark as checked: ${login}`}
+        title={`Mark ${login} as checked?`}
+        effects={[
+          "They leave the review list and stay on the leaderboard.",
+          "They come back after 30 days, or sooner if a new flag appears or the numbers behind it grow by half.",
+        ]}
+        field={{ label: "Note (optional)" }}
+        submit="Mark as checked"
+        send={send}
+        done={() => "Player marked as checked"}
+      />
     );
 
+  // No question first: the other button undoes it.
   return (
-    <Popover label="Mark as checked">
-      <form
-        className="adm-save"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save(new FormData(event.currentTarget).get("note"));
-        }}
-      >
-        <label>
-          Note (optional)
-          <textarea
-            className="adm-input"
-            name="note"
-            maxLength={500}
-            rows={2}
-          />
-        </label>
-        <p className="adm-note">
-          {login} leaves the review list, and comes back if a new flag appears
-          or their commits grow by half.
-        </p>
-        <button
-          type="submit"
-          className="adm-btn"
-          data-primary
-          disabled={saving}
-        >
-          {saving ? "Saving" : "Mark as checked"}
-        </button>
-      </form>
-    </Popover>
+    <button
+      type="button"
+      className="adm-btn"
+      disabled={saving}
+      aria-label={`Put back on review: ${login}`}
+      onClick={async () => {
+        setSaving(true);
+        const result = await send();
+        setSaving(false);
+        if (result.ok) {
+          toast.success("Player is back on the review list");
+          document.querySelector<HTMLElement>(".adm-main h1")?.focus();
+        } else toastFailure(result);
+        router.refresh();
+      }}
+    >
+      Put back on review
+    </button>
   );
 }

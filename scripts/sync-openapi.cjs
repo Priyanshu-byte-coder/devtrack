@@ -159,7 +159,11 @@ for (const file of walk("src/app/api")
       (method === "get" || !source.includes("getServerSession"))
     )
       operation.security = [{ cronAuth: [] }];
-    else if (/getServerSession|getSessionWithToken|getViewerLogin/.test(source))
+    // Admin routes check through shared handlers, see test/admin-access.test.ts.
+    else if (
+      url.startsWith("/api/admin/") ||
+      /getServerSession|getSessionWithToken|getViewerLogin/.test(source)
+    )
       operation.security = [{ cookieAuth: [] }];
     else operation.security = [];
     if (url === "/api/leaderboard/rebuild")

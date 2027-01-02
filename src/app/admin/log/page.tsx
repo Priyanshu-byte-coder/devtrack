@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import ActionTable from "@/components/admin/ActionTable";
 import { Empty, PageHead, Pager } from "@/components/admin/ui";
 import Link from "@/components/Link";
 import { listActions } from "@/lib/admin/data";
-import { PAGE_SIZE, parseFilters, type RawParams } from "@/lib/admin/filters";
+import {
+  lastPage,
+  PAGE_SIZE,
+  parseFilters,
+  type RawParams,
+} from "@/lib/admin/filters";
 import { requireAdminPage } from "@/lib/admin/require-admin";
 import type { AdminActionName } from "@/lib/admin/types";
 
@@ -13,7 +19,14 @@ const TABS: { action?: AdminActionName; label: string }[] = [
   { label: "Everything" },
   { action: "hide", label: "Hidden" },
   { action: "restore", label: "Restored" },
+  { action: "review", label: "Checked" },
+  { action: "unreview", label: "Put back" },
   { action: "export", label: "Exports" },
+  { action: "link_create", label: "New links" },
+  { action: "link_archive", label: "Archived links" },
+  { action: "link_restore", label: "Restored links" },
+  { action: "save_view", label: "Saved views" },
+  { action: "delete_view", label: "Deleted views" },
 ];
 
 function logHref(action?: AdminActionName, page = 1) {
@@ -35,6 +48,8 @@ export default async function LogPage({
     (tab) => tab.action !== undefined && tab.action === params.action
   )?.action;
   const { rows, total } = await listActions(page, PAGE_SIZE, action);
+  if (rows.length === 0 && total > 0)
+    redirect(logHref(action, lastPage(total)));
 
   return (
     <>
