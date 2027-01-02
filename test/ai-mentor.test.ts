@@ -368,6 +368,26 @@ describe("ai-mentor utility functions", () => {
       });
     });
 
+    it("includes today's local commits when their date is ahead of UTC", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-10-20", count: 1 },
+          { date: "2026-12-16", count: 1 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      const trend = computeTrends(
+        metrics,
+        new Date("2026-12-15T20:00:00Z"),
+        "Asia/Kolkata"
+      );
+
+      expect(trend).toEqual({ direction: "up", percentage: 0 });
+    });
+
     it("uses local trend boundaries west of UTC near a daylight-saving transition", () => {
       const metrics: DeveloperMetrics = {
         commits: [
