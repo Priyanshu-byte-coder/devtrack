@@ -67,7 +67,7 @@ const MAX_WORKFLOW_RUN_PAGES = 3;
 
 function toIsoDate(daysAgo: number): string {
   const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
+  d.setUTCDate(d.getUTCDate() - daysAgo);
   return d.toISOString().slice(0, 10);
 }
 
@@ -128,6 +128,13 @@ export function mergeCIAnalytics(
 
   const hasWorkflowStats =
     a.workflowStats !== undefined || b.workflowStats !== undefined;
+  const failedRepos = Array.from(
+    new Set([...(a.failedRepos ?? []), ...(b.failedRepos ?? [])])
+  );
+  const isComplete =
+    failedRepos.length === 0 &&
+    (a.isComplete ?? true) &&
+    (b.isComplete ?? true);
 
   return {
     successRate:
@@ -140,7 +147,8 @@ export function mergeCIAnalytics(
       : (a.flakiestWorkflow ?? b.flakiestWorkflow),
     totalRuns,
     reposChecked: a.reposChecked + b.reposChecked,
-    failedRepos: [...(a.failedRepos ?? []), ...(b.failedRepos ?? [])],
+    failedRepos,
+    isComplete,
     ...(hasWorkflowStats && { workflowStats }),
   };
 }

@@ -158,6 +158,38 @@ describe("mergeCIAnalytics", () => {
     expect(result.flakiestWorkflow).toBe("workflow2");
   });
 
+  it("preserves isComplete and deduplicates failedRepos across merged accounts", () => {
+    const a: CIAnalyticsResponse = {
+      successRate: 100,
+      averageDurationMinutes: 5,
+      flakiestWorkflow: null,
+      totalRuns: 4,
+      reposChecked: 1,
+      failedRepos: ["org/repo-a"],
+      isComplete: false,
+    };
+    const b: CIAnalyticsResponse = {
+      successRate: 100,
+      averageDurationMinutes: 5,
+      flakiestWorkflow: null,
+      totalRuns: 4,
+      reposChecked: 1,
+      failedRepos: ["org/repo-a", "org/repo-b"],
+      isComplete: true,
+    };
+
+    const merged = mergeCIAnalytics(a, b);
+    expect(merged.failedRepos).toEqual(["org/repo-a", "org/repo-b"]);
+    expect(merged.isComplete).toBe(false);
+
+    const complete = mergeCIAnalytics(
+      { ...a, failedRepos: [], isComplete: true },
+      { ...b, failedRepos: [], isComplete: true }
+    );
+    expect(complete.failedRepos).toEqual([]);
+    expect(complete.isComplete).toBe(true);
+  });
+
   it("accumulates reposChecked", () => {
     const a: CIAnalyticsResponse = {
       successRate: 100,
