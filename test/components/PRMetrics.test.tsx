@@ -45,6 +45,7 @@ function summary(
     reviews: {
       total: 9,
       prsReviewed: 6,
+      prsWithChangesRequested: 1,
       participationRate: 1.5,
       sampled: false,
       approved: 5,

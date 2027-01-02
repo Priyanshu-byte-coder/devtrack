@@ -49,9 +49,7 @@ export interface PersonalityInputMetrics {
    */
   prsReviewed?: number;
   /**
-   * Reviews in which the user requested changes. GitHub doesn't allow this
-   * on your own PR, so these are always reviews of someone else's work.
-   * Defaults to 0.
+   * Distinct PRs in prsReviewed where the user requested changes. Defaults to 0.
    */
   changesRequested?: number;
   commitsByDay: { date: string; count: number }[];

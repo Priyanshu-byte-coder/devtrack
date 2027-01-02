@@ -372,7 +372,8 @@ export async function GET(req: NextRequest) {
           sampled: summary.sampled || summary.merged !== summary.opened,
           reviews: {
             prsReviewed: summary.reviews.prsReviewed,
-            changesRequested: summary.reviews.changesRequested,
+            // Personality scores a share of PRs. The dashboard counts events.
+            changesRequested: summary.reviews.prsWithChangesRequested,
           },
         },
       });
