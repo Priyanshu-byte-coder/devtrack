@@ -14,12 +14,12 @@
  *     "-5" or "+3.2" are left alone. See OWASP "CSV Injection".
  */
 
-const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+const FORMULA_TRIGGER = /^(?:[ \t\r\n]*[=+\-@]|[\t\r\n])/;
 const NUMERIC_STRING = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 
 /** Prefix a single quote when a string value would be read as a formula. */
 function neutraliseFormula(str: string): string {
-  if (FORMULA_TRIGGER.test(str) && !NUMERIC_STRING.test(str)) {
+  if (FORMULA_TRIGGER.test(str) && !NUMERIC_STRING.test(str.trim())) {
     return `'${str}`;
   }
   return str;
