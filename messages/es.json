@@ -1369,7 +1369,8 @@
       "ariaLabel": "Secciones del tutor de proyectos",
       "overview": "Visión general",
       "interviewQuestions": "Preguntas de entrevista",
-      "askTutor": "Preguntar al tutor"
+      "askTutor": "Preguntar al tutor",
+      "revision": "Repaso"
     },
     "analysis": {
       "empty": "No se generó ninguna visión general para este repositorio."
@@ -1394,6 +1395,25 @@
       "sendAria": "Enviar",
       "noResponse": "Sin respuesta."
     },
+    "flashcards": {
+      "onDemand": "Crea hasta cinco tarjetas de este repositorio y responde cada una mentalmente antes de ver la respuesta.",
+      "generate": "Crear tarjetas",
+      "generating": "Creando tarjetas…",
+      "retry": "Reintentar tarjetas",
+      "empty": "El README y los archivos que lee el tutor no respaldan ninguna tarjeta para este repositorio. Añade más documentación o vuelve a intentarlo más tarde.",
+      "progress": "Tarjeta {current} de {total}",
+      "replayRound": "Repasando las tarjetas falladas",
+      "answer": "Respuesta",
+      "source": "Del repositorio",
+      "reveal": "Mostrar respuesta",
+      "gotIt": "Lo sé",
+      "reviewAgain": "Repasar otra vez",
+      "summary": "Acertaste {got} de {total} {total, plural, one {tarjeta} other {tarjetas}}.",
+      "toReview": "{count, plural, one {# tarjeta} other {# tarjetas}} para repasar otra vez.",
+      "allDone": "No queda nada por repasar.",
+      "replayMissed": "Repasar las falladas",
+      "restart": "Empezar de nuevo"
+    },
     "errors": {
       "questionsFailed": "No se pudieron generar las preguntas de entrevista. Inténtalo de nuevo.",
       "analyzeFailed": "No se pudo analizar el repositorio. Inténtalo de nuevo.",
@@ -1406,7 +1426,8 @@
       "repoUrlRequired": "Primero pega el enlace de un repositorio de GitHub.",
       "invalidGithubUrl": "URL de GitHub no válida",
       "repoNotPublic": "El tutor solo funciona con repositorios públicos, y tu cuenta de GitHub no ve ninguno en esa dirección.",
-      "somethingWentWrong": "Algo salió mal"
+      "somethingWentWrong": "Algo salió mal",
+      "flashcardsFailed": "No se pudieron crear las tarjetas. Inténtalo de nuevo."
     }
   },
   "activity": {

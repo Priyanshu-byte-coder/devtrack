@@ -322,7 +322,8 @@ describe("ProjectTutorClient", () => {
     const overview = await screen.findByRole("tab", { name: "Overview" });
     const questions = screen.getByRole("tab", { name: "Interview questions" });
     const chat = screen.getByRole("tab", { name: "Ask the tutor" });
-    const tabs = [overview, questions, chat];
+    const revision = screen.getByRole("tab", { name: "Revision" });
+    const tabs = [overview, questions, chat, revision];
 
     function expectActiveTab(active: HTMLElement) {
       expect(active).toHaveFocus();
@@ -337,10 +338,12 @@ describe("ProjectTutorClient", () => {
     fireEvent.keyDown(overview, { key: "ArrowRight" });
     expectActiveTab(questions);
     fireEvent.keyDown(questions, { key: "End" });
-    expectActiveTab(chat);
-    fireEvent.keyDown(chat, { key: "ArrowRight" });
+    expectActiveTab(revision);
+    fireEvent.keyDown(revision, { key: "ArrowRight" });
     expectActiveTab(overview);
     fireEvent.keyDown(overview, { key: "ArrowLeft" });
+    expectActiveTab(revision);
+    fireEvent.keyDown(revision, { key: "ArrowLeft" });
     expectActiveTab(chat);
     fireEvent.keyDown(chat, { key: "Home" });
     expectActiveTab(overview);
@@ -773,6 +776,149 @@ describe("ProjectTutorClient", () => {
 
     await waitFor(() => {
       expect(screen.getByText("No response.")).toBeInTheDocument();
+    });
+  });
+
+  describe("revision flashcards", () => {
+    const CARDS = [
+      {
+        question: "What renders the tree?",
+        answer: "The reconciler.",
+        excerpt: "The reconciler renders the tree.",
+      },
+      {
+        question: "Where is state kept?",
+        answer: "In hooks.",
+        excerpt: "State lives in hooks.",
+      },
+    ];
+
+    async function openRevision(cardsBody: unknown = { cards: CARDS }) {
+      fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+        const body = JSON.parse((init?.body as string) || "{}");
+        if (body.action === "analyze")
+          return mockResponse({ analysis: SAMPLE_ANALYSIS });
+        if (body.action === "flashcards") return mockResponse(cardsBody);
+        return mockResponse({});
+      });
+      renderWithIntl();
+      fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+        target: { value: "https://github.com/facebook/react" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+      fireEvent.click(await screen.findByRole("tab", { name: "Revision" }));
+    }
+
+    it("runs a session and replays missed cards with one request", async () => {
+      await openRevision();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "Make flashcards" }));
+
+      expect(
+        await screen.findByRole("heading", { name: CARDS[0].question })
+      ).toBeInTheDocument();
+      expect(screen.getByText("Card 1 of 2")).toBeInTheDocument();
+      expect(screen.queryByText(CARDS[0].answer)).not.toBeInTheDocument();
+      const reveal = screen.getByRole("button", { name: "Show answer" });
+      expect(reveal).toHaveFocus();
+
+      fireEvent.click(reveal);
+      expect(screen.getByText(CARDS[0].answer)).toBeInTheDocument();
+      expect(screen.getByText(CARDS[0].excerpt)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Got it" })).toHaveFocus();
+      fireEvent.click(screen.getByRole("button", { name: "Review again" }));
+
+      expect(screen.getByText("Card 2 of 2")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+      fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+      expect(
+        screen.getByText(/You got 1 of 2 cards\. 1 card to review again\./)
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Replay missed cards" })
+      );
+      expect(
+        screen.getByRole("heading", { name: CARDS[0].question })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Replaying missed cards · Card 1 of 1/)
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+      fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+      expect(screen.getByText(/Nothing left to review\./)).toBeInTheDocument();
+
+      // Reveal, marking and replay never call the tutor again.
+      const actions = fetchMock.mock.calls.map(
+        ([, init]) => JSON.parse(init.body as string).action
+      );
+      expect(actions).toEqual(["analyze", "flashcards"]);
+    });
+
+    it("keeps progress across tabs and clears it for another repository", async () => {
+      await openRevision();
+      fireEvent.click(screen.getByRole("button", { name: "Make flashcards" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Show answer" })
+      );
+
+      const revisionTab = screen.getByRole("tab", { name: "Revision" });
+      fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+      revisionTab.focus();
+      fireEvent.click(revisionTab);
+      expect(screen.getByText(CARDS[0].answer)).toBeInTheDocument();
+      // Opening the tab doesn't take focus away from it.
+      expect(revisionTab).toHaveFocus();
+
+      fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+        target: { value: "https://github.com/vercel/next.js" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+      fireEvent.click(await screen.findByRole("tab", { name: "Revision" }));
+      expect(
+        screen.queryByRole("heading", { name: CARDS[0].question })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Make flashcards" })
+      ).toBeEnabled();
+    });
+
+    it("explains when the repository has too little evidence", async () => {
+      await openRevision({ cards: [] });
+      fireEvent.click(screen.getByRole("button", { name: "Make flashcards" }));
+
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "don’t back up any flashcards"
+      );
+      expect(
+        screen.getByRole("button", { name: "Retry flashcards" })
+      ).toBeEnabled();
+    });
+
+    it("shows the quota error and offers a retry", async () => {
+      fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+        const body = JSON.parse((init?.body as string) || "{}");
+        return body.action === "analyze"
+          ? mockResponse({ analysis: SAMPLE_ANALYSIS })
+          : mockResponse(
+              { error: "AI usage limit reached. Please try again later." },
+              429
+            );
+      });
+      renderWithIntl();
+      fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+        target: { value: "https://github.com/facebook/react" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+      fireEvent.click(await screen.findByRole("tab", { name: "Revision" }));
+      fireEvent.click(screen.getByRole("button", { name: "Make flashcards" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "You've asked a lot in a short time. Try again later."
+      );
+      expect(
+        screen.getByRole("button", { name: "Retry flashcards" })
+      ).toBeEnabled();
     });
   });
 });

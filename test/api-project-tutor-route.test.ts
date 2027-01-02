@@ -937,6 +937,157 @@ describe("POST /api/project-tutor", () => {
     });
   });
 
+  describe("revision flashcards", () => {
+    const flashcardsReply = (cards: unknown) =>
+      jsonResponse({
+        choices: [{ message: { content: JSON.stringify({ cards }) } }],
+      });
+    const aiAnswerWrites = () =>
+      mocks.cacheSet.mock.calls.filter(([key]) =>
+        String(key).startsWith("ai:")
+      );
+
+    it("returns only cards backed by the supplied context, in one model call", async () => {
+      mockSuccessfulGitHubResponses();
+      mocks.groqChatCompletion.mockResolvedValue(
+        flashcardsReply([
+          {
+            question: "What does src/index.ts export?",
+            answer: "A constant x set to 1.",
+            excerpt: "export const x = 1;",
+          },
+          {
+            question: "Which database does it use?",
+            answer: "PostgreSQL.",
+            excerpt: "We store everything in PostgreSQL.",
+          },
+        ])
+      );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "flashcards",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        cards: [
+          {
+            question: "What does src/index.ts export?",
+            answer: "A constant x set to 1.",
+            excerpt: "export const x = 1;",
+          },
+        ],
+      });
+      expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+      expect(mocks.checkAiQuota).toHaveBeenCalledTimes(1);
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      expect(messages[0].content).toContain("revision flashcards");
+      expect(messages[1].content).toContain("export const x = 1;");
+      // A good deck is stored for everyone opening this repository.
+      expect(aiAnswerWrites()).toHaveLength(1);
+      expect(aiAnswerWrites()[0][1]).not.toHaveProperty("__aiBriefUntil");
+    });
+
+    it("returns an empty deck when nothing is backed by evidence, stored briefly", async () => {
+      mockSuccessfulGitHubResponses();
+      mocks.groqChatCompletion.mockResolvedValue(
+        flashcardsReply([
+          { question: "Q", answer: "A", excerpt: "Not in the repository." },
+        ])
+      );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "flashcards",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ cards: [] });
+      expect(aiAnswerWrites()).toHaveLength(1);
+      expect(aiAnswerWrites()[0][1]).toHaveProperty("__aiBriefUntil");
+    });
+
+    it("answers 503 for a reply that isn't flashcards JSON and stores nothing", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockSuccessfulGitHubResponses();
+      mocks.groqChatCompletion.mockResolvedValue(
+        jsonResponse({
+          choices: [{ message: { content: "Sorry, I can't help." } }],
+        })
+      );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "flashcards",
+        })
+      );
+
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({
+        error: "The tutor is unavailable right now.",
+      });
+      expect(aiAnswerWrites()).toEqual([]);
+    });
+
+    it("stops at the AI quota before the model call", async () => {
+      mockSuccessfulGitHubResponses();
+      mocks.checkAiQuota.mockResolvedValue(
+        Response.json(
+          { error: "AI usage limit reached. Please try again later." },
+          { status: 429 }
+        )
+      );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "flashcards",
+        })
+      );
+
+      expect(response.status).toBe(429);
+      expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+    });
+
+    it("answers 504 and refunds the quota when the model times out", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockSuccessfulGitHubResponses();
+      mocks.groqChatCompletion.mockRejectedValueOnce(
+        new DOMException("The operation timed out", "TimeoutError")
+      );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "flashcards",
+        })
+      );
+
+      expect(response.status).toBe(504);
+      expect(mocks.refundAiQuota).toHaveBeenCalledTimes(1);
+    });
+
+    it("requires a signed-in user", async () => {
+      mocks.getServerSession.mockResolvedValue(null);
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "flashcards",
+        })
+      );
+
+      expect(response.status).toBe(401);
+      expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+    });
+  });
+
   describe("grounding cost", () => {
     const cachedSnapshot = {
       fileTree: ["package.json", "src/index.ts"],

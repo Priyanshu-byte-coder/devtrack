@@ -46,6 +46,7 @@ import {
   type GroundedKeyFile,
   type GroundedSnapshot,
 } from "@/lib/project-tutor";
+import { parseFlashcards } from "@/lib/project-tutor-flashcards";
 import {
   normalizeChatHistory,
   type ChatHistoryMessage,
@@ -133,12 +134,12 @@ function tutorTimedOutResponse() {
 
 /**
  * Calls Groq for Project Tutor. A timeout throws TutorTimeoutError so
- * `analyze`/`chat` answer 504 for every caller (including coalesced requests)
- * while `questions` falls back to repo-specific questions; other provider
- * errors (non-OK HTTP, transport failures, malformed JSON, empty output)
- * degrade to `{ text: null }` so `questions` reaches repo-specific fallbacks
- * and `analyze`/`chat` return a localized 503 instead of crashing 500 or
- * returning HTTP 200 empty-reply text.
+ * `analyze`/`chat`/`flashcards` answer 504 for every caller (including
+ * coalesced requests) while `questions` falls back to repo-specific
+ * questions; other provider errors (non-OK HTTP, transport failures,
+ * malformed JSON, empty output) degrade to `{ text: null }` so `questions`
+ * reaches repo-specific fallbacks and the other actions return a localized
+ * 503 instead of crashing 500 or returning HTTP 200 empty-reply text.
  */
 async function callGroqReply(
   messages: ChatMessage[],
@@ -221,6 +222,10 @@ async function callGroqReply(
  * call, and a reply cut off at max_tokens are never stored (a cut-off reply
  * is still returned once, as before).
  *
+ * `keepBrieflyIf` marks a parsed answer worth sharing for 10 minutes only
+ * (see keepBriefly), such as one that found nothing to say, so the model is
+ * asked again soon instead of a week later.
+ *
  * The AI quota unit is given back when Groq never answered.
  */
 async function sharedRepoAnswer<T>(
@@ -228,7 +233,8 @@ async function sharedRepoAnswer<T>(
   messages: ChatMessage[],
   maxTokens: number,
   quotaUser: string,
-  parse: (text: string) => T | null
+  parse: (text: string) => T | null,
+  keepBrieflyIf?: (value: T) => boolean
 ): Promise<{ value: T | null; retryAfter?: string } | { quota: Response }> {
   let refusal: Response | null = null;
   let retryAfter: string | undefined;
@@ -259,7 +265,10 @@ async function sharedRepoAnswer<T>(
         // is shared for 10 minutes only: players opening the repo meanwhile
         // don't each pay for another call, and the preferred model is asked
         // again soon after.
-        return reply.temporaryFallback ? keepBriefly(parsed) : parsed;
+        const brief =
+          reply.temporaryFallback ||
+          (parsed !== null && keepBrieflyIf?.(parsed) === true);
+        return brief ? keepBriefly(parsed) : parsed;
       },
     });
   } catch (err) {
@@ -810,6 +819,24 @@ export async function POST(req: NextRequest) {
             locale
           )),
       });
+    }
+
+    if (action === "flashcards") {
+      // One model call, shared like the questions. Cards are checked against
+      // the exact context sent, and any whose excerpt isn't in it are
+      // dropped. No cards left means too little evidence: that answer is
+      // kept for 10 minutes only. Reveal and replay happen in the browser.
+      const result = await sharedRepoAnswer(
+        "tutor-flashcards",
+        buildTutorMessages("flashcards", context, undefined, locale),
+        aiMaxTokensFor(locale, 1000),
+        quotaUser,
+        (text) => parseFlashcards(text, context),
+        (deck) => deck.cards.length === 0
+      );
+      if ("quota" in result) return result.quota;
+      if (!result.value) return tutorUnavailableResponse(result.retryAfter);
+      return NextResponse.json({ cards: result.value.cards });
     }
 
     // Chat isn't stored: free-typed questions almost never repeat.

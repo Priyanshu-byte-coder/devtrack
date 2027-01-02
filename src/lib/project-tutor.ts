@@ -24,8 +24,14 @@ import {
   MAX_TURN_CHARS,
   type ChatHistoryMessage,
 } from "@/lib/project-tutor-history";
+import { MAX_FLASHCARDS } from "@/lib/project-tutor-flashcards";
 
-export const TUTOR_ACTIONS = ["analyze", "questions", "chat"] as const;
+export const TUTOR_ACTIONS = [
+  "analyze",
+  "questions",
+  "chat",
+  "flashcards",
+] as const;
 export type TutorAction = (typeof TUTOR_ACTIONS)[number];
 
 export const MAX_QUESTION_CHARS = 1000;
@@ -355,6 +361,22 @@ Answer the student's question, which is inside <${QUESTION_TAG}> tags, clearly a
 ${STRUCTURE_RULES}
 
 ${UNTRUSTED_DATA_RULES}`,
+
+  flashcards: `You are helping a student revise their own GitHub project before a technical interview.
+
+Write up to ${MAX_FLASHCARDS} revision flashcards about how this project works, using only the supplied project data. Each card has:
+- "question": a short question about this project the student should be able to answer (at most 25 words)
+- "answer": a short answer (at most 50 words)
+- "excerpt": one passage from the project data that supports the answer, copied character for character (20 to 200 characters). Do not paraphrase it, shorten it with "..." or join separate passages.
+
+Only write a card when the project data supports its answer. If the data supports no card, return an empty list.
+
+Return ONLY this JSON, with no other text:
+{"cards": [{"question": "...", "answer": "...", "excerpt": "..."}]}
+
+${STRUCTURE_RULES}
+
+${UNTRUSTED_DATA_RULES}`,
 };
 
 export type ChatMessage = {
@@ -380,7 +402,9 @@ export function buildTutorMessages(
     system +=
       action === "questions"
         ? `\n\n${languageInstruction} Keep the JSON keys ("easy", "medium", "advanced") in English.`
-        : `\n\n${languageInstruction}`;
+        : action === "flashcards"
+          ? `\n\n${languageInstruction} Keep the JSON keys ("cards", "question", "answer", "excerpt") in English, and copy each excerpt exactly as it appears in the project data, untranslated.`
+          : `\n\n${languageInstruction}`;
   }
 
   let user = `<${CONTEXT_TAG}>\n${repoContext}\n</${CONTEXT_TAG}>`;
