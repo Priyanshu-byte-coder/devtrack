@@ -10,21 +10,30 @@ export function useDuelForm(defaultLeft = "", defaultRight = "") {
   const router = useRouter();
   const [left, setLeft] = useState(defaultLeft);
   const [right, setRight] = useState(defaultRight);
-  const [error, setError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  const a = parseGitHubLookup(left);
+  const b = parseGitHubLookup(right);
+
+  let error: string | null = null;
+
+  if (submitted) {
+    if (!a || !b) {
+      error = "Enter a GitHub username or profile link for each player.";
+    } else if (a.toLowerCase() === b.toLowerCase()) {
+      error = "Pick two different developers.";
+    }
+  }
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const a = parseGitHubLookup(left);
-    const b = parseGitHubLookup(right);
-    if (!a || !b) {
-      setError("Enter a GitHub username or profile link for each player.");
+
+    if (!a || !b || a.toLowerCase() === b.toLowerCase()) {
+      setSubmitted(true);
       return;
     }
-    if (a.toLowerCase() === b.toLowerCase()) {
-      setError("Pick two different developers.");
-      return;
-    }
-    setError(null);
+
+    setSubmitted(false);
     router.push(duelPath(a, b));
   };
 
