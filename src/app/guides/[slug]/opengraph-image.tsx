@@ -12,7 +12,7 @@ import { TitledCard } from "@/lib/og/site-card";
  */
 export const alt = "DevTrack guide";
 export const size = SHARE_CARD_SIZE;
-export const contentType = "image/png";
+export const contentType = "image/jpeg";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
@@ -32,6 +32,7 @@ export default async function Image({
       title={guide.title}
       where="DEVTRACK.LIVE/GUIDES"
       art={await cardArt("climb")}
-    />
+    />,
+    { format: "jpeg" }
   );
 }

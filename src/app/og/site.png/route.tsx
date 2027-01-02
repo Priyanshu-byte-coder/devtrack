@@ -3,9 +3,9 @@ import { cardResponse } from "@/lib/og/card-response";
 import { SiteCard } from "@/lib/og/site-card";
 
 /**
- * The default share image (DEFAULT_OG_IMAGE in lib/seo/metadata). Drawn once
- * at build time, so link-preview crawlers cost no render. The .png path keeps
- * it out of the proxy, like the other static images.
+ * The PNG share image that pages linked to before site.jpg. Kept because
+ * chat apps and feeds store a card's address for weeks. Drawn once at build
+ * time; the .png path keeps it out of the proxy.
  */
 export const dynamic = "force-static";
 

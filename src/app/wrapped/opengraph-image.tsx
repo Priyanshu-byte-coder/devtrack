@@ -11,11 +11,12 @@ import { WrappedCard } from "@/lib/og/site-card";
  */
 export const alt = "GitHub Wrapped: your year in code on DevTrack";
 export const size = SHARE_CARD_SIZE;
-export const contentType = "image/png";
+export const contentType = "image/jpeg";
 export const revalidate = 86400;
 
 export default async function Image() {
   return cardResponse(
-    <WrappedCard year={recapYear()} art={await cardArt("year")} />
+    <WrappedCard year={recapYear()} art={await cardArt("year")} />,
+    { format: "jpeg" }
   );
 }
