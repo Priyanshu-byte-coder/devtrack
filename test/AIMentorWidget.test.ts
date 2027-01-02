@@ -128,6 +128,37 @@ describe("AIMentorWidget Component", () => {
     expect(screen.queryByText(/0%/)).not.toBeInTheDocument();
   });
 
+  it.each(["up", "down"] as const)(
+    "shows 'no change' instead of an arrow when a non-empty '%s' trend rounds to 0",
+    async (direction) => {
+      // Both periods have commits (noData unset), but the change rounds to
+      // 0%: e.g. 100 vs 100 comes back "up", 200 vs 199 comes back "down".
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              data: {
+                ...mockAIData.data,
+                trend: { direction, percentage: 0 },
+              },
+            }),
+        } as Response)
+      );
+      renderMentor();
+
+      const change = await screen.findByText("no change");
+      expect(change.tagName).toBe("B");
+      expect(change).not.toHaveClass("!text-[var(--success)]");
+      expect(change).not.toHaveClass("!text-[var(--destructive)]");
+      expect(screen.getByText(/vs prior period/)).toBeInTheDocument();
+      expect(screen.queryByText(/[↑↓]/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/0%/)).not.toBeInTheDocument();
+    }
+  );
+
   it("renders Markdown formatting in the summary", async () => {
     renderMentor();
 

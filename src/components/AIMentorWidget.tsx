@@ -214,6 +214,15 @@ export function AIMentorWidget() {
       })
     : "";
 
+  // Both periods have commits but the change rounds to 0%: show "no change"
+  // rather than a coloured ↑ 0% / ↓ 0%. Empty windows are hidden via noData.
+  const flatTrend = !data.trend.fromZero && data.trend.percentage === 0;
+  const trendMessage = data.trend.fromZero
+    ? "trendFromZero"
+    : flatTrend
+      ? "trendFlat"
+      : "trend";
+
   return (
     <Widget
       title={t("title")}
@@ -238,17 +247,21 @@ export function AIMentorWidget() {
     >
       {!data.trend.noData && (
         <p>
-          {t.rich(data.trend.fromZero ? "trendFromZero" : "trend", {
+          {t.rich(trendMessage, {
             change: (label) => (
               <b
                 className={
-                  data.trend.direction === "up"
-                    ? "!text-[var(--success)]"
-                    : "!text-[var(--destructive)]"
+                  flatTrend
+                    ? undefined
+                    : data.trend.direction === "up"
+                      ? "!text-[var(--success)]"
+                      : "!text-[var(--destructive)]"
                 }
               >
-                {data.trend.direction === "up" ? "↑" : "↓"}&nbsp;
-                {data.trend.fromZero
+                {!flatTrend && (
+                  <>{data.trend.direction === "up" ? "↑" : "↓"}&nbsp;</>
+                )}
+                {data.trend.fromZero || flatTrend
                   ? label
                   : format.number(data.trend.percentage / 100, {
                       style: "percent",

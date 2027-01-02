@@ -2662,6 +2662,7 @@
     "empty": "No metrics available yet.",
     "trend": "Activity trend: <change></change> vs prior period",
     "trendFromZero": "Activity trend: <change>new</change> (no commits in prior period)",
+    "trendFlat": "Activity trend: <change>no change</change> vs prior period",
     "expand": "Expand AI Mentor",
     "collapse": "Collapse AI Mentor",
     "weeklySummary": "Weekly summary · AI",
