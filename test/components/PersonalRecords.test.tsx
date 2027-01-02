@@ -1,12 +1,13 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
 import PersonalRecords from "../../src/components/PersonalRecords";
+import { syncDashboard } from "@/lib/dashboard-sync";
 
 // Mock the context and canvas-confetti
 vi.mock("@/components/AccountContext", () => ({
@@ -183,5 +184,184 @@ describe("PersonalRecords Confetti", () => {
     });
     expect(screen.getByText("Racha más larga")).toBeInTheDocument();
     expect(screen.queryByText("Longest Streak")).not.toBeInTheDocument();
+  });
+
+  type Source = "streak" | "contributions" | "repos";
+  const prefix = "devtrack_records_test-account_";
+
+  function mockHistory() {
+    const values = {
+      streak: {
+        longest: 12,
+        complete: true,
+        partialReason: undefined as string | undefined,
+      },
+      contributions: {
+        days: 365,
+        total: 12,
+        data: { "2026-06-01": 12 },
+        complete: true,
+        partialReason: undefined as string | undefined,
+      },
+      repos: {
+        repos: [
+          {
+            name: "owner/repo",
+            commits: 12,
+            url: "https://github.com/owner/repo",
+          },
+        ],
+        complete: true,
+        partialReason: undefined as string | undefined,
+      },
+    };
+
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const source = /\/api\/metrics\/(streak|contributions|repos)\b/.exec(
+        String(input)
+      )?.[1] as Source | undefined;
+      if (!source) throw new Error("Unknown URL");
+      return Response.json(values[source]);
+    });
+    return values;
+  }
+
+  async function refreshRecords() {
+    await act(async () => {
+      await syncDashboard();
+    });
+    await screen.findByText("Best Day");
+  }
+
+  function recordCard(label: string) {
+    const card = screen.getByText(label).closest("li");
+    if (!(card instanceof HTMLElement)) throw new Error("Record card missing");
+    return within(card);
+  }
+
+  it("preserves verified contribution baselines through partial history and does not celebrate recovery", async () => {
+    const values = mockHistory();
+    render(<PersonalRecords />, { wrapper });
+    await waitFor(() =>
+      expect(sessionStorage.getItem(prefix + "best_day")).toBe("12")
+    );
+
+    values.contributions.complete = false;
+    values.contributions.partialReason = "Incomplete commit history";
+    values.contributions.data["2026-06-01"] = 3;
+    await refreshRecords();
+
+    for (const key of ["best_day", "best_week", "best_month"]) {
+      expect(sessionStorage.getItem(prefix + key)).toBe("12");
+    }
+    for (const label of ["Best Day", "Best Week", "Most Active Month"]) {
+      expect(recordCard(label).getByText("Partial data")).toBeInTheDocument();
+      expect(recordCard(label).getByText("3")).toBeInTheDocument();
+    }
+    expect(recordCard("Longest Streak").queryByText("Partial data")).toBeNull();
+    expect(recordCard("Busiest Repo").queryByText("Partial data")).toBeNull();
+
+    values.contributions.complete = true;
+    values.contributions.data["2026-06-01"] = 12;
+    await refreshRecords();
+    await act(async () => {
+      await import("canvas-confetti");
+    });
+    expect(mockConfetti).not.toHaveBeenCalled();
+    expect(screen.queryByText("Partial data")).toBeNull();
+
+    // A genuinely new verified best must still celebrate.
+    values.contributions.data["2026-06-01"] = 13;
+    await refreshRecords();
+    await waitFor(() => expect(mockConfetti).toHaveBeenCalledTimes(1));
+  });
+
+  it("leaves partial streak and repo records uninitialized while verified contribution records work", async () => {
+    const values = mockHistory();
+    values.streak.complete = false;
+    values.repos.complete = false;
+    render(<PersonalRecords />, { wrapper });
+
+    await waitFor(() =>
+      expect(sessionStorage.getItem(prefix + "best_day")).toBe("12")
+    );
+    expect(sessionStorage.getItem(prefix + "longest_streak")).toBeNull();
+    expect(sessionStorage.getItem(prefix + "busiest_repo")).toBeNull();
+    expect(
+      recordCard("Longest Streak").getByText("Partial data")
+    ).toBeInTheDocument();
+    expect(
+      recordCard("Busiest Repo").getByText("Partial data")
+    ).toBeInTheDocument();
+    expect(recordCard("Longest Streak").getByText("12")).toBeInTheDocument();
+    expect(recordCard("Busiest Repo").getByText("12")).toBeInTheDocument();
+    expect(recordCard("Busiest Repo").getByRole("link")).toHaveAttribute(
+      "href",
+      "https://github.com/owner/repo"
+    );
+    expect(recordCard("Best Day").queryByText("Partial data")).toBeNull();
+
+    values.streak.complete = true;
+    values.repos.complete = true;
+    await refreshRecords();
+    expect(sessionStorage.getItem(prefix + "longest_streak")).toBe("12");
+    expect(sessionStorage.getItem(prefix + "busiest_repo")).toBe("12");
+    await act(async () => {
+      await import("canvas-confetti");
+    });
+    expect(mockConfetti).not.toHaveBeenCalled();
+    expect(recordCard("Busiest Repo").getByRole("link")).toBeInTheDocument();
+  });
+
+  it("preserves verified streak and repo baselines while a complete contribution source improves", async () => {
+    const values = mockHistory();
+    render(<PersonalRecords />, { wrapper });
+    await waitFor(() =>
+      expect(sessionStorage.getItem(prefix + "best_day")).toBe("12")
+    );
+
+    values.streak.complete = false;
+    values.streak.longest = 1;
+    values.repos.complete = false;
+    values.repos.repos[0].commits = 2;
+    values.contributions.data["2026-06-01"] = 15;
+    await refreshRecords();
+
+    expect(sessionStorage.getItem(prefix + "longest_streak")).toBe("12");
+    expect(sessionStorage.getItem(prefix + "busiest_repo")).toBe("12");
+    expect(sessionStorage.getItem(prefix + "best_day")).toBe("15");
+    expect(recordCard("Longest Streak").getByText("1")).toBeInTheDocument();
+    expect(recordCard("Busiest Repo").getByText("2")).toBeInTheDocument();
+    expect(
+      recordCard("Longest Streak").getByText("Partial data")
+    ).toBeInTheDocument();
+    expect(
+      recordCard("Busiest Repo").getByText("Partial data")
+    ).toBeInTheDocument();
+    await waitFor(() => expect(mockConfetti).toHaveBeenCalledTimes(1));
+  });
+  it("localizes the partial-data note and reason without exposing English server text", async () => {
+    const values = mockHistory();
+    values.contributions.complete = false;
+    values.contributions.partialReason = "Incomplete commit history";
+    render(
+      <NextIntlClientProvider locale="es" messages={es} timeZone="UTC">
+        <PersonalRecords />
+      </NextIntlClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(
+        recordCard("Mejor día").getByText("Datos parciales")
+      ).toHaveAttribute(
+        "title",
+        "Historial parcial: Solo parte de tu historial de actividad está disponible."
+      );
+    });
+    expect(recordCard("Mejor día").getByText("12")).toBeInTheDocument();
+    expect(
+      recordCard("Racha más larga").queryByText("Datos parciales")
+    ).toBeNull();
+    expect(sessionStorage.getItem(prefix + "best_day")).toBeNull();
   });
 });

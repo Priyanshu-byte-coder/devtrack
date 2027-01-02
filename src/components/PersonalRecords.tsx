@@ -6,17 +6,23 @@ import {
 } from "@/lib/dashboard-sync";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { serverMessage } from "@/i18n/server-message";
 import { useAccount } from "@/components/AccountContext";
 import NumberWait from "@/components/shell/NumberWait";
 import Widget, { WidgetMessage } from "@/components/dashboard/Widget";
 
-interface StreakData {
+interface Completeness {
+  complete?: boolean;
+  partialReason?: string;
+}
+
+interface StreakData extends Completeness {
   current: number;
   longest: number;
   lastCommitDate: string | null;
   totalActiveDays: number;
 }
-interface ContributionData {
+interface ContributionData extends Completeness {
   days: number;
   total: number;
   data: Record<string, number>;
@@ -25,6 +31,9 @@ interface Repo {
   name: string;
   commits: number;
   url: string;
+}
+interface RepoData extends Completeness {
+  repos: Repo[];
 }
 function getBestDay(
   data: Record<string, number>,
@@ -161,13 +170,14 @@ function getBusiestRepo(repos: Repo[]): {
 }
 export default function PersonalRecords() {
   const t = useTranslations("activity.personalRecords");
+  const dashboard = useTranslations("dashboard");
   const locale = useLocale();
   const { selectedAccount } = useAccount();
   const [streak, setStreak] = useState<StreakData | null>(null);
   const [contributions, setContributions] = useState<ContributionData | null>(
     null
   );
-  const [repos, setRepos] = useState<Repo[]>([]);
+  const [repoData, setRepoData] = useState<RepoData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const fetchRecordsRequest = useRef(0);
@@ -195,11 +205,11 @@ export default function PersonalRecords() {
         }
         const streakData = (await streakRes.json()) as StreakData;
         const contribData = (await contribRes.json()) as ContributionData;
-        const reposData = (await reposRes.json()) as { repos: Repo[] };
+        const reposData = (await reposRes.json()) as RepoData;
         if (request !== fetchRecordsRequest.current) return;
         setStreak(streakData);
         setContributions(contribData);
-        setRepos(reposData.repos ?? []);
+        setRepoData(reposData);
       } catch (e) {
         if (request === fetchRecordsRequest.current) {
           setError(true);
@@ -223,20 +233,34 @@ export default function PersonalRecords() {
   }, [fetchRecords]);
 
   useEffect(() => {
-    if (loading || error || !streak || !contributions) return;
+    if (loading || error || !streak || !contributions || !repoData) return;
 
     const currentRecords = {
-      longest_streak: streak.longest ?? 0,
-      best_day: getBestDay(contributions.data ?? {}).count,
-      best_week: getBestWeek(contributions.data ?? {}).count,
-      best_month: getBestMonth(contributions.data ?? {}).count,
-      busiest_repo: getBusiestRepo(repos).count,
+      longest_streak: streak.complete === false ? null : (streak.longest ?? 0),
+      best_day:
+        contributions.complete === false
+          ? null
+          : getBestDay(contributions.data ?? {}).count,
+      best_week:
+        contributions.complete === false
+          ? null
+          : getBestWeek(contributions.data ?? {}).count,
+      best_month:
+        contributions.complete === false
+          ? null
+          : getBestMonth(contributions.data ?? {}).count,
+      busiest_repo:
+        repoData.complete === false
+          ? null
+          : getBusiestRepo(repoData.repos ?? []).count,
     };
 
     let triggerConfetti = false;
     const storagePrefix = `devtrack_records_${selectedAccount ?? "default"}_`;
 
     for (const [key, currentValue] of Object.entries(currentRecords)) {
+      // An incomplete scan cannot establish or replace a verified record.
+      if (currentValue === null) continue;
       const storageKey = `${storagePrefix}${key}`;
       const prevValueStr = sessionStorage.getItem(storageKey);
 
@@ -264,23 +288,35 @@ export default function PersonalRecords() {
         });
       }
     }
-  }, [loading, error, streak, contributions, repos, selectedAccount]);
+  }, [loading, error, streak, contributions, repoData, selectedAccount]);
   const bestDay = getBestDay(contributions?.data ?? {}, locale);
   const bestWeek = getBestWeek(contributions?.data ?? {}, locale);
   const bestMonth = getBestMonth(contributions?.data ?? {}, locale);
-  const busiestRepo = getBusiestRepo(repos);
+  const busiestRepo = getBusiestRepo(repoData?.repos ?? []);
+  const partialLabel = (source: Completeness | null) =>
+    source?.complete === false
+      ? dashboard("commitsChart.partialHistory", {
+          reason: serverMessage(
+            locale,
+            source.partialReason,
+            dashboard("commitsChart.partialReasonDefault")
+          ),
+        })
+      : null;
   const records: Array<{
     label: string;
     color: string;
     value: number;
     unit: "days" | "commits";
     subtext: string;
+    partial: string | null;
     href?: string | null;
   }> = [
     {
       label: t("longestStreak"),
       color: "var(--c-orange)",
       value: streak?.longest ?? 0,
+      partial: partialLabel(streak),
       unit: "days",
       subtext: t("allTime"),
     },
@@ -288,6 +324,7 @@ export default function PersonalRecords() {
       label: t("bestDay"),
       color: "var(--c-cyan)",
       value: bestDay.count,
+      partial: partialLabel(contributions),
       unit: "commits",
       subtext: bestDay.dateLabel ?? "—",
     },
@@ -295,6 +332,7 @@ export default function PersonalRecords() {
       label: t("bestWeek"),
       color: "var(--c-green)",
       value: bestWeek.count,
+      partial: partialLabel(contributions),
       unit: "commits",
       subtext: bestWeek.weekLabel
         ? t("weekOf", { date: bestWeek.weekLabel })
@@ -304,6 +342,7 @@ export default function PersonalRecords() {
       label: t("bestMonth"),
       color: "var(--c-gold)",
       value: bestMonth.count,
+      partial: partialLabel(contributions),
       unit: "commits",
       subtext: bestMonth.monthLabel ?? "—",
     },
@@ -311,6 +350,7 @@ export default function PersonalRecords() {
       label: t("busiestRepo"),
       color: "var(--c-purple)",
       value: busiestRepo.count,
+      partial: partialLabel(repoData),
       unit: "commits",
       subtext: busiestRepo.repoLabel ?? "—",
       href: busiestRepo.repoUrl,
@@ -335,33 +375,43 @@ export default function PersonalRecords() {
         </WidgetMessage>
       ) : (
         <ul className="nd-stats hq-records">
-          {records.map(({ label, color, value, unit, subtext, href }) => (
-            <li key={label}>
-              <b className="dash-ink" style={{ ["--ink" as string]: color }}>
-                {loading ? <NumberWait /> : value}
-              </b>
-              <strong>{label}</strong>
-              {!loading && (
-                <>
-                  <br />
-                  {t(unit, { count: value })},{" "}
-                  {href ? (
-                    <a
-                      href={href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="nd-link"
-                      aria-label={t("openRepo", { repo: subtext })}
-                    >
-                      {subtext}
-                    </a>
-                  ) : (
-                    subtext
-                  )}
-                </>
-              )}
-            </li>
-          ))}
+          {records.map(
+            ({ label, color, value, unit, subtext, partial, href }) => (
+              <li key={label}>
+                <b className="dash-ink" style={{ ["--ink" as string]: color }}>
+                  {loading ? <NumberWait /> : value}
+                </b>
+                <strong>{label}</strong>
+                {!loading && (
+                  <>
+                    <br />
+                    {t(unit, { count: value })},{" "}
+                    {href ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="nd-link"
+                        aria-label={t("openRepo", { repo: subtext })}
+                      >
+                        {subtext}
+                      </a>
+                    ) : (
+                      subtext
+                    )}
+                    {partial && (
+                      <>
+                        <br />
+                        <span className="nd-note" title={partial}>
+                          {dashboard("partialWeek")}
+                        </span>
+                      </>
+                    )}
+                  </>
+                )}
+              </li>
+            )
+          )}
         </ul>
       )}
     </Widget>
