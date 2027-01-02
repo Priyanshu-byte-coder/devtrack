@@ -273,6 +273,7 @@ describe("summarizePullRequests", () => {
       total: 3,
       totalSampled: false,
       prsReviewed: 2,
+      prsWithChangesRequested: 1,
       participationRate: 1,
       sampled: false,
       approved: 2,
@@ -282,6 +283,45 @@ describe("summarizePullRequests", () => {
         { repo: "o/x", count: 2 },
         { repo: "o/y", count: 1 },
       ],
+    });
+  });
+
+  it("counts distinct change-requested PRs across linked accounts without losing review events", () => {
+    const pr = (number: number, login = "alice") => ({
+      url: `https://github.com/o/x/pull/${number}`,
+      author: { login },
+    });
+    const reviews = summarizePullRequests(
+      [
+        raw({
+          reviews: [
+            review("APPROVED", "o/x", pr(1)),
+            review("CHANGES_REQUESTED", "o/x", pr(1)),
+            review("CHANGES_REQUESTED", "o/x", pr(2)),
+            review("APPROVED", "o/x", pr(3)),
+          ],
+          reviewsTotal: 4,
+        }),
+        raw({
+          login: "alt",
+          reviews: [
+            review("CHANGES_REQUESTED", "o/x", pr(1)),
+            review("CHANGES_REQUESTED", "o/x", pr(4, "Me")),
+            review("CHANGES_REQUESTED", "o/x", null),
+          ],
+          reviewsTotal: 3,
+        }),
+      ],
+      "30d",
+      NOW
+    ).reviews;
+
+    expect(reviews).toMatchObject({
+      prsReviewed: 3,
+      prsWithChangesRequested: 2,
+      changesRequested: 5,
+      approved: 2,
+      total: 7,
     });
   });
 

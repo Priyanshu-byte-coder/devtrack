@@ -236,6 +236,8 @@ export interface PullRequestSummary {
     totalSampled?: boolean;
     /** Distinct PRs by other people that you reviewed in the range. */
     prsReviewed: number;
+    /** Subset of those PRs on which you requested changes at least once. */
+    prsWithChangesRequested: number;
     /** PRs you reviewed per PR you opened; null when you opened none. */
     participationRate: number | null;
     /** True when you gave more reviews than one request returns. */
@@ -327,6 +329,7 @@ export function summarizePullRequests(
   // Several reviews on one PR, or one PR seen through two linked accounts,
   // count once. Reviews on your own PRs are not participation.
   const reviewedPRs = new Set<string>();
+  const changeRequestedPRs = new Set<string>();
   let approved = 0;
   let changesRequested = 0;
   let commented = 0;
@@ -339,8 +342,10 @@ export function summarizePullRequests(
     if (repo) reviewRepos.set(repo, (reviewRepos.get(repo) ?? 0) + 1);
     const reviewed = node.pullRequest;
     const author = reviewed?.author?.login.toLowerCase();
-    if (reviewed?.url && !(author && logins.has(author)))
+    if (reviewed?.url && !(author && logins.has(author))) {
       reviewedPRs.add(reviewed.url);
+      if (state === "CHANGES_REQUESTED") changeRequestedPRs.add(reviewed.url);
+    }
   }
 
   return {
@@ -411,6 +416,7 @@ export function summarizePullRequests(
       total: raws.reduce((sum, r) => sum + r.reviewsTotal, 0),
       totalSampled: raws.some((r) => r.reviewsTotalSampled),
       prsReviewed: reviewedPRs.size,
+      prsWithChangesRequested: changeRequestedPRs.size,
       participationRate:
         inRange.length > 0 ? reviewedPRs.size / inRange.length : null,
       sampled: raws.some(

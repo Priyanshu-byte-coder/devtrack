@@ -407,6 +407,40 @@ describe("GET /api/metrics/prs merge-date view", () => {
     expect(result.summary.sampled).toBe(true);
   });
 
+  it("counts repeat change requests only once for the personality report", async () => {
+    const nodes = [1, 1, 2].map((number) => ({
+      pullRequestReview: {
+        state: number === 1 ? "CHANGES_REQUESTED" : "APPROVED",
+      },
+      repository: { nameWithOwner: "o/x" },
+      pullRequest: {
+        url: `https://github.com/o/x/pull/${number}`,
+        author: { login: "bob" },
+      },
+    }));
+    mocks.githubRequest.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          inRange: { issueCount: 0, nodes: [] },
+          openNow: { issueCount: 0, nodes: [] },
+          user: {
+            contributionsCollection: {
+              pullRequestReviewContributions: {
+                totalCount: nodes.length,
+                nodes,
+              },
+            },
+          },
+        },
+      })
+    );
+    const result = await (await GET(mergeRequest())).json();
+    expect(result.summary.reviews).toMatchObject({
+      prsReviewed: 2,
+      changesRequested: 1,
+    });
+  });
+
   it("accepts an empty merge window as complete", async () => {
     mockSearch(0, [], null);
 
