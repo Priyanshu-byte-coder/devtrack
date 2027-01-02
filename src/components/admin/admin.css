@@ -4,6 +4,11 @@
  */
 .adm {
   --adm-chart: #22d8ff;
+  /* Told apart by people with any colour blindness, all four at once. */
+  --adm-series-1: #0a93b5;
+  --adm-series-2: #c77a00;
+  --adm-series-3: #8b5cf6;
+  --adm-series-4: #d6336c;
   --panel: #1a37c8;
   min-height: 100vh;
   font-size: 15px;
@@ -12,6 +17,9 @@
 
 html[data-theme="light"] .adm {
   --adm-chart: #0a5fd6;
+  --adm-series-1: #0a5fd6;
+  --adm-series-2: #b35c00;
+  --adm-series-3: #7a1fa2;
 }
 
 .adm svg {
@@ -46,6 +54,7 @@ html[data-theme="light"] .adm {
 }
 
 .adm-side nav {
+  position: relative;
   grid-area: 2 / 1 / auto / -1;
   overflow-x: auto;
   scrollbar-width: none;
@@ -117,14 +126,8 @@ html[data-theme="light"] .adm {
 }
 
 @media (max-width: 639px) {
-  /* All five pages fit without scrolling. */
-  .adm-side li {
-    flex: auto;
-  }
-
   .adm-side li a {
-    justify-content: center;
-    padding: 0 8px;
+    padding: 0 12px;
   }
 
   .adm-side li svg {
@@ -180,6 +183,13 @@ html[data-theme="light"] .adm {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px 24px;
+}
+
+.adm-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .adm-head h1,
@@ -254,8 +264,126 @@ html[data-theme="light"] .adm {
   }
 }
 
+.adm-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (min-width: 900px) {
+  .adm-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.adm-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.adm-panel__head h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.adm-panel__head > button {
+  flex: none;
+  min-height: 24px;
+}
+
 .adm-chart {
   height: 240px;
+}
+
+.adm-chart[data-small="true"] {
+  height: 120px;
+}
+
+.adm-scroll.adm-scroll--chart {
+  max-height: 300px;
+}
+
+.adm-legend {
+  color: var(--foreground);
+  font-size: 14px;
+}
+
+.adm-change {
+  color: var(--muted-foreground);
+}
+
+.adm-change[data-up] {
+  color: var(--success);
+}
+
+.adm-multiples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 20px 28px;
+}
+
+.adm-multiples h3 {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.adm-multiples a:hover {
+  text-decoration: underline;
+}
+
+.adm-bars :is(a, div) {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+}
+
+.adm-bars[data-share] :is(a, div) {
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 48px 44px;
+}
+
+.adm-bars a:hover {
+  background: var(--card-muted);
+}
+
+.adm-bars span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-bars i {
+  display: block;
+  height: 12px;
+  background: var(--adm-chart);
+}
+
+.adm-bars :is(b, small) {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.adm-bars small {
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 479px) {
+  .adm-bars :is(a, div) {
+    grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 40px;
+  }
+}
+
+@media (pointer: coarse) {
+  .adm-bars a,
+  .adm-panel__head > button {
+    min-height: 44px;
+  }
 }
 
 .adm-link,
@@ -435,37 +563,190 @@ html[data-theme="light"] .adm {
   }
 }
 
-.adm-more summary {
+/* A button with a panel under it. */
+.adm-pop {
+  position: relative;
+}
+
+.adm-pop summary {
   list-style: none;
 }
 
-.adm-more summary::-webkit-details-marker {
+.adm-pop summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: -4px 0 0 4px;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+.adm-pop summary::-webkit-details-marker {
   display: none;
 }
 
-.adm-ranges {
+.adm-pop[open] > summary {
+  background: var(--control-hover);
+}
+
+.adm-pop__panel {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  left: 0;
   z-index: 20;
-  display: grid;
-  gap: 14px;
-  width: min(100%, 380px);
-  padding: 18px;
+  width: 320px;
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
   border: 1px solid var(--muted-foreground);
   background: var(--card);
 }
 
-.adm-ranges fieldset {
+.adm-pop--list .adm-pop__panel {
+  width: 260px;
+  padding: 6px;
+}
+
+.adm-pop--end .adm-pop__panel {
+  right: 0;
+  left: auto;
+}
+
+.adm-pop--sheet {
+  position: static;
+}
+
+.adm-pop--sheet .adm-pop__panel {
+  right: 0;
+  left: auto;
+  width: min(100%, 760px);
+}
+
+.adm-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.adm-option:hover {
+  background: var(--control-hover);
+}
+
+.adm-option span {
+  flex: 1;
+}
+
+.adm-option small {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm :is(.adm-option, .adm-select) input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--focus-ring);
+}
+
+.adm-college {
+  width: 200px;
+}
+
+.adm-save,
+.adm-save label {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+}
+
+.adm-save label {
+  gap: 6px;
+  font-weight: 600;
+}
+
+.adm-more {
+  display: grid;
+  gap: 18px;
+}
+
+.adm-more__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px 24px;
+}
+
+.adm-more label:not(.adm-check) {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.adm-more legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.adm-more fieldset {
+  display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.adm-ranges legend {
-  margin-bottom: 4px;
-  font-weight: 600;
+.adm-more fieldset input {
+  flex: 1;
+}
+
+.adm-more__end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.adm-more__end [data-primary] {
+  margin-left: auto;
+}
+
+.adm-sheet-close {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /* Anchored to the screen: a button can be anywhere in its row. */
+  .adm .adm-pop__panel {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    width: auto;
+    max-height: 75dvh;
+  }
+
+  .adm-option {
+    min-height: 44px;
+  }
+
+  .adm-controls > :is(.adm-input, .adm-pop) {
+    flex: 1 1 140px;
+  }
+
+  .adm-controls > .adm-pop > summary {
+    width: 100%;
+  }
+
+  .adm .adm-pop--sheet .adm-pop__panel {
+    top: 0;
+    max-height: none;
+    border: 0;
+  }
+
+  .adm-sheet-close {
+    display: flex;
+    margin: 0 0 16px auto;
+  }
 }
 
 .adm-tierpick,
@@ -570,6 +851,45 @@ html[data-theme="light"] .adm {
   background: var(--control);
 }
 
+/* ── Selected rows ── */
+.adm-bulk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.adm-bulk__bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-self: center;
+  padding: 10px 14px;
+  border: 1px solid var(--muted-foreground);
+  background: var(--card);
+}
+
+.adm-bulk__bar b {
+  margin-right: 6px;
+}
+
+.adm-select {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
+
+.adm-names {
+  max-height: 120px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
 /* ── Tables ── */
 .adm-scroll {
   /* Scrolls by itself, so the header stays in view above the rows. */
@@ -587,7 +907,7 @@ html[data-theme="light"] .adm {
 
 .adm-table :is(th, td) {
   height: 40px;
-  padding: 3px 9px;
+  padding: 3px 8px;
   text-align: left;
   white-space: nowrap;
 }
@@ -596,13 +916,18 @@ html[data-theme="light"] .adm {
   text-align: right;
 }
 
+.adm-table td[data-select] {
+  width: 32px;
+  padding: 0 0 0 4px;
+}
+
 .adm-table [data-wrap] {
   min-width: 200px;
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
-.adm-table thead th {
+.adm-table thead :is(th, td) {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -720,6 +1045,42 @@ html[data-theme="light"] .adm {
   }
 }
 
+@media (max-width: 767px) {
+  .adm-table[data-cards] tbody tr:has([data-select]) {
+    position: relative;
+  }
+
+  .adm-table[data-cards] tbody td[data-select] {
+    position: absolute;
+    top: 6px;
+    right: 4px;
+  }
+
+  .adm-select {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.adm-compare :is(td, tbody th) {
+  min-width: 130px;
+}
+
+.adm-compare thead th {
+  color: var(--foreground);
+  font-size: 15px;
+}
+
+.adm-compare thead .adm-link {
+  display: flex;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.adm-compare tbody th {
+  color: var(--muted-foreground);
+}
+
 .adm-pager {
   display: flex;
   align-items: center;
@@ -781,6 +1142,12 @@ html[data-theme="light"] .adm {
   margin-top: 4px;
   color: var(--foreground);
   font: 400 40px / 1 var(--font-game);
+}
+
+.adm-stats .adm-change {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
 }
 
 .adm-attention li {
@@ -880,6 +1247,12 @@ html[data-theme="light"] .adm {
 .adm-review {
   display: grid;
   gap: 16px;
+}
+
+.adm-review h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .adm-review__end {

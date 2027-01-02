@@ -6,6 +6,10 @@ export const ACTION_LABEL: Record<AdminActionName, string> = {
   hide: "Hid",
   restore: "Restored",
   export: "Exported",
+  review: "Checked",
+  unreview: "Put back on review",
+  save_view: "Saved view",
+  delete_view: "Deleted view",
 };
 
 /** `target` adds the player, for lists about more than one. */

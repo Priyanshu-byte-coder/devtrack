@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ActionTable from "@/components/admin/ActionTable";
 import { RankChart } from "@/components/admin/charts";
+import CheckButton from "@/components/admin/CheckButton";
 import ModerateButton from "@/components/admin/ModerateButton";
 import {
   Avatar,
@@ -15,6 +16,7 @@ import {
 import Link from "@/components/Link";
 import { isAdminId } from "@/lib/admin/access";
 import { getPlayer } from "@/lib/admin/data";
+import { compareHref } from "@/lib/admin/filters";
 import { formatDay, formatNumber } from "@/lib/admin/format";
 import { requireAdminPage } from "@/lib/admin/require-admin";
 import { FLAG_TEXT } from "@/lib/admin/types";
@@ -78,6 +80,16 @@ export default async function PlayerPage({
           </>
         }
       >
+        <Link className="adm-btn" href={compareHref([player.id])}>
+          Compare
+        </Link>
+        {player.flags.length > 0 && (
+          <CheckButton
+            id={player.id}
+            login={player.login}
+            checked={player.checked}
+          />
+        )}
         {admin ? (
           <p className="adm-note">Admins can&apos;t be hidden.</p>
         ) : (
@@ -85,8 +97,7 @@ export default async function PlayerPage({
             // A new dialog once the action has flipped.
             key={player.status}
             action={player.status === "hidden" ? "restore" : "hide"}
-            id={player.id}
-            login={player.login}
+            players={[{ id: player.id, login: player.login }]}
           />
         )}
       </PageHead>
@@ -105,7 +116,15 @@ export default async function PlayerPage({
               <li key={flag}>{FLAG_TEXT[flag].rule}</li>
             ))}
           </ul>
-          <p>A flag is a hint. Check their GitHub activity before you act.</p>
+          {player.review ? (
+            <p>
+              Checked on {formatDay(player.review.created_at)}
+              {!player.checked && ", but the numbers have changed since"}.
+              {player.review.note && ` Note: ${player.review.note}`}
+            </p>
+          ) : (
+            <p>A flag is a hint. Check their GitHub activity before you act.</p>
+          )}
         </div>
       )}
 
@@ -139,6 +158,12 @@ export default async function PlayerPage({
             <dd>{player.github_id}</dd>
             <dt>Country</dt>
             <dd>{player.country ? countryName(player.country) : "Not set"}</dd>
+            <dt>State</dt>
+            <dd>{player.region ?? "Not set"}</dd>
+            <dt>City</dt>
+            <dd>{player.city ?? "Not set"}</dd>
+            <dt>College</dt>
+            <dd>{player.college ?? "Not set"}</dd>
             <dt>Public profile</dt>
             <dd>{yesNo(player.is_public)}</dd>
             <dt>Email on file</dt>
@@ -159,7 +184,7 @@ export default async function PlayerPage({
         {player.actions.length > 0 ? (
           <ActionTable actions={player.actions} />
         ) : (
-          <Empty>No admin has hidden or restored this player.</Empty>
+          <Empty>No admin has changed anything about this player.</Empty>
         )}
       </Panel>
     </>

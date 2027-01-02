@@ -1,7 +1,13 @@
 import "server-only";
 import { TIERS, tierForScore } from "@/lib/gamification/scoring";
-import type { SavedBoard } from "./data";
-import type { toQuery } from "./filters";
+import { normalizeCollegeKey } from "@/lib/places";
+import type { ModerationResult, SavedBoard } from "./data";
+import type {
+  InsightFilters,
+  PlaceFilters,
+  PlacesFilters,
+  toQuery,
+} from "./filters";
 import type { Admin } from "./require-admin";
 import type {
   ActionList,
@@ -9,10 +15,14 @@ import type {
   AdminActionName,
   AdminPlayer,
   Flag,
+  Insights,
   JobRow,
   Overview,
+  PlaceList,
+  PlaceOptions,
   PlayerDetail,
   PlayerList,
+  SavedView,
 } from "./types";
 
 /**
@@ -34,10 +44,29 @@ const NAMES =
     ","
   );
 const SUFFIXES = ["dev", "codes", "builds"];
-const COUNTRIES = ["IN", "IN", "US", "DE", "BR", "IN", "GB", null];
+type Place = [
+  country: string | null,
+  region: string | null,
+  city: string | null,
+  college: string | null,
+];
+const PLACES: Place[] = [
+  ["IN", "Gujarat", "Ahmedabad", "Nirma University"],
+  ["IN", "Gujarat", "Surat", "SVNIT Surat"],
+  ["US", "California", "San Francisco", null],
+  ["DE", "Berlin", "Berlin", null],
+  ["BR", null, null, null],
+  ["IN", "Maharashtra", "Mumbai", "IIT Bombay"],
+  ["GB", "England", "London", null],
+  ["IN", "Gujarat", "Gandhinagar", "nirma  university"],
+  [null, null, null, null],
+  ["IN", "Karnataka", "Bengaluru", "RV College of Engineering"],
+  ["IN", "Sikkim", "Majitar", "SMIT Sikkim"],
+];
 
 type DemoPlayer = AdminPlayer & {
   block: PlayerDetail["block"];
+  review: PlayerDetail["review"];
 };
 
 function makePlayers(now: number): DemoPlayer[] {
@@ -58,6 +87,7 @@ function makePlayers(now: number): DemoPlayer[] {
               ? ["commit_rate", "burst"]
               : [];
       const days = flags.includes("burst") ? 6 : active_days;
+      const [country, region, city, college] = PLACES[i % PLACES.length];
       const commits = flags.includes("commit_rate")
         ? days * 940
         : 4200 - i * 65;
@@ -69,7 +99,11 @@ function makePlayers(now: number): DemoPlayer[] {
         joined_at: new Date(
           now - ((i * 37) % 120) * DAY - 3_600_000
         ).toISOString(),
-        country: COUNTRIES[i % COUNTRIES.length],
+        country,
+        region,
+        city,
+        college,
+        college_key: college && normalizeCollegeKey(college),
         is_sponsor: i % 20 === 2,
         has_email: i % 4 !== 3,
         is_public: listed,
@@ -88,7 +122,9 @@ function makePlayers(now: number): DemoPlayer[] {
         xp: 90_000 - i * 1_400,
         commits_per_day: Math.floor(commits / days),
         flags,
+        checked: false,
         block: null,
+        review: null,
       };
     })
   );
@@ -114,10 +150,18 @@ function makePlayers(now: number): DemoPlayer[] {
 
 // Pages and route handlers can be separate copies of this module.
 const store = globalThis as typeof globalThis & {
-  __adminDemo?: { players: DemoPlayer[]; actions: AdminAction[] };
+  __adminDemo?: {
+    players: DemoPlayer[];
+    actions: AdminAction[];
+    views: SavedView[];
+  };
 };
 const state = () =>
-  (store.__adminDemo ??= { players: makePlayers(Date.now()), actions: [] });
+  (store.__adminDemo ??= {
+    players: makePlayers(Date.now()),
+    actions: [],
+    views: [],
+  });
 
 function ranked(): DemoPlayer[] {
   const listed = state()
@@ -132,7 +176,7 @@ function ranked(): DemoPlayer[] {
 function log(
   admin: Admin,
   action: AdminActionName,
-  reason: string,
+  reason: string | null,
   target?: DemoPlayer
 ) {
   state().actions.unshift({
@@ -159,11 +203,69 @@ const SORT_VALUE = {
   streak: (p: AdminPlayer) => p.streak,
   commits: (p: AdminPlayer) => p.commits,
   prs: (p: AdminPlayer) => p.prs,
+  reviews: (p: AdminPlayer) => p.reviews,
+  level: (p: AdminPlayer) => p.level,
   rate: (p: AdminPlayer) => p.commits_per_day,
 };
 
-const withoutBlock = ({ block: _, ...player }: DemoPlayer): AdminPlayer =>
-  player;
+const plain = ({
+  block: _block,
+  review: _review,
+  ...player
+}: DemoPlayer): AdminPlayer => player;
+
+const inPlace = (r: AdminPlayer, p: PlaceFilters) =>
+  (!p.countries || (r.country !== null && p.countries.includes(r.country))) &&
+  (!p.region || r.region?.toLowerCase() === p.region.toLowerCase()) &&
+  (!p.city || r.city?.toLowerCase() === p.city.toLowerCase()) &&
+  (!p.college || r.college_key === p.college);
+
+const joinedAgo = (p: AdminPlayer) =>
+  (Date.now() - Date.parse(p.joined_at)) / DAY;
+
+/** Places with their players. The demo types a place one way, bar a college. */
+function groupPlaces(
+  players: AdminPlayer[],
+  kind: PlacesFilters["kind"]
+): PlaceList["rows"] {
+  const groups = new Map<string, AdminPlayer[]>();
+  for (const player of players) {
+    const key = kind === "college" ? player.college_key : player[kind];
+    if (key) groups.set(key, [...(groups.get(key) ?? []), player]);
+  }
+  return [...groups].map(([key, members]) => {
+    const listed = members
+      .filter((p) => p.status === "listed" && p.score !== null)
+      .sort((a, b) => b.score! - a.score!);
+    const [top] = listed;
+    return {
+      key,
+      name: members[0][kind]!,
+      country: kind === "college" ? null : members[0].country,
+      region: kind === "region" || kind === "city" ? members[0].region : null,
+      players: members.length,
+      listed: members.filter((p) => p.status === "listed").length,
+      new_30: members.filter((p) => joinedAgo(p) <= 30).length,
+      previous_30: members.filter(
+        (p) => joinedAgo(p) > 30 && joinedAgo(p) <= 60
+      ).length,
+      average_score: top
+        ? Math.round(
+            listed.reduce((sum, p) => sum + p.score!, 0) / listed.length
+          )
+        : null,
+      top: top && { id: top.id, login: top.login, score: top.score! },
+    };
+  });
+}
+
+const PLACE_SORT = {
+  players: "players",
+  listed: "listed",
+  new: "new_30",
+  score: "average_score",
+  name: "name",
+} as const;
 
 export const demoAdmin = {
   listPlayers(p: ReturnType<typeof toQuery>): PlayerList {
@@ -174,7 +276,12 @@ export const demoAdmin = {
           (!p.q || r.login.includes(p.q.toLowerCase())) &&
           (!p.tiers || (r.tier !== null && p.tiers.includes(r.tier))) &&
           (!p.status || r.status === p.status) &&
-          (!p.country || r.country === p.country) &&
+          inPlace(r, p) &&
+          (!p.place ||
+            (p.place === "college"
+              ? r.college !== null
+              : (r.country !== null) === (p.place === "set"))) &&
+          (p.checked === undefined || r.checked === p.checked) &&
           (!p.joined_from ||
             Date.parse(r.joined_at) >= Date.parse(p.joined_from)) &&
           (!p.joined_to ||
@@ -182,6 +289,11 @@ export const demoAdmin = {
           within(r.score, p.score_min, p.score_max) &&
           within(r.commits, p.commits_min, p.commits_max) &&
           within(r.streak, p.streak_min, p.streak_max) &&
+          within(r.prs, p.prs_min, p.prs_max) &&
+          within(r.reviews, p.reviews_min, p.reviews_max) &&
+          within(r.active_days, p.active_min, p.active_max) &&
+          within(r.commits_per_day, p.rate_min, p.rate_max) &&
+          within(r.level, p.level_min, p.level_max) &&
           within(r.rank, undefined, p.rank_max) &&
           (!p.flagged || r.flags.length > 0) &&
           (!p.sponsor || r.is_sponsor)
@@ -195,7 +307,7 @@ export const demoAdmin = {
       });
     return {
       total: rows.length,
-      rows: rows.slice(p.offset, p.offset + p.limit).map(withoutBlock),
+      rows: rows.slice(p.offset, p.offset + p.limit).map(plain),
       countries: ["BR", "DE", "GB", "IN", "US"],
     };
   },
@@ -224,6 +336,113 @@ export const demoAdmin = {
     };
   },
 
+  placeOptions(): PlaceOptions {
+    const players = ranked();
+    const most = (kind: PlacesFilters["kind"]) =>
+      groupPlaces(players, kind).sort((a, b) => b.players - a.players);
+    return {
+      countries: most("country").map((p) => ({ ...p, country: p.name })),
+      regions: most("region").map((p) => ({
+        ...p,
+        country: p.country!,
+        region: p.name,
+      })),
+      cities: most("city").map((p) => ({
+        ...p,
+        country: p.country!,
+        city: p.name,
+      })),
+      colleges: most("college"),
+    };
+  },
+
+  listPlaces(
+    p: Omit<PlacesFilters, "page"> & { limit: number; offset: number }
+  ): PlaceList {
+    const sort = PLACE_SORT[p.sort];
+    const rows = groupPlaces(
+      ranked().filter((r) => !p.country || r.country === p.country),
+      p.kind
+    )
+      .filter((r) => !p.q || r.name.toLowerCase().includes(p.q.toLowerCase()))
+      .sort((a, b) => {
+        const order = (a[sort] ?? -1) < (b[sort] ?? -1) ? -1 : 1;
+        return p.dir === "asc" ? order : -order;
+      });
+    return {
+      total: rows.length,
+      rows: rows.slice(p.offset, p.offset + p.limit),
+    };
+  },
+
+  insights({
+    days,
+    step,
+    ...place
+  }: InsightFilters & { step: number }): Insights {
+    const players = ranked().filter((r) => inPlace(r, place));
+    const listed = players.filter((p) => p.status === "listed");
+    const dayOf = (ago: number) =>
+      new Date(Date.now() - ago * DAY).toISOString().slice(0, 10);
+    const daysAgo = Array.from({ length: days }, (_, i) => days - 1 - i);
+    const top = (kind: PlacesFilters["kind"], from = players) =>
+      groupPlaces(from, kind)
+        .sort((a, b) => b.players - a.players)
+        .slice(0, 10);
+    const joined = (from: number, to: number) =>
+      players.filter((p) => joinedAgo(p) >= from && joinedAgo(p) < to).length;
+    return {
+      players: players.length,
+      signups: joined(0, days),
+      previous_signups: joined(days, 2 * days),
+      growth: daysAgo.map((ago) => {
+        const day = dayOf(ago);
+        return {
+          day,
+          signups: players.filter((p) => p.joined_at.startsWith(day)).length,
+          total: players.filter((p) => p.joined_at.slice(0, 10) <= day).length,
+        };
+      }),
+      // Snapshots began 50 days ago here: longer ranges have a start.
+      board: daysAgo
+        .filter((ago) => ago % step === 0 && ago < 50)
+        .map((ago) => {
+          const on = listed.filter(
+            (p) => p.score !== null && p.joined_at.slice(0, 10) <= dayOf(ago)
+          );
+          const tiers = TIERS.map((tier) => [
+            tier,
+            on.filter((p) => tierForScore(p.score! - ago * 2) === tier).length,
+          ]);
+          return {
+            day: dayOf(ago),
+            listed: on.length,
+            streaking: on.filter((p) => p.streak! > ago % 9).length,
+            ...Object.fromEntries(tiers),
+          };
+        }),
+      scores: Array.from({ length: 10 }, (_, i) => ({
+        from: i * 100,
+        count: listed.filter(
+          (p) =>
+            p.score !== null && Math.min(9, Math.floor(p.score / 100)) === i
+        ).length,
+      })),
+      steps: {
+        public: players.filter((p) => p.is_public).length,
+        listed: listed.length,
+        place: players.filter((p) => p.country || p.college).length,
+        college: players.filter((p) => p.college).length,
+      },
+      countries: top("country"),
+      states: top(
+        "region",
+        players.filter((p) => p.country === "IN")
+      ),
+      colleges: top("college"),
+    };
+  },
+
   overview(): Overview {
     const players = ranked();
     const listed = players.filter((p) => p.status === "listed");
@@ -234,9 +453,11 @@ export const demoAdmin = {
       players: players.length,
       new_7: since(7),
       new_30: since(30),
+      previous_7: since(14) - since(7),
+      previous_30: since(60) - since(30),
       listed: listed.length,
       hidden: players.filter((p) => p.status === "hidden").length,
-      flagged: listed.filter((p) => p.flags.length > 0).length,
+      flagged: listed.filter((p) => p.flags.length > 0 && !p.checked).length,
       tiers: Object.fromEntries(
         TIERS.map((t) => [t, listed.filter((p) => p.tier === t).length])
       ),
@@ -291,33 +512,77 @@ export const demoAdmin = {
     log(admin, "export", note);
   },
 
+  githubIds(ids: readonly string[]): string[] {
+    return state()
+      .players.filter((p) => ids.includes(p.id))
+      .map((p) => p.github_id);
+  },
+
   moderate(
     action: "hide" | "restore",
-    id: string,
+    ids: readonly string[],
     reason: string,
     admin: Admin
-  ) {
+  ): ModerationResult[] {
+    return state()
+      .players.filter((p) => ids.includes(p.id))
+      .map((player) => {
+        const { id, login } = player;
+        if ((player.status === "hidden") === (action === "hide"))
+          return { id, login, changed: false };
+        if (action === "hide") {
+          player.block = {
+            reason,
+            created_at: new Date().toISOString(),
+            was_opted_in: player.status === "listed",
+          };
+          player.status = "hidden";
+        } else {
+          player.status = player.block?.was_opted_in ? "listed" : "opted_out";
+          player.block = null;
+        }
+        log(admin, action, reason, player);
+        return { id, login, changed: true, listed: player.status === "listed" };
+      });
+  },
+
+  review(id: string, checked: boolean, note: string | null, admin: Admin) {
     const player = state().players.find((p) => p.id === id);
     if (!player) return null;
-    const hidden = player.status === "hidden";
-    if (hidden === (action === "hide"))
-      return { changed: false, login: player.login };
-    if (action === "hide") {
-      player.block = {
-        reason,
-        created_at: new Date().toISOString(),
-        was_opted_in: player.status === "listed",
-      };
-      player.status = "hidden";
-    } else {
-      player.status = player.block?.was_opted_in ? "listed" : "opted_out";
-      player.block = null;
-    }
-    log(admin, action, reason, player);
-    return {
-      changed: true,
-      login: player.login,
-      listed: player.status === "listed",
-    };
+    if (player.checked === checked || player.flags.length === 0)
+      return { changed: false };
+    player.checked = checked;
+    player.review = checked
+      ? { note, created_at: new Date().toISOString() }
+      : null;
+    log(admin, checked ? "review" : "unreview", note, player);
+    return { changed: true };
+  },
+
+  listViews: (): SavedView[] =>
+    state().views.toSorted((a, b) => a.name.localeCompare(b.name)),
+
+  saveView(name: string, query: string, admin: Admin): boolean {
+    const { views } = state();
+    if (views.some((v) => v.name.toLowerCase() === name.toLowerCase()))
+      return false;
+    views.push({
+      id: crypto.randomUUID(),
+      name,
+      query,
+      owner_login: admin.login,
+      created_at: new Date().toISOString(),
+    });
+    log(admin, "save_view", name);
+    return true;
+  },
+
+  deleteView(id: string, admin: Admin): boolean {
+    const { views } = state();
+    const index = views.findIndex((v) => v.id === id);
+    if (index < 0) return false;
+    log(admin, "delete_view", views[index].name);
+    views.splice(index, 1);
+    return true;
   },
 };

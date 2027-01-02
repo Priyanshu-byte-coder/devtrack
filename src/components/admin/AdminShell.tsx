@@ -1,15 +1,17 @@
 "use client";
 
 import {
+  ChartNoAxesCombined,
   ClipboardList,
   Clock,
   Flag,
   LayoutDashboard,
+  MapPin,
   Undo2,
   Users,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "@/components/Link";
 import ThemeSwitch from "@/components/theme/ThemeSwitch";
 import "./admin.css";
@@ -18,6 +20,8 @@ const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/players", label: "Players", icon: Users },
   { href: "/admin/review", label: "Review", icon: Flag },
+  { href: "/admin/insights", label: "Insights", icon: ChartNoAxesCombined },
+  { href: "/admin/places", label: "Places", icon: MapPin },
   { href: "/admin/jobs", label: "Jobs", icon: Clock },
   { href: "/admin/log", label: "Log", icon: ClipboardList },
 ];
@@ -37,6 +41,16 @@ export default function AdminShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const nav = useRef<HTMLElement>(null);
+
+  // On a phone the pages don't all fit: bring the open one into view.
+  useEffect(() => {
+    const link = nav.current?.querySelector<HTMLElement>("[aria-current]");
+    if (link)
+      nav.current!.scrollLeft =
+        link.offsetLeft - (nav.current!.clientWidth - link.offsetWidth) / 2;
+  }, [pathname]);
+
   return (
     // Members' data: keep it out of Clarity session replays (ClarityScript).
     <div className="adm" data-clarity-mask="True">
@@ -46,7 +60,7 @@ export default function AdminShell({
           <img src="/favicon.svg" alt="" width={28} height={28} />
           DevTrack <span>Admin</span>
         </Link>
-        <nav aria-label="Admin">
+        <nav ref={nav} aria-label="Admin">
           <ul>
             {NAV.map(({ href, label, icon: Icon }) => (
               <li key={href}>

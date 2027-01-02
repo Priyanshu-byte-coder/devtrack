@@ -1,17 +1,37 @@
 import { AlertTriangle, CircleCheck } from "lucide-react";
 import { SignupsChart } from "@/components/admin/charts";
-import { PageHead, Panel, TierTag } from "@/components/admin/ui";
+import {
+  Bars,
+  Change,
+  Empty,
+  PageHead,
+  Panel,
+  TierTag,
+} from "@/components/admin/ui";
 import Link from "@/components/Link";
-import { getOverview, listJobs } from "@/lib/admin/data";
-import { playersHref } from "@/lib/admin/filters";
+import { getOverview, listJobs, listPlaces } from "@/lib/admin/data";
+import { placePlayersHref, placesHref, playersHref } from "@/lib/admin/filters";
 import { formatNumber, timeAgo } from "@/lib/admin/format";
 import { JOB_STATE_LABEL, jobStates, needsAttention } from "@/lib/admin/jobs";
 import { requireAdminPage } from "@/lib/admin/require-admin";
+import type { PlaceKind } from "@/lib/admin/types";
 import { TIERS } from "@/lib/gamification/scoring";
+
+const GROWING = [
+  { kind: "region", title: "Growing states" },
+  { kind: "college", title: "Growing colleges" },
+] as const;
+
+const mostNew = (kind: PlaceKind) =>
+  listPlaces({ kind, sort: "new", dir: "desc", page: 1 }, 5);
 
 export default async function OverviewPage() {
   await requireAdminPage();
-  const [overview, jobRows] = await Promise.all([getOverview(), listJobs()]);
+  const [overview, jobRows, ...growing] = await Promise.all([
+    getOverview(),
+    listJobs(),
+    ...GROWING.map(({ kind }) => mostNew(kind)),
+  ]);
   const lateJobs = jobStates(jobRows).filter((job) =>
     needsAttention(job.state)
   );
@@ -20,11 +40,15 @@ export default async function OverviewPage() {
     {
       label: "New in 7 days",
       value: overview.new_7,
+      before: overview.previous_7,
+      period: "7 days",
       href: playersHref({ new: 7 }),
     },
     {
       label: "New in 30 days",
       value: overview.new_30,
+      before: overview.previous_30,
+      period: "30 days",
       href: playersHref({ new: 30 }),
     },
     {
@@ -44,11 +68,14 @@ export default async function OverviewPage() {
     <>
       <PageHead title="Overview" />
       <ul className="adm-stats">
-        {stats.map(({ label, value, href }) => (
+        {stats.map(({ label, value, href, before, period }) => (
           <li key={label}>
             <Link href={href}>
               {label}
               <b>{formatNumber(value)}</b>
+              {before !== undefined && (
+                <Change now={value} before={before} period={period} />
+              )}
             </Link>
           </li>
         ))}
@@ -117,6 +144,42 @@ export default async function OverviewPage() {
             })}
           </ul>
         </Panel>
+      </div>
+
+      <div className="adm-pair">
+        {GROWING.map(({ kind, title }, i) => {
+          const rows = growing[i].rows.filter((place) => place.new_30 > 0);
+          return (
+            <Panel
+              key={kind}
+              title={title}
+              note={
+                <>
+                  New players in 30 days.{" "}
+                  <Link
+                    className="adm-link"
+                    href={placesHref({ kind, sort: "new" })}
+                  >
+                    See all
+                  </Link>
+                </>
+              }
+            >
+              {rows.length > 0 ? (
+                <Bars
+                  rows={rows.map((place) => ({
+                    key: `${place.country} ${place.key}`,
+                    label: place.name,
+                    count: place.new_30,
+                    href: placePlayersHref(kind, place, { new: 30 }),
+                  }))}
+                />
+              ) : (
+                <Empty>No new player has set one.</Empty>
+              )}
+            </Panel>
+          );
+        })}
       </div>
     </>
   );

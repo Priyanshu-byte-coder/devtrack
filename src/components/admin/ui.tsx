@@ -7,6 +7,7 @@ import {
   type Flag,
   type PlayerStatus,
 } from "@/lib/admin/types";
+import { formatNumber } from "@/lib/admin/format";
 import type { Tier } from "@/lib/gamification/scoring";
 
 export function PageHead({
@@ -44,6 +45,61 @@ export function Panel({
       {note && <p className="adm-note">{note}</p>}
       {children}
     </section>
+  );
+}
+
+/** A count next to the one of the period before it. */
+export function Change({
+  now,
+  before,
+  period,
+}: {
+  now: number;
+  before: number;
+  period: string;
+}) {
+  const change = now - before;
+  return (
+    <span className="adm-change" data-up={change > 0 || undefined}>
+      {change === 0
+        ? `Same as the previous ${period}`
+        : `${change > 0 ? "+" : "−"}${formatNumber(Math.abs(change))} vs the previous ${period}`}
+    </span>
+  );
+}
+
+/** Horizontal bars with their numbers written out, longest = `most`. */
+export function Bars({
+  rows,
+  most = Math.max(1, ...rows.map(({ count }) => count)),
+  share = false,
+}: {
+  rows: { key: string; label: string; count: number; href?: string }[];
+  most?: number;
+  /** Adds the count as a part of `most`. */
+  share?: boolean;
+}) {
+  return (
+    <ul className="adm-bars" data-share={share || undefined}>
+      {rows.map(({ key, label, count, href }) => {
+        const part = most > 0 ? count / most : 0;
+        const bar = (
+          <>
+            <span title={label}>{label}</span>
+            <span className="adm-bars__bar" aria-hidden="true">
+              <i style={{ width: `${part * 100}%` }} />
+            </span>
+            <b>{formatNumber(count)}</b>
+            {share && <small>{Math.round(part * 100)}%</small>}
+          </>
+        );
+        return (
+          <li key={key}>
+            {href ? <Link href={href}>{bar}</Link> : <div>{bar}</div>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

@@ -1,9 +1,20 @@
 import { TIERS, type Tier } from "@/lib/gamification/scoring";
-import { STATUSES, type PlayerStatus } from "./types";
+import {
+  MAX_COLLEGE_LENGTH,
+  MAX_REGION_LENGTH,
+  normalizeCollegeKey,
+  parseCountry,
+} from "@/lib/places";
+import {
+  PLACE_KINDS,
+  STATUSES,
+  type PlaceKind,
+  type PlayerStatus,
+} from "./types";
 
 /**
- * The Players table's filters. They live in the URL, so a view can be
- * bookmarked or shared; anything unreadable in a URL is ignored.
+ * The filters of /admin. They live in the URL, so a view can be bookmarked,
+ * shared or saved; anything unreadable in a URL is ignored.
  */
 export const PAGE_SIZE = 50;
 
@@ -15,40 +26,104 @@ export const SORTS = [
   "streak",
   "commits",
   "prs",
+  "reviews",
+  "level",
   "rate",
 ] as const;
 export type Sort = (typeof SORTS)[number];
 
-/** Number filters: URL key and the largest value Postgres' integer takes. */
-export const NUMBER_KEYS = [
-  "score_min",
-  "score_max",
-  "commits_min",
-  "commits_max",
-  "streak_min",
-  "streak_max",
-  "rank_max",
-  "new",
+/** Columns of the Players table after the username, in the order shown. */
+export const COLUMNS = [
+  "status",
+  "rank",
+  "score",
+  "tier",
+  "level",
+  "commits",
+  "rate",
+  "prs",
+  "reviews",
+  "streak",
+  "country",
+  "region",
+  "city",
+  "college",
+  "joined",
 ] as const;
-export type NumberKey = (typeof NUMBER_KEYS)[number];
-const MAX_INTEGER = 2_147_483_647;
-const MAX_PAGE = 100_000;
+export type Column = (typeof COLUMNS)[number];
+export const DEFAULT_COLUMNS: readonly Column[] = COLUMNS.filter(
+  (column) =>
+    !["level", "reviews", "region", "city", "college"].includes(column)
+);
 
-export interface PlayerFilters extends Partial<Record<NumberKey, number>> {
+/** Numbers that have a smallest and largest value to filter by. */
+export const RANGES = [
+  { key: "score", label: "Score" },
+  { key: "commits", label: "Commits" },
+  { key: "rate", label: "Commits per active day" },
+  { key: "active", label: "Active days" },
+  { key: "prs", label: "Pull requests" },
+  { key: "reviews", label: "Reviews" },
+  { key: "streak", label: "Streak (days)" },
+  { key: "level", label: "Level" },
+] as const;
+type RangeKey = (typeof RANGES)[number]["key"];
+export type NumberKey =
+  `${RangeKey}_min` | `${RangeKey}_max` | "rank_max" | "new";
+export const RANGE_KEYS = RANGES.flatMap(
+  ({ key }) => [`${key}_min`, `${key}_max`] as const
+);
+const NUMBER_KEYS: readonly NumberKey[] = [...RANGE_KEYS, "rank_max", "new"];
+
+/** The largest value Postgres' integer takes. */
+export const MAX_INTEGER = 2_147_483_647;
+const MAX_PAGE = 100_000;
+const MAX_COUNTRIES = 20;
+
+export const PLACE_STATES = ["set", "none", "college"] as const;
+export type PlaceState = (typeof PLACE_STATES)[number];
+export const PLACE_STATE_LABEL: Record<PlaceState, string> = {
+  set: "Has a place",
+  none: "Has no place",
+  college: "Has a college",
+};
+
+export interface PlaceFilters {
+  countries?: string[];
+  /** A state, in the one country chosen. */
+  region?: string;
+  city?: string;
+  /** A college's key, see normalizeCollegeKey. */
+  college?: string;
+}
+
+export interface PlayerFilters
+  extends PlaceFilters, Partial<Record<NumberKey, number>> {
   q?: string;
   tiers?: Tier[];
   status?: PlayerStatus;
-  country?: string;
+  place?: PlaceState;
   joined_from?: string;
   joined_to?: string;
   flagged?: true;
   sponsor?: true;
+  checked?: boolean;
+  /** Undefined for the default ones. */
+  columns?: Column[];
   sort: Sort;
   dir: "asc" | "desc";
   page: number;
 }
 
 export type RawParams = Record<string, string | string[] | undefined>;
+
+export const readParams = (query: string | URLSearchParams): RawParams =>
+  Object.fromEntries(new URLSearchParams(query));
+
+const getter = (params: RawParams) => (key: string) => {
+  const value = params[key];
+  return Array.isArray(value) ? value[0] : value;
+};
 
 const oneOf = <T extends string>(list: readonly T[], value?: string) =>
   list.find((item) => item === value);
@@ -59,6 +134,9 @@ function wholeNumber(value: string | undefined, max = MAX_INTEGER) {
   return number <= max ? number : undefined;
 }
 
+const readPage = (value?: string) =>
+  Math.max(1, wholeNumber(value, MAX_PAGE) ?? 1);
+
 function day(value?: string) {
   if (!value || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return undefined;
   const date = new Date(`${value}T00:00:00Z`);
@@ -68,25 +146,48 @@ function day(value?: string) {
     : undefined;
 }
 
+const text = (value: string | undefined, max: number) => {
+  // Postgres can't store a null character.
+  const trimmed = value?.replace(/\0/g, "").trim();
+  return trimmed && trimmed.length <= max ? trimmed : undefined;
+};
+
+function parsePlace(params: RawParams): PlaceFilters {
+  const get = getter(params);
+  const place: PlaceFilters = {};
+  const codes = (get("country") ?? "").split(",").map(parseCountry);
+  const countries = [...new Set(codes)].filter((code) => code !== null);
+  if (countries.length)
+    place.countries = countries.sort().slice(0, MAX_COUNTRIES);
+  // "Georgia" is a state of one country and a city in another.
+  if (countries.length === 1) {
+    const region = text(get("region"), MAX_REGION_LENGTH);
+    const city = text(get("city"), MAX_REGION_LENGTH);
+    if (region) place.region = region;
+    if (city) place.city = city;
+  }
+  const college = text(get("college"), MAX_COLLEGE_LENGTH);
+  if (college) place.college = normalizeCollegeKey(college);
+  return place;
+}
+
 export function parseFilters(params: RawParams): PlayerFilters {
-  const get = (key: string) => {
-    const value = params[key];
-    return Array.isArray(value) ? value[0] : value;
-  };
+  const get = getter(params);
   const filters: PlayerFilters = {
+    ...parsePlace(params),
     sort: oneOf(SORTS, get("sort")) ?? "joined",
     dir: get("dir") === "asc" ? "asc" : "desc",
-    page: Math.max(1, wholeNumber(get("page"), MAX_PAGE) ?? 1),
+    page: readPage(get("page")),
   };
-  const q = get("q")?.trim().replace(/^@/, "").slice(0, 39);
+  const q = get("q")?.trim().replace(/^@/, "").replace(/\0/g, "").slice(0, 39);
   if (q) filters.q = q;
   const wanted = get("tier")?.split(",") ?? [];
   const tiers = TIERS.filter((tier) => wanted.includes(tier));
   if (tiers.length) filters.tiers = tiers;
   const status = oneOf(STATUSES, get("status"));
   if (status) filters.status = status;
-  const country = get("country");
-  if (country && /^[A-Z]{2}$/.test(country)) filters.country = country;
+  const place = oneOf(PLACE_STATES, get("place"));
+  if (place) filters.place = place;
   for (const key of ["joined_from", "joined_to"] as const) {
     const value = day(get(key));
     if (value) filters[key] = value;
@@ -97,33 +198,58 @@ export function parseFilters(params: RawParams): PlayerFilters {
   }
   if (get("flagged") === "1") filters.flagged = true;
   if (get("sponsor") === "1") filters.sponsor = true;
+  const checked = get("checked");
+  if (checked === "1" || checked === "0") filters.checked = checked === "1";
+  const shown = get("cols")?.split(",") ?? [];
+  const columns = COLUMNS.filter((column) => shown.includes(column));
+  if (columns.length && columns.join() !== DEFAULT_COLUMNS.join())
+    filters.columns = columns;
   return filters;
 }
 
-/** The URL for these filters. Defaults are left out to keep it short. */
-export function playersHref(filters: Partial<PlayerFilters>): string {
+/** The query string for these filters, without "?". Defaults are left out. */
+export function playersQuery(filters: Partial<PlayerFilters>): string {
   const params = new URLSearchParams();
-  const { tiers, sort = "joined", dir = "desc", page = 1, ...rest } = filters;
+  const {
+    countries,
+    tiers,
+    columns,
+    sort = "joined",
+    dir = "desc",
+    page = 1,
+    ...rest
+  } = filters;
   for (const [key, value] of Object.entries(rest)) {
     if (value !== undefined)
-      params.set(key, value === true ? "1" : String(value));
+      params.set(
+        key,
+        typeof value === "boolean" ? String(Number(value)) : String(value)
+      );
   }
+  if (countries?.length) params.set("country", countries.join(","));
   if (tiers?.length) params.set("tier", tiers.join(","));
+  if (columns?.length && columns.join() !== DEFAULT_COLUMNS.join())
+    params.set("cols", columns.join(","));
   if (sort !== "joined" || dir !== "desc") {
     params.set("sort", sort);
     params.set("dir", dir);
   }
   if (page > 1) params.set("page", String(page));
-  const query = params.toString();
-  return query ? `/admin/players?${query}` : "/admin/players";
+  return params.toString();
 }
+
+const withQuery = (path: string, query: string) =>
+  query ? `${path}?${query}` : path;
+
+export const playersHref = (filters: Partial<PlayerFilters>): string =>
+  withQuery("/admin/players", playersQuery(filters));
 
 /** The argument of admin_list_players(). */
 export function toQuery(
   filters: PlayerFilters,
   { limit = PAGE_SIZE, now = Date.now() } = {}
 ) {
-  const { page, new: days, ...rest } = filters;
+  const { page, new: days, columns: _, ...rest } = filters;
   // "New in 7 days" stays current in a bookmark, unlike a fixed date.
   const since = days
     ? new Date(now - days * 86_400_000).toISOString()
@@ -135,3 +261,134 @@ export function toQuery(
     offset: (page - 1) * limit,
   };
 }
+
+/**
+ * The change that picks these countries. A state or city belongs to the one
+ * country it was chosen in, so it goes when that country isn't alone any more.
+ */
+export function pickCountries(
+  current: PlaceFilters,
+  countries: string[]
+): PlaceFilters {
+  const same =
+    countries.length === 1 && countries[0] === current.countries?.[0];
+  return {
+    countries: countries.length ? countries.toSorted() : undefined,
+    region: same ? current.region : undefined,
+    city: same ? current.city : undefined,
+  };
+}
+
+/* ── Insights ── */
+
+/** Days shown, and the days between two points of the board's history. */
+export const INSIGHT_RANGES = [
+  { days: 30, step: 1, label: "30 days" },
+  { days: 90, step: 3, label: "90 days" },
+  { days: 365, step: 7, label: "1 year" },
+] as const;
+
+export interface InsightFilters extends PlaceFilters {
+  days: (typeof INSIGHT_RANGES)[number]["days"];
+}
+
+export function parseInsights(params: RawParams): InsightFilters {
+  const days = Number(getter(params)("days"));
+  return {
+    ...parsePlace(params),
+    days: INSIGHT_RANGES.find((range) => range.days === days)?.days ?? 30,
+  };
+}
+
+export function insightsHref({ days, ...place }: InsightFilters): string {
+  const params = new URLSearchParams(playersQuery(place));
+  if (days !== 30) params.set("days", String(days));
+  return withQuery("/admin/insights", params.toString());
+}
+
+/* ── Places ── */
+
+export const PLACE_SORTS = [
+  "players",
+  "listed",
+  "new",
+  "score",
+  "name",
+] as const;
+
+export interface PlacesFilters {
+  kind: PlaceKind;
+  q?: string;
+  country?: string;
+  sort: (typeof PLACE_SORTS)[number];
+  dir: "asc" | "desc";
+  page: number;
+}
+
+export function parsePlaces(params: RawParams): PlacesFilters {
+  const get = getter(params);
+  const filters: PlacesFilters = {
+    kind: oneOf(PLACE_KINDS, get("kind")) ?? "country",
+    sort: oneOf(PLACE_SORTS, get("sort")) ?? "players",
+    dir: get("dir") === "asc" ? "asc" : "desc",
+    page: readPage(get("page")),
+  };
+  const q = text(get("q"), MAX_REGION_LENGTH);
+  if (q) filters.q = q;
+  const country = parseCountry(get("country"));
+  if (country && filters.kind !== "country") filters.country = country;
+  return filters;
+}
+
+export function placesQuery(filters: Partial<PlacesFilters>): string {
+  const params = new URLSearchParams();
+  const {
+    kind,
+    q,
+    country,
+    sort = "players",
+    dir = "desc",
+    page = 1,
+  } = filters;
+  if (kind && kind !== "country") params.set("kind", kind);
+  if (q) params.set("q", q);
+  if (country && kind !== "country") params.set("country", country);
+  if (sort !== "players" || dir !== "desc") {
+    params.set("sort", sort);
+    params.set("dir", dir);
+  }
+  if (page > 1) params.set("page", String(page));
+  return params.toString();
+}
+
+export const placesHref = (filters: Partial<PlacesFilters>): string =>
+  withQuery("/admin/places", placesQuery(filters));
+
+/** The players of one row of the Places page. */
+export function placePlayersHref(
+  kind: PlaceKind,
+  place: {
+    key: string;
+    name: string;
+    country: string | null;
+    region: string | null;
+  },
+  more: Partial<PlayerFilters> = {}
+): string {
+  if (kind === "college") return playersHref({ ...more, college: place.key });
+  return playersHref({
+    ...more,
+    countries: place.country ? [place.country] : undefined,
+    region:
+      kind === "region"
+        ? place.name
+        : (kind === "city" && place.region) || undefined,
+    city: kind === "city" ? place.name : undefined,
+  });
+}
+
+export const MAX_COMPARE = 4;
+export const MAX_BULK = 50;
+
+export const compareHref = (ids: readonly string[]) =>
+  `/admin/compare?${new URLSearchParams({ ids: ids.join(",") })}`;
