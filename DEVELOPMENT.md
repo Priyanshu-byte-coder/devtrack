@@ -171,6 +171,7 @@ Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE
 | `LEADERBOARD_REBUILD_TOKEN`                          | Enables `POST /api/leaderboard/rebuild` with the `x-devtrack-rebuild-token` header.                                                                                                                                                                                                                                                    |
 | `LEADERBOARD_USER_CONCURRENCY`                       | Parallel user fetches during leaderboard builds (default `5`, max `100`).                                                                                                                                                                                                                                                              |
 | `WEBHOOK_DISPATCH_SECRET`                            | Bearer token for `/api/webhooks/dispatch`.                                                                                                                                                                                                                                                                                             |
+| `ADMIN_GITHUB_IDS`                                   | Numeric GitHub account ids, separated by commas, that may open the [admin panel](./docs/admin-panel.md). Unset means nobody.                                                                                                                                                                                                           |
 | `TRUSTED_PROXY`                                      | Which proxy's client-IP header to trust for rate limiting: `vercel`, `netlify`, `cloudflare` or `none`. Defaults to `vercel` on Vercel, otherwise `none`.                                                                                                                                                                              |
 | `DEPLOY_ENV`                                         | Set to `production` on the live site when the host isn't Vercel (Vercel sets `VERCEL_ENV`). Turns on the redirect from `*.netlify.app`/`*.vercel.app` to `NEXTAUTH_URL`'s host, IndexNow pings and the Microsoft Clarity script, which only reports from devtrack.live unless `NEXT_PUBLIC_CLARITY_PROJECT_ID` names your own project. |
 | `PUBLIC_PAGE_CACHE`, `PUBLIC_PAGE_RENDER_HOST`       | Hosts other than Vercel: `PUBLIC_PAGE_CACHE=on` serves signed-out public pages from the CDN; `PUBLIC_PAGE_RENDER_HOST` names the host those pages render from.                                                                                                                                                                         |
@@ -258,12 +259,12 @@ All GitHub API calls use the signed-in user's OAuth token — stored in the sess
 
 Choose the directory by test runner. The singular and plural directories serve different suites.
 
-| Suite | Location | Run |
-| --- | --- | --- |
-| Vitest unit, component and API tests | Prefer `test/**/*.test.ts` or `test/**/*.test.tsx`. Vitest also discovers colocated tests under `src/`. | `pnpm test` |
-| Node test runner | Place `*.test.js` and `*.test.mjs` directly in `test/`. | `pnpm test:node` |
-| Playwright end-to-end tests | `e2e/` | `pnpm test:e2e` |
-| Playwright visual regression | Specs and styles in `tests/visual/`, reference images in `tests/snapshots/` | `pnpm exec playwright test -c playwright.visual.config.mjs` |
+| Suite                                | Location                                                                                                | Run                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Vitest unit, component and API tests | Prefer `test/**/*.test.ts` or `test/**/*.test.tsx`. Vitest also discovers colocated tests under `src/`. | `pnpm test`                                                 |
+| Node test runner                     | Place `*.test.js` and `*.test.mjs` directly in `test/`.                                                 | `pnpm test:node`                                            |
+| Playwright end-to-end tests          | `e2e/`                                                                                                  | `pnpm test:e2e`                                             |
+| Playwright visual regression         | Specs and styles in `tests/visual/`, reference images in `tests/snapshots/`                             | `pnpm exec playwright test -c playwright.visual.config.mjs` |
 
 ## Available scripts
 

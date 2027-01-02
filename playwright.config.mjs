@@ -51,6 +51,7 @@ export default defineConfig({
       PORT: String(PORT),
       HOSTNAME: "127.0.0.1",
       PLAYWRIGHT_TEST: "true",
+      ADMIN_GITHUB_IDS: "99100",
     },
   },
   projects: [

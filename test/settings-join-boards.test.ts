@@ -166,4 +166,30 @@ describe("PATCH /api/user/settings adds a member who joins to the boards", () =>
     // Only the settings change's own purge; nothing after the failed add.
     expect(mocks.invalidatePublicProfile).toHaveBeenCalledTimes(1);
   });
+
+  it("refuses a member an admin took off the leaderboard", async () => {
+    setupSupabase({ is_public: true, leaderboard_opt_in: false }, {});
+    const users = mocks.supabaseFrom();
+    const update = vi.fn();
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "leaderboard_blocks"
+        ? {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { user_id: "user-uuid" },
+                  error: null,
+                }),
+              }),
+            }),
+          }
+        : { ...users, update }
+    );
+
+    const res = await patch({ leaderboard_opt_in: true });
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("leaderboard_blocked");
+    expect(update).not.toHaveBeenCalled();
+    expect(mocks.addPlayerToBoards).not.toHaveBeenCalled();
+  });
 });

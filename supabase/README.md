@@ -1,21 +1,22 @@
 # Database setup and adoption
 
-The baseline migration is `migrations/20261011000000_canonical_schema.sql`. Its SQL is identical to `schema.sql`. It creates the 32-table baseline schema (later migrations bring it to 36), service-only functions, indexes and browser access restrictions. Historical migrations are preserved byte-for-byte in `legacy-migrations/`; the old bootstrap at commit `a20e51d` is preserved in `legacy-schema.sql`. Those files are provenance and test fixtures, not an active migration chain. Their duplicate versions and incompatible UUID references prevented deterministic replay.
+The baseline migration is `migrations/20261011000000_canonical_schema.sql`. Its SQL is identical to `schema.sql`. It creates the 32-table baseline schema (later migrations bring it to 38), service-only functions, indexes and browser access restrictions. Historical migrations are preserved byte-for-byte in `legacy-migrations/`; the old bootstrap at commit `a20e51d` is preserved in `legacy-schema.sql`. Those files are provenance and test fixtures, not an active migration chain. Their duplicate versions and incompatible UUID references prevented deterministic replay.
 
 ## Migrations after the baseline
 
 `schema.sql` stays byte-identical to the baseline migration, because the baseline has already been applied to production. Schema changes since then live only in later files in `migrations/` (14-digit version, after `20261011000000`), applied in version order:
 
-| Version                                        | Adds                                                                                                                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20261102000000_gamification.sql`              | `leaderboard_snapshots`, `user_progress` (with a trigger so XP, level, best tier and best rank never regress), `season_results`                                           |
-| `20261110000000_weekly_digest_default_on.sql`  | `users.weekly_digest_opt_in` defaults to `true`, so new accounts get the weekly digest                                                                                    |
-| `20261125000000_allow_all_ui_locales.sql`      | `users.preferred_locale` allows every UI language (`en`, `es`, `hi`, `pt-BR`), not just `en`/`es`                                                                         |
-| `20261203000000_open_source_contributions.sql` | `open_source_contributions`: merged PRs into public 1,000+ star repos the user doesn't own, filled by `/api/cron/open-source`                                             |
-| `20261204000000_cv_cache_user_fk.sql`          | Deletes AI Resume cache rows (`cv_analyses`, `cv_generated_content`) that don't point at a real `users.id`, then validates or adds their `ON DELETE CASCADE` foreign keys |
-| `20261204120000_personality_insight_type.sql`  | `ai_insights.insight_type` allows `personality`, so AI Personality reports are cached for 24 hours instead of regenerated                                                 |
-| `20261219000000_leaderboard_places.sql`        | `users.country`, `users.region`, `users.city`, `users.college` (and the generated `college_key`), for the region, city and college leaderboards                           |
-| `20261222000000_account_achievement_cache.sql` | Keys badges by DevTrack user and GitHub ID, clears ambiguous legacy entries, and removes linked badges on unlink. Apply before deploying the updated sync code.           |
+| Version                                        | Adds                                                                                                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20261102000000_gamification.sql`              | `leaderboard_snapshots`, `user_progress` (with a trigger so XP, level, best tier and best rank never regress), `season_results`                                                |
+| `20261110000000_weekly_digest_default_on.sql`  | `users.weekly_digest_opt_in` defaults to `true`, so new accounts get the weekly digest                                                                                         |
+| `20261125000000_allow_all_ui_locales.sql`      | `users.preferred_locale` allows every UI language (`en`, `es`, `hi`, `pt-BR`), not just `en`/`es`                                                                              |
+| `20261203000000_open_source_contributions.sql` | `open_source_contributions`: merged PRs into public 1,000+ star repos the user doesn't own, filled by `/api/cron/open-source`                                                  |
+| `20261204000000_cv_cache_user_fk.sql`          | Deletes AI Resume cache rows (`cv_analyses`, `cv_generated_content`) that don't point at a real `users.id`, then validates or adds their `ON DELETE CASCADE` foreign keys      |
+| `20261204120000_personality_insight_type.sql`  | `ai_insights.insight_type` allows `personality`, so AI Personality reports are cached for 24 hours instead of regenerated                                                      |
+| `20261219000000_leaderboard_places.sql`        | `users.country`, `users.region`, `users.city`, `users.college` (and the generated `college_key`), for the region, city and college leaderboards                                |
+| `20261222000000_account_achievement_cache.sql` | Keys badges by DevTrack user and GitHub ID, clears ambiguous legacy entries, and removes linked badges on unlink. Apply before deploying the updated sync code.                |
+| `20270102000000_admin_panel.sql`               | `leaderboard_blocks`, `admin_actions` (append-only) and the functions behind `/admin`. A trigger keeps hidden players off every board. Apply before deploying the admin panel. |
 
 **One-time data update for `20261110000000` (existing installations only).** A new database has no older accounts, so skip this. Otherwise run it once, right after that migration, to turn the digest on for accounts created before it. Don't run it again later, or it re-subscribes everyone who has unsubscribed since:
 

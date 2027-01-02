@@ -1970,6 +1970,7 @@
       "toasts": {
         "publicFailed": "Failed to update public profile setting",
         "leaderboardFailed": "Failed to update leaderboard setting",
+        "leaderboardBlocked": "The DevTrack team has taken your account off the leaderboard. Contact us if you think this is a mistake.",
         "widgetsSaved": "Widget visibility saved!",
         "widgetsFailed": "Failed to save widget settings.",
         "bioSaved": "Bio saved successfully!",

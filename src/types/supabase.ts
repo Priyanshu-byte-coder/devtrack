@@ -3,6 +3,39 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      admin_actions: {
+        Row: {
+          id: string;
+          actor_id: string;
+          actor_login: string;
+          action: string;
+          target_id: string | null;
+          target_login: string | null;
+          reason: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          actor_id: string;
+          actor_login: string;
+          action: string;
+          target_id?: string | null;
+          target_login?: string | null;
+          reason?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          actor_id?: string;
+          actor_login?: string;
+          action?: string;
+          target_id?: string | null;
+          target_login?: string | null;
+          reason?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       ai_insights: {
         Row: {
           id: string;
@@ -377,6 +410,30 @@ export type Database = {
           updated_at?: string | null;
         };
         Relationships: [{"foreignKeyName":"jira_credentials_user_id_fkey","columns":["user_id"],"isOneToOne":true,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
+      leaderboard_blocks: {
+        Row: {
+          user_id: string;
+          reason: string;
+          blocked_by: string;
+          was_opted_in: boolean;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          reason: string;
+          blocked_by: string;
+          was_opted_in: boolean;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          reason?: string;
+          blocked_by?: string;
+          was_opted_in?: boolean;
+          created_at?: string;
+        };
+        Relationships: [{"foreignKeyName":"leaderboard_blocks_user_id_fkey","columns":["user_id"],"isOneToOne":true,"referencedRelation":"users","referencedColumns":["id"]}];
       };
       leaderboard_cache: {
         Row: {
@@ -1257,6 +1314,14 @@ export type Database = {
       claim_cron_job: { Args: { p_name: string; p_token: string }; Returns: Json };
       batch_upsert_sessions: { Args: { sessions: Json }; Returns: undefined };
       respond_to_room_invitation: { Args: { p_invitation_id: string; p_github_id: string; p_accept: boolean }; Returns: Json };
+      admin_overview: { Args: Record<never, never>; Returns: Json };
+      admin_list_players: { Args: { p: Json }; Returns: Json };
+      admin_get_player: { Args: { p_user_id: string }; Returns: Json };
+      admin_list_jobs: { Args: Record<never, never>; Returns: Json };
+      admin_list_actions: { Args: { p_limit: number; p_offset: number; p_action: string | null }; Returns: Json };
+      admin_log_export: { Args: { p_actor_id: string; p_actor_login: string; p_note: string }; Returns: undefined };
+      admin_hide_player: { Args: { p_user_id: string; p_reason: string; p_actor_id: string; p_actor_login: string }; Returns: Json };
+      admin_restore_player: { Args: { p_user_id: string; p_reason: string; p_actor_id: string; p_actor_login: string }; Returns: Json };
     };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;

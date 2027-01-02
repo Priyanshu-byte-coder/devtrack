@@ -174,7 +174,7 @@ export default function Footer() {
   const pathname = usePathname();
   const { status } = useSession();
 
-  if (FULL_SCREENS.has(pathname) || pathname.startsWith("/dashboard"))
+  if (FULL_SCREENS.has(pathname) || /^\/(dashboard|admin)(\/|$)/.test(pathname))
     return null;
 
   return (

@@ -1970,6 +1970,7 @@
       "toasts": {
         "publicFailed": "No se pudo actualizar el perfil público",
         "leaderboardFailed": "No se pudo actualizar la clasificación",
+        "leaderboardBlocked": "El equipo de DevTrack ha retirado tu cuenta de la clasificación. Escríbenos si crees que es un error.",
         "widgetsSaved": "¡Widgets visibles guardados!",
         "widgetsFailed": "No se pudieron guardar los widgets.",
         "bioSaved": "¡Biografía guardada!",

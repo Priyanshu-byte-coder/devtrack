@@ -378,6 +378,18 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 ---
 
+### Admin
+
+For the accounts in `ADMIN_GITHUB_IDS`. Everyone else gets a `404`. See [admin-panel.md](./admin-panel.md).
+
+| Method | Route                             | Auth  | Description                                                                          |
+| ------ | --------------------------------- | ----- | ------------------------------------------------------------------------------------ |
+| POST   | `/api/admin/players/{id}/hide`    | Admin | Take a player off every leaderboard. Body: `reason`, 5 to 500 characters             |
+| POST   | `/api/admin/players/{id}/restore` | Admin | Undo it, going back to what the player had chosen. Body: `reason`                    |
+| GET    | `/api/admin/export`               | Admin | The players table as CSV, with the same query parameters as `/admin/players`. Logged |
+
+---
+
 ### Internal
 
 | Method | Route               | Auth                                   | Description                                                                                                            |

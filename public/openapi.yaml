@@ -124,6 +124,51 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/admin/export:
+    get:
+      operationId: get_api_admin_export
+      summary: GET /api/admin/export
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+  /api/admin/players/{id}/hide:
+    post:
+      operationId: post_api_admin_players_id_hide
+      summary: POST /api/admin/players/{id}/hide
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/admin/players/{id}/restore:
+    post:
+      operationId: post_api_admin_players_id_restore
+      summary: POST /api/admin/players/{id}/restore
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
   /api/ai-insights:
     get:
       operationId: get_api_ai_insights

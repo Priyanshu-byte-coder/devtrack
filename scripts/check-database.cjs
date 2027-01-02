@@ -7,7 +7,7 @@ const path = require("node:path");
 const MIGRATIONS_DIR = "supabase/migrations";
 const BASELINE = "20261011000000_canonical_schema.sql";
 // Baseline tables plus those added by later migrations.
-const EXPECTED_TABLES = 36;
+const EXPECTED_TABLES = 38;
 
 /**
  * Migrations after the squashed baseline, in version order. schema.sql stays
@@ -281,6 +281,98 @@ async function checkGamification() {
   }
 }
 
+async function checkAdminPanel() {
+  const db = await createTestDatabase();
+  const one = async (sql, args = []) => (await db.query(sql, args)).rows[0];
+  const player = (id) =>
+    one("SELECT leaderboard_opt_in AS listed FROM users WHERE id=$1", [id]);
+  const hide = (id) =>
+    one("SELECT admin_hide_player($1,'Automated commits','1','boss') AS r", [id]);
+  const restore = (id) =>
+    one("SELECT admin_restore_player($1,'Checked, all real','1','boss') AS r", [id]);
+  const list = async (filters) =>
+    (await one("SELECT admin_list_players($1) AS r", [JSON.stringify(filters)])).r;
+  try {
+    await applySchema(db);
+    await db.exec(`INSERT INTO users(id,github_id,github_login,email,is_public,leaderboard_opt_in,country,created_at) VALUES
+        ('a','11','Alice','alice@example.com',true,true,'IN',now()),
+        ('b','12','bot_ten%',NULL,true,true,'US',now()-interval '40 days'),
+        ('c','13','carol',NULL,true,false,NULL,now()-interval '3 days');
+      INSERT INTO leaderboard_snapshots(user_id,period,captured_on,rank,score_v2,tier,streak,commits,prs,reviews,active_days) VALUES
+        ('a','all',current_date-1,2,700,'platinum',4,300,20,3,100),
+        ('a','all',current_date,1,800,'diamond',5,400,30,3,110),
+        ('b','all',current_date,2,600,'gold',0,90000,1,0,90),
+        ('b','week',current_date,1,990,'legend',0,5,1,0,1);`);
+
+    // Everything runs as the role the server uses.
+    await db.exec("SET ROLE service_role");
+
+    assert.deepEqual((await list({ sort: "score" })).rows.map((r) => r.login), ["Alice", "bot_ten%", "carol"]);
+    assert.deepEqual((await list({ sort: "score", dir: "asc" })).rows.map((r) => r.login), ["bot_ten%", "Alice", "carol"]);
+    assert.deepEqual((await list({ sort: "login", dir: "asc" })).rows.map((r) => r.id), ["a", "b", "c"]);
+    assert.deepEqual((await list({ q: "%" })).rows.map((r) => r.id), ["b"], "search is literal");
+    assert.deepEqual((await list({ tiers: ["diamond", "legend"] })).rows.map((r) => r.id), ["a"], "latest all-time standing only");
+    assert.deepEqual((await list({ flagged: true })).rows.map((r) => r.flags), [["commit_rate"]]);
+    assert.deepEqual((await list({ status: "opted_out" })).rows.map((r) => r.id), ["c"]);
+    assert.deepEqual((await list({ country: "IN", score_min: 800, score_max: 800 })).rows.map((r) => r.id), ["a"]);
+    const second = await list({ sort: "login", dir: "asc", limit: 1, offset: 1 });
+    assert.equal(second.total, 3);
+    assert.deepEqual(second.rows.map((r) => r.id), ["b"]);
+    assert.ok(!JSON.stringify(await list({})).includes("example.com"), "emails must never leave the database");
+
+    const overview = (await one("SELECT admin_overview() AS r")).r;
+    assert.equal(overview.players, 3);
+    assert.equal(overview.new_7, 2);
+    assert.equal(overview.listed, 2);
+    assert.equal(overview.flagged, 1);
+    assert.equal(overview.signups.length, 30);
+
+    // Hidden: off the boards, and nothing the player saves puts them back.
+    assert.equal((await hide("b")).r.changed, true);
+    assert.equal((await hide("b")).r.changed, false, "hiding twice changes nothing");
+    await db.exec("UPDATE users SET leaderboard_opt_in=true WHERE id='b'");
+    assert.equal((await player("b")).listed, false, "a hidden player must not opt back in");
+    assert.deepEqual((await list({ status: "hidden" })).rows.map((r) => r.rank), [null]);
+    assert.equal((await one("SELECT admin_get_player('b') AS r")).r.block.reason, "Automated commits");
+
+    // Restored: back to what the player had chosen.
+    assert.equal((await restore("b")).r.listed, true);
+    assert.equal((await player("b")).listed, true);
+    await hide("c");
+    assert.equal((await restore("c")).r.listed, false);
+    assert.equal((await player("c")).listed, false, "restoring must not list someone who opted out");
+    assert.equal((await restore("c")).r.changed, false);
+    assert.equal((await hide("nobody")).r, null);
+
+    // A rejected hide leaves no trace, and the log can't be rewritten.
+    await assert.rejects(db.query("SELECT admin_hide_player('a','no','1','boss')"), /check constraint/);
+    assert.equal((await player("a")).listed, true);
+    const log = (await one("SELECT admin_list_actions(50,0,NULL) AS r")).r;
+    assert.equal(log.total, 4);
+    assert.equal((await one("SELECT admin_list_actions(50,0,'hide') AS r")).r.total, 2);
+    await assert.rejects(db.exec("DELETE FROM admin_actions"), /permission denied/);
+    await assert.rejects(db.exec("UPDATE admin_actions SET reason='x'"), /permission denied/);
+
+    await db.exec("RESET ROLE");
+    const { rows: open } = await db.query(
+      `SELECT proname FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname LIKE 'admin\\_%'
+       AND (has_function_privilege('anon', oid, 'EXECUTE') OR has_function_privilege('authenticated', oid, 'EXECUTE'))`
+    );
+    assert.deepEqual(open, [], "browser roles must not run admin functions");
+
+    // The block goes with the account; the log stays.
+    await hide("b");
+    await db.query("SELECT delete_app_user('b','12')");
+    assert.equal((await one("SELECT count(*)::int AS n FROM leaderboard_blocks")).n, 0);
+    assert.equal((await one("SELECT count(*)::int AS n FROM admin_actions")).n, 5);
+    console.log(
+      "Admin panel checks passed: filters, hiding holds, restore keeps the player's choice, append-only log, no browser access."
+    );
+  } finally {
+    await db.close();
+  }
+}
+
 async function checkCvCache() {
   const db = await createTestDatabase();
   try {
@@ -379,7 +471,7 @@ if (require.main === module)
     .then(checkLegacyUpgrade)
     .then(checkGamification)
     .then(checkCvCache)
-    .then(checkAchievementCache)
+    .then(checkAchievementCache) .then(checkAdminPanel)
     .catch((error) => {
       console.error(error);
       process.exitCode = 1;

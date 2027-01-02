@@ -28,6 +28,25 @@ import {
 import { logError } from "@/lib/error-handler";
 export const dynamic = "force-dynamic";
 
+/**
+ * Whether an admin took this player off the leaderboard. The database keeps
+ * them off whatever this says, so a failed check only loses the message.
+ */
+async function isBlockedFromLeaderboard(userId: string) {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("leaderboard_blocks")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data !== null;
+  } catch (err) {
+    console.error("[settings] Failed to check leaderboard block:", err);
+    return false;
+  }
+}
+
 function settingsResponse(body: Record<string, any>, status = 200) {
   const response = NextResponse.json(body, { status });
   const preferredLocale =
@@ -374,6 +393,20 @@ export async function PATCH(req: NextRequest) {
     hasPublicWidgets,
     hasPreferredLocale,
   } = settingsResult;
+  if (
+    leaderboard_opt_in === true &&
+    (await isBlockedFromLeaderboard(user.id))
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "The DevTrack team has taken this account off the leaderboard. Contact us if you think this is a mistake.",
+        code: "leaderboard_blocked",
+      },
+      { status: 403 }
+    );
+  }
+
   const updates: any = {};
 
   if (
