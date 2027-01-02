@@ -139,9 +139,10 @@ export default async function GrowthPage({
               </div>
               <p className="adm-note">
                 Unknown isn&apos;t the same as direct: many apps hide where a
-                visitor came from. Came back means a visit 7 or more days after
-                joining, out of those who joined that long ago. A dash means
-                it&apos;s too early to tell.
+                visitor came from, and we don&apos;t note it for visitors in
+                Europe. Came back means a visit 7 or more days after joining,
+                out of those who joined that long ago. A dash means it&apos;s
+                too early to tell.
               </p>
             </>
           ) : (

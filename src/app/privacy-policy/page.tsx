@@ -44,7 +44,7 @@ const SECTIONS: DocSection[] = [
   },
   {
     title: "How You Found DevTrack",
-    body: "We want to know which posts and pages bring people here. If you arrive through a link we tagged, from another website, or on a member's page or personal link, we keep a cookie named dt_src for up to 30 days. It holds the link's campaign names, the other website's address (not the page you were on), which part of DevTrack you opened, and that member's username.\n\nIf you create an account, we save this with it, then delete the cookie. If you don't, nothing is saved on our side and the cookie expires. We never use it for advertising or share it. If your browser sends a Global Privacy Control signal, the cookie is not set.\n\nOur short links (devtrack.live/go/...) count how many times they are opened each day, without recording who opened them.",
+    body: "We want to know which posts and pages bring people here. If you arrive through a link we tagged, from another website, or on a member's page or personal link, we keep a cookie named dt_src for up to 30 days. It holds the link's campaign names, the other website's address (not the page you were on), which part of DevTrack you opened, and that member's username.\n\nIf you create an account, we save this with it, then delete the cookie. If you don't, nothing is saved on our side and the cookie expires. We never use it for advertising or share it. The cookie is not set if your browser sends a Global Privacy Control signal or your device is set to a European time zone.\n\nOur short links (devtrack.live/go/...) count how many times they are opened each day, without recording who opened them.",
   },
   {
     title: "Days You Use DevTrack",

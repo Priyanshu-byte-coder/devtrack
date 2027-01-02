@@ -77,7 +77,7 @@ To change a limit, replace the function in a new migration and update `FLAG_TEXT
 
 ## Where sign-ups come from
 
-A visitor who arrives from a tagged link, a member's link or another website gets a first-party cookie, `dt_src`. Their first sign-in saves it in `signup_sources` and deletes it. The browser setting Global Privacy Control turns this off. The code is in `src/lib/acquisition.ts` and `src/lib/signup-source.ts`.
+A visitor who arrives from a tagged link, a member's link or another website gets a first-party cookie, `dt_src`. Their first sign-in saves it in `signup_sources` and deletes it. It is not set for browsers that send Global Privacy Control or are in a European time zone, where it would need consent first. Sign-ups from there count as having no known source. The code is in `src/lib/acquisition.ts` and `src/lib/signup-source.ts`.
 
 How to read the numbers:
 

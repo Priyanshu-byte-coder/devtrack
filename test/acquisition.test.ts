@@ -8,7 +8,10 @@ const { JSDOM, CookieJar } = await vi.importActual<any>("jsdom");
 const SITE = "https://devtrack.live";
 
 /** One browser: every visit loads a page with the real script in its head. */
-function browser(navigator: Record<string, unknown> = {}) {
+function browser(
+  navigator: Record<string, unknown> = {},
+  timeZone = "Asia/Kolkata"
+) {
   const cookieJar = new CookieJar();
   const raw = () =>
     cookieJar
@@ -24,6 +27,9 @@ function browser(navigator: Record<string, unknown> = {}) {
         beforeParse(window: any) {
           for (const [key, value] of Object.entries(navigator))
             Object.defineProperty(window.navigator, key, { value });
+          window.Intl.DateTimeFormat = () => ({
+            resolvedOptions: () => ({ timeZone }),
+          });
         },
       });
       return this;
@@ -152,6 +158,25 @@ describe("the capture script", () => {
   it("respects Global Privacy Control and skips automated browsers", () => {
     for (const setting of [{ globalPrivacyControl: true }, { webdriver: true }])
       expect(browser(setting).visit("/?utm_source=x").cookie()).toBeUndefined();
+  });
+
+  it("sets nothing in European time zones, which would need consent first", () => {
+    const visit = (zone: string) =>
+      browser({}, zone).visit("/?utm_source=x").cookie();
+    for (const zone of [
+      "Europe/Berlin",
+      "Atlantic/Canary",
+      "Asia/Nicosia",
+      "Africa/Ceuta",
+    ])
+      expect(visit(zone), zone).toBeUndefined();
+    for (const zone of [
+      "Asia/Kolkata",
+      "America/New_York",
+      "Africa/Cairo",
+      "UTC",
+    ])
+      expect(visit(zone), zone).toBeDefined();
   });
 
   it("stays within what the server reads, whatever the address holds", () => {

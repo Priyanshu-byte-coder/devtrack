@@ -17,6 +17,9 @@ export const TOUCH_COOKIE = "dt_src";
 export const TOUCH_SCRIPT = String.raw`(function(){try{
 var l=location,q=new URLSearchParams(l.search),path=l.pathname;
 if(navigator.webdriver||navigator.globalPrivacyControl)return;
+// European law asks for consent first. We don't ask, so we don't set it there.
+if(/^(Europe\/|Arctic\/|Africa\/Ceuta|Asia\/(Nicosia|Famagusta)|Atlantic\/(Azores|Canary|Faroe|Madeira|Reykjavik))/
+  .test(Intl.DateTimeFormat().resolvedOptions().timeZone))return;
 // Whoever sees the dashboard already has an account.
 if(/^\/(admin|dashboard)(\/|$)/.test(path))return;
 // A tagged /dashboard link arrives as /auth/signin?callbackUrl=/dashboard?utm_...
