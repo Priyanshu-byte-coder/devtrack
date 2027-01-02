@@ -135,6 +135,9 @@ describe("WrappedExperience", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    // The recap's default year follows the calendar; keep it in 2026.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 15, 12));
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     window.history.replaceState({}, "", "/wrapped");
@@ -143,11 +146,38 @@ describe("WrappedExperience", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
 
   describe("before the stories start", () => {
+    it("opens on last year's recap during January", async () => {
+      vi.setSystemTime(new Date(2027, 0, 1, 9));
+      fetchMock.mockReturnValue(reply(200, mockStats));
+      renderWrapped();
+
+      expect(await screen.findByText("Your 2026 in code")).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/wrapped?year=2026",
+        expect.objectContaining({ cache: "no-store" })
+      );
+      // The new year can still be picked.
+      expect(screen.getByRole("option", { name: "2027" })).toBeInTheDocument();
+    });
+
+    it("opens on the current year from February", async () => {
+      vi.setSystemTime(new Date(2027, 1, 1, 9));
+      fetchMock.mockReturnValue(reply(200, { ...mockStats, year: 2027 }));
+      renderWrapped();
+
+      expect(await screen.findByText("Your 2027 in code")).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/wrapped?year=2027",
+        expect.anything()
+      );
+    });
+
     it("shows the loader, then the start screen for the year", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
       renderWrapped();
@@ -459,13 +489,27 @@ describe("WrappedExperience", () => {
       expect(xUrl).toContain("x.com/intent/post");
       expect(xUrl).toContain("@Devtracklive");
       // A localhost link can't be previewed by X, so it points at the site.
-      expect(xUrl).toContain("https://devtrack.live/wrapped?year=2026");
+      expect(xUrl).toContain(
+        "https://devtrack.live/wrapped?year=2026&utm_source=x&utm_medium=social&utm_campaign=wrapped"
+      );
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: /^LinkedIn:/ }));
       });
       expect(String(open.mock.calls[1][0])).toContain(
         "linkedin.com/feed/?shareActive=true"
       );
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /^WhatsApp:/ }));
+      });
+      for (const [call, source] of [
+        [1, "linkedin"],
+        [2, "whatsapp"],
+      ] as const)
+        expect(
+          new URL(String(open.mock.calls[call][0])).searchParams.get("text")
+        ).toContain(
+          `https://devtrack.live/wrapped?year=2026&utm_source=${source}&utm_medium=social&utm_campaign=wrapped`
+        );
       open.mockRestore();
       for (const name of [/^Instagram:/, /^WhatsApp:/]) {
         expect(screen.getByRole("button", { name })).toBeInTheDocument();
@@ -496,7 +540,7 @@ describe("WrappedExperience", () => {
       });
       // Shared links from a local server point at the live site.
       expect(writeText).toHaveBeenCalledWith(
-        "https://devtrack.live/wrapped?year=2026"
+        "https://devtrack.live/wrapped?year=2026&utm_source=copy&utm_medium=social&utm_campaign=wrapped"
       );
       expect(
         await screen.findByRole("button", { name: "Link copied" })

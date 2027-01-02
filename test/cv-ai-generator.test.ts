@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { classifyContributions } from "@/lib/cv/cv-classifier";
+import {
+  analyzeRepository,
+  classifyContributions,
+} from "@/lib/cv/cv-classifier";
 import {
   cvBulletPointPrompt,
   cvProjectDescriptionPrompt,
@@ -1007,6 +1010,22 @@ function projectEvidence(prompt: string): string[] {
 describe("CV repository evidence selection", () => {
   beforeEach(() => {
     mocks.groqChatCompletion.mockImplementation(async () => modelReply(""));
+  });
+
+  it.each([
+    ["Jupyter Data Scientist", "Jupyter Notebook"],
+    ["Docker Platform Engineer", "Dockerfile"],
+  ])("keeps %s evidence inside both prompt limits", (title, language) => {
+    const profile = makeClassification();
+    profile.repositoryAnalyses.push(
+      analyzeRepository(makeRepository("match", [language], [], "Example"))
+    );
+
+    const bullets = cvBulletPointPrompt(profile, title);
+    const projects = cvProjectDescriptionPrompt(profile, title);
+    expect(bulletEvidence(bullets)[0]).toBe("match");
+    expect(projectEvidence(projects)[0]).toBe("match");
+    expect(bullets).toContain(`LANGUAGES: ${language}\n`);
   });
 
   it("places the Kubernetes operator first in the custom-role experience-bullet prompt", () => {

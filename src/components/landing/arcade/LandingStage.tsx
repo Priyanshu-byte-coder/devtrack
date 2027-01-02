@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { early } from "@/components/nd/stage/early";
+import { loadFonts } from "@/components/nd/stage/loadFonts";
+import { reportStageError } from "@/components/nd/stage/reportStageError";
 import { takeTurn } from "@/components/nd/stage/turn";
 
 const loadStage = early(() =>
@@ -36,19 +38,26 @@ export default function LandingStage() {
         const [[{ mountStage }, { openStage }]] = await Promise.all([
           loadStage(),
           // The tapes are drawn with this font, so it has to be there first.
-          document.fonts.load(`40px ${font}`),
+          loadFonts("40px", font),
         ]);
         if (cancelled || !canvas.current) return;
         if (!bitButton.current || !bubble.current) return;
         dispose = mountStage({
-          stage: openStage(canvas.current),
+          // A software renderer that can't keep up: the flat page after all.
+          stage: openStage(canvas.current, () => {
+            if (cancelled) return;
+            dispose?.();
+            dispose = undefined;
+            html.classList.remove("stage-on");
+          }),
           root,
           bitButton: bitButton.current,
           bubble: bubble.current,
           onReady: done,
         });
-      } catch {
+      } catch (error) {
         // No WebGL after all, or the chunk didn't load: the flat page.
+        reportStageError("landing", error);
         if (!cancelled) html.classList.remove("stage-on");
         done();
       }

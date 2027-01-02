@@ -10,7 +10,7 @@ import { cardResponse, shareCardResponse } from "@/lib/og/card-response";
 export const runtime = "nodejs";
 export const alt = "DevTrack duel";
 export const size = SHARE_CARD_SIZE;
-export const contentType = "image/png";
+export const contentType = "image/jpeg";
 // Fighters come from cached reads; a shared duel is rendered once per window.
 export const revalidate = 1800;
 
@@ -27,6 +27,7 @@ export default async function Image({
   const [left, right] = fighters;
 
   const options = {
+    format: "jpeg" as const,
     // `revalidate` doesn't reach the CDN for a dynamic segment. The tags let
     // either fighter's settings change or account deletion purge the card.
     headers: {

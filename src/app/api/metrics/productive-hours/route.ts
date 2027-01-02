@@ -125,7 +125,7 @@ async function fetchProductiveHoursForAccount(
 ): Promise<ProductiveHoursResponse> {
   const isCustomRange = Boolean(fromDate && toDate);
   const key = metricsCacheKey(cacheContext.userId, "productive-hours", {
-    v: isCustomRange ? 2 : undefined,
+    v: isCustomRange ? 3 : undefined,
     days,
     githubLogin,
     timezone,
@@ -207,14 +207,15 @@ async function fetchProductiveHoursForAccount(
           ? allItems.length
           : result.total;
 
-      return buildResponse(counts, totalCount, days, timezone);
+      return buildResponse(counts, totalCount, days, timezone, fromDate);
     }
   );
 }
 
 function mergeProductiveHours(
   a: ProductiveHoursResponse,
-  b: ProductiveHoursResponse
+  b: ProductiveHoursResponse,
+  fromDate?: string
 ): ProductiveHoursResponse {
   const counts: Record<string, number> = {};
 
@@ -227,7 +228,8 @@ function mergeProductiveHours(
     counts,
     a.total + b.total,
     Math.max(a.days, b.days),
-    a.timezone
+    a.timezone,
+    fromDate
   );
 }
 
@@ -235,17 +237,31 @@ function buildResponse(
   counts: Record<string, number>,
   total: number,
   days: number,
-  timezone: string
+  timezone: string,
+  fromDate?: string
 ): ProductiveHoursResponse {
-  const weeks = Math.max(Math.ceil(days / 7), 1);
+  // Date keys are local calendar dates. Use UTC only to get the weekday
+  // represented by the key, without applying the timezone a second time.
+  const firstWeekday = fromDate
+    ? new Date(`${fromDate}T00:00:00Z`).getUTCDay()
+    : null;
+  const fullWeeks = Math.floor(days / 7);
+  const remainingDays = days % 7;
 
   const grid: HourlyCell[] = [];
   let peak: HourlyCell | null = null;
 
   for (let day = 0; day < 7; day++) {
+    // Explicit ranges (including dashboard presets) need actual weekday
+    // occurrence counts. Preserve the legacy days-only API calculation.
+    const occurrences =
+      firstWeekday === null
+        ? Math.max(Math.ceil(days / 7), 1)
+        : fullWeeks + ((day - firstWeekday + 7) % 7 < remainingDays ? 1 : 0);
     for (let hour = 0; hour < 24; hour++) {
       const count = counts[`${day}-${hour}`] ?? 0;
-      const avg = parseFloat((count / weeks).toFixed(2));
+      const avg =
+        occurrences > 0 ? Number((count / occurrences).toFixed(2)) : 0;
       const cell: HourlyCell = { day, hour, count, avg };
       grid.push(cell);
 
@@ -343,7 +359,9 @@ export async function GET(req: NextRequest) {
       )
     );
 
-    const merged = mergeMetrics(results, mergeProductiveHours);
+    const merged = mergeMetrics(results, (a, b) =>
+      mergeProductiveHours(a, b, fromDate)
+    );
 
     if (!merged) {
       return Response.json({ error: "All accounts failed" }, { status: 502 });

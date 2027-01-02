@@ -18,6 +18,7 @@ Look anyone up, duel your friends, flex it in your README. Free and open source.
 [![Stars](https://img.shields.io/github/stars/Priyanshu-byte-coder/devtrack?style=flat&color=yellow)](https://github.com/Priyanshu-byte-coder/devtrack/stargazers)
 [![Contributors](https://img.shields.io/github/contributors/Priyanshu-byte-coder/devtrack?color=brightgreen)](https://github.com/Priyanshu-byte-coder/devtrack/graphs/contributors)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/zpWbS2Aajs)
+[![WhatsApp](https://img.shields.io/badge/whatsapp-join-25D366?logo=whatsapp&logoColor=white)](https://chat.whatsapp.com/GhFkhp12iPyL80XST2jwZs)
 
 <br />
 
@@ -197,7 +198,7 @@ Not ready to sponsor? A [star](https://github.com/Priyanshu-byte-coder/devtrack/
 
 ## Community
 
-[Discord](https://discord.gg/zpWbS2Aajs) · [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions) · [Issues](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose) · [contact@devtrack.live](mailto:contact@devtrack.live)
+[WhatsApp community](https://chat.whatsapp.com/GhFkhp12iPyL80XST2jwZs) · [Discord](https://discord.gg/zpWbS2Aajs) · [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions) · [Issues](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose) · [contact@devtrack.live](mailto:contact@devtrack.live)
 
 Please follow the [Code of Conduct](./CODE_OF_CONDUCT.md). Found a security issue? See [SECURITY.md](./SECURITY.md).
 

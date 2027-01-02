@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Check, Download, Link2, RotateCcw, Share2 } from "lucide-react";
 import type { WrappedStats } from "@/lib/wrapped";
+import { shareUrl } from "@/lib/gamification/share-text";
 import { languageColor } from "@/lib/language-colors";
 import PixelSprite from "@/components/buddy/PixelSprite";
 import {
@@ -329,7 +330,7 @@ export default function WrappedShareCard({
   stats,
   helpers,
   avatarUrl,
-  shareUrl,
+  pageUrl,
   captions,
   onReplay,
   displayName,
@@ -340,7 +341,8 @@ export default function WrappedShareCard({
   helpers: StoryHelpers;
   avatarUrl: string | null;
   displayName?: string | null;
-  shareUrl: string;
+  /** Untagged: each way of sharing adds its own tags. */
+  pageUrl: string;
   captions: ShareCaptions;
   onReplay?: () => void;
 }) {
@@ -443,8 +445,15 @@ export default function WrappedShareCard({
   }, [flash, format, saveFile]);
 
   const copyLink = useCallback(async () => {
-    flash({ key: (await copyText(shareUrl)) ? "copied" : "failed" }, 2000);
-  }, [flash, shareUrl]);
+    flash(
+      {
+        key: (await copyText(shareUrl(pageUrl, "copy", "wrapped")))
+          ? "copied"
+          : "failed",
+      },
+      2000
+    );
+  }, [flash, pageUrl]);
 
   /** The phone share sheet with the card attached; false if unavailable. */
   const shareSheet = useCallback(
@@ -467,7 +476,8 @@ export default function WrappedShareCard({
   const more = useCallback(async () => {
     setBusy(!files.current.has(format));
     try {
-      if (await shareSheet(`${captions.text} ${shareUrl}`)) return;
+      const link = shareUrl(pageUrl, "native", "wrapped");
+      if (await shareSheet(`${captions.text} ${link}`)) return;
       await saveFile(format);
       flash({ key: "imageSaved" }, 3000);
     } catch {
@@ -475,13 +485,14 @@ export default function WrappedShareCard({
     } finally {
       setBusy(false);
     }
-  }, [captions.text, flash, format, saveFile, shareSheet, shareUrl]);
+  }, [captions.text, flash, format, saveFile, shareSheet, pageUrl]);
 
   const shareTo = useCallback(
     async (platform: Platform) => {
       const xText = fitXText(captions.x);
+      const xLink = shareUrl(pageUrl, "x", "wrapped");
       const caption =
-        platform === "x" ? `${xText} ${shareUrl}` : captions[platform];
+        platform === "x" ? `${xText} ${xLink}` : captions[platform];
 
       if (isPhone()) {
         // Copied first, while the tap still counts: Instagram and some
@@ -526,7 +537,7 @@ export default function WrappedShareCard({
           .join("&");
       const url =
         platform === "x"
-          ? `https://x.com/intent/post?${q({ text: xText, url: shareUrl })}`
+          ? `https://x.com/intent/post?${q({ text: xText, url: xLink })}`
           : platform === "linkedin"
             ? `https://www.linkedin.com/feed/?${q({ shareActive: "true", text: caption })}`
             : platform === "whatsapp"
@@ -541,7 +552,7 @@ export default function WrappedShareCard({
         flash({ key: "failed" });
       }
     },
-    [captions, flash, format, prepare, saveFile, shareSheet, shareUrl]
+    [captions, flash, format, prepare, saveFile, shareSheet, pageUrl]
   );
 
   const pasteKey =

@@ -162,6 +162,39 @@ describe('auth.ts NextAuth callbacks', () => {
     });
   });
 
+  describe('when someone signed in, and whether they are an admin', () => {
+    const jwt = (args: object) =>
+      authOptions.callbacks.jwt({ user: undefined, ...args });
+    const session = (token: object) =>
+      authOptions.callbacks.session({ session: {}, token });
+
+    it('notes the time at a GitHub sign-in and keeps it on refresh', async () => {
+      const before = Date.now();
+      const token = await jwt({
+        token: { signedInAt: 1 },
+        account: { provider: 'github' },
+      });
+      expect(token.signedInAt).toBeGreaterThanOrEqual(before);
+
+      expect(
+        (await jwt({ token: { signedInAt: 1 }, account: null })).signedInAt
+      ).toBe(1);
+      expect(
+        await jwt({ token: { githubId: '7' }, account: null, trigger: 'update' })
+      ).not.toHaveProperty('signedInAt');
+      expect((await session({ signedInAt: 1 })).signedInAt).toBe(1);
+    });
+
+    it('marks admins only', async () => {
+      vi.stubEnv('ADMIN_GITHUB_IDS', '7');
+      expect((await session({ githubId: '7' })).isAdmin).toBe(true);
+      expect(await session({ githubId: '8', isAdmin: true })).not.toHaveProperty(
+        'isAdmin'
+      );
+      vi.unstubAllEnvs();
+    });
+  });
+
   describe('session callback', () => {
     it('keeps the provider accessToken out of the public session', async () => {
       const sessionCallback = authOptions.callbacks?.session;

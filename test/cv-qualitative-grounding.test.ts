@@ -234,6 +234,39 @@ describe("expertise claims (evidence-gated on technology confidence)", () => {
     ],
     // Spelling variants of a grounded name are grounded.
     ["Expert in TypeScript and NextJS.", withWebStackExpert, false],
+    // Slash-separated lists validate every named technology (spaced or unspaced).
+    ["Expert in React/Next.js.", withWebStackExpert, false],
+    ["Deep expertise in TypeScript/React/Next.js.", withWebStackExpert, false],
+    ["Expert in TypeScript / React development.", withWebStackExpert, false],
+    ["Expert in TypeScript / Kubernetes.", withWebStackExpert, true],
+    [
+      "Deep expertise in React / Docker for web apps.",
+      withWebStackExpert,
+      true,
+    ],
+    ["Expertise in React/Next.js/Kubernetes.", withWebStackExpert, true],
+    ["Expert in TypeScript/lua scripting.", withWebStackExpert, true],
+    // Compound slash names stay intact instead of splitting into broken tokens.
+    [
+      "Expert in CI/CD pipelines.",
+      { ...EMPTY_FACTS, expertTechnologies: new Set(["ci/cd"]) },
+      false,
+    ],
+    [
+      "Expert in TypeScript/CI/CD.",
+      {
+        ...withWebStackExpert,
+        expertTechnologies: new Set(["typescript", "ci/cd"]),
+      },
+      false,
+    ],
+    [
+      "Expert in TypeScript/CI/CD.",
+      { ...withWebStackExpert, nonExpertTechnologies: new Set(["ci/cd"]) },
+      true,
+    ],
+    ["Expert in CI/CD pipelines.", withWebStackExpert, true],
+    ["Expert in React / UI/UX design.", withWebStackExpert, false],
   ] as const)("%s -> flagged=%s", (text, facts, expected) => {
     expect(isFlagged(text, facts)).toBe(expected);
   });

@@ -5,6 +5,9 @@
  * Triggered once a day by .github/workflows/hourly-jobs.yml, which calls
  * again while the response says `hasMore: true`. Each call picks up where the
  * last one stopped, so every member is refreshed within a few days.
+ *
+ * GitHub allows 30 searches a minute, about 15 members. When that runs out,
+ * `retryAfterSeconds` tells the workflow how long to wait before its next call.
  */
 
 import { validateCronRequest } from "@/lib/cron-auth";
@@ -14,6 +17,17 @@ import { syncAllMembersOpenSourceContributions } from "@/lib/open-source-contrib
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+
+/** Search limits reset within a minute. Anything longer is left for tomorrow. */
+const MAX_WAIT_SECONDS = 90;
+
+/** Seconds until GitHub accepts requests again, or null if not worth waiting. */
+function secondsToWait(resetAt: string | undefined): number | null {
+  if (!resetAt) return null;
+  // Two more, in case GitHub's clock is slightly behind ours.
+  const seconds = Math.ceil((Date.parse(resetAt) - Date.now()) / 1000) + 2;
+  return seconds <= MAX_WAIT_SECONDS ? Math.max(1, seconds) : null;
+}
 
 export async function GET(req: Request) {
   const denied = validateCronRequest(req);
@@ -38,7 +52,10 @@ export async function GET(req: Request) {
       Date.now() + CRON_TIME_BUDGET_MS
     );
     syncCompleted = true;
-    await batch.finish(summary.nextCursor);
+    // Released with no cursor means "done" to the admin Jobs page, so a run
+    // that synced nobody keeps its lease until that expires.
+    if (!summary.noToken || summary.nextCursor)
+      await batch.finish(summary.nextCursor);
     if (summary.noToken) {
       // Not a success: nobody was synced. The cursor is kept, and the failed
       // status shows in the workflow instead of a green run. 500, not 503:
@@ -49,16 +66,21 @@ export async function GET(req: Request) {
         { status: 500 }
       );
     }
-    return Response.json({
-      ...summary,
-      // Once GitHub rate-limits the server token, every further call this
-      // run is refused at once (2026-12-14: ten calls in a row synced no
-      // one). Stop; the next daily run continues from the saved cursor.
-      hasMore: summary.nextCursor !== null && !summary.rateLimited,
-    });
+    if (summary.rateLimited) {
+      // Calling again before the limit resets syncs no one (2026-12-14: ten
+      // calls in a row). Wait out a short one. Otherwise stop; the next daily
+      // run continues from the saved cursor.
+      const wait = secondsToWait(summary.rateLimitResetAt);
+      return Response.json({
+        ...summary,
+        hasMore: wait !== null,
+        ...(wait !== null ? { retryAfterSeconds: wait } : {}),
+      });
+    }
+    return Response.json({ ...summary, hasMore: summary.nextCursor !== null });
   } catch (error) {
     console.error("[cron/open-source] failed:", error);
-    if (!syncCompleted) {
+    if (!syncCompleted && batch.cursor) {
       try {
         await batch.finish(batch.cursor);
       } catch (finishError) {

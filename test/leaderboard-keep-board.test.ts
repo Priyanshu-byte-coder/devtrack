@@ -124,6 +124,8 @@ describe("clearLeaderboardCache", () => {
   it("serves the outdated board to visitors instead of building one", async () => {
     mocks.store.set("leaderboard:v1:week", board());
     await clearLeaderboardCache({ remove: ["cy"] });
+    // Clearing looks up who is listed. Only the visit counts here.
+    mocks.from.mockClear();
     const [key, saved] = mocks.cacheSet.mock.calls[0];
     mocks.store.set(key as string, saved);
 

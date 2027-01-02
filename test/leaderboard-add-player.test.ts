@@ -63,6 +63,19 @@ function row(username: string, commits: number): LeaderboardEntry {
   };
 }
 
+/** Who is listed in the database; nobody has a stored token. */
+function listPlayers(...usernames: string[]) {
+  mocks.from.mockImplementation((table: string) =>
+    supabaseQueryStub({
+      data:
+        table === "users"
+          ? usernames.map((name) => ({ id: `id-${name}`, github_login: name }))
+          : [],
+      error: null,
+    })
+  );
+}
+
 const GENERATED_AT = "2026-12-27T03:37:00.000Z";
 
 function board(rows: LeaderboardEntry[]): LeaderboardPayload {
@@ -104,8 +117,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.store.clear();
   mocks.cacheSet.mockResolvedValue(undefined);
-  // No stored tokens; the shared token is absent too.
-  mocks.from.mockReturnValue(supabaseQueryStub({ data: [], error: null }));
+  listPlayers("ada", "bob", "newbie");
   mocks.githubRequest.mockRejectedValue(new Error("GitHub not stubbed"));
 });
 
@@ -175,6 +187,86 @@ describe("addPlayerToBoards", () => {
 
     expect(written().size).toBe(0);
     expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("leaves off anyone hidden while the stats were loading", async () => {
+    mocks.store.set(
+      "leaderboard:v1:month",
+      board([row("ada", 50), row("bob", 5)])
+    );
+    saveNewbieStats({ commits: 20 });
+    listPlayers("ada", "newbie");
+
+    await addPlayerToBoards(NEWBIE);
+
+    const month = written().get("leaderboard:v1:month")!;
+    for (const metric of ["streak", "commits", "prs"] as const)
+      expect(month.leaders[metric].map((r) => r.username).sort()).toEqual([
+        "ada",
+        "newbie",
+      ]);
+  });
+
+  it("writes nothing when the new player isn't listed any more", async () => {
+    mocks.store.set("leaderboard:v1:month", board([row("ada", 50)]));
+    saveNewbieStats({ commits: 20 });
+    listPlayers("ada");
+
+    await addPlayerToBoards(NEWBIE);
+
+    expect(written().size).toBe(0);
+    expect(mocks.revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing when it can't tell who is listed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.store.set("leaderboard:v1:month", board([row("ada", 50)]));
+    saveNewbieStats({ commits: 20 });
+    mocks.from.mockImplementation((table: string) =>
+      supabaseQueryStub(
+        table === "users"
+          ? { data: null, error: { message: "down" } }
+          : { data: [], error: null }
+      )
+    );
+
+    await expect(addPlayerToBoards(NEWBIE)).rejects.toThrow();
+    expect(written().size).toBe(0);
+  });
+
+  it("starts from the board as it is after the stats loaded", async () => {
+    mocks.store.set(
+      "leaderboard:v1:month",
+      board([row("ada", 50), row("bob", 5)])
+    );
+    saveNewbieStats({ commits: 20 });
+    // Bob leaves, and Cy joins on another server, during the stats fetch.
+    mocks.from.mockImplementation((table: string) => {
+      if (table === "user_tokens")
+        mocks.store.set(
+          "leaderboard:v1:month",
+          board([row("ada", 50), row("cy", 8)])
+        );
+      return supabaseQueryStub({
+        data:
+          table === "users"
+            ? ["ada", "bob", "cy", "newbie"].map((name) => ({
+                id: `id-${name}`,
+                github_login: name,
+              }))
+            : [],
+        error: null,
+      });
+    });
+
+    await addPlayerToBoards(NEWBIE);
+
+    const month = written().get("leaderboard:v1:month")!;
+    expect(month.leaders.commits.map((r) => r.username)).toEqual([
+      "ada",
+      "newbie",
+      "cy",
+    ]);
   });
 
   it("counts a player listed twice on the saved board once", async () => {

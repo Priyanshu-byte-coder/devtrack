@@ -288,6 +288,25 @@ describe("gradeRawResumeReplies", () => {
     ]);
   });
 
+  it("flags swapped line counts even when both numbers belong to the project", () => {
+    const failures = gradeReplies({
+      bulletPoints: JSON.stringify(
+        [
+          "Added 90 lines and removed 520 lines.",
+          "Added 520 lines and removed 90 lines.",
+          "Changed 610 lines.",
+          "Added 610 lines.",
+        ].map((text) => ({ ...CLEAN_RESUME.bulletPoints[1], text }))
+      ),
+    });
+
+    expect(failures).toEqual([
+      "bullet[0] ungrounded claim: 90",
+      "bullet[0] ungrounded claim: 520",
+      "bullet[3] ungrounded claim: 610",
+    ]);
+  });
+
   it("distinguishes lines changed from net lines in raw model replies", () => {
     // ml-worker has 520 additions and 90 deletions.
     const failures = gradeReplies({

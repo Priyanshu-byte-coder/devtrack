@@ -6,6 +6,8 @@ import { syncGitHubAchievementsForUser } from "./github-achievements";
 import { supabaseAdmin, isSupabaseAdminAvailable } from "./supabase";
 import { encryptToken } from "./crypto";
 import { autofillPlaceFromGitHub } from "./place-autofill";
+import { recordSignupSource, takeTouch } from "./signup-source";
+import { isAdminId } from "./admin/access";
 
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 const SESSION_UPDATE_AGE = 24 * 60 * 60;
@@ -38,18 +40,23 @@ async function isFirstSignIn(githubId: string): Promise<boolean> {
 
 async function enrolNewPlayer(userId: string, login: string) {
   try {
-    const { error } = await supabaseAdmin
+    const { data: stored, error } = await supabaseAdmin
       .from("users")
       .update({
         is_public: true,
         public_since: new Date().toISOString(),
         leaderboard_opt_in: true,
       })
-      .eq("id", userId);
+      .eq("id", userId)
+      .select("leaderboard_opt_in")
+      .single();
     if (error) {
       console.error("[auth] Could not enrol new player:", error.code);
       return;
     }
+    // The database keeps a player an admin hid off the leaderboard, even when
+    // they deleted their account and came back.
+    if (!stored.leaderboard_opt_in) return;
     // Mark the boards outdated so the refresh job rebuilds them, put the new
     // player on the saved boards now (their own stats only) so their rank
     // shows straight away, and tell search engines about the new profile.
@@ -125,6 +132,7 @@ export const authOptions: NextAuthOptions = {
         }
 
         try {
+          const touch = await takeTouch();
           // Checked before the upsert, which can't tell insert from update.
           const firstSignIn = await isFirstSignIn(String(p.id));
 
@@ -166,6 +174,12 @@ export const authOptions: NextAuthOptions = {
 
           if (upsertError) {
             console.error("[auth] Supabase upsert error:", upsertError);
+          }
+
+          // The database only keeps it for a new account. An unknown source
+          // is recorded too, so the share of known ones is right.
+          if (user?.id && (firstSignIn || touch)) {
+            await recordSignupSource(user.id, touch);
           }
 
           if (firstSignIn && user?.id) {
@@ -225,6 +239,7 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, account, profile, user }) {
       // account is only populated on the initial sign-in; all subsequent JWT
       // refreshes arrive here with account === undefined.
+      if (account) token.signedInAt = Date.now();
       if (account?.access_token) {
         token.accessToken = account.access_token;
         // Record when we first obtained and validated this token so we know
@@ -284,6 +299,9 @@ export const authOptions: NextAuthOptions = {
       if (typeof token.githubId === "string") session.githubId = token.githubId;
       if (typeof token.githubLogin === "string")
         session.githubLogin = token.githubLogin;
+      if (typeof token.signedInAt === "number")
+        session.signedInAt = token.signedInAt;
+      if (isAdminId(token.githubId)) session.isAdmin = true;
       // Surface the revocation flag so pages can redirect to re-authentication.
       if (token.error === "TokenRevoked") session.error = "TokenRevoked";
       return session;

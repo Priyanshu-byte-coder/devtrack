@@ -5,7 +5,8 @@ import { checkedExportQuery } from "@/lib/export-query";
  * Returns a ZIP archive containing all user-owned data in portable formats:
  *
  *   metadata.json        – export envelope (version, timestamp, userId)
- *   profile.json         – account settings and preferences (secrets redacted)
+ *   profile.json         – account settings and preferences (secrets redacted),
+ *                          sign-up source, active days and leaderboard block
  *   goals.json           – goals + recurring goal history
  *   streaks.json         – streak freezes, milestones, and snapshot history
  *   contributions.csv       – dated metric snapshots in CSV format
@@ -29,6 +30,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { toCsv } from "@/lib/csv";
+import { readAccountRecords } from "@/lib/export-account-records";
 
 export const dynamic = "force-dynamic";
 
@@ -150,7 +152,7 @@ async function releaseExportClaim(claimId: string): Promise<void> {
  * Also returns the user's webhook ids so delivery history can reuse this
  * user-scoped webhook_configs lookup instead of querying the table again.
  */
-async function collectProfile(userId: string) {
+async function collectProfile(userId: string, githubId: string) {
   const { data: user } = checkedExportQuery(
     await supabaseAdmin
       .from("users")
@@ -180,6 +182,7 @@ async function collectProfile(userId: string) {
       account: user ?? null,
       linkedAccounts: linked ?? [],
       webhooks: webhooks ?? [],
+      ...(await readAccountRecords(userId, githubId)),
     }),
     webhookIds: (webhooks ?? []).map((webhook) => webhook.id as string),
   };
@@ -237,7 +240,7 @@ async function collectGoals(userId: string) {
     await supabaseAdmin
       .from("goals")
       .select(
-        "id, title, target, current, unit, recurrence, deadline, period_start, last_synced_at, created_at"
+        "id, title, target, current, unit, repo, category, is_public, recurrence, deadline, period_start, last_synced_at, created_at"
       )
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
@@ -366,7 +369,7 @@ export async function GET(req: NextRequest) {
     // Collect all datasets in parallel for speed. Webhook deliveries reuse
     // the webhook_configs rows loaded for the profile, so that lookup runs
     // once and the deliveries read starts as soon as the profile resolves.
-    const profilePromise = collectProfile(userId);
+    const profilePromise = collectProfile(userId, session.githubId);
     const [{ profile }, goals, streaks, snapshots, webhookDeliveries] =
       await Promise.all([
         profilePromise,

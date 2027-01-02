@@ -15,6 +15,7 @@ import { signInHref } from "@/lib/sign-in-href";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
 import { duelPath, duelShareText, parseDuelSlug, scoreDuel } from "@/lib/duel";
 import { getDuelFighter } from "@/lib/duel-data";
+import { shareUrl } from "@/lib/gamification/share-text";
 import { isGitHubBusyError } from "@/lib/github-busy";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 import "@/components/compare/compare.css";
@@ -95,8 +96,8 @@ export default async function DuelPage({
   const result = scoreDuel(left, right);
   const url = `${BASE_URL}${canonical}`;
   const shareText = duelShareText(left, right, result);
-  const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(`${url}?utm_source=x&utm_medium=social&utm_campaign=duel`)}`;
-  const whatsAppHref = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${url}?utm_source=whatsapp&utm_medium=social&utm_campaign=duel`)}`;
+  const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl(url, "x", "duel"))}`;
+  const whatsAppHref = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl(url, "whatsapp", "duel")}`)}`;
   const winner = result.winner
     ? result.winner === "left"
       ? left
@@ -175,7 +176,10 @@ export default async function DuelPage({
           >
             WhatsApp
           </a>
-          <CopyLinkButton url={url} className="nd-btn nd-btn-alt" />
+          <CopyLinkButton
+            url={shareUrl(url, "copy", "duel")}
+            className="nd-btn nd-btn-alt"
+          />
           <a href="#rematch" className="nd-btn nd-btn-alt cmp-rematch">
             {next.link}
           </a>

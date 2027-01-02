@@ -221,6 +221,12 @@ describe("POST /api/milestones", () => {
     });
   });
 
+  it("returns 400 when body is a JSON array", async () => {
+    const res = await POST(makePostRequest([]));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Invalid request body" });
+  });
+
   it("returns 400 when title is missing or blank", async () => {
     const missingRes = await POST(
       makePostRequest({ targetValue: 10, targetDate: "2026-12-31" })

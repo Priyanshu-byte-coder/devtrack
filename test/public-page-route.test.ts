@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { revalidateTag } from "next/cache";
 import { GET, HEAD } from "@/app/api/public-page/route";
 import {
+  invalidateBoardPages,
   invalidatePublicProfile,
   publicProfileTag,
 } from "@/lib/public-profile-tags";
@@ -276,11 +277,28 @@ describe("profile cache tags", () => {
   });
 
   it("leaves pages without one person's data untagged", async () => {
-    for (const src of ["/", "/leaderboard", "/top", "/compare", "/guides"]) {
-      vi.mocked(fetch).mockClear();
+    for (const src of ["/top", "/top/rust", "/guides", "/terms", "/wrapped"]) {
       const tags = await tagsFor(src);
       expect(tags.vercel, src).toBeNull();
       expect(tags.netlify, src).toBeNull();
+    }
+  });
+
+  it("tags every page listing players, so hiding one purges them", async () => {
+    vi.mocked(revalidateTag).mockClear();
+    invalidateBoardPages();
+    const [purged, options] = vi.mocked(revalidateTag).mock.calls[0];
+    expect(options).toEqual({ expire: 0 });
+    for (const src of [
+      "/",
+      "/leaderboard",
+      "/leaderboard?period=week&country=IN",
+      "/leaderboard/places",
+      "/compare",
+    ]) {
+      const tags = await tagsFor(src);
+      expect(tags.vercel, src).toBe(purged);
+      expect(tags.netlify, src).toBe(purged);
     }
   });
 

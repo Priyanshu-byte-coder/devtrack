@@ -237,7 +237,7 @@ Maintainers and WOCS mentors set the level from the work actually done, so a PR 
 - Work on one or two issues at a time (5 at most) and release any you can't finish with `/unassign`. The [7-day auto-unassign](#guidelines) still applies.
 - One branch per issue, never commit to `main`, and keep each PR to its issue.
 - Only merged PRs count. Filler or point-farming PRs are closed without review.
-- Questions about points or the program: the [Code Social Discord](https://discord.gg/MSTNyRSPYW) (`#wocs-help`) or `codesocialcommunity@gmail.com`. Questions about DevTrack itself: the issue, the [DevTrack Discord](https://discord.gg/zpWbS2Aajs), or [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions).
+- Questions about points or the program: the [Code Social Discord](https://discord.gg/MSTNyRSPYW) (`#wocs-help`) or `codesocialcommunity@gmail.com`. Questions about DevTrack itself: the issue, the [DevTrack WhatsApp community](https://chat.whatsapp.com/GhFkhp12iPyL80XST2jwZs), the [DevTrack Discord](https://discord.gg/zpWbS2Aajs), or [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions).
 
 ---
 
@@ -264,7 +264,7 @@ To run your own DevTrack instance, see [docs/self-hosting.md](./docs/self-hostin
 
 ## Frequently Asked Questions (FAQ)
 
-If your question isn't covered here, ask in [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions) or the [DevTrack Discord](https://discord.gg/zpWbS2Aajs).
+If your question isn't covered here, ask in [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions), the [DevTrack WhatsApp community](https://chat.whatsapp.com/GhFkhp12iPyL80XST2jwZs) (Contributors group) or the [DevTrack Discord](https://discord.gg/zpWbS2Aajs).
 
 <details>
 <summary><strong>Do I need accounts and API keys to contribute?</strong></summary>
@@ -333,7 +333,7 @@ A bot adds `type:*` labels from your title and changed files, and CI runs type-c
 <summary><strong>Where can I ask for help?</strong></summary>
 
 - Comment on your assigned issue or PR.
-- [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions) or the [DevTrack Discord](https://discord.gg/zpWbS2Aajs).
+- [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions), the [DevTrack WhatsApp community](https://chat.whatsapp.com/GhFkhp12iPyL80XST2jwZs) or the [DevTrack Discord](https://discord.gg/zpWbS2Aajs).
 - [Open an issue](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose) for bugs or unclear docs.
 
 </details>

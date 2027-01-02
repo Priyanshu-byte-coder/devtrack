@@ -474,6 +474,35 @@ describe("drawn cards", () => {
   }, 20_000);
 });
 
+describe("link-preview cards", () => {
+  // WhatsApp shows no picture when the image is over about 300 KB.
+  const WHATSAPP_LIMIT = 300_000;
+
+  it("sends the site card as a JPEG small enough for WhatsApp", async () => {
+    const png = await cardResponse(<SiteCard art={await cardArt("bit")} />);
+    const jpeg = await cardResponse(<SiteCard art={await cardArt("bit")} />, {
+      format: "jpeg",
+      headers: { "Cache-Control": "public, max-age=60" },
+    });
+    expect(png.headers.get("content-type")).toBe("image/png");
+    expect(jpeg.headers.get("content-type")).toBe("image/jpeg");
+    expect(jpeg.headers.get("cache-control")).toBe("public, max-age=60");
+
+    const bytes = Buffer.from(await jpeg.arrayBuffer());
+    expect(bytes.length).toBeLessThan(WHATSAPP_LIMIT);
+    const meta = await sharp(bytes).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 1200, 630]);
+  }, 20_000);
+
+  it("passes the format through for profile cards", async () => {
+    const res = await shareCardResponse(ranked, { format: "jpeg" });
+    const bytes = Buffer.from(await res.arrayBuffer());
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(bytes.length).toBeLessThan(WHATSAPP_LIMIT);
+    expect((await sharp(bytes).metadata()).format).toBe("jpeg");
+  }, 20_000);
+});
+
 describe("the other cards", () => {
   const fighter = (login: string) =>
     ({ login, tier: "gold", level: 9 }) as DuelFighter;

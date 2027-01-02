@@ -12,6 +12,18 @@ export function publicProfileTag(username: string) {
 }
 
 /**
+ * CDN copies of the pages that list many players: home, the leaderboards and
+ * /compare. Apart from the "leaderboard" tag, so sign-ups and the refresh job
+ * don't throw these copies away all day.
+ */
+export const BOARD_PAGES_TAG = "board-pages";
+
+/** Drop those copies at once, after an admin hides or restores a player. */
+export function invalidateBoardPages() {
+  revalidateTag(BOARD_PAGES_TAG, { expire: 0 });
+}
+
+/**
  * CDN cache-tag headers for a response showing these users' profile data, so
  * invalidatePublicProfile() purges the CDN copy too: on Vercel,
  * revalidateTag() also purges CDN entries carrying the tag. Logins must
@@ -21,8 +33,8 @@ export function profileCacheTagHeaders(
   logins: string[],
   extraTags: string[] = []
 ): Record<string, string> {
-  if (logins.length === 0) return {};
   const tags = [...logins.map(publicProfileTag), ...extraTags].join(",");
+  if (!tags) return {};
   return { "Vercel-Cache-Tag": tags, "Netlify-Cache-Tag": tags };
 }
 

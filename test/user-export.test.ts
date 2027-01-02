@@ -443,6 +443,30 @@ describe("GET /api/user/export", () => {
     expect(buf.byteLength).toBeGreaterThan(0);
   });
 
+  it("includes repository scope in portable goals", async () => {
+    setupSupabase();
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    const goal = {
+      id: "g1",
+      repo: "owner/repo",
+      category: "side-project",
+      is_public: false,
+    };
+    const select = vi
+      .fn()
+      .mockReturnValue(buildChain({ data: [goal], error: null }).chain);
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "goals" ? { select } : original(table)
+    );
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    expect(select).toHaveBeenCalledWith(expect.stringContaining("repo"));
+    expect(select).toHaveBeenCalledWith(
+      expect.stringContaining("category, is_public")
+    );
+    expect(JSON.parse(strFromU8(zip["goals.json"])).goals).toEqual([goal]);
+  });
   it("includes public widget preferences in profile.json", async () => {
     const { userSelect } = setupSupabase(null);
     const { GET } = await import("@/app/api/user/export/route");
@@ -1063,4 +1087,45 @@ it("fails explicitly when an export dataset cannot be read", async () => {
     error: "Export data is unavailable",
   });
   expect(auditDeleteEq).toHaveBeenCalledWith("id", "claim-1");
+});
+
+it("includes how they came, the days they were here and a leaderboard block", async () => {
+  mocks.getServerSession.mockResolvedValue({
+    githubId: "101",
+    githubLogin: "alice",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+  setupSupabase();
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+  const filters: unknown[] = [];
+  const records: Record<string, unknown> = {
+    signup_sources: { source: "whatsapp", via_user_id: null },
+    user_activity_days: [{ day: "2027-01-02" }],
+    leaderboard_blocks: { reason: "Automated commits" },
+    admin_reviews: { note: "Squashes late" },
+  };
+  mocks.supabaseFrom.mockImplementation((table: string) => {
+    if (!(table in records)) return original(table);
+    const { chain } = buildChain({ data: records[table], error: null });
+    chain.eq = (column: string, value: string) => {
+      filters.push([table, column, value]);
+      return chain;
+    };
+    return { select: () => chain };
+  });
+  const { GET } = await import("@/app/api/user/export/route");
+  const response = await GET(makeRequest());
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  expect(JSON.parse(strFromU8(files["profile.json"]))).toMatchObject({
+    signupSource: { source: "whatsapp", through_a_member: false },
+    activeDays: ["2027-01-02"],
+    leaderboardBlock: { reason: "Automated commits" },
+    leaderboardReview: { note: "Squashes late" },
+  });
+  expect(filters).toEqual([
+    ["signup_sources", "user_id", "user-1"],
+    ["user_activity_days", "user_id", "user-1"],
+    ["leaderboard_blocks", "github_id", "101"],
+    ["admin_reviews", "user_id", "user-1"],
+  ]);
 });

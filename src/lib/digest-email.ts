@@ -22,7 +22,10 @@
 import type { DigestMetrics } from "@/lib/weekly-digest";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
 import { languageColor } from "@/lib/language-colors";
-import { DISCORD_INVITE_URL } from "@/lib/community-links";
+import {
+  DISCORD_INVITE_URL,
+  WHATSAPP_COMMUNITY_URL,
+} from "@/lib/community-links";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -364,9 +367,11 @@ ${section(
               ${button("Your profile", `${base}/u/${encodeURIComponent(githubLogin)}`, GOLD)}`
           )}
 
-          <!-- Community: Discord invite -->
+          <!-- Community: WhatsApp and Discord invites -->
           ${section(
             `<p style="margin:0 0 16px 0;${body(17)}">Meet other players and help shape what DevTrack builds next.</p>
+              ${button("Join on WhatsApp", WHATSAPP_COMMUNITY_URL, GREEN)}
+              <div style="height:14px;font-size:0;line-height:0;">&nbsp;</div>
               ${button("Join the Discord", DISCORD_INVITE_URL, PURPLE)}`,
             "Multiplayer",
             PURPLE
@@ -458,6 +463,7 @@ export function buildDigestText(data: DigestEmailData): string {
   lines.push(
     `Press start: ${base}/dashboard`,
     `Leaderboard: ${base}/leaderboard`,
+    `Join the DevTrack WhatsApp community: ${WHATSAPP_COMMUNITY_URL}`,
     `Join the DevTrack Discord: ${DISCORD_INVITE_URL}`,
     ``,
     `See you next week, player.`,

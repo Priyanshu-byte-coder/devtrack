@@ -12,6 +12,7 @@ import {
   lowercaseProfilePath,
 } from "@/lib/canonical-host";
 import { signInHref } from "@/lib/sign-in-href";
+import { isAdminId, isFreshAdmin } from "@/lib/admin/access";
 import { isProbePath } from "@/lib/probe-paths";
 import { localeCookieName } from "@/i18n/config";
 import {
@@ -397,28 +398,27 @@ export async function proxy(req: NextRequest) {
   // page and API call was CPU spent on every request.
   const token = isProtectedRoute || isAdminRoute ? await readToken() : null;
 
-  if (isProtectedRoute && !token) {
-    // Sign in, then on to the page they asked for.
-    return NextResponse.redirect(
+  // Sign in, then on to the page they asked for.
+  const toSignIn = () =>
+    NextResponse.redirect(
       new URL(signInHref(pathname + req.nextUrl.search), req.url)
     );
-  }
 
-  if (isAdminRoute && !token) {
-    return NextResponse.redirect(new URL("/", req.url));
-  }
+  if ((isProtectedRoute || isAdminRoute) && !token) return toSignIn();
 
   if (isProtectedRoute) {
     return next();
   }
 
   if (isAdminRoute) {
-    // Check if token explicitly has the admin role
-    if (!token?.role || token.role !== "admin") {
-      return new NextResponse("Forbidden: Admin access required", {
-        status: 403,
+    // Like any address that doesn't exist. Pages check again themselves.
+    if (!isAdminId(token?.githubId)) {
+      return new NextResponse("Not found", {
+        status: 404,
+        headers: { "Cache-Control": "private, no-store" },
       });
     }
+    if (!isFreshAdmin(token)) return toSignIn();
     return next();
   }
 
@@ -541,6 +541,6 @@ export const config = {
     // extension (icons, cursors, robots.txt, sitemap.xml, scripts) skip it
     // too: they need no CSP or session, and each pass was a billed
     // invocation that also marked them "no-store" so the CDN never kept them.
-    "/((?!_next/static|_next/image|favicon.ico|favicon.svg|sw.js|workbox-|manifest.json|offline.html|api/badge/|api/public/|api/score-preview|u/[^/]+/opengraph-image|compare/[^/]+/opengraph-image|guides/[^/]+/opengraph-image|wrapped/opengraph-image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|txt|xml|webmanifest|woff2?|ttf|css|js|map)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|favicon.svg|sw.js|workbox-|manifest.json|offline.html|api/badge/|api/public/|api/score-preview|api/users/[^/]+/open-source|u/[^/]+/opengraph-image|compare/[^/]+/opengraph-image|guides/[^/]+/opengraph-image|wrapped/opengraph-image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|txt|xml|webmanifest|woff2?|ttf|css|js|map)$).*)",
   ],
 };

@@ -67,6 +67,26 @@ describe("splitReadmeSections", () => {
     expect(sections[2].text).toContain("After a rule.");
   });
 
+  it.each([
+    "1. Install dependencies",
+    "  12) Install dependencies",
+    "> Note about setup",
+    "    npm install",
+    "\tnpm install",
+    "  \tnpm install",
+  ])("keeps %j and the dashes in the current section", (line) => {
+    const setup = `## Setup\n\n${line}\n---`;
+    const sections = splitReadmeSections(`${setup}\n\n## Usage`);
+
+    expect(sections.map((s) => s.heading)).toEqual(["Setup", "Usage"]);
+    expect(sections[0].text).toBe(setup);
+  });
+
+  it("recognizes a Setext heading with up to three leading spaces", () => {
+    const sections = splitReadmeSections("   1.2 Usage\n---\n\nExample");
+    expect(sections.map((s) => s.heading)).toEqual(["1.2 Usage"]);
+  });
+
   it("handles Windows line endings", () => {
     const sections = splitReadmeSections("# A\r\none\r\n## B\r\ntwo\r\n");
     expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
@@ -89,6 +109,8 @@ describe("splitReadmeSections", () => {
         "```md",
         "```bash",
         "# not a heading",
+        "Not a Setext heading either",
+        "---",
         "```",
         "",
         "## B",
@@ -232,6 +254,19 @@ describe("tokenize", () => {
       "lib",
     ]);
   });
+
+  it("splits an acronym from the word that follows it", () => {
+    expect(tokenize("XMLParser CSVReader")).toEqual([
+      "xml",
+      "parser",
+      "csv",
+      "reader",
+    ]);
+  });
+
+  it("keeps plural acronyms and OAuth intact", () => {
+    expect(tokenize("APIs URLs OAuth")).toEqual(["api", "url", "oauth"]);
+  });
 });
 
 describe("scoreSections", () => {
@@ -318,6 +353,15 @@ describe("questions in other words than the heading", () => {
     expect(excerpt).toContain("Copy the example file");
     // The next section at the parent's level is a new topic.
     expect(excerpt).not.toContain("A worker loads new books");
+  });
+
+  it("finds a lone Quickstart heading after a long introduction", () => {
+    const text = `${filler("Intro", 100)}\n\n## Quickstart\n\nnpm install shelfie`;
+    const excerpt = selectReadmeExcerpt(text, "How do I get started?", 2000);
+
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain("npm install shelfie");
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
   });
 
   it("does not count the whole README when its title has a topic word", () => {
@@ -856,6 +900,24 @@ describe("selectReadmeOverview", () => {
     const license = "## Planned Features\n\nBarcode scanning.";
     expect(overview({ license }).text).not.toContain("Barcode scanning");
   });
+
+  it("includes a lone project structure section after the introduction", () => {
+    const result = selectReadmeOverview(
+      `${parts.intro}\n\n${parts.structure}`,
+      1000
+    );
+    expect(result.strategy).toBe("overview");
+    expect(result.text).toContain(parts.structure);
+    expect(result.text.length).toBeLessThanOrEqual(1000);
+  });
+
+  it.each(["## Tech Tree", "![build](badge.svg)\n\n# Tech Tree"])(
+    "keeps %s as the title",
+    (title) => {
+      const text = `${title}\n\n${parts.intro}\n\n### Notes\n\nMIT`;
+      expect(selectReadmeOverview(text, 1000).strategy).toBe("start");
+    }
+  );
 
   it("does not take the README's title for one of the sections", () => {
     const changes = { features: "", stack: "", structure: "" };
