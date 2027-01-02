@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import RepoCarousel from "./RepoCarousel";
 import { ExplorerRepoCardData } from "@/lib/repo-analytics-types";
@@ -16,7 +16,11 @@ export default function RepoAnalyticsExplorer() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchRepos = useCallback(() => {
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError(null);
     const params = new URLSearchParams();
@@ -24,22 +28,24 @@ export default function RepoAnalyticsExplorer() {
       params.set("accountId", selectedAccount);
     }
     const query = params.toString();
-    fetch(`/api/metrics/repo-explorer${query ? `?${query}` : ""}`)
+    fetch(`/api/metrics/repo-explorer${query ? `?${query}` : ""}`, { signal })
       .then((res) => {
         if (res.status === 429) throw new ShownError(hq("rateLimited"));
         if (!res.ok) throw new Error();
         return res.json();
       })
-      .then((json: { repos?: ExplorerRepoCardData[] }) =>
-        setRepos(json.repos ?? [])
-      )
-      .catch((err: unknown) => setError(shownMessage(err, hq("loadFailed"))))
-      .finally(() => setLoading(false));
-  }, [selectedAccount, hq]);
+      .then((json: { repos?: ExplorerRepoCardData[] }) => {
+        if (!signal.aborted) setRepos(json.repos ?? []);
+      })
+      .catch((err: unknown) => {
+        if (!signal.aborted) setError(shownMessage(err, hq("loadFailed")));
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
 
-  useEffect(() => {
-    fetchRepos();
-  }, [fetchRepos]);
+    return () => controller.abort();
+  }, [selectedAccount, retryCount, hq]);
 
   const port = useMemo(
     () =>
@@ -71,7 +77,7 @@ export default function RepoAnalyticsExplorer() {
           action={
             <button
               type="button"
-              onClick={fetchRepos}
+              onClick={() => setRetryCount((count) => count + 1)}
               className="nd-line nd-chip"
             >
               {t("actions.tryAgain")}
