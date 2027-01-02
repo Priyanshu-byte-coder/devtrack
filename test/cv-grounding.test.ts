@@ -45,7 +45,7 @@ const facts = buildGroundingFacts({
       name: "project-40",
       nameWithOwner: "acme/project-40",
       url: "https://github.com/acme/project-40",
-      description: null,
+      description: "Serves 2024 users.",
       detectedDomains: [],
       languages: ["Python"],
       topics: ["port-8080"],
@@ -103,6 +103,8 @@ describe("findUngroundedClaims", () => {
     // each needs its own rule in isYear.
     "Merged 12 PRs in 2024 open source pull requests.",
     "GSSoC 2024 PRs: 12 merged.",
+    "Engineer 2020–2024 tests lead.",
+    "In 2024 users grew.",
     "Merged 10+ pull requests, a lower bound of the real 12.",
   ])("accepts an honest line: %s", (text) => {
     expect(findUngroundedClaims(text, facts)).toEqual([]);
@@ -121,6 +123,8 @@ describe("findUngroundedClaims", () => {
     ["Used by three hundred developers.", []],
     ["Used by 300+ developers.", []],
     ["Used by 300 followers.", ["300"]],
+    ["Served 2024 users.", []],
+    ["Served 2024 customers.", ["2024"]],
   ])("keeps quoted counts tied to their unit: %s", (text, expected) => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
   });
@@ -205,6 +209,8 @@ describe("findUngroundedClaims", () => {
     ["Made 1999 commits.", ["1999"]],
     ["Contributed to 2024 repositories.", ["2024"]],
     ["Shipped a release with 2040 new lines.", ["2040"]],
+    ["Added 1999 tests.", ["1999"]],
+    ["Merged 12 PRs and handled 2040 concurrent requests.", ["2040"]],
     ["Built with 0% downtime for 0 repositories.", ["0%", "0"]],
   ])("flags an invented number: %s", (text, expected) => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);

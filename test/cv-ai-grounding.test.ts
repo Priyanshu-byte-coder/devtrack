@@ -140,6 +140,12 @@ const BULLETS = [
     technologies: ["React"],
     confidence: 88,
   },
+  {
+    text: "Scaled the dashboard to serve 2024 active users.",
+    repository: "devtrack",
+    technologies: [],
+    confidence: 85,
+  },
 ];
 
 const PROJECTS = [

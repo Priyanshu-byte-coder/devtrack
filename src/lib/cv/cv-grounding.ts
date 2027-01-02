@@ -461,15 +461,6 @@ function matchUnit(rest: string): UnitMatch | null {
 
 const YEAR = /^(?:19[89]\d|20[0-4]\d)$/;
 
-// Units that count the user's work. "2040 lines" is a count, not a year.
-const COUNT_KINDS = new Set<Kind>([
-  "prs",
-  "lines",
-  "commits",
-  "repos",
-  "reviews",
-]);
-
 // "in 2024 pull requests", "since 2021 commits": the year names a time.
 const TIME_WORDS = new Set(
   "in since during from until till before after through circa".split(" ")
@@ -488,9 +479,11 @@ function isYear(
   index: number
 ): boolean {
   if (!YEAR.test(digits)) return false;
-  if (!unit || !COUNT_KINDS.has(unit.kind)) return true;
+  if (!unit) return true;
 
   const head = text.slice(0, index).trimEnd();
+  // Preserve employment periods before a role ("2020–2024 tests lead").
+  if (unit.kind === "other" && /\b\d{4}\s*[-–—]$/.test(head)) return true;
   const word = rawWordBefore(text, index);
   if (TIME_WORDS.has(word.toLowerCase())) return true;
   // An acronym or brand ("GSSoC", "WoC") names an event.
