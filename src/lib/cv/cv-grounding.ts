@@ -20,7 +20,7 @@ import type {
 
 type Kind = "prs" | "lines" | "commits" | "repos" | "reviews" | "other";
 type LineCounts = Pick<RepositoryAnalysis, "totalAdditions" | "totalDeletions">;
-type ClaimKind = Kind | "netLines" | keyof LineCounts;
+export type ClaimKind = Kind | "netLines" | keyof LineCounts;
 
 interface QuotedQuantity {
   value: number;
@@ -42,6 +42,24 @@ export interface GroundingFacts {
   quoted: QuotedQuantity[];
   /** Lowercase tech names: a number after one is a version, not a count. */
   versioned: Set<string>;
+}
+
+/** A number the text attaches to a quantity, and whether the data backs it. */
+export interface NumberClaim {
+  /** The number as written, e.g. "1.2K" or "twenty-five". */
+  text: string;
+  /** Offset of the number in the text. */
+  index: number;
+  /** Usually one; a pair such as "+420/-60" has two. */
+  values: number[];
+  kind: ClaimKind;
+  /** The first value has a K or M suffix, so it may be rounded. */
+  abbreviated: boolean;
+  /** A signed "+420/-60" diff: both values must come from the same one. */
+  isDiff: boolean;
+  /** For "other" claims, the unit a description has to quote it with. */
+  quoteUnit: string | null;
+  supported: boolean;
 }
 
 // artifact nouns that can grammatically follow a version or label
@@ -291,6 +309,24 @@ function quotedQuantitiesIn(
   return quantities;
 }
 
+/**
+ * Resolves a model-supplied repository name. A full owner/name must match
+ * exactly; a short name resolves only when exactly one repository has it.
+ */
+export function resolveRepo(
+  classification: ContributionClassification,
+  name: string
+): RepositoryAnalysis | null {
+  const key = name.trim().toLowerCase();
+  if (!key) return null;
+  const repos = classification.repositoryAnalyses;
+  const full = repos.find((r) => r.nameWithOwner.toLowerCase() === key);
+  if (full) return full;
+  if (key.includes("/")) return null;
+  const byName = repos.filter((r) => r.name.toLowerCase() === key);
+  return byName.length === 1 ? byName[0] : null;
+}
+
 /** Collects what the prompts tell the model, so its claims can be checked. */
 export function buildGroundingFacts(
   classification: ContributionClassification
@@ -401,7 +437,11 @@ export function buildBulletGroundingFacts(
  * down to its leading digit ("1,000+" or "1.2K" for 1,234). "1.3K" for 1,250
  * also passes, since abbreviations round, but a plain "47" for 45 doesn't.
  */
-function covers(claim: number, actual: number, abbreviated: boolean): boolean {
+export function covers(
+  claim: number,
+  actual: number,
+  abbreviated: boolean
+): boolean {
   if (actual === 0) return claim === 0 && !abbreviated;
   if (actual < 0 || claim <= 0) return false;
   if (claim > actual * (abbreviated ? 1.05 : 1)) return false;
@@ -620,16 +660,16 @@ function grounded(
 }
 
 /**
- * Returns the quantities in `text` that the data doesn't support, such as
- * "40%" or "10,000 users". An empty array means every number checks out.
+ * Every quantity in `text`, with what it counts and whether the data supports
+ * it. Versions, labels and years aren't quantities, so they are left out.
  */
-export function findUngroundedClaims(
+export function findNumberClaims(
   text: string,
   facts: GroundingFacts
-): string[] {
+): NumberClaim[] {
   // "30-day", "5-person": read the hyphen as a space.
   const normalized = text.replace(/(\d)-(?=[a-z])/gi, "$1 ");
-  const ungrounded: string[] = [];
+  const found: NumberClaim[] = [];
 
   for (const m of normalized.matchAll(NUMBER)) {
     const [whole, currency, digits, suffix, pairDigits, ratio] = m;
@@ -673,6 +713,14 @@ export function findUngroundedClaims(
 
     if (!kind) continue;
 
+    const claim = {
+      text: whole.trim(),
+      index,
+      values: claims,
+      kind,
+      abbreviated,
+    };
+
     // Both sides of a signed diff must come from the same repository or aggregate.
     if (
       unit?.kind === "lines" &&
@@ -685,21 +733,36 @@ export function findUngroundedClaims(
           covers(claims[0], diff.totalAdditions, abbreviated) &&
           covers(claims[1], diff.totalDeletions, false)
       );
-      if (!supported) ungrounded.push(whole.trim());
+      found.push({ ...claim, isDiff: true, quoteUnit: null, supported });
       continue;
     }
 
     const quoteUnit = currency ? null : quotedUnit(unit, ratio);
     const isGrounded = (claim: number) =>
       grounded(kind, claim, abbreviated, facts, quoteUnit);
-    if (!claims.every(isGrounded)) ungrounded.push(whole.trim());
+    found.push({
+      ...claim,
+      isDiff: false,
+      quoteUnit,
+      supported: claims.every(isGrounded),
+    });
   }
 
   for (const spelled of spelledNumbers(normalized)) {
+    const add = (kind: ClaimKind, quoteUnit: string | null) =>
+      found.push({
+        text: spelled.phrase,
+        index: spelled.index,
+        values: [spelled.value],
+        kind,
+        abbreviated: false,
+        isDiff: false,
+        quoteUnit,
+        supported: grounded(kind, spelled.value, false, facts, quoteUnit),
+      });
     const rest = normalized.slice(spelled.end);
     if (PERCENT_SUFFIX.test(rest)) {
-      if (!grounded("other", spelled.value, false, facts, "percent"))
-        ungrounded.push(spelled.phrase);
+      add("other", "percent");
       continue;
     }
     const unit = matchUnit(rest);
@@ -723,9 +786,21 @@ export function findUngroundedClaims(
       spelled.end - spelled.index
     );
 
-    if (kind && !grounded(kind, spelled.value, false, facts, quotedUnit(unit)))
-      ungrounded.push(spelled.phrase);
+    if (kind) add(kind, quotedUnit(unit));
   }
 
-  return ungrounded;
+  return found;
+}
+
+/**
+ * Returns the quantities in `text` that the data doesn't support, such as
+ * "40%" or "10,000 users". An empty array means every number checks out.
+ */
+export function findUngroundedClaims(
+  text: string,
+  facts: GroundingFacts
+): string[] {
+  return findNumberClaims(text, facts)
+    .filter((claim) => !claim.supported)
+    .map((claim) => claim.text);
 }

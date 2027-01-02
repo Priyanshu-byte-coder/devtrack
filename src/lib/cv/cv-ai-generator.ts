@@ -30,6 +30,7 @@ import {
   buildGroundingFacts,
   buildProjectGroundingFacts,
   findUngroundedClaims,
+  resolveRepo,
   type GroundingFacts,
 } from "@/lib/cv/cv-grounding";
 import {
@@ -198,24 +199,6 @@ function repoTechSet(repo: RepositoryAnalysis): Set<string> {
       t.toLowerCase()
     )
   );
-}
-
-/**
- * Resolves a model-supplied repository name. A full owner/name must match
- * exactly; a short name resolves only when exactly one repository has it.
- */
-function resolveRepo(
-  classification: ContributionClassification,
-  name: string
-): RepositoryAnalysis | null {
-  const key = name.trim().toLowerCase();
-  if (!key) return null;
-  const repos = classification.repositoryAnalyses;
-  const full = repos.find((r) => r.nameWithOwner.toLowerCase() === key);
-  if (full) return full;
-  if (key.includes("/")) return null;
-  const byName = repos.filter((r) => r.name.toLowerCase() === key);
-  return byName.length === 1 ? byName[0] : null;
 }
 
 /** Keeps technologies detected for the profile AND evidenced in this repository. */
