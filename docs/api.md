@@ -386,7 +386,12 @@ For the accounts in `ADMIN_GITHUB_IDS`. Everyone else gets a `404`. See [admin-p
 | ------ | --------------------------------- | ----- | ------------------------------------------------------------------------------------ |
 | POST   | `/api/admin/players/{id}/hide`    | Admin | Take a player off every leaderboard. Body: `reason`, 5 to 500 characters             |
 | POST   | `/api/admin/players/{id}/restore` | Admin | Undo it, going back to what the player had chosen. Body: `reason`                    |
+| POST   | `/api/admin/players/{id}/review`  | Admin | Mark a flagged player as checked, or not. Body: `checked`, optional `note`           |
+| POST   | `/api/admin/players/bulk`         | Admin | Hide or restore 1 to 50 players, all or none. Body: `action`, `ids`, `reason`        |
+| POST   | `/api/admin/views`                | Admin | Save filters of the players table for all admins. Body: `name`, `query`              |
+| DELETE | `/api/admin/views/{id}`           | Admin | Delete a saved view                                                                  |
 | GET    | `/api/admin/export`               | Admin | The players table as CSV, with the same query parameters as `/admin/players`. Logged |
+| GET    | `/api/admin/export/places`        | Admin | The places table as CSV, with the same query parameters as `/admin/places`. Logged   |
 
 ---
 

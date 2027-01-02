@@ -1,16 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
+  insightsHref,
   parseFilters,
+  parseInsights,
+  parsePlaces,
+  pickCountries,
+  placePlayersHref,
+  placesHref,
   playersHref,
+  RANGE_KEYS,
+  readParams,
   toQuery,
   type RawParams,
 } from "@/lib/admin/filters";
 import { jobStates } from "@/lib/admin/jobs";
 
-const parse = (href: string) =>
-  parseFilters(
-    Object.fromEntries(new URL(href, "http://localhost").searchParams)
-  );
+const params = (href: string) =>
+  readParams(new URL(href, "http://localhost").searchParams);
+const parse = (href: string) => parseFilters(params(href));
 
 describe("player filters", () => {
   it("come back from the URL as they went in", () => {
@@ -19,6 +26,12 @@ describe("player filters", () => {
       tier: "legend,gold,nonsense",
       status: "hidden",
       country: "IN",
+      region: "Gujarat",
+      city: "Surat",
+      college: " Nirma   University",
+      place: "college",
+      checked: "0",
+      cols: "college,rank",
       joined_from: "2027-01-01",
       score_min: "0",
       commits_max: "500",
@@ -32,7 +45,13 @@ describe("player filters", () => {
       q: "octo",
       tiers: ["gold", "legend"],
       status: "hidden",
-      country: "IN",
+      countries: ["IN"],
+      region: "Gujarat",
+      city: "Surat",
+      college: "nirma university",
+      place: "college",
+      checked: false,
+      columns: ["rank", "college"],
       joined_from: "2027-01-01",
       score_min: 0,
       commits_max: 500,
@@ -45,6 +64,24 @@ describe("player filters", () => {
     expect(parse(playersHref(filters))).toEqual(filters);
   });
 
+  it("have a URL for every range", () => {
+    for (const key of RANGE_KEYS)
+      expect(parse(playersHref({ [key]: 5 }))[key], key).toBe(5);
+  });
+
+  it("drop a state or city that doesn't belong to one country", () => {
+    expect(parseFilters({ country: "US,IN", region: "Gujarat" })).toEqual(
+      parseFilters({ country: "IN,US" })
+    );
+    const place = { countries: ["IN"], region: "Gujarat", city: "Surat" };
+    for (const countries of [["IN", "US"], ["US"], []])
+      expect(pickCountries(place, countries)).toMatchObject({
+        region: undefined,
+        city: undefined,
+      });
+    expect(pickCountries(place, ["IN"])).toEqual(place);
+  });
+
   it("keep the plain URL plain", () => {
     expect(playersHref(parseFilters({}))).toBe("/admin/players");
   });
@@ -53,6 +90,10 @@ describe("player filters", () => {
     { sort: "email" },
     { status: "banned" },
     { country: "india" },
+    { region: "Gujarat" },
+    { place: "moon" },
+    { checked: "maybe" },
+    { cols: "email" },
     { score_min: "-1" },
     { score_min: "1e9" },
     { commits_max: "9999999999" },
@@ -76,6 +117,37 @@ describe("player filters", () => {
       joined_from: "2027-01-01T12:00:00.000Z",
     });
     expect(query).not.toHaveProperty("page");
+  });
+});
+
+describe("the other pages", () => {
+  it("come back from their URLs as they went in", () => {
+    const insights = parseInsights({ days: "90", country: "IN" });
+    expect(insights).toEqual({ days: 90, countries: ["IN"] });
+    expect(parseInsights(params(insightsHref(insights)))).toEqual(insights);
+    expect(parseInsights({ days: "7000" }).days).toBe(30);
+
+    const places = parsePlaces({
+      kind: "city",
+      country: "IN",
+      q: "sur",
+      sort: "new",
+      dir: "asc",
+      page: "2",
+    });
+    expect(parsePlaces(params(placesHref(places)))).toEqual(places);
+  });
+
+  it("open a place's players", () => {
+    const city = { key: "surat", name: "Surat", country: "IN", region: null };
+    expect(parse(placePlayersHref("city", city))).toMatchObject({
+      countries: ["IN"],
+      city: "Surat",
+    });
+    const college = { ...city, key: "iit bombay", country: null };
+    expect(parse(placePlayersHref("college", college)).college).toBe(
+      "iit bombay"
+    );
   });
 });
 

@@ -1,9 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import type { ReactElement } from "react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -18,75 +21,205 @@ import {
   chartDay,
 } from "@/components/dashboard/chart";
 
+/** Series colours, in order. Checked for colour blindness in both themes. */
+const SERIES = [1, 2, 3, 4].map((n) => `var(--adm-series-${n})`);
+
 const day = chartDay("en");
 const AXIS = { ...CHART_AXIS, tick: { ...CHART_AXIS.tick, fontSize: 13 } };
 const MARGIN = { top: 8, right: 8, bottom: 0, left: 0 };
+const X = { dataKey: "day", tickFormatter: day, minTickGap: 32, ...AXIS };
 
-export function SignupsChart({
-  data,
+function Frame({
+  label,
+  small,
+  children,
 }: {
-  data: { day: string; count: number }[];
+  label: string;
+  small?: boolean;
+  children: ReactElement;
 }) {
-  const total = data.reduce((sum, { count }) => sum + count, 0);
   return (
-    <div
-      className="adm-chart"
-      role="img"
-      aria-label={`${total} sign-ups in the last ${data.length} days`}
-    >
+    <div className="adm-chart" data-small={small} role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={MARGIN} accessibilityLayer={false}>
-          <CartesianGrid {...CHART_GRID} />
-          <XAxis dataKey="day" tickFormatter={day} minTickGap={32} {...AXIS} />
-          <YAxis allowDecimals={false} width={36} {...AXIS} />
-          <Tooltip {...CHART_TOOLTIP} labelFormatter={day} />
-          <Bar
-            dataKey="count"
-            name="Sign-ups"
-            fill="var(--adm-chart)"
-            maxBarSize={24}
-            isAnimationActive={false}
-          />
-        </BarChart>
+        {children}
       </ResponsiveContainer>
     </div>
   );
 }
 
-/** First place is at the top. */
-export function RankChart({ data }: { data: { day: string; rank: number }[] }) {
-  const first = data[0];
-  const last = data[data.length - 1];
+export function SignupsChart({
+  data,
+  weekly = false,
+}: {
+  /** `day` is the first day of the week when `weekly`. */
+  data: { day: string; count: number }[];
+  weekly?: boolean;
+}) {
+  const total = data.reduce((sum, { count }) => sum + count, 0);
   return (
-    <div
-      className="adm-chart"
-      role="img"
-      aria-label={`Rank ${first.rank} on ${day(first.day)}, rank ${last.rank} on ${day(last.day)}`}
+    <Frame
+      label={`${total} sign-ups, ${data.length} ${weekly ? "weeks" : "days"}`}
     >
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={MARGIN} accessibilityLayer={false}>
-          <CartesianGrid {...CHART_GRID} />
-          <XAxis dataKey="day" tickFormatter={day} minTickGap={32} {...AXIS} />
-          <YAxis
-            reversed
-            allowDecimals={false}
-            interval={0}
-            domain={["dataMin", "dataMax"]}
-            width={44}
-            {...AXIS}
+      <BarChart data={data} margin={MARGIN} accessibilityLayer={false}>
+        <CartesianGrid {...CHART_GRID} />
+        <XAxis {...X} />
+        <YAxis allowDecimals={false} width={36} {...AXIS} />
+        <Tooltip
+          {...CHART_TOOLTIP}
+          labelFormatter={(value: string) =>
+            weekly ? `Week of ${day(value)}` : day(value)
+          }
+        />
+        <Bar
+          dataKey="count"
+          name="Sign-ups"
+          fill="var(--adm-chart)"
+          maxBarSize={24}
+          isAnimationActive={false}
+        />
+      </BarChart>
+    </Frame>
+  );
+}
+
+/** One line per series. Days that weren't saved are left out, not guessed. */
+export function DaysChart({
+  data,
+  series,
+  label,
+  fromZero = true,
+  small,
+  max,
+}: {
+  data: Record<string, string | number | null>[];
+  series: { key: string; name: string }[];
+  label: string;
+  fromZero?: boolean;
+  small?: boolean;
+  /** The same top for graphs that are read next to each other. */
+  max?: number;
+}) {
+  return (
+    <Frame label={label} small={small}>
+      <LineChart data={data} margin={MARGIN} accessibilityLayer={false}>
+        <CartesianGrid {...CHART_GRID} />
+        <XAxis {...X} />
+        <YAxis
+          allowDecimals={false}
+          width={44}
+          domain={[fromZero ? 0 : "auto", max ?? "auto"]}
+          tickCount={small ? 3 : 5}
+          {...AXIS}
+        />
+        <Tooltip {...CHART_TOOLTIP} labelFormatter={day} />
+        {series.length > 1 && (
+          <Legend
+            verticalAlign="top"
+            align="left"
+            iconType="plainline"
+            wrapperStyle={{ paddingBottom: 8 }}
+            formatter={(name: string) => (
+              <span className="adm-legend">{name}</span>
+            )}
           />
-          <Tooltip {...CHART_TOOLTIP} labelFormatter={day} />
+        )}
+        {series.map(({ key, name }, i) => (
           <Line
-            dataKey="rank"
-            name="Rank"
-            stroke="var(--adm-chart)"
+            key={key}
+            dataKey={key}
+            name={name}
+            stroke={series.length > 1 ? SERIES[i] : "var(--adm-chart)"}
             strokeWidth={2}
             dot={data.length === 1}
             activeDot={{ r: 5 }}
             isAnimationActive={false}
           />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+        ))}
+      </LineChart>
+    </Frame>
+  );
+}
+
+/** First place is at the top. */
+export function RankChart({
+  data,
+  players = [{ key: "rank", name: "Rank" }],
+}: {
+  data: Record<string, string | number | null>[];
+  players?: { key: string; name: string }[];
+}) {
+  return (
+    <Frame
+      label={`Rank of ${players.map(({ name }) => name).join(", ")} over ${data.length} days`}
+    >
+      <LineChart data={data} margin={MARGIN} accessibilityLayer={false}>
+        <CartesianGrid {...CHART_GRID} />
+        <XAxis {...X} />
+        <YAxis
+          reversed
+          allowDecimals={false}
+          interval={0}
+          domain={["dataMin", "dataMax"]}
+          width={44}
+          {...AXIS}
+        />
+        <Tooltip {...CHART_TOOLTIP} labelFormatter={day} />
+        {players.length > 1 && (
+          <Legend
+            verticalAlign="top"
+            align="left"
+            iconType="plainline"
+            wrapperStyle={{ paddingBottom: 8 }}
+            formatter={(name: string) => (
+              <span className="adm-legend">{name}</span>
+            )}
+          />
+        )}
+        {players.map(({ key, name }, i) => (
+          <Line
+            key={key}
+            dataKey={key}
+            name={name}
+            stroke={players.length > 1 ? SERIES[i] : "var(--adm-chart)"}
+            strokeWidth={2}
+            dot={data.length === 1}
+            activeDot={{ r: 5 }}
+            isAnimationActive={false}
+          />
+        ))}
+      </LineChart>
+    </Frame>
+  );
+}
+
+/** A click opens the players of a bar; the table has the same links. */
+export function ScoreChart({
+  data,
+}: {
+  data: { range: string; count: number; href: string }[];
+}) {
+  const router = useRouter();
+  return (
+    <Frame label="Listed players per 100 points of score">
+      <BarChart
+        data={data}
+        margin={MARGIN}
+        barCategoryGap={2}
+        accessibilityLayer={false}
+      >
+        <CartesianGrid {...CHART_GRID} />
+        <XAxis dataKey="range" minTickGap={4} {...AXIS} />
+        <YAxis allowDecimals={false} width={36} {...AXIS} />
+        <Tooltip {...CHART_TOOLTIP} />
+        <Bar
+          dataKey="count"
+          name="Players"
+          fill="var(--adm-chart)"
+          cursor="pointer"
+          isAnimationActive={false}
+          onClick={(_: unknown, index: number) => router.push(data[index].href)}
+        />
+      </BarChart>
+    </Frame>
   );
 }

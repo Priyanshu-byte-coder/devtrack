@@ -7,7 +7,7 @@ const path = require("node:path");
 const MIGRATIONS_DIR = "supabase/migrations";
 const BASELINE = "20261011000000_canonical_schema.sql";
 // Baseline tables plus those added by later migrations.
-const EXPECTED_TABLES = 38;
+const EXPECTED_TABLES = 40;
 
 /**
  * Migrations after the squashed baseline, in version order. schema.sql stays
@@ -373,6 +373,134 @@ async function checkAdminPanel() {
   }
 }
 
+async function checkAdminInsights() {
+  const db = await createTestDatabase();
+  const call = async (sql, args = []) =>
+    (await db.query(`SELECT ${sql} AS r`, args)).rows[0].r;
+  const ids = async (filters) =>
+    (await call("admin_list_players($1)", [JSON.stringify(filters)])).rows
+      .map((row) => row.id)
+      .sort()
+      .join();
+  const places = (query) => call("admin_places($1)", [JSON.stringify(query)]);
+  const insights = (query) => call("admin_insights($1)", [JSON.stringify(query)]);
+  const moderate = (action, players) =>
+    call("admin_moderate_players($1,$2,'Same reason','1','boss')", [action, players]);
+  const review = (id, checked) =>
+    call("admin_review_player($1,$2,'Looks real','1','boss')", [id, checked]);
+  const count = (table) => call(`(SELECT count(*)::int FROM ${table})`);
+  try {
+    await applySchema(db);
+    await db.exec(`INSERT INTO users(id,github_id,github_login,is_public,leaderboard_opt_in,country,region,city,college,created_at) VALUES
+        ('a','11','ann',true,true,'IN','Gujarat','Surat','Nirma University',now()),
+        ('b','12','bob',true,true,'IN','gujarat','Ahmedabad','nirma  university',now()-interval '40 days'),
+        ('c','13','cat',true,false,'US','Georgia','Atlanta',NULL,now()-interval '3 days'),
+        ('d','14','dan',false,false,NULL,NULL,NULL,NULL,now()-interval '400 days'),
+        ('e','15','eve',true,true,'IN','Gujarat','Surat','Nirma University',now()-interval '40 days');
+      INSERT INTO user_progress(user_id,level) VALUES ('a',9);
+      INSERT INTO leaderboard_snapshots(user_id,period,captured_on,rank,score_v2,tier,streak,commits,prs,reviews,active_days) VALUES
+        ('a','all',current_date-1,1,790,'diamond',3,400,30,3,100),
+        ('a','all',current_date,1,1000,'legend',4,420,30,3,100),
+        ('b','all',current_date,2,600,'gold',0,90000,1,0,90);`);
+    await db.exec("SET ROLE service_role");
+
+    for (const [filters, expected] of [
+      [{ countries: ["IN", "US"] }, "a,b,c,e"],
+      [{ country: "IN" }, "a,b,e"], // what part 1 of the panel sends
+      [{ region: "GUJARAT" }, "a,b,e"],
+      [{ countries: ["IN"], city: "surat" }, "a,e"],
+      [{ college: "nirma university" }, "a,b,e"],
+      [{ place: "set" }, "a,b,c,e"],
+      [{ place: "none" }, "d"],
+      [{ place: "college" }, "a,b,e"],
+      [{ prs_min: 2 }, "a"],
+      [{ reviews_max: 0 }, "b"],
+      [{ active_min: 90, active_max: 99 }, "b"],
+      [{ rate_min: 1000 }, "b"],
+      [{ level_min: 9 }, "a"],
+      [{ rank_max: 1 }, "a"],
+    ])
+      assert.equal(await ids(filters), expected, JSON.stringify(filters));
+
+    // One college in three spellings, named as most of its players type it.
+    const colleges = await places({ kind: "college" });
+    assert.equal(colleges.total, 1);
+    assert.deepEqual(
+      { ...colleges.rows[0], top: colleges.rows[0].top.login },
+      { key: "nirma university", country: null, region: null, name: "Nirma University", players: 3, listed: 3, new_30: 1, previous_30: 2, average_score: 800, top: "ann" }
+    );
+    const states = await places({ kind: "region", sort: "name", dir: "asc" });
+    assert.deepEqual(states.rows.map((r) => [r.name, r.country, r.players]), [["Georgia", "US", 1], ["Gujarat", "IN", 3]]);
+    assert.deepEqual((await places({ kind: "city", country: "IN" })).rows.map((r) => [r.name, r.players]), [["Surat", 2], ["Ahmedabad", 1]]);
+    assert.equal((await places({ kind: "country", q: "u" })).rows[0].name, "US");
+    const options = await call("admin_place_options()");
+    assert.deepEqual(options.colleges, [{ key: "nirma university", name: "Nirma University", players: 3 }]);
+    assert.deepEqual(options.regions.map((r) => r.region), ["Gujarat", "Georgia"]);
+
+    const all = await insights({ days: 30 });
+    assert.equal(all.players, 5);
+    assert.equal(all.signups, 2);
+    assert.equal(all.previous_signups, 2);
+    assert.equal(all.growth.length, 30);
+    assert.deepEqual(all.growth.at(-1), { ...all.growth.at(-1), signups: 1, total: 5 });
+    assert.equal(all.growth[0].total, 3);
+    assert.deepEqual(all.board.map((d) => [d.listed, d.streaking, d.diamond, d.legend]), [[1, 1, 1, 0], [2, 1, 0, 1]]);
+    assert.deepEqual(all.scores.map((s) => s.count), [0, 0, 0, 0, 0, 0, 1, 0, 0, 1], "a score of 1000 is in the last bar");
+    assert.deepEqual(all.steps, { public: 4, listed: 3, place: 4, college: 3 });
+    assert.deepEqual(all.states, [{ key: "gujarat", name: "Gujarat", players: 3 }]);
+    assert.equal((await insights({ days: 30, step: 3 })).board.length, 1);
+    assert.equal((await insights({ days: 365, countries: ["US"] })).players, 1);
+
+    // Checked players leave the list until their numbers change.
+    const unchecked = { flagged: true, checked: false };
+    assert.equal(await ids(unchecked), "b");
+    assert.equal((await review("a", true)).changed, false, "nothing to check without a flag");
+    assert.equal((await review("b", true)).changed, true);
+    assert.equal(await ids(unchecked), "");
+    assert.equal((await call("admin_overview()")).flagged, 0);
+    assert.equal((await call("admin_get_player('b')")).review.note, "Looks real");
+    await db.exec("UPDATE leaderboard_snapshots SET commits=135000 WHERE user_id='b'");
+    assert.equal(await ids(unchecked), "", "half as many again is still fine");
+    await db.exec("UPDATE leaderboard_snapshots SET commits=135001 WHERE user_id='b'");
+    assert.equal(await ids(unchecked), "b");
+    await review("b", true);
+    await db.exec("UPDATE leaderboard_snapshots SET prs=5000 WHERE user_id='b'");
+    assert.equal(await ids(unchecked), "b", "a new kind of flag brings them back");
+    assert.equal((await review("b", false)).changed, true);
+    assert.equal((await review("b", false)).changed, false);
+    assert.equal(await review("nobody", true), null);
+
+    // Several at once: all of them or none.
+    const logged = await count("admin_actions");
+    await assert.rejects(moderate("hide", ["a", "b", "nobody"]), /No such player/);
+    await assert.rejects(moderate("hide", []), /1 to 50/);
+    await assert.rejects(moderate("delete", ["a"]), /Unknown action/);
+    assert.equal(await count("leaderboard_blocks"), 0);
+    assert.equal(await count("admin_actions"), logged);
+    assert.deepEqual((await moderate("hide", ["b", "a", "b"])).map((r) => [r.id, r.changed]), [["a", true], ["b", true]]);
+    assert.equal(await ids({ status: "hidden" }), "a,b");
+    assert.equal(await count("admin_actions"), logged + 2);
+    assert.deepEqual((await moderate("restore", ["a", "e"])).map((r) => r.changed), [true, false]);
+
+    assert.equal(await call("admin_save_view('India','country=IN','1','boss')"), true);
+    assert.equal(await call("admin_save_view('INDIA','country=US','1','boss')"), false, "names are unique");
+    const [view] = await call("admin_list_views()");
+    assert.equal(view.query, "country=IN");
+    assert.equal(await call("admin_delete_view($1,'1','boss')", [view.id]), true);
+    assert.equal(await call("admin_delete_view($1,'1','boss')", [view.id]), false);
+
+    await db.exec("RESET ROLE");
+    await review("b", true);
+    await db.query("SELECT delete_app_user('b','12')");
+    assert.equal(await count("admin_reviews"), 0);
+    console.log(
+      "Admin insights checks passed: place filters, one row per place, graphs, review marks, all-or-nothing bulk changes, saved views."
+    );
+  } finally {
+    await db.close();
+  }
+}
+
 async function checkCvCache() {
   const db = await createTestDatabase();
   try {
@@ -471,7 +599,9 @@ if (require.main === module)
     .then(checkLegacyUpgrade)
     .then(checkGamification)
     .then(checkCvCache)
-    .then(checkAchievementCache) .then(checkAdminPanel)
+    .then(checkAchievementCache)
+    .then(checkAdminPanel)
+    .then(checkAdminInsights)
     .catch((error) => {
       console.error(error);
       process.exitCode = 1;

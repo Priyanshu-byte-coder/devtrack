@@ -1,12 +1,13 @@
-import { moderationRoute } from "@/lib/admin/moderate";
+import { moderatePlayers } from "@/lib/admin/moderate";
 
 export const dynamic = "force-dynamic";
 
-const handle = moderationRoute("restore");
-
 export async function POST(
   request: Request,
-  context: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  return handle(request, context);
+  return moderatePlayers(request, async () => ({
+    action: "restore",
+    ids: [(await params).id],
+  }));
 }

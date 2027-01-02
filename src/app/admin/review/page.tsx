@@ -1,5 +1,7 @@
 import { CircleCheck } from "lucide-react";
 import type { Metadata } from "next";
+import BulkSelect, { SelectPlayer } from "@/components/admin/BulkSelect";
+import CheckButton from "@/components/admin/CheckButton";
 import ModerateButton from "@/components/admin/ModerateButton";
 import { Avatar, PageHead, Pager } from "@/components/admin/ui";
 import Link from "@/components/Link";
@@ -18,9 +20,19 @@ export default async function ReviewPage({
   searchParams: Promise<RawParams>;
 }) {
   await requireAdminPage();
-  const { page } = parseFilters({ page: (await searchParams).page });
+  const params = await searchParams;
+  const { page, checked = false } = parseFilters({
+    page: params.page,
+    checked: params.checked,
+  });
+  const href = (to: number, done = checked) =>
+    `/admin/review?${new URLSearchParams({
+      ...(done && { checked: "1" }),
+      ...(to > 1 && { page: String(to) }),
+    })}`.replace(/\?$/, "");
   const { rows, total } = await listPlayers({
     flagged: true,
+    checked,
     status: "listed",
     sort: "rate",
     dir: "desc",
@@ -33,70 +45,85 @@ export default async function ReviewPage({
         title="Review"
         note="Listed players with unusual numbers, most commits per active day first. A flag is a hint: check GitHub before you hide anyone."
       />
+      <nav className="adm-tabs" aria-label="Review lists">
+        {[false, true].map((done) => (
+          <Link
+            key={String(done)}
+            href={href(1, done)}
+            aria-current={done === checked ? "page" : undefined}
+          >
+            {done ? "Checked" : "To check"}
+          </Link>
+        ))}
+      </nav>
       {rows.length === 0 ? (
         <p className="adm-clear">
           <CircleCheck aria-hidden="true" />
-          Nothing to review.
+          {checked ? "No one is marked as checked." : "Nothing to review."}
         </p>
       ) : (
-        <ul className="adm-review">
-          {rows.map((player) => (
-            <li key={player.id} className="adm-panel">
-              <h2>
-                <Link
-                  className="adm-player"
-                  href={`/admin/players/${encodeURIComponent(player.id)}`}
-                >
-                  <Avatar id={player.github_id} size={32} />
-                  {player.login}
-                </Link>
-              </h2>
-              <ul className="adm-reasons">
-                {player.flags.map((flag) => (
-                  <li key={flag}>{FLAG_TEXT[flag].rule}</li>
-                ))}
-              </ul>
-              <dl className="adm-facts" data-row>
-                <dt>Rank</dt>
-                <dd>{formatNumber(player.rank)}</dd>
-                <dt>Commits</dt>
-                <dd>{formatNumber(player.commits)}</dd>
-                <dt>Per active day</dt>
-                <dd>{formatNumber(player.commits_per_day)}</dd>
-                <dt>Active days</dt>
-                <dd>{formatNumber(player.active_days)}</dd>
-                <dt>PRs</dt>
-                <dd>{formatNumber(player.prs)}</dd>
-                <dt>Reviews</dt>
-                <dd>{formatNumber(player.reviews)}</dd>
-              </dl>
-              <div className="adm-review__end">
-                <a
-                  className="adm-btn"
-                  href={`https://github.com/${encodeURIComponent(player.login)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Check on GitHub
-                </a>
-                {!isAdminId(player.github_id) && (
-                  <ModerateButton
-                    action="hide"
+        <BulkSelect page={rows.map(({ id }) => id).join()}>
+          <ul className="adm-review">
+            {rows.map((player) => (
+              <li key={player.id} className="adm-panel">
+                <h2>
+                  {!isAdminId(player.github_id) && (
+                    <SelectPlayer id={player.id} login={player.login} />
+                  )}
+                  <Link
+                    className="adm-player"
+                    href={`/admin/players/${encodeURIComponent(player.id)}`}
+                  >
+                    <Avatar id={player.github_id} size={32} />
+                    {player.login}
+                  </Link>
+                </h2>
+                <ul className="adm-reasons">
+                  {player.flags.map((flag) => (
+                    <li key={flag}>{FLAG_TEXT[flag].rule}</li>
+                  ))}
+                </ul>
+                <dl className="adm-facts" data-row>
+                  <dt>Rank</dt>
+                  <dd>{formatNumber(player.rank)}</dd>
+                  <dt>Commits</dt>
+                  <dd>{formatNumber(player.commits)}</dd>
+                  <dt>Per active day</dt>
+                  <dd>{formatNumber(player.commits_per_day)}</dd>
+                  <dt>Active days</dt>
+                  <dd>{formatNumber(player.active_days)}</dd>
+                  <dt>PRs</dt>
+                  <dd>{formatNumber(player.prs)}</dd>
+                  <dt>Reviews</dt>
+                  <dd>{formatNumber(player.reviews)}</dd>
+                </dl>
+                <div className="adm-review__end">
+                  <a
+                    className="adm-btn"
+                    href={`https://github.com/${encodeURIComponent(player.login)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Check on GitHub
+                  </a>
+                  <CheckButton
                     id={player.id}
                     login={player.login}
+                    checked={player.checked}
                   />
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+                  {!isAdminId(player.github_id) && (
+                    <ModerateButton
+                      action="hide"
+                      players={[{ id: player.id, login: player.login }]}
+                    />
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </BulkSelect>
       )}
-      <Pager
-        page={page}
-        pageSize={PAGE_SIZE}
-        total={total}
-        href={(to) => `/admin/review?page=${to}`}
-      />
+      <Pager page={page} pageSize={PAGE_SIZE} total={total} href={href} />
     </>
   );
 }
