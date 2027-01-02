@@ -1,3 +1,6 @@
+// The card is now read back and re-encoded as JPEG, so the renderer has to
+// run for real: it needs Node's Uint8Array, not the one jsdom brings.
+// @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getRankRow = vi.fn();
@@ -176,7 +179,8 @@ describe("profile share card", () => {
     const res = await Image(params("octocat"));
 
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("image/png");
+    // JPEG, so WhatsApp shows it (it drops preview images over ~300 KB).
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
     // Drawing starts with the response; it asks for the avatar on its own.
     await vi.waitFor(() =>
       expect(avatarRequests).toEqual([
