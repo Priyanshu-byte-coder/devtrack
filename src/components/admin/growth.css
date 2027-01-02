@@ -1,0 +1,185 @@
+/* /admin/growth and /admin/links. Loaded after admin.css. */
+
+/* ── Small lines inside a table cell ── */
+.adm-table small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.adm-url {
+  overflow-wrap: anywhere;
+}
+
+/* ── Growth ── */
+.adm-thirds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 20px;
+}
+
+.adm-ranking li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+
+.adm-ranking li + li {
+  border-top: 1px solid var(--border);
+}
+
+.adm-ranking .adm-player {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.adm-ranking b {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Links ── */
+.adm-copy {
+  /* Keeps the hidden status text inside the scrolling table. */
+  position: relative;
+  display: inline-flex;
+}
+
+.adm-links .adm-copy .adm-btn {
+  /* "Copied" is shorter than the label it replaces. */
+  min-width: 164px;
+  white-space: nowrap;
+}
+
+.adm-links__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.adm-links :is(th, td) {
+  padding-block: 10px;
+}
+
+.adm-links thead th {
+  padding-block: 3px;
+}
+
+@media (min-width: 768px) {
+  .adm-links__actions {
+    width: 338px;
+  }
+}
+
+/* The buttons stay in view beside the side panel. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .adm-links [data-wrap] {
+    min-width: 150px;
+  }
+
+  .adm-links__actions {
+    width: 164px;
+  }
+}
+
+.adm-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 4px;
+}
+
+.adm-field > :is(label, .adm-field__name) {
+  font-weight: 600;
+}
+
+.adm-field .adm-input[aria-invalid] {
+  border-color: var(--destructive);
+}
+
+.adm-field .adm-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+
+.adm-field .adm-error {
+  font-size: 14px;
+}
+
+.adm-personal {
+  display: grid;
+  gap: 14px;
+}
+
+.adm-personal .adm-field {
+  max-width: 320px;
+}
+
+.adm-personal li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.adm-personal li > span:first-child {
+  flex: 1 1 200px;
+  color: var(--muted-foreground);
+}
+
+.adm-personal .adm-url {
+  display: block;
+}
+
+/* ── New link dialog ── */
+.adm-dialog[data-wide] {
+  width: min(100vw - 32px, 620px);
+}
+
+.adm-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 14px;
+}
+
+.adm-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.adm-presets .adm-btn {
+  padding-inline: 12px;
+}
+
+.adm-presets .adm-btn[aria-pressed="true"] {
+  border-color: var(--foreground);
+  background: var(--control-hover);
+}
+
+.adm-preview {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  background: var(--card-muted);
+}
+
+.adm-preview dt {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+
+.adm-preview dd {
+  overflow-wrap: anywhere;
+}
+
+.adm-preview dd + dt {
+  margin-top: 8px;
+}

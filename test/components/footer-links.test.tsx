@@ -22,6 +22,7 @@ describe("Footer social links", () => {
       ["GitHub", "https://github.com/Priyanshu-byte-coder/devtrack"],
       ["LinkedIn", "https://www.linkedin.com/company/devtrack-live"],
       ["Discord", "https://discord.gg/zpWbS2Aajs"],
+      ["WhatsApp", "https://chat.whatsapp.com/GhFkhp12iPyL80XST2jwZs"],
       ["Email", "mailto:contact@devtrack.live"],
     ]);
     expect(screen.queryByLabelText("Portfolio")).not.toBeInTheDocument();

@@ -19,6 +19,7 @@ vi.mock("@/lib/leaderboard", () => ({
   CACHE_STALE_SECONDS: 21600,
   LEADERBOARD_BUILD_LOCK_KEY: "leaderboard:build-lock:v1",
   getLeaderboardCacheKey: (period = "month") => `leaderboard:v1:${period}`,
+  readSavedBoard: mocks.cacheGet,
   getLeaderboardData: mocks.getLeaderboardData,
   filterLeaderboardByLanguage: mocks.filterLeaderboardByLanguage,
   isFresh: () => true,

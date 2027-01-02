@@ -6,7 +6,9 @@ import { githubRequest } from "@/lib/github-request";
 import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
-import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { getLocalDateString, toDateStr } from "@/lib/date-utils";
+import { calculateCurrentStreak } from "@/lib/streak";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 import { legacyLeaderboardScore } from "@/lib/gamification/ranking";
 import {
@@ -14,6 +16,7 @@ import {
   cacheGetMany,
   cacheSet,
   cacheDelete,
+  getRedisClient,
   invalidateLeaderboardCache,
 } from "@/lib/metrics-cache";
 import {
@@ -84,6 +87,7 @@ export interface PublicUser {
   id: string;
   github_login: string;
   is_sponsor: boolean;
+  timezone?: string | null;
 }
 
 export interface LeaderboardEntry {
@@ -280,6 +284,24 @@ async function sharedBoard(
   return shared ?? cacheGet<LeaderboardPayload>(key);
 }
 
+/**
+ * A saved board by its key, language boards included, as every server has it.
+ *
+ * This process's copy only counts without Redis or when Redis can't be read:
+ * a board gone from Redis was dropped because someone left it or was hidden.
+ */
+export async function readSavedBoard(
+  key: string
+): Promise<LeaderboardPayload | null> {
+  try {
+    const [shared] = await cacheGetMany<LeaderboardPayload>([key]);
+    if (shared || getRedisClient()) return shared;
+  } catch {
+    // Redis down: this process's copy.
+  }
+  return cacheGet<LeaderboardPayload>(key);
+}
+
 /** This process's own copy of a saved board, for when Redis can't be read. */
 async function ownBoard(
   period: LeaderboardPeriod
@@ -292,19 +314,25 @@ async function ownBoard(
 }
 
 /**
- * A saved board marked as outdated, without the given players.
+ * A saved board marked as outdated, without the given players. Someone who
+ * renamed their GitHub account is still listed by the old name, so callers
+ * that know the user id pass it too.
  *
  * Removing someone needs no GitHub calls: their rows are dropped and the
  * rest move up. Ranks are positions in each list, so renumbering is enough.
  */
 export function retireLeaderboard(
   payload: LeaderboardPayload,
-  remove: readonly string[] = []
+  remove: readonly string[] = [],
+  removeIds: readonly string[] = []
 ): LeaderboardPayload {
   const gone = new Set(remove.map((login) => login.toLowerCase()));
+  const goneIds = new Set(removeIds);
   const keep = (rows: LeaderboardEntry[]) =>
     rows
-      .filter((row) => !gone.has(row.username.toLowerCase()))
+      .filter(
+        (row) => !gone.has(row.username.toLowerCase()) && !goneIds.has(row.id)
+      )
       .map((row, i) => ({ ...row, rank: i + 1 }));
   return {
     ...payload,
@@ -321,7 +349,7 @@ export function retireLeaderboard(
  * Called when a player joins, leaves, or changes whether they're listed.
  *
  * The saved boards are kept, marked as outdated, with anyone in `remove`
- * taken off at once. Deleting them instead (as this did until 2026-12)
+ * (logins) or `removeIds` taken off at once. Deleting them instead (as this did until 2026-12)
  * left every period empty after each sign-up, so the next visitor had to
  * build a board in their own request. A build calls GitHub for every player
  * and takes longer than Netlify lets a request run: /leaderboard returned
@@ -330,7 +358,11 @@ export function retireLeaderboard(
  */
 export async function clearLeaderboardCache({
   remove = [],
-}: { remove?: readonly string[] } = {}): Promise<void> {
+  removeIds = [],
+}: {
+  remove?: readonly string[];
+  removeIds?: readonly string[];
+} = {}): Promise<void> {
   // 1. Keep a copy of each saved board before the keys are cleared.
   const saved = await Promise.all(
     LEADERBOARD_PERIODS.map(async (period) => {
@@ -349,15 +381,27 @@ export async function clearLeaderboardCache({
   // 3. Drop the language boards, build locks and process copies.
   await invalidateLeaderboardCache();
 
+  // Two calls at once: the other one's copy may still hold a player this one
+  // took off. Whoever isn't listed now stays off. Unknown keeps everyone.
+  const listed = await loadLeaderboardPlayers()
+    .then((players) => new Set(players.map(({ id }) => id)))
+    .catch(() => null);
+
   // 4. Put the boards back, outdated and without the players who left.
   await Promise.all(
     LEADERBOARD_PERIODS.map(async (period, i) => {
       const board = saved[i];
       if (!board) return;
+      const unlisted = listed?.size
+        ? Object.values(board.leaders)
+            .flat()
+            .map(({ id }) => id)
+            .filter((id) => !listed.has(id))
+        : [];
       try {
         await cacheSet(
           getLeaderboardCacheKey(period),
-          retireLeaderboard(board, remove),
+          retireLeaderboard(board, remove, [...removeIds, ...unlisted]),
           LEADERBOARD_KEEP_SECONDS
         );
       } catch {
@@ -381,42 +425,64 @@ export async function clearLeaderboardCache({
  * build does it. The boards stay outdated, so the refresh job still rebuilds
  * them in full. A period with no saved board, or one the player is already
  * on, is left alone.
+ *
+ * Fetching the stats takes seconds, and someone can be hidden or leave
+ * meanwhile. So who is listed and the boards are read again just before
+ * writing, or the old copy would put them back. Throws when that can't be
+ * checked; the refresh job then adds the player.
  */
 export async function addPlayerToBoards(player: PublicUser): Promise<void> {
-  let changed = false;
+  const readBoard = (period: LeaderboardPeriod) =>
+    // Redis down: the refresh job adds them.
+    sharedBoard(period).catch(() => null);
+  const isOn = (board: LeaderboardPayload) =>
+    board.leaders.commits.some((row) => row.id === player.id);
+
+  const rows = new Map<LeaderboardPeriod, LeaderboardEntry>();
   await Promise.all(
     LEADERBOARD_PERIODS.map(async (period) => {
-      const key = getLeaderboardCacheKey(period);
-      let saved: LeaderboardPayload | null = null;
-      try {
-        saved = await sharedBoard(period);
-      } catch {
-        return; // Redis down: the refresh job adds them.
-      }
-      if (!saved) return;
+      const saved = await readBoard(period);
+      if (!saved || isOn(saved)) return;
+      const [row] = await leaderboardPlayerRows([player], period);
+      if (row) rows.set(period, row);
+    })
+  );
+  if (rows.size === 0) return;
+
+  const listed = new Set((await loadLeaderboardPlayers()).map(({ id }) => id));
+  if (!listed.has(player.id)) return;
+
+  let changed = false;
+  await Promise.all(
+    [...rows].map(async ([period, row]) => {
+      const saved = await readBoard(period);
+      if (!saved || isOn(saved)) return;
 
       // Every list holds every player; one is enough. Keep the first row for
       // an id, like the site does.
       const seen = new Set<string>();
-      const others = saved.leaders.commits.filter((row) => {
-        if (seen.has(row.id)) return false;
-        seen.add(row.id);
+      const others = saved.leaders.commits.filter(({ id }) => {
+        if (seen.has(id) || !listed.has(id)) return false;
+        seen.add(id);
         return true;
       });
-      if (seen.has(player.id)) return;
-
-      const [row] = await leaderboardPlayerRows([player], period);
-      if (!row) return;
-      const rows = [...others.map((r) => ({ ...r })), row];
       const payload: LeaderboardPayload = {
-        ...assembleLeaderboard(rows, period, new Date(saved.generatedAt)),
+        ...assembleLeaderboard(
+          [...others.map((other) => ({ ...other })), row],
+          period,
+          new Date(saved.generatedAt)
+        ),
         ...(saved.uncheckedPlayers === undefined
           ? {}
           : { uncheckedPlayers: saved.uncheckedPlayers }),
         outdated: true,
       };
       try {
-        await cacheSet(key, payload, LEADERBOARD_KEEP_SECONDS);
+        await cacheSet(
+          getLeaderboardCacheKey(period),
+          payload,
+          LEADERBOARD_KEEP_SECONDS
+        );
         changed = true;
       } catch {
         // Not saved: the refresh job adds them.
@@ -495,30 +561,6 @@ async function fetchGitHubJson<T>(
   }
 }
 
-function calculateCurrentStreak(commitDates: string[]): number {
-  const days = Array.from(
-    new Set(commitDates.map((d) => d.slice(0, 10)))
-  ).sort();
-  if (days.length === 0) return 0;
-
-  let runLength = 1;
-  const runs: { end: string; length: number }[] = [];
-  for (let i = 1; i < days.length; i++) {
-    if (dateDiffDays(days[i - 1], days[i]) === 1) {
-      runLength++;
-    } else {
-      runs.push({ end: days[i - 1], length: runLength });
-      runLength = 1;
-    }
-  }
-  runs.push({ end: days[days.length - 1], length: runLength });
-
-  const today = toDateStr(new Date());
-  const yesterday = toDateStr(new Date(Date.now() - 86400000));
-  const latest = runs[runs.length - 1];
-  return latest.end === today || latest.end === yesterday ? latest.length : 0;
-}
-
 function getPeriodSince(
   period: LeaderboardPeriod,
   asOf = Date.now()
@@ -541,20 +583,23 @@ export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
   repos: number;
 };
 
+// UTC+14 is the time zone furthest ahead of UTC.
+const MAX_UTC_OFFSET_MS = 14 * 3_600_000;
+
 /**
  * Week and month also ask for each PR's outcome: who merged it and who
  * approved it. Only the newest 100 PRs of the period are read, so merged PRs
  * are missed only behind 100 newer ones, and the impact target is far lower.
  */
 const contributionsQuery = (yearAgo: string) => `
-query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $prOutcomes: Boolean!) {
+query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $to: DateTime!, $prOutcomes: Boolean!) {
   user(login: $login) {
-    year: contributionsCollection(from: $yearAgo) {
+    year: contributionsCollection(from: $yearAgo, to: $to) {
       contributionYears
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
     }
     ${readmeWindowFields(yearAgo)}
-    period: contributionsCollection(from: $from) {
+    period: contributionsCollection(from: $from, to: $to) {
       totalCommitContributions
       totalPullRequestContributions
       totalPullRequestReviewContributions
@@ -740,9 +785,13 @@ async function githubGraphQLData<T>(
 async function fetchUserStats(
   username: string,
   token: string,
-  periodStart?: string
+  periodStart?: string,
+  timeZone = "UTC"
 ): Promise<UserStats | null> {
   const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString();
+  // Without `to`, GitHub stops at today's UTC date and leaves out commits made
+  // on a local date that is already a day ahead.
+  const to = new Date(Date.now() + MAX_UTC_OFFSET_MS).toISOString();
   const data = await githubGraphQLData<{
     user:
       | ({
@@ -766,6 +815,7 @@ async function fetchUserStats(
       login: username,
       yearAgo,
       from: periodStart ? `${periodStart}T00:00:00Z` : yearAgo,
+      to,
       // All time sums per-year totals, so it keeps counting opened PRs.
       prOutcomes: Boolean(periodStart),
     },
@@ -777,10 +827,16 @@ async function fetchUserStats(
     username,
     readmeWindowRepos(data.user)
   );
-  // A day counts when there was more than README commits on it.
+  const localToday = getLocalDateString(timeZone);
+  // A day counts when there was more than README commits on it and it is not
+  // after today in the player's saved timezone.
   const activeDays = data.user.year.contributionCalendar.weeks
     .flatMap((week) => week.contributionDays)
-    .filter((day) => day.contributionCount > (readmeByDay.get(day.date) ?? 0))
+    .filter(
+      (day) =>
+        day.date <= localToday &&
+        day.contributionCount > (readmeByDay.get(day.date) ?? 0)
+    )
     .map((day) => day.date);
   const activeDaysInPeriod = periodStart
     ? activeDays.filter((date) => date >= periodStart).length
@@ -846,7 +902,7 @@ async function fetchUserStats(
   }
 
   return {
-    streak: calculateCurrentStreak(activeDays),
+    streak: calculateCurrentStreak(activeDays, timeZone),
     commits,
     prs,
     activeDays: activeDaysInPeriod,
@@ -948,6 +1004,11 @@ async function loadUserTokens(userIds: string[]): Promise<Map<string, string>> {
 
 /** Last stats a full lookup returned, kept so one failed lookup can't sink a rank. */
 const LAST_GOOD_SECONDS = 14 * 24 * 60 * 60;
+/**
+ * How old saved week or month stats may get while the player's own token
+ * fails. Those boards cover 7 and 30 days, so older numbers are wrong there.
+ */
+const PERIOD_STATS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const lastGoodKey = (login: string, period: LeaderboardPeriod) =>
   `leaderboard:player:last-good:${period}:${login.toLowerCase()}`;
 
@@ -1020,7 +1081,7 @@ function refreshAfterMs(login: string): number {
  * their token, then the shared token (contribution data is public), then
  * their last good stats, and only then the search counts. A player whose
  * own token fails gets their last good stats before the shared token's
- * public-only view.
+ * public-only view, for up to a day on the week and month boards.
  */
 async function playerStats(
   login: string,
@@ -1029,7 +1090,8 @@ async function playerStats(
   period: LeaderboardPeriod,
   periodStart: string | undefined,
   /** Already read by the caller; undefined to read it here. */
-  preloaded?: unknown
+  preloaded?: unknown,
+  timeZone = "UTC"
 ): Promise<UserStats> {
   const key = lastGoodKey(login, period);
   let saved: SavedStats | null = null;
@@ -1045,14 +1107,21 @@ async function playerStats(
 
   const ownToken = Boolean(token && token !== sharedToken);
   const fresh = await githubSlots(async () => {
-    let stats = token ? await fetchUserStats(login, token, periodStart) : null;
+    let stats = token
+      ? await fetchUserStats(login, token, periodStart, timeZone)
+      : null;
     // The shared token can't see private-repo work, so for a player with
     // their own token its view is a partial one: saving it as good cut one
     // player's lifetime commits from 2,560 to 1,775 when their token failed
-    // once. Their last good stats are the better answer.
-    if (!stats && ownToken && saved) return null;
+    // once. Their last good stats are the better answer, unless they are too
+    // old for a week or month board (#5654).
+    const savedIsUsable =
+      saved &&
+      (period === "all" ||
+        Date.now() - saved.savedAt < PERIOD_STATS_MAX_AGE_MS);
+    if (!stats && ownToken && savedIsUsable) return null;
     if (!stats && sharedToken && sharedToken !== token)
-      stats = await fetchUserStats(login, sharedToken, periodStart);
+      stats = await fetchUserStats(login, sharedToken, periodStart, timeZone);
     return stats;
   }).catch(() => null);
 
@@ -1094,7 +1163,7 @@ async function playerStats(
 export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
   let query = supabaseAdmin
     .from("users")
-    .select("id, github_login, is_sponsor")
+    .select("id, github_login, is_sponsor, timezone")
     .eq("is_public", true)
     .eq("leaderboard_opt_in", true);
   for (const column of LEADERBOARD_COHORT_ORDER)
@@ -1147,13 +1216,15 @@ export async function leaderboardPlayerRows(
     async (user): Promise<LeaderboardEntry> => {
       // Each user's own token spreads the load across their rate limits.
       const token = userTokens.get(user.id) ?? serverToken;
+      const timeZone = resolveStreakTimeZone(user.timezone, null);
       const stats = await playerStats(
         user.github_login,
         token,
         serverToken,
         period,
         periodStart,
-        savedStats.get(user.id)
+        savedStats.get(user.id),
+        timeZone
       );
       const {
         streak,

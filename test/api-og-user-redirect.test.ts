@@ -16,7 +16,7 @@ describe("GET /api/og/user", () => {
   it.each(["", "username=", "username=//evil.example", "username=../../x"])(
     "sends %j to the site's card, never to another address",
     (query) => {
-      expect(get(query).headers.get("location")).toBe("/og/site.png");
+      expect(get(query).headers.get("location")).toBe("/og/site.jpg");
     }
   );
 });

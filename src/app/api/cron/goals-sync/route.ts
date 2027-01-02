@@ -15,7 +15,8 @@ export async function GET(req: Request) {
       return Response.json({ skipped: true, reason: "Job already running" });
     let cursor = batch.cursor;
     let processed = 0,
-      failed = 0;
+      failed = 0,
+      done = false;
     const started = Date.now();
     try {
       let query = supabaseAdmin
@@ -47,10 +48,15 @@ export async function GET(req: Request) {
       }
       const remaining =
         (data?.length ?? 0) === 100 || processed + failed < (data?.length ?? 0);
-      if (!remaining) cursor = null;
+      if (!remaining) {
+        cursor = null;
+        done = true;
+      }
       return Response.json({ processed, failed, hasMore: remaining });
     } finally {
-      await batch.finish(cursor);
+      // Without a cursor this would count as a finished run. One that failed
+      // before its first user leaves the lease to expire instead.
+      if (done || cursor) await batch.finish(cursor);
     }
   } catch {
     return Response.json(

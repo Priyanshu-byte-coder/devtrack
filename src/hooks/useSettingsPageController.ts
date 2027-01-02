@@ -450,6 +450,14 @@ export function useSettingsPageController() {
         setSettings(updated);
       } else {
         console.error("Failed to update leaderboard setting");
+        const { code } = await res.json().catch(() => ({ code: undefined }));
+        toast.error(
+          hq(
+            code === "leaderboard_blocked"
+              ? "toasts.leaderboardBlocked"
+              : "toasts.leaderboardFailed"
+          )
+        );
       }
     } catch (error) {
       console.error("Error updating leaderboard setting:", error);

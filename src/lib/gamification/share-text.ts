@@ -38,11 +38,15 @@ export function buildShareText({
 
 export type ShareChannel = "x" | "linkedin" | "whatsapp" | "native" | "copy";
 
-/** The profile link tagged with where it was shared, for attribution. */
-export function shareUrl(profileUrl: string, channel: ShareChannel): string {
-  const url = new URL(profileUrl);
+/** A link tagged with where it was shared, for attribution. */
+export function shareUrl(
+  link: string,
+  channel: ShareChannel,
+  campaign = "share"
+): string {
+  const url = new URL(link);
   url.searchParams.set("utm_source", channel);
   url.searchParams.set("utm_medium", "social");
-  url.searchParams.set("utm_campaign", "share");
+  url.searchParams.set("utm_campaign", campaign);
   return url.toString();
 }

@@ -16,7 +16,7 @@ export function GET(req: NextRequest) {
     headers: {
       Location: login
         ? `/u/${login.toLowerCase()}/opengraph-image`
-        : "/og/site.png",
+        : "/og/site.jpg",
       "Cache-Control": "public, max-age=3600, s-maxage=86400",
       // The CDN has to key on the query, or everyone gets the first login.
       ...varyOnQuery("username"),

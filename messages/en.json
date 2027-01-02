@@ -126,6 +126,7 @@
       "defaultName": "Account",
       "publicProfile": "Public profile",
       "settings": "Settings",
+      "admin": "Admin",
       "signOut": "Sign out"
     },
     "shell": {
@@ -1970,6 +1971,7 @@
       "toasts": {
         "publicFailed": "Failed to update public profile setting",
         "leaderboardFailed": "Failed to update leaderboard setting",
+        "leaderboardBlocked": "The DevTrack team has taken your account off the leaderboard. Contact us if you think this is a mistake.",
         "widgetsSaved": "Widget visibility saved!",
         "widgetsFailed": "Failed to save widget settings.",
         "bioSaved": "Bio saved successfully!",
@@ -2605,7 +2607,8 @@
     "publishButton": "Publish and join the leaderboard",
     "publishing": "Publishing…",
     "publishSuccess": "Profile published. Welcome to the board!",
-    "publishError": "Couldn't publish your profile. Try again in a moment."
+    "publishError": "Couldn't publish your profile. Try again in a moment.",
+    "leaderboardBlocked": "The DevTrack team has taken your account off the leaderboard. Contact us if you think this is a mistake."
   },
   "milestonePlanner": {
     "title": "Milestone Planner",

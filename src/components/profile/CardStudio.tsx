@@ -31,6 +31,7 @@ import {
   statValue,
   type ShareCardData,
 } from "@/lib/gamification/share-card";
+import { shareUrl } from "@/lib/gamification/share-text";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
 import CardFrame from "./CardFrame";
 import Choice from "./Choice";
@@ -354,7 +355,7 @@ export default function CardStudio({
         <div className="nd-row">
           <button
             type="button"
-            onClick={() => copyText(link.toString(), "link")}
+            onClick={() => copyText(shareUrl(link.toString(), "copy"), "link")}
             className="nd-line nd-chip"
           >
             <CopyFeedback

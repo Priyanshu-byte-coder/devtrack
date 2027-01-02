@@ -10,6 +10,17 @@ const CANONICAL_HOST = (() => {
 })();
 
 /**
+ * False on production's other addresses. Each old deploy stays online at its
+ * own address with the settings it was built with, such as the admin list.
+ */
+export function isCanonicalHost(
+  host: string | null,
+  production = isProductionDeploy()
+): boolean {
+  return !production || host?.toLowerCase() === CANONICAL_HOST;
+}
+
+/**
  * Production is also reachable on the host's own addresses (Vercel's
  * *.vercel.app aliases, Netlify's *.netlify.app and its per-deploy
  * <id>--site.netlify.app permalinks). A second

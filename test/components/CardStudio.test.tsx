@@ -225,14 +225,14 @@ describe("share studio", () => {
     press("Copy link");
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
-        "https://devtrack.example/u/octocat"
+        "https://devtrack.example/u/octocat?utm_source=copy&utm_medium=social&utm_campaign=share"
       )
     );
     pick("Pyramid");
     fireEvent.click(screen.getByRole("button", { name: /Copied!|Copy link/ }));
     await waitFor(() =>
       expect(writeText).toHaveBeenLastCalledWith(
-        "https://devtrack.example/u/octocat?card=wide-pyramid-tier-score.streak.commits.prs"
+        "https://devtrack.example/u/octocat?card=wide-pyramid-tier-score.streak.commits.prs&utm_source=copy&utm_medium=social&utm_campaign=share"
       )
     );
     const x = screen.getByRole("link", { name: /on X$/ }).getAttribute("href")!;

@@ -154,6 +154,60 @@ describe("public-profile-data", () => {
 
       await expect(fetchPublicTopRepos("user123")).rejects.toThrow();
     });
+
+    it("breaks a commit tie by name, so the top six does not depend on GitHub's result order", async () => {
+      const searchItems = (order: string[]) =>
+        order.map((name) => ({
+          repository: {
+            full_name: `owner/${name}`,
+            html_url: `https://github.com/owner/${name}`,
+          },
+        }));
+
+      const topSixFor = async (order: string[]) => {
+        vi.stubGlobal(
+          "fetch",
+          vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+              total_count: order.length,
+              items: searchItems(order),
+            }),
+          })
+        );
+        return (await fetchPublicTopRepos("user123")).map((repo) => repo.name);
+      };
+
+      // Seven repositories. Five of them have more than one commit; foxtrot
+      // and golf have one each, so sixth place is a tie. The only difference
+      // between the two searches is the order GitHub lists the tied pair in.
+      const leading = [
+        "alpha",
+        "alpha",
+        "alpha",
+        "bravo",
+        "bravo",
+        "charlie",
+        "charlie",
+        "delta",
+        "delta",
+        "echo",
+        "echo",
+      ];
+
+      const foxtrotFirst = await topSixFor([...leading, "foxtrot", "golf"]);
+      const golfFirst = await topSixFor([...leading, "golf", "foxtrot"]);
+
+      expect(foxtrotFirst).toEqual(golfFirst);
+      expect(foxtrotFirst).toEqual([
+        "owner/alpha",
+        "owner/bravo",
+        "owner/charlie",
+        "owner/delta",
+        "owner/echo",
+        "owner/foxtrot",
+      ]);
+    });
   });
 
   describe("filterPublicProfileData", () => {

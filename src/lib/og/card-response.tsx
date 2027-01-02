@@ -15,15 +15,53 @@ import {
 } from "@/lib/public-profile-tags";
 import { cardArt, cardFonts } from "./card-files";
 
-type Options = Partial<CardSize> & { headers?: Record<string, string> };
+type Options = Partial<CardSize> & {
+  headers?: Record<string, string>;
+  /**
+   * "jpeg" for link previews. WhatsApp shows no picture when the image is
+   * over about 300 KB, and cards with 3D art came to 280-410 KB as PNG; as
+   * JPEG they are under 100 KB. Downloads and README badges stay PNG.
+   */
+  format?: "png" | "jpeg";
+};
 
-/** Draws any card as a PNG, in the site's own fonts. */
+/** Draws any card, in the site's own fonts. */
 export async function cardResponse(card: ReactElement, options: Options = {}) {
-  return new ImageResponse(card, {
+  const { format = "png", ...rest } = options;
+  const png = new ImageResponse(card, {
     ...SHARE_CARD_SIZE,
-    ...options,
+    ...rest,
     fonts: await cardFonts(),
   });
+  return format === "jpeg" ? toJpeg(png) : png;
+}
+
+/**
+ * Re-encodes a drawn card as JPEG, keeping its status and headers. If sharp
+ * can't load or fails, the PNG is sent instead: a big preview beats none.
+ */
+async function toJpeg(png: Response): Promise<Response> {
+  const input = Buffer.from(await png.arrayBuffer());
+  const headers = new Headers(png.headers);
+  headers.delete("content-length");
+  try {
+    const { default: sharp } = await import("sharp");
+    const jpeg = await sharp(input)
+      .flatten({ background: "#000000" })
+      .jpeg({ quality: 85, mozjpeg: true })
+      .toBuffer();
+    headers.set("content-type", "image/jpeg");
+    return new Response(new Uint8Array(jpeg), {
+      status: png.status,
+      headers,
+    });
+  } catch (error) {
+    console.warn("[og] JPEG encode failed; sending the PNG", error);
+    return new Response(new Uint8Array(input), {
+      status: png.status,
+      headers,
+    });
+  }
 }
 
 /** The profile card with its picture. */
@@ -31,7 +69,7 @@ export async function shareCardResponse(
   data: ShareCardData,
   options: Options & { look?: CardLook } = {}
 ) {
-  const { headers, look, ...size } = options;
+  const { headers, look, format, ...size } = options;
   return cardResponse(
     <ShareCard
       data={data}
@@ -39,7 +77,7 @@ export async function shareCardResponse(
       art={await cardArt(artFor(data, look))}
       {...size}
     />,
-    { headers, ...size }
+    { headers, format, ...size }
   );
 }
 

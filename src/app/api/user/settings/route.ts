@@ -28,6 +28,71 @@ import {
 import { logError } from "@/lib/error-handler";
 export const dynamic = "force-dynamic";
 
+/**
+ * Whether an admin took this player off the leaderboard. Answers early, before
+ * anything is saved. When the check fails the database still stores false, and
+ * PATCH reads that back.
+ */
+async function isBlockedFromLeaderboard(githubId: string) {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("leaderboard_blocks")
+      .select("github_id")
+      .eq("github_id", githubId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data !== null;
+  } catch (err) {
+    console.error("[settings] Failed to check leaderboard block:", err);
+    return false;
+  }
+}
+
+function leaderboardBlockedResponse() {
+  return NextResponse.json(
+    {
+      error:
+        "The DevTrack team has taken this account off the leaderboard. Contact us if you think this is a mistake.",
+      code: "leaderboard_blocked",
+    },
+    { status: 403 }
+  );
+}
+
+/**
+ * A player who opts out while hidden stays out when an admin restores them.
+ * Matches no row for everyone else.
+ */
+async function keepOptOutOnRestore(githubId: string) {
+  try {
+    const { error } = await supabaseAdmin
+      .from("leaderboard_blocks")
+      .update({ was_opted_in: false })
+      .eq("github_id", githubId);
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    console.error("[settings] Failed to update leaderboard block:", err);
+  }
+}
+
+/** Notes that this member was here today. Never holds up or fails a request. */
+function recordVisit(userId: string) {
+  try {
+    after(async () => {
+      try {
+        const { error } = await supabaseAdmin.rpc("record_activity_day", {
+          p_user_id: userId,
+        });
+        if (error) throw new Error(error.message);
+      } catch (err) {
+        console.error("[settings] Failed to record activity:", err);
+      }
+    });
+  } catch {
+    // Outside a request scope (tests): nothing to record.
+  }
+}
+
 function settingsResponse(body: Record<string, any>, status = 200) {
   const response = NextResponse.json(body, { status });
   const preferredLocale =
@@ -252,6 +317,10 @@ export async function GET(req: NextRequest) {
     return settingsResponse(cached);
   }
 
+  // Signed-in pages load the settings, and the cache above limits this to one
+  // write every few minutes.
+  recordVisit(user.id);
+
   const result = await fetchUserSettings(user.id);
 
   if (result.error) {
@@ -374,6 +443,13 @@ export async function PATCH(req: NextRequest) {
     hasPublicWidgets,
     hasPreferredLocale,
   } = settingsResult;
+  if (
+    leaderboard_opt_in === true &&
+    (await isBlockedFromLeaderboard(session.githubId))
+  ) {
+    return leaderboardBlockedResponse();
+  }
+
   const updates: any = {};
 
   if (
@@ -563,9 +639,14 @@ export async function PATCH(req: NextRequest) {
   // UPDATE.
   const hasUpdates = Object.keys(updates).length > 0;
 
-  const { error: updateError } = hasUpdates
-    ? await supabaseAdmin.from("users").update(updates).eq("id", user.id)
-    : { error: null };
+  const { data: stored, error: updateError } = hasUpdates
+    ? await supabaseAdmin
+        .from("users")
+        .update(updates)
+        .eq("id", user.id)
+        .select("is_public, leaderboard_opt_in")
+        .single()
+    : { data: null, error: null };
 
   if (updateError) {
     console.error("[settings] Failed to persist settings update:", updateError);
@@ -573,6 +654,22 @@ export async function PATCH(req: NextRequest) {
       { error: "Failed to update settings" },
       { status: 500 }
     );
+  }
+
+  if (updates.leaderboard_opt_in === false)
+    await keepOptOutOnRestore(session.githubId);
+
+  // The check above failed, or an admin hid them just after it. Only joining
+  // the board made this profile public, so it goes back to private.
+  const refused =
+    updates.leaderboard_opt_in === true && stored?.leaderboard_opt_in === false;
+  if (refused && is_public !== true && !settingsResult.data?.is_public) {
+    const { error } = await supabaseAdmin
+      .from("users")
+      .update({ is_public: false, public_since: null })
+      .eq("id", user.id);
+    if (error)
+      console.error("[settings] Failed to make profile private again:", error);
   }
 
   // GET caches the settings payload for 5 minutes, so a write that does not
@@ -617,19 +714,21 @@ export async function PATCH(req: NextRequest) {
     try {
       await clearLeaderboardCache({
         remove: leaving && profileLogin ? [profileLogin] : [],
+        removeIds: leaving ? [user.id] : [],
       });
     } catch (err) {
       // The settings write already succeeded; a cache miss is not worth a 500.
       console.error("[settings] Failed to clear leaderboard cache:", err);
     }
 
+    // The rest of the change is saved and its caches are cleared.
+    if (refused) return leaderboardBlockedResponse();
+
     const wasListed =
       settingsResult.data?.is_public === true &&
       settingsResult.data?.leaderboard_opt_in === true;
     const nowListed =
-      (updates.is_public ?? settingsResult.data?.is_public) === true &&
-      (updates.leaderboard_opt_in ??
-        settingsResult.data?.leaderboard_opt_in) === true;
+      stored?.is_public === true && stored.leaderboard_opt_in === true;
     if (!leaving && !wasListed && nowListed && profileLogin) {
       const login = profileLogin;
       try {

@@ -10,7 +10,7 @@ import {
 export const runtime = "nodejs";
 export const alt = "DevTrack rank card";
 export const size = SHARE_CARD_SIZE;
-export const contentType = "image/png";
+export const contentType = "image/jpeg";
 // Built from cached snapshot reads, not live GitHub calls, so it renders fast
 // enough for link-preview crawlers and can be cached between shares.
 export const revalidate = 1800;
@@ -34,5 +34,6 @@ export default async function Image({
   // without these every profile view and link preview drew a fresh PNG.
   return shareCardResponse(data, {
     headers: memberCardHeaders(login, incomplete),
+    format: "jpeg",
   });
 }

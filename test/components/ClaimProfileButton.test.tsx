@@ -104,4 +104,33 @@ describe("ClaimProfileButton", () => {
     });
     expect(button).not.toBeDisabled();
   });
+
+  it("tells a player an admin hid why it didn't work", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ code: "leaderboard_blocked" }, { status: 403 })
+        )
+    );
+    render(
+      // Only what /claim sends to the browser.
+      <NextIntlClientProvider
+        locale="es"
+        messages={{ claim: esMessages.claim }}
+      >
+        <ClaimProfileButton login="OctoCat" />
+      </NextIntlClientProvider>
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    await waitFor(() =>
+      expect(toastErrorMock).toHaveBeenCalledExactlyOnceWith(
+        "El equipo de DevTrack ha retirado tu cuenta de la clasificación. Escríbenos si crees que es un error."
+      )
+    );
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button")).not.toBeDisabled();
+  });
 });

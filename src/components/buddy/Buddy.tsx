@@ -70,6 +70,8 @@ function writeStorage(
 export default function Buddy() {
   const t = useTranslations("buddy");
   const pathname = usePathname() ?? "/";
+  // The landing has its own Bit, and on /admin he stood in front of buttons.
+  const offDuty = pathname === "/" || /^\/admin(\/|$)/.test(pathname);
   const { data: session } = useSession();
   const login = session?.githubLogin;
   const script = scriptFor(pathname);
@@ -121,7 +123,7 @@ export default function Buddy() {
     return () => motion.removeEventListener("change", onChange);
   }, []);
 
-  const shown = enabled && !hidden && pathname !== "/";
+  const shown = enabled && !hidden && !offDuty;
   useEffect(() => {
     setBuddyPresent(shown && solid === true);
     return () => setBuddyPresent(false);
@@ -147,7 +149,7 @@ export default function Buddy() {
   useLayoutEffect(() => {
     const cameHome = wasAway.current && !away;
     wasAway.current = away;
-    if (!cameHome || !button.current) return;
+    if (!cameHome || trip.landed || !button.current) return;
     if (!trip.from) {
       button.current.animate(
         [{ transform: "scale(0.2)" }, { transform: "scale(1)" }],
@@ -323,7 +325,7 @@ export default function Buddy() {
   };
 
   // The landing page has its own, bigger Bit.
-  if (!enabled || pathname === "/") return null;
+  if (!enabled || offDuty) return null;
 
   if (hidden) {
     return (

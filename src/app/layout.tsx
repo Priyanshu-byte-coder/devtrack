@@ -29,6 +29,7 @@ import {
   getMessagesForLocale,
   pickMessages,
 } from "@/i18n/messages";
+import { TOUCH_SCRIPT } from "@/lib/acquisition";
 import { OG_DEFAULTS } from "@/lib/seo/metadata";
 
 const jetbrains = JetBrains_Mono({
@@ -207,6 +208,11 @@ export default async function RootLayout({
               })();
             `,
           }}
+        />
+        {/* Before hydration: a quick tap on "Sign in" leaves this page. */}
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: TOUCH_SCRIPT }}
         />
       </head>
 
