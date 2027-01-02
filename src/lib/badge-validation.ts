@@ -15,7 +15,8 @@ import { NextResponse } from "next/server";
 // ── GitHub username regex ─────────────────────────────────────────────────────
 // Rules: 1–39 chars, alphanumeric + hyphens, cannot start or end with hyphen,
 // no consecutive hyphens.
-const GITHUB_USERNAME_RE = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
+const GITHUB_USERNAME_RE =
+  /^(?!.*--)[a-zA-Z0-9]([a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
 
 /**
  * Returns true only when `username` is a structurally valid GitHub username.

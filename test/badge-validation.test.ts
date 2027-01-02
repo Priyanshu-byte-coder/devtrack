@@ -29,6 +29,11 @@ describe("isValidGitHubUsername", () => {
     expect(isValidGitHubUsername("octocat-")).toBe(false);
   });
 
+  it("rejects usernames with consecutive hyphens", () => {
+    expect(isValidGitHubUsername("octo--cat")).toBe(false);
+    expect(isValidGitHubUsername("a---b")).toBe(false);
+  });
+
   it("rejects usernames longer than 39 chars", () => {
     expect(isValidGitHubUsername("a".repeat(40))).toBe(false);
   });
