@@ -21,7 +21,8 @@ export function PageHead({
   return (
     <header className="adm-head">
       <div>
-        <h1>{title}</h1>
+        {/* ModerateButton moves the focus here when it is done. */}
+        <h1 tabIndex={-1}>{title}</h1>
         {note && <p>{note}</p>}
       </div>
       {children && <div className="adm-head__actions">{children}</div>}

@@ -1,8 +1,19 @@
-import { AlertTriangle, Check, CircleDashed, LoaderCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  CircleDashed,
+  LoaderCircle,
+  OctagonX,
+} from "lucide-react";
 import type { Metadata } from "next";
 import { PageHead, Panel } from "@/components/admin/ui";
 import { listJobs, listSavedBoards } from "@/lib/admin/data";
-import { formatNumber, formatTime, timeAgo } from "@/lib/admin/format";
+import {
+  formatDay,
+  formatNumber,
+  formatTime,
+  timeAgo,
+} from "@/lib/admin/format";
 import { JOB_STATE_LABEL, jobStates, type JobState } from "@/lib/admin/jobs";
 import { requireAdminPage } from "@/lib/admin/require-admin";
 
@@ -12,6 +23,7 @@ const ICON = {
   ok: Check,
   running: LoaderCircle,
   unfinished: CircleDashed,
+  failed: OctagonX,
   late: AlertTriangle,
   never: AlertTriangle,
 } satisfies Record<JobState, unknown>;
@@ -24,13 +36,14 @@ const When = ({ at }: { at: string | null }) =>
 export default async function JobsPage() {
   await requireAdminPage();
   const [rows, boards] = await Promise.all([listJobs(), listSavedBoards()]);
+  const savedOn = rows.find((row) => row.saved_on)?.saved_on;
 
   return (
     <>
       <PageHead title="Jobs" />
       <Panel
         title="Scheduled jobs"
-        note="Jobs that send mail and Discord messages, and the sponsor sync, don't record their runs here. See the Scheduled jobs workflow on GitHub for those."
+        note="Unfinished means the next run carries on, which is normal. The weekly email, Discord reminders and the sponsor sync don't record their runs here: see the Scheduled jobs workflow on GitHub."
       >
         <div className="adm-scroll">
           <table className="adm-table" data-cards>
@@ -39,7 +52,8 @@ export default async function JobsPage() {
               <tr>
                 <th scope="col">Job</th>
                 <th scope="col">State</th>
-                <th scope="col">Last activity</th>
+                <th scope="col">Last run</th>
+                <th scope="col">Last finished</th>
                 <th scope="col">Schedule</th>
                 <th scope="col">What it does</th>
               </tr>
@@ -56,8 +70,15 @@ export default async function JobsPage() {
                         {JOB_STATE_LABEL[job.state]}
                       </span>
                     </td>
-                    <td data-label="Last activity">
+                    <td data-label="Last run">
                       <When at={job.updatedAt} />
+                    </td>
+                    <td data-label="Last finished">
+                      {job.updatedAt && !job.succeededAt ? (
+                        "Not recorded yet"
+                      ) : (
+                        <When at={job.succeededAt} />
+                      )}
                     </td>
                     <td data-label="Schedule">{job.schedule}</td>
                     <td data-label="What it does" data-wrap>
@@ -71,7 +92,10 @@ export default async function JobsPage() {
         </div>
       </Panel>
 
-      <Panel title="Saved leaderboards" note="What visitors see now">
+      <Panel
+        title="Saved leaderboards"
+        note={`What visitors see now. Daily ranks were last saved ${savedOn ? `on ${formatDay(savedOn)}` : "never"}.`}
+      >
         <div className="adm-scroll">
           <table className="adm-table" data-cards>
             <caption className="sr-only">Saved leaderboards</caption>

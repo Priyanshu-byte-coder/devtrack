@@ -33,3 +33,21 @@ describe("Privacy policy — AI provider disclosure", () => {
     expect(thirdParty).toContain("Anthropic");
   });
 });
+
+describe("Privacy policy — how people find and use DevTrack", () => {
+  it("names the cookie, how long it lasts and how to avoid it", () => {
+    const text = section(html(), "How You Found DevTrack");
+    for (const fact of ["dt_src", "30 days", "Global Privacy Control"])
+      expect(text).toContain(fact);
+  });
+
+  it("says how long active days are kept", () => {
+    expect(section(html(), "Days You Use DevTrack")).toContain("400 days");
+  });
+
+  it("says the moderation record outlives the account", () => {
+    expect(section(html(), "Leaderboard Moderation")).toContain(
+      "stays after the account is deleted"
+    );
+  });
+});

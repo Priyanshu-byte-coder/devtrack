@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import ScrollBox from "@/components/admin/ScrollBox";
 import { formatTime } from "@/lib/admin/format";
 import type { AdminAction, AdminActionName } from "@/lib/admin/types";
 
@@ -6,6 +7,9 @@ export const ACTION_LABEL: Record<AdminActionName, string> = {
   hide: "Hid",
   restore: "Restored",
   export: "Exported",
+  link_create: "Created a link",
+  link_archive: "Archived a link",
+  link_restore: "Restored a link",
 };
 
 /** `target` adds the player, for lists about more than one. */
@@ -16,8 +20,10 @@ export default function ActionTable({
   actions: readonly AdminAction[];
   target?: boolean;
 }) {
+  // The log also says what was exported and which link it was.
+  const why = target ? "Details" : "Reason";
   return (
-    <div className="adm-scroll">
+    <ScrollBox top={actions[0]?.id}>
       <table className="adm-table" data-cards>
         <caption className="sr-only">Admin actions, newest first</caption>
         <thead>
@@ -26,13 +32,17 @@ export default function ActionTable({
             <th scope="col">Admin</th>
             <th scope="col">Action</th>
             {target && <th scope="col">Player</th>}
-            <th scope="col">Reason</th>
+            <th scope="col">{why}</th>
           </tr>
         </thead>
         <tbody>
           {actions.map((action) => (
             <tr key={action.id}>
-              <td data-label="When">{formatTime(action.created_at)}</td>
+              <td data-label="When">
+                <time dateTime={action.created_at}>
+                  {formatTime(action.created_at)}
+                </time>
+              </td>
               <td data-label="Admin">{action.actor_login}</td>
               <td data-label="Action">{ACTION_LABEL[action.action]}</td>
               {target && (
@@ -49,13 +59,13 @@ export default function ActionTable({
                   )}
                 </td>
               )}
-              <td data-label="Reason" data-wrap>
+              <td data-label={why} data-wrap>
                 {action.reason}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollBox>
   );
 }

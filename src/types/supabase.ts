@@ -3,6 +3,24 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      account_deletions: {
+        Row: {
+          id: number;
+          joined_on: string | null;
+          deleted_on: string;
+        };
+        Insert: {
+          id?: never;
+          joined_on?: string | null;
+          deleted_on: string;
+        };
+        Update: {
+          id?: never;
+          joined_on?: string | null;
+          deleted_on?: string;
+        };
+        Relationships: [];
+      };
       admin_actions: {
         Row: {
           id: string;
@@ -10,6 +28,7 @@ export type Database = {
           actor_login: string;
           action: string;
           target_id: string | null;
+          target_github_id: string | null;
           target_login: string | null;
           reason: string | null;
           created_at: string;
@@ -20,6 +39,7 @@ export type Database = {
           actor_login: string;
           action: string;
           target_id?: string | null;
+          target_github_id?: string | null;
           target_login?: string | null;
           reason?: string | null;
           created_at?: string;
@@ -30,6 +50,7 @@ export type Database = {
           actor_login?: string;
           action?: string;
           target_id?: string | null;
+          target_github_id?: string | null;
           target_login?: string | null;
           reason?: string | null;
           created_at?: string;
@@ -62,6 +83,66 @@ export type Database = {
           expires_at?: string | null;
         };
         Relationships: [{"foreignKeyName":"ai_insights_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
+      campaign_clicks: {
+        Row: {
+          code: string;
+          day: string;
+          clicks: number;
+        };
+        Insert: {
+          code: string;
+          day: string;
+          clicks?: number;
+        };
+        Update: {
+          code?: string;
+          day?: string;
+          clicks?: number;
+        };
+        Relationships: [{"foreignKeyName":"campaign_clicks_code_fkey","columns":["code"],"isOneToOne":false,"referencedRelation":"campaign_links","referencedColumns":["code"]}];
+      };
+      campaign_links: {
+        Row: {
+          code: string;
+          name: string;
+          destination: string;
+          source: string;
+          medium: string;
+          campaign: string;
+          note: string | null;
+          created_by: string;
+          created_by_login: string;
+          created_at: string;
+          archived_at: string | null;
+        };
+        Insert: {
+          code: string;
+          name: string;
+          destination: string;
+          source: string;
+          medium: string;
+          campaign: string;
+          note?: string | null;
+          created_by: string;
+          created_by_login: string;
+          created_at?: string;
+          archived_at?: string | null;
+        };
+        Update: {
+          code?: string;
+          name?: string;
+          destination?: string;
+          source?: string;
+          medium?: string;
+          campaign?: string;
+          note?: string | null;
+          created_by?: string;
+          created_by_login?: string;
+          created_at?: string;
+          archived_at?: string | null;
+        };
+        Relationships: [];
       };
       collaboration_rooms: {
         Row: {
@@ -106,6 +187,7 @@ export type Database = {
           lease_token: string | null;
           lease_until: string | null;
           updated_at: string;
+          last_success_at: string | null;
         };
         Insert: {
           name: string;
@@ -113,6 +195,7 @@ export type Database = {
           lease_token?: string | null;
           lease_until?: string | null;
           updated_at?: string;
+          last_success_at?: string | null;
         };
         Update: {
           name?: string;
@@ -120,6 +203,7 @@ export type Database = {
           lease_token?: string | null;
           lease_until?: string | null;
           updated_at?: string;
+          last_success_at?: string | null;
         };
         Relationships: [];
       };
@@ -413,27 +497,27 @@ export type Database = {
       };
       leaderboard_blocks: {
         Row: {
-          user_id: string;
+          github_id: string;
           reason: string;
           blocked_by: string;
           was_opted_in: boolean;
           created_at: string;
         };
         Insert: {
-          user_id: string;
+          github_id: string;
           reason: string;
           blocked_by: string;
           was_opted_in: boolean;
           created_at?: string;
         };
         Update: {
-          user_id?: string;
+          github_id?: string;
           reason?: string;
           blocked_by?: string;
           was_opted_in?: boolean;
           created_at?: string;
         };
-        Relationships: [{"foreignKeyName":"leaderboard_blocks_user_id_fkey","columns":["user_id"],"isOneToOne":true,"referencedRelation":"users","referencedColumns":["id"]}];
+        Relationships: [];
       };
       leaderboard_cache: {
         Row: {
@@ -822,6 +906,42 @@ export type Database = {
         };
         Relationships: [{"foreignKeyName":"season_results_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
       };
+      signup_sources: {
+        Row: {
+          user_id: string;
+          source: string | null;
+          medium: string | null;
+          campaign: string | null;
+          link_code: string | null;
+          referrer_host: string | null;
+          landing: string | null;
+          via_user_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          source?: string | null;
+          medium?: string | null;
+          campaign?: string | null;
+          link_code?: string | null;
+          referrer_host?: string | null;
+          landing?: string | null;
+          via_user_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          source?: string | null;
+          medium?: string | null;
+          campaign?: string | null;
+          link_code?: string | null;
+          referrer_host?: string | null;
+          landing?: string | null;
+          via_user_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [{"foreignKeyName":"signup_sources_link_code_fkey","columns":["link_code"],"isOneToOne":false,"referencedRelation":"campaign_links","referencedColumns":["code"]},{"foreignKeyName":"signup_sources_user_id_fkey","columns":["user_id"],"isOneToOne":true,"referencedRelation":"users","referencedColumns":["id"]},{"foreignKeyName":"signup_sources_via_user_id_fkey","columns":["via_user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
       streak_freezes: {
         Row: {
           id: string;
@@ -863,6 +983,21 @@ export type Database = {
           achieved_at?: string | null;
         };
         Relationships: [{"foreignKeyName":"streak_milestones_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
+      user_activity_days: {
+        Row: {
+          user_id: string;
+          day: string;
+        };
+        Insert: {
+          user_id: string;
+          day: string;
+        };
+        Update: {
+          user_id?: string;
+          day?: string;
+        };
+        Relationships: [{"foreignKeyName":"user_activity_days_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
       };
       user_github_accounts: {
         Row: {
@@ -1322,6 +1457,13 @@ export type Database = {
       admin_log_export: { Args: { p_actor_id: string; p_actor_login: string; p_note: string }; Returns: undefined };
       admin_hide_player: { Args: { p_user_id: string; p_reason: string; p_actor_id: string; p_actor_login: string }; Returns: Json };
       admin_restore_player: { Args: { p_user_id: string; p_reason: string; p_actor_id: string; p_actor_login: string }; Returns: Json };
+      admin_growth: { Args: { p_days: number }; Returns: Json };
+      admin_list_links: { Args: Record<never, never>; Returns: Json };
+      admin_create_link: { Args: { p: Json; p_actor_id: string; p_actor_login: string }; Returns: Json };
+      admin_archive_link: { Args: { p_code: string; p_archived: boolean; p_actor_id: string; p_actor_login: string }; Returns: Json };
+      record_signup_source: { Args: { p_user_id: string; p: { source?: string | null; medium?: string | null; campaign?: string | null; content?: string | null; referrer_host?: string | null; landing?: string | null; via_login?: string | null } }; Returns: boolean };
+      open_campaign_link: { Args: { p_code: string; p_count: boolean }; Returns: { destination: string; source: string; medium: string; campaign: string } | null };
+      record_activity_day: { Args: { p_user_id: string }; Returns: undefined };
     };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;

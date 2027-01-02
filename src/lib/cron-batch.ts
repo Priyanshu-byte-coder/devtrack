@@ -12,6 +12,11 @@ export async function claimCronBatch(name: string) {
   const cursor = (data as { cursor: string | null }).cursor;
   return {
     cursor,
+    /**
+     * Saves where to go on and releases the lease. Null means all the work is
+     * done: the database records it as a success (/admin/jobs). After an error
+     * pass a cursor, or don't call this and let the lease expire.
+     */
     async finish(nextCursor: string | null) {
       const { error } = await supabaseAdmin
         .from("cron_jobs")

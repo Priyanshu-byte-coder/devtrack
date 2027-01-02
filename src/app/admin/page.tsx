@@ -1,5 +1,5 @@
 import { AlertTriangle, CircleCheck } from "lucide-react";
-import { SignupsChart } from "@/components/admin/charts";
+import SignupsPanel from "@/components/admin/SignupsPanel";
 import { PageHead, Panel, TierTag } from "@/components/admin/ui";
 import Link from "@/components/Link";
 import { getOverview, listJobs } from "@/lib/admin/data";
@@ -15,17 +15,23 @@ export default async function OverviewPage() {
   const lateJobs = jobStates(jobRows).filter((job) =>
     needsAttention(job.state)
   );
+  const change = overview.new_7 - overview.prev_7;
   const stats = [
     { label: "Players", value: overview.players, href: playersHref({}) },
     {
       label: "New in 7 days",
       value: overview.new_7,
       href: playersHref({ new: 7 }),
+      note:
+        change === 0
+          ? "Same as the 7 days before"
+          : `${formatNumber(Math.abs(change))} ${change > 0 ? "more" : "fewer"} than the 7 days before`,
     },
     {
       label: "New in 30 days",
       value: overview.new_30,
-      href: playersHref({ new: 30 }),
+      // The days of the chart, so the list has as many players.
+      href: playersHref({ joined_from: overview.signups[0]?.day }),
     },
     {
       label: "Listed",
@@ -44,11 +50,12 @@ export default async function OverviewPage() {
     <>
       <PageHead title="Overview" />
       <ul className="adm-stats">
-        {stats.map(({ label, value, href }) => (
+        {stats.map(({ label, value, href, note }) => (
           <li key={label}>
             <Link href={href}>
               {label}
               <b>{formatNumber(value)}</b>
+              {note && <small>{note}</small>}
             </Link>
           </li>
         ))}
@@ -58,7 +65,7 @@ export default async function OverviewPage() {
         {overview.flagged === 0 && lateJobs.length === 0 ? (
           <p className="adm-clear">
             <CircleCheck aria-hidden="true" />
-            No flagged players and no late jobs.
+            No flagged players, and no late or failed jobs.
           </p>
         ) : (
           <ul className="adm-attention">
@@ -85,6 +92,8 @@ export default async function OverviewPage() {
                     {job.label}: {JOB_STATE_LABEL[job.state].toLowerCase()}.
                   </b>
                   {job.updatedAt && ` Last run ${timeAgo(job.updatedAt)}.`}
+                  {job.succeededAt &&
+                    ` Last finished ${timeAgo(job.succeededAt)}.`}
                 </span>
                 <Link href="/admin/jobs" className="adm-btn">
                   Open jobs
@@ -96,9 +105,7 @@ export default async function OverviewPage() {
       </Panel>
 
       <div className="adm-split">
-        <Panel title="Sign-ups per day" note="Last 30 days, UTC">
-          <SignupsChart data={overview.signups} />
-        </Panel>
+        <SignupsPanel days={overview.signups} hours={overview.signups_24h} />
         <Panel title="Tiers" note="Listed players, all-time board">
           <ul className="adm-tiers">
             {TIERS.toReversed().map((tier) => {

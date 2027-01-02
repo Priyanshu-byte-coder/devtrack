@@ -1,8 +1,13 @@
 import "server-only";
+import { revalidateTag } from "next/cache";
 import { after, NextResponse } from "next/server";
 import { addPlayerToBoards, clearLeaderboardCache } from "@/lib/leaderboard";
+import { LEADERBOARD_PLACES_TAG } from "@/lib/leaderboard-places";
 import { cacheDelete } from "@/lib/metrics-cache";
-import { invalidatePublicProfile } from "@/lib/public-profile-tags";
+import {
+  invalidateBoardPages,
+  invalidatePublicProfile,
+} from "@/lib/public-profile-tags";
 import { isAdminId } from "./access";
 import { getPlayer, moderate, type ModerationResult } from "./data";
 import { withAdmin } from "./require-admin";
@@ -21,8 +26,13 @@ async function refreshCaches(id: string, result: ModerationResult) {
   const { login, listed = false } = result;
   const steps = [
     () => cacheDelete(`settings:${id}`),
-    () => clearLeaderboardCache({ remove: listed ? [] : [login] }),
+    // By id too: the boards keep the old name of someone who renamed.
+    () =>
+      clearLeaderboardCache(listed ? {} : { remove: [login], removeIds: [id] }),
+    () => revalidateTag(LEADERBOARD_PLACES_TAG, { expire: 0 }),
     () => invalidatePublicProfile(login),
+    // Last, so the pages are rendered again from what was cleared above.
+    () => invalidateBoardPages(),
   ];
   for (const step of steps) {
     try {
@@ -39,7 +49,10 @@ async function refreshCaches(id: string, result: ModerationResult) {
       is_sponsor: result.is_sponsor ?? false,
       timezone: result.timezone,
     })
-      .then(() => invalidatePublicProfile(login))
+      .then(() => {
+        invalidatePublicProfile(login);
+        invalidateBoardPages();
+      })
       .catch((error) =>
         console.error("[admin] Could not add player to boards:", error)
       )
@@ -69,8 +82,11 @@ export function moderationRoute(action: "hide" | "restore") {
       try {
         const player = await getPlayer(id);
         if (!player) return fail("This player no longer exists.", 404);
-        if (isAdminId(player.github_id))
-          return fail("Admins can't be hidden or restored here.", 403);
+        if (action === "hide" && isAdminId(player.github_id))
+          return fail("Admins can't be hidden.", 403);
+        // Hidden first, made an admin later: another admin has to decide.
+        if (player.github_id === admin.githubId)
+          return fail("You can't restore yourself. Ask another admin.", 403);
 
         const result = await moderate(action, id, reason, admin);
         if (!result) return fail("This player no longer exists.", 404);

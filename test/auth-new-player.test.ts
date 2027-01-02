@@ -7,6 +7,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
  */
 const mocks = vi.hoisted(() => ({
   existing: null as { id: string } | null,
+  lookupError: null as { code: string } | null,
+  storedOptIn: true,
+  takeTouch: vi.fn(),
+  recordSignupSource: vi.fn(),
   update: vi.fn(),
   clearLeaderboardCache: vi.fn(),
   addPlayerToBoards: vi.fn(),
@@ -29,7 +33,10 @@ vi.mock("@/lib/supabase", () => ({
     from: () => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({ data: mocks.existing, error: null }),
+          maybeSingle: async () => ({
+            data: mocks.existing,
+            error: mocks.lookupError,
+          }),
         }),
       }),
       upsert: () => ({
@@ -39,10 +46,23 @@ vi.mock("@/lib/supabase", () => ({
       }),
       update: (values: unknown) => {
         mocks.update(values);
-        return { eq: async () => ({ error: null }) };
+        return {
+          eq: () => ({
+            select: () => ({
+              single: async () => ({
+                data: { leaderboard_opt_in: mocks.storedOptIn },
+                error: null,
+              }),
+            }),
+          }),
+        };
       },
     }),
   },
+}));
+vi.mock("@/lib/signup-source", () => ({
+  takeTouch: mocks.takeTouch,
+  recordSignupSource: mocks.recordSignupSource,
 }));
 vi.mock("@/lib/github-achievements", () => ({
   syncGitHubAchievementsForUser: mocks.syncAchievements,
@@ -123,6 +143,60 @@ describe("first sign-in", () => {
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.clearLeaderboardCache).not.toHaveBeenCalled();
     expect(mocks.afterCallbacks).toHaveLength(0);
+  });
+});
+
+describe("a hidden player who deleted their account and came back", () => {
+  it("is not put on the saved boards", async () => {
+    vi.clearAllMocks();
+    mocks.afterCallbacks.length = 0;
+    mocks.existing = null;
+    mocks.storedOptIn = false;
+    expect(await githubSignIn()).toBe(true);
+    mocks.storedOptIn = true;
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(mocks.afterCallbacks).toHaveLength(0);
+    expect(mocks.submitToIndexNow).not.toHaveBeenCalled();
+  });
+});
+
+describe("where a new player came from", () => {
+  const touch = { source: "whatsapp" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.existing = null;
+    mocks.lookupError = null;
+    mocks.takeTouch.mockResolvedValue(null);
+  });
+
+  it("is saved before the slower enrolment", async () => {
+    mocks.takeTouch.mockResolvedValue(touch);
+    await githubSignIn();
+    expect(mocks.recordSignupSource.mock.calls).toEqual([["user-1", touch]]);
+    expect(mocks.recordSignupSource.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.update.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("is saved as unknown when nothing is known", async () => {
+    await githubSignIn();
+    expect(mocks.recordSignupSource.mock.calls).toEqual([["user-1", null]]);
+  });
+
+  it("is still offered when the account lookup failed", async () => {
+    mocks.lookupError = { code: "XX000" };
+    mocks.takeTouch.mockResolvedValue(touch);
+    await githubSignIn();
+    expect(mocks.recordSignupSource.mock.calls).toEqual([["user-1", touch]]);
+    mocks.lookupError = null;
+  });
+
+  it("is used up, but not saved, by a returning player without one", async () => {
+    mocks.existing = { id: "user-1" };
+    await githubSignIn();
+    expect(mocks.takeTouch).toHaveBeenCalledOnce();
+    expect(mocks.recordSignupSource).not.toHaveBeenCalled();
   });
 });
 

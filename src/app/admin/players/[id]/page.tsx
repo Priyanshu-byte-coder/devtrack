@@ -15,6 +15,7 @@ import {
 import Link from "@/components/Link";
 import { isAdminId } from "@/lib/admin/access";
 import { getPlayer } from "@/lib/admin/data";
+import { playersHref } from "@/lib/admin/filters";
 import { formatDay, formatNumber } from "@/lib/admin/format";
 import { requireAdminPage } from "@/lib/admin/require-admin";
 import { FLAG_TEXT } from "@/lib/admin/types";
@@ -24,27 +25,53 @@ export const metadata: Metadata = { title: "Player" };
 
 const yesNo = (value: boolean) => (value ? "Yes" : "No");
 
+const Stats = ({ title, stats }: { title: string; stats: string[][] }) => (
+  <section className="adm-group">
+    <h2>{title}</h2>
+    <dl className="adm-stats" data-five={stats.length === 5 || undefined}>
+      {stats.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+);
+
 export default async function PlayerPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireAdminPage();
+  const viewer = await requireAdminPage();
   // Route params arrive percent-encoded.
   const id = decodeURIComponent((await params).id);
   const player = await getPlayer(id);
   if (!player) notFound();
 
-  const admin = isAdminId(player.github_id);
-  const stats = [
+  const hidden = player.status === "hidden";
+  // Someone can become an admin after they were hidden.
+  const locked = hidden
+    ? player.github_id === viewer.githubId &&
+      "You can't restore yourself. Ask another admin."
+    : isAdminId(player.github_id) && "Admins can't be hidden.";
+  const recent = [
+    ["Commits", formatNumber(player.commits_30d)],
+    ["Active days", formatNumber(player.active_days_30d)],
+    ["Commits / active day", formatNumber(player.commits_per_day)],
+    ["Pull requests", formatNumber(player.prs_30d)],
+    ["Reviews", formatNumber(player.reviews_30d)],
+  ];
+  const allTime = [
     ["Rank", formatNumber(player.rank)],
     ["Score", formatNumber(player.score)],
     ["Commits", formatNumber(player.commits)],
-    ["Active days", formatNumber(player.active_days)],
-    ["Commits / active day", formatNumber(player.commits_per_day)],
     ["Pull requests", formatNumber(player.prs)],
     ["Reviews", formatNumber(player.reviews)],
+    ["Repositories", formatNumber(player.repos)],
     ["Streak", formatNumber(player.streak)],
+    ["Active days, last year", formatNumber(player.active_days)],
   ];
 
   return (
@@ -78,13 +105,13 @@ export default async function PlayerPage({
           </>
         }
       >
-        {admin ? (
-          <p className="adm-note">Admins can&apos;t be hidden.</p>
+        {locked ? (
+          <p className="adm-note">{locked}</p>
         ) : (
           <ModerateButton
             // A new dialog once the action has flipped.
             key={player.status}
-            action={player.status === "hidden" ? "restore" : "hide"}
+            action={hidden ? "restore" : "hide"}
             id={player.id}
             login={player.login}
           />
@@ -95,6 +122,19 @@ export default async function PlayerPage({
         <div className="adm-callout" data-status="hidden">
           <b>Hidden since {formatDay(player.block.created_at)}</b>
           <p>{player.block.reason}</p>
+          {Date.parse(player.block.created_at) <
+            Date.parse(player.joined_at) && (
+            <p>
+              They deleted the account they had then and signed up again. The
+              block belongs to their GitHub account, so it still counts.
+            </p>
+          )}
+          {!player.block.was_opted_in && (
+            <p>
+              They had taken themselves off the leaderboard, so restoring them
+              won&apos;t list them.
+            </p>
+          )}
         </div>
       )}
       {player.flags.length > 0 && (
@@ -109,19 +149,20 @@ export default async function PlayerPage({
         </div>
       )}
 
-      <dl className="adm-stats">
-        {stats.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="adm-note">
-        {player.stats_on
-          ? `All-time board, as saved on ${formatDay(player.stats_on)}.`
-          : "No stats yet: this player hasn't been on a saved board."}
-      </p>
+      {player.stats_on ? (
+        <>
+          <Stats title="Last 30 days" stats={recent} />
+          <Stats title="All time" stats={allTime} />
+          <p className="adm-note">
+            As saved on {formatDay(player.stats_on)}. Flags and commits per
+            active day only look at the last 30 days.
+          </p>
+        </>
+      ) : (
+        <p className="adm-note">
+          No stats yet: this player hasn&apos;t been on a saved board.
+        </p>
+      )}
 
       <div className="adm-split">
         <Panel title="Rank" note="All-time board, last 90 days">
@@ -135,6 +176,27 @@ export default async function PlayerPage({
           <dl className="adm-facts">
             <dt>Joined</dt>
             <dd>{formatDay(player.joined_at)}</dd>
+            <dt>Came from</dt>
+            <dd>{player.source ?? "Unknown"}</dd>
+            {player.campaign && (
+              <>
+                <dt>Campaign</dt>
+                <dd>{player.campaign}</dd>
+              </>
+            )}
+            {player.via_login && (
+              <>
+                <dt>Through</dt>
+                <dd>
+                  <Link
+                    href={playersHref({ q: player.via_login })}
+                    className="adm-link"
+                  >
+                    {player.via_login}
+                  </Link>
+                </dd>
+              </>
+            )}
             <dt>GitHub id</dt>
             <dd>{player.github_id}</dd>
             <dt>Country</dt>
@@ -149,8 +211,6 @@ export default async function PlayerPage({
             <dd>{formatNumber(player.level)}</dd>
             <dt>XP</dt>
             <dd>{formatNumber(player.xp)}</dd>
-            <dt>Repositories</dt>
-            <dd>{formatNumber(player.repos)}</dd>
           </dl>
         </Panel>
       </div>

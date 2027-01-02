@@ -1,19 +1,17 @@
 import "server-only";
-import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
+import { isCanonicalHost } from "@/lib/canonical-host";
+import { isProductionDeploy } from "@/lib/deploy-env";
 import { getServerSession } from "@/lib/server-session";
-import { isAdminId } from "./access";
+import { signInHref } from "@/lib/sign-in-href";
+import { isAdminId, isFreshAdmin } from "./access";
 
 export interface Admin {
   githubId: string;
   login: string;
-}
-
-async function currentAdmin(): Promise<Admin | null> {
-  const session = await getServerSession(authOptions);
-  if (!isAdminId(session?.githubId)) return null;
-  return { githubId: session.githubId, login: session.githubLogin ?? "" };
 }
 
 /**
@@ -21,8 +19,15 @@ async function currentAdmin(): Promise<Admin | null> {
  * or proxy check alone doesn't protect a page's data.
  */
 export async function requireAdminPage(): Promise<Admin> {
-  return (await currentAdmin()) ?? notFound();
+  const session = await getServerSession(authOptions);
+  if (session && !isAdminId(session.githubId)) notFound();
+  // The proxy normally does this first, and keeps the full address.
+  if (!isFreshAdmin(session)) redirect(signInHref("/admin"));
+  return { githubId: session.githubId, login: session.githubLogin ?? "" };
 }
+
+const nothingHere = () =>
+  NextResponse.json({ error: "Not found" }, { status: 404 });
 
 /**
  * Runs an /api/admin handler for admins only. Everyone else gets a 404, like
@@ -31,7 +36,22 @@ export async function requireAdminPage(): Promise<Admin> {
 export async function withAdmin(
   handler: (admin: Admin) => Promise<Response>
 ): Promise<Response> {
-  const admin = await currentAdmin();
-  if (!admin) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return handler(admin);
+  if (isProductionDeploy()) {
+    const host = (await headers()).get("host");
+    if (!isCanonicalHost(host)) {
+      console.warn("[admin] Refused on another address:", host);
+      return nothingHere();
+    }
+  }
+  const session = await getServerSession(authOptions);
+  if (!isAdminId(session?.githubId)) return nothingHere();
+  if (!isFreshAdmin(session))
+    return NextResponse.json(
+      { error: "Sign in again to continue", code: "sign_in_again" },
+      { status: 401 }
+    );
+  return handler({
+    githubId: session.githubId,
+    login: session.githubLogin ?? "",
+  });
 }

@@ -25,7 +25,10 @@ import {
   internalRenderToken,
 } from "@/lib/public-page-render-auth";
 import { parseDuelSlug } from "@/lib/duel";
-import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
+import {
+  BOARD_PAGES_TAG,
+  profileCacheTagHeaders,
+} from "@/lib/public-profile-tags";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
 
 export const dynamic = "force-dynamic";
@@ -110,6 +113,9 @@ function pageLogins(pathname: string): string[] {
   }
   return logins.filter(isValidGitHubUsername);
 }
+
+/** Pages that list players from the saved leaderboards. */
+const BOARD_PAGES = /^\/(?:leaderboard(?:\/places)?|compare)?$/;
 
 function notFound() {
   return new Response("Not found", {
@@ -204,7 +210,10 @@ export async function GET(req: NextRequest) {
     cacheable ? `${cacheControl},durable` : cacheControl
   );
   if (cacheable) {
-    const tags = profileCacheTagHeaders(pageLogins(target.pathname));
+    const tags = profileCacheTagHeaders(
+      pageLogins(target.pathname),
+      BOARD_PAGES.test(target.pathname) ? [BOARD_PAGES_TAG] : []
+    );
     for (const [name, value] of Object.entries(tags)) headers.set(name, value);
   }
 

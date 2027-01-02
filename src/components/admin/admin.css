@@ -117,7 +117,11 @@ html[data-theme="light"] .adm {
 }
 
 @media (max-width: 639px) {
-  /* All five pages fit without scrolling. */
+  /* A second row when the pages do not fit, so that none is out of sight. */
+  .adm-side ul {
+    flex-wrap: wrap;
+  }
+
   .adm-side li {
     flex: auto;
   }
@@ -259,6 +263,12 @@ html[data-theme="light"] .adm {
 }
 
 .adm-link,
+.adm-player {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.adm-link,
 .adm-crumb a {
   display: inline-flex;
   align-items: center;
@@ -394,6 +404,7 @@ html[data-theme="light"] .adm {
 
 .adm-controls {
   position: relative;
+  min-width: 0;
 }
 
 .adm-controls[aria-busy="true"] .adm-search svg {
@@ -432,6 +443,24 @@ html[data-theme="light"] .adm {
 @media (pointer: coarse) {
   .adm-search kbd {
     display: none;
+  }
+}
+
+/* Cards on phones have no column headers to sort by. */
+.adm-sort {
+  display: none;
+  gap: 10px;
+}
+
+@media (max-width: 767px) {
+  .adm-sort {
+    display: flex;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .adm-sort select {
+    flex: 1;
   }
 }
 
@@ -556,6 +585,7 @@ html[data-theme="light"] .adm {
 .adm-tag:is(
   [data-status="flagged"],
   [data-status="late"],
+  [data-status="failed"],
   [data-status="never"]
 ) {
   --tag: var(--warning);
@@ -590,6 +620,13 @@ html[data-theme="light"] .adm {
   padding: 3px 9px;
   text-align: left;
   white-space: nowrap;
+}
+
+/* Twelve columns of players fit on a small laptop. */
+@media (max-width: 1400px) {
+  .adm-table :is(th, td) {
+    padding-inline: 7px;
+  }
 }
 
 .adm-table [data-number] {
@@ -681,6 +718,11 @@ html[data-theme="light"] .adm {
     clip-path: inset(50%);
   }
 
+  /* No focus on links that can't be seen. */
+  .adm-table[data-cards] thead a {
+    visibility: hidden;
+  }
+
   .adm-table[data-cards] tbody {
     display: grid;
     gap: 10px;
@@ -700,6 +742,7 @@ html[data-theme="light"] .adm {
     height: auto;
     min-width: 0;
     padding: 0;
+    overflow-wrap: anywhere;
     text-align: left;
     white-space: normal;
   }
@@ -740,8 +783,8 @@ html[data-theme="light"] .adm {
   background: var(--card);
 }
 
-/* Five totals on the overview, eight numbers on a player. */
-.adm-stats > li:last-child {
+/* Five totals on the overview, five and eight numbers on a player. */
+.adm-stats:is(ul, [data-five]) > :last-child {
   grid-column: 1 / -1;
 }
 
@@ -750,13 +793,41 @@ html[data-theme="light"] .adm {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  ul.adm-stats {
+  .adm-stats:is(ul, [data-five]) {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
-  .adm-stats > li:last-child {
+  .adm-stats:is(ul, [data-five]) > :last-child {
     grid-column: auto;
   }
+}
+
+.adm-stats small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.adm-group {
+  display: grid;
+  gap: 8px;
+}
+
+.adm-group h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* A few views of the same numbers, above a chart. */
+.adm-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.adm-switch .adm-btn[aria-pressed="true"] {
+  border-color: var(--foreground);
+  background: var(--control-hover);
 }
 
 .adm-stats > li > a,

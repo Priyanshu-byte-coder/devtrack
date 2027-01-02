@@ -5,6 +5,8 @@ import {
   Clock,
   Flag,
   LayoutDashboard,
+  Link2,
+  TrendingUp,
   Undo2,
   Users,
 } from "lucide-react";
@@ -13,11 +15,14 @@ import type { ReactNode } from "react";
 import Link from "@/components/Link";
 import ThemeSwitch from "@/components/theme/ThemeSwitch";
 import "./admin.css";
+import "./growth.css";
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/players", label: "Players", icon: Users },
   { href: "/admin/review", label: "Review", icon: Flag },
+  { href: "/admin/growth", label: "Growth", icon: TrendingUp },
+  { href: "/admin/links", label: "Links", icon: Link2 },
   { href: "/admin/jobs", label: "Jobs", icon: Clock },
   { href: "/admin/log", label: "Log", icon: ClipboardList },
 ];

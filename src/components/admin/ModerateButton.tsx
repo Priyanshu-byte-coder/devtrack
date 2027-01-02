@@ -3,24 +3,26 @@
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { needsSignIn, signInAgainHref } from "./sign-in-again";
 
 const COPY = {
   hide: {
     button: "Hide from leaderboard",
     effects: [
       "They leave every leaderboard and can't opt back in.",
+      "It stays that way if they delete their DevTrack account and sign up again with the same GitHub account.",
       "Their account, dashboard and data stay as they are.",
       "You can undo this at any time.",
     ],
-    done: "is hidden from the leaderboard",
+    done: "Player hidden from the leaderboard",
   },
   restore: {
     button: "Restore to leaderboard",
     effects: [
       "They can appear on leaderboards again.",
-      "If they had opted out themselves, they stay off until they opt in.",
+      "If they had opted out themselves, before or while hidden, they stay off until they opt in.",
     ],
-    done: "is restored",
+    done: "Player restored",
   },
 };
 
@@ -41,10 +43,32 @@ export default function ModerateButton({
   const reasonId = useId();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [signIn, setSignIn] = useState<string | null>(null);
+
+  const clearError = () => {
+    setError(null);
+    setSignIn(null);
+  };
+
+  /** Closes the dialog, shows the new state, and keeps the focus on the page. */
+  const finish = () => {
+    if (dialog.current) {
+      dialog.current.close();
+      // The button that opened the dialog goes away with the old state.
+      document.querySelector<HTMLElement>(".adm-main h1")?.focus();
+    }
+    router.refresh();
+  };
+
+  const fail = (message: string) => {
+    if (dialog.current?.open) setError(message);
+    // A browser can close the dialog on a second Escape, whatever we say.
+    else toast.error(message);
+  };
 
   const submit = async (form: FormData) => {
     setSaving(true);
-    setError(null);
+    clearError();
     try {
       const response = await fetch(
         `/api/admin/players/${encodeURIComponent(id)}/${action}`,
@@ -56,14 +80,22 @@ export default function ModerateButton({
       );
       if (!response.ok) {
         const body = await response.json().catch(() => null);
-        setError(body?.error ?? "Something went wrong. Try again.");
+        const message = body?.error ?? "Something went wrong. Try again.";
+        if (response.status === 404 || response.status === 409) {
+          // Someone else was first, or the player is gone: show what is true.
+          finish();
+          toast.error(message);
+        } else if (needsSignIn(response, body)) {
+          setSignIn(signInAgainHref());
+          fail("Your admin sign-in is over a day old. Nothing was changed.");
+        } else fail(message);
         return;
       }
-      dialog.current?.close();
-      toast.success(`${login} ${copy.done}`);
-      router.refresh();
+      finish();
+      // Without the name: toasts are outside the part Clarity masks.
+      toast.success(copy.done);
     } catch {
-      setError("Couldn't reach DevTrack. Check your connection and try again.");
+      fail("Couldn't reach DevTrack. Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -77,13 +109,20 @@ export default function ModerateButton({
         data-danger={action === "hide" || undefined}
         aria-label={`${copy.button}: ${login}`}
         onClick={() => {
-          setError(null);
+          clearError();
           dialog.current?.showModal();
         }}
       >
         {copy.button}
       </button>
-      <dialog ref={dialog} className="adm-dialog" aria-labelledby={titleId}>
+      <dialog
+        ref={dialog}
+        className="adm-dialog"
+        aria-labelledby={titleId}
+        onCancel={(event) => {
+          if (saving) event.preventDefault();
+        }}
+      >
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -110,13 +149,25 @@ export default function ModerateButton({
           />
           {error && (
             <p role="alert" className="adm-error">
-              {error}
+              {error}{" "}
+              {signIn && (
+                // A new tab, so the reason typed here isn't lost.
+                <a
+                  href={signIn}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="adm-link"
+                >
+                  Sign in again in a new tab
+                </a>
+              )}
             </p>
           )}
           <div className="adm-dialog__end">
             <button
               type="button"
               className="adm-btn"
+              disabled={saving}
               onClick={() => dialog.current?.close()}
             >
               Cancel

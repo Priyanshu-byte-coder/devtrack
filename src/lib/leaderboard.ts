@@ -16,6 +16,7 @@ import {
   cacheGetMany,
   cacheSet,
   cacheDelete,
+  getRedisClient,
   invalidateLeaderboardCache,
 } from "@/lib/metrics-cache";
 import {
@@ -283,6 +284,24 @@ async function sharedBoard(
   return shared ?? cacheGet<LeaderboardPayload>(key);
 }
 
+/**
+ * A saved board by its key, language boards included, as every server has it.
+ *
+ * This process's copy only counts without Redis or when Redis can't be read:
+ * a board gone from Redis was dropped because someone left it or was hidden.
+ */
+export async function readSavedBoard(
+  key: string
+): Promise<LeaderboardPayload | null> {
+  try {
+    const [shared] = await cacheGetMany<LeaderboardPayload>([key]);
+    if (shared || getRedisClient()) return shared;
+  } catch {
+    // Redis down: this process's copy.
+  }
+  return cacheGet<LeaderboardPayload>(key);
+}
+
 /** This process's own copy of a saved board, for when Redis can't be read. */
 async function ownBoard(
   period: LeaderboardPeriod
@@ -295,19 +314,25 @@ async function ownBoard(
 }
 
 /**
- * A saved board marked as outdated, without the given players.
+ * A saved board marked as outdated, without the given players. Someone who
+ * renamed their GitHub account is still listed by the old name, so callers
+ * that know the user id pass it too.
  *
  * Removing someone needs no GitHub calls: their rows are dropped and the
  * rest move up. Ranks are positions in each list, so renumbering is enough.
  */
 export function retireLeaderboard(
   payload: LeaderboardPayload,
-  remove: readonly string[] = []
+  remove: readonly string[] = [],
+  removeIds: readonly string[] = []
 ): LeaderboardPayload {
   const gone = new Set(remove.map((login) => login.toLowerCase()));
+  const goneIds = new Set(removeIds);
   const keep = (rows: LeaderboardEntry[]) =>
     rows
-      .filter((row) => !gone.has(row.username.toLowerCase()))
+      .filter(
+        (row) => !gone.has(row.username.toLowerCase()) && !goneIds.has(row.id)
+      )
       .map((row, i) => ({ ...row, rank: i + 1 }));
   return {
     ...payload,
@@ -324,7 +349,7 @@ export function retireLeaderboard(
  * Called when a player joins, leaves, or changes whether they're listed.
  *
  * The saved boards are kept, marked as outdated, with anyone in `remove`
- * taken off at once. Deleting them instead (as this did until 2026-12)
+ * (logins) or `removeIds` taken off at once. Deleting them instead (as this did until 2026-12)
  * left every period empty after each sign-up, so the next visitor had to
  * build a board in their own request. A build calls GitHub for every player
  * and takes longer than Netlify lets a request run: /leaderboard returned
@@ -333,7 +358,11 @@ export function retireLeaderboard(
  */
 export async function clearLeaderboardCache({
   remove = [],
-}: { remove?: readonly string[] } = {}): Promise<void> {
+  removeIds = [],
+}: {
+  remove?: readonly string[];
+  removeIds?: readonly string[];
+} = {}): Promise<void> {
   // 1. Keep a copy of each saved board before the keys are cleared.
   const saved = await Promise.all(
     LEADERBOARD_PERIODS.map(async (period) => {
@@ -360,7 +389,7 @@ export async function clearLeaderboardCache({
       try {
         await cacheSet(
           getLeaderboardCacheKey(period),
-          retireLeaderboard(board, remove),
+          retireLeaderboard(board, remove, removeIds),
           LEADERBOARD_KEEP_SECONDS
         );
       } catch {
@@ -384,42 +413,64 @@ export async function clearLeaderboardCache({
  * build does it. The boards stay outdated, so the refresh job still rebuilds
  * them in full. A period with no saved board, or one the player is already
  * on, is left alone.
+ *
+ * Fetching the stats takes seconds, and someone can be hidden or leave
+ * meanwhile. So who is listed and the boards are read again just before
+ * writing, or the old copy would put them back. Throws when that can't be
+ * checked; the refresh job then adds the player.
  */
 export async function addPlayerToBoards(player: PublicUser): Promise<void> {
-  let changed = false;
+  const readBoard = (period: LeaderboardPeriod) =>
+    // Redis down: the refresh job adds them.
+    sharedBoard(period).catch(() => null);
+  const isOn = (board: LeaderboardPayload) =>
+    board.leaders.commits.some((row) => row.id === player.id);
+
+  const rows = new Map<LeaderboardPeriod, LeaderboardEntry>();
   await Promise.all(
     LEADERBOARD_PERIODS.map(async (period) => {
-      const key = getLeaderboardCacheKey(period);
-      let saved: LeaderboardPayload | null = null;
-      try {
-        saved = await sharedBoard(period);
-      } catch {
-        return; // Redis down: the refresh job adds them.
-      }
-      if (!saved) return;
+      const saved = await readBoard(period);
+      if (!saved || isOn(saved)) return;
+      const [row] = await leaderboardPlayerRows([player], period);
+      if (row) rows.set(period, row);
+    })
+  );
+  if (rows.size === 0) return;
+
+  const listed = new Set((await loadLeaderboardPlayers()).map(({ id }) => id));
+  if (!listed.has(player.id)) return;
+
+  let changed = false;
+  await Promise.all(
+    [...rows].map(async ([period, row]) => {
+      const saved = await readBoard(period);
+      if (!saved || isOn(saved)) return;
 
       // Every list holds every player; one is enough. Keep the first row for
       // an id, like the site does.
       const seen = new Set<string>();
-      const others = saved.leaders.commits.filter((row) => {
-        if (seen.has(row.id)) return false;
-        seen.add(row.id);
+      const others = saved.leaders.commits.filter(({ id }) => {
+        if (seen.has(id) || !listed.has(id)) return false;
+        seen.add(id);
         return true;
       });
-      if (seen.has(player.id)) return;
-
-      const [row] = await leaderboardPlayerRows([player], period);
-      if (!row) return;
-      const rows = [...others.map((r) => ({ ...r })), row];
       const payload: LeaderboardPayload = {
-        ...assembleLeaderboard(rows, period, new Date(saved.generatedAt)),
+        ...assembleLeaderboard(
+          [...others.map((other) => ({ ...other })), row],
+          period,
+          new Date(saved.generatedAt)
+        ),
         ...(saved.uncheckedPlayers === undefined
           ? {}
           : { uncheckedPlayers: saved.uncheckedPlayers }),
         outdated: true,
       };
       try {
-        await cacheSet(key, payload, LEADERBOARD_KEEP_SECONDS);
+        await cacheSet(
+          getLeaderboardCacheKey(period),
+          payload,
+          LEADERBOARD_KEEP_SECONDS
+        );
         changed = true;
       } catch {
         // Not saved: the refresh job adds them.

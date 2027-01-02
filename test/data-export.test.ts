@@ -833,3 +833,40 @@ it("selects category and sharing flags for JSON goal exports", async () => {
     { id: "g1", category: "side-project", is_public: false },
   ]);
 });
+
+it("includes how they came, the days they were here and a leaderboard block", async () => {
+  mocks.getServerSession.mockResolvedValue({
+    githubId: "101",
+    githubLogin: "alice",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+  setupSupabase();
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+  const filters: unknown[] = [];
+  const records: Record<string, unknown> = {
+    signup_sources: { source: "whatsapp", via_user_id: null },
+    user_activity_days: [{ day: "2027-01-02" }],
+    leaderboard_blocks: { reason: "Automated commits" },
+  };
+  mocks.supabaseFrom.mockImplementation((table: string) => {
+    if (!(table in records)) return original(table);
+    const { chain } = buildChain({ data: records[table], error: null });
+    chain.eq = (column: string, value: string) => {
+      filters.push([table, column, value]);
+      return chain;
+    };
+    return { select: () => chain };
+  });
+  const { GET } = await import("@/app/api/user/data-export/route");
+  const response = await GET(makeRequest());
+  expect((await response.json()).sections).toMatchObject({
+    signupSource: { source: "whatsapp", through_a_member: false },
+    activeDays: ["2027-01-02"],
+    leaderboardBlock: { reason: "Automated commits" },
+  });
+  expect(filters).toEqual([
+    ["signup_sources", "user_id", "user-1"],
+    ["user_activity_days", "user_id", "user-1"],
+    ["leaderboard_blocks", "github_id", "101"],
+  ]);
+});

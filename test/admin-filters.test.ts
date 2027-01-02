@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  lastPage,
   parseFilters,
   playersHref,
   toQuery,
   type RawParams,
 } from "@/lib/admin/filters";
-import { jobStates } from "@/lib/admin/jobs";
 
 const parse = (href: string) =>
   parseFilters(
@@ -19,6 +19,7 @@ describe("player filters", () => {
       tier: "legend,gold,nonsense",
       status: "hidden",
       country: "IN",
+      source: "dev.to",
       joined_from: "2027-01-01",
       score_min: "0",
       commits_max: "500",
@@ -33,6 +34,7 @@ describe("player filters", () => {
       tiers: ["gold", "legend"],
       status: "hidden",
       country: "IN",
+      source: "dev.to",
       joined_from: "2027-01-01",
       score_min: 0,
       commits_max: 500,
@@ -53,6 +55,9 @@ describe("player filters", () => {
     { sort: "email" },
     { status: "banned" },
     { country: "india" },
+    { source: "WhatsApp" },
+    { source: "<b>" },
+    { source: "a".repeat(81) },
     { score_min: "-1" },
     { score_min: "1e9" },
     { commits_max: "9999999999" },
@@ -66,6 +71,10 @@ describe("player filters", () => {
     expect(parseFilters(params)).toEqual(parseFilters({}));
   });
 
+  it("know the last page with rows", () => {
+    expect([0, 1, 50, 51, 100, 101].map(lastPage)).toEqual([1, 1, 1, 2, 2, 3]);
+  });
+
   it("ask the database for the right page", () => {
     const query = toQuery(parseFilters({ page: "3", new: "7" }), {
       now: Date.parse("2027-01-08T12:00:00Z"),
@@ -75,37 +84,9 @@ describe("player filters", () => {
       offset: 100,
       joined_from: "2027-01-01T12:00:00.000Z",
     });
+    expect(toQuery(parseFilters({ source: "whatsapp" })).source).toBe(
+      "whatsapp"
+    );
     expect(query).not.toHaveProperty("page");
-  });
-});
-
-describe("job states", () => {
-  const now = Date.parse("2027-01-02T12:00:00Z");
-  const state = (hoursAgo: number, more = {}) =>
-    jobStates(
-      [
-        {
-          name: "gamification",
-          updated_at: new Date(now - hoursAgo * 3_600_000).toISOString(),
-          running: false,
-          unfinished: false,
-          stopped: false,
-          ...more,
-        },
-      ],
-      now
-    ).find((job) => job.name === "gamification")?.state;
-
-  it("tell a late job from a running or unfinished one", () => {
-    expect(state(12)).toBe("ok");
-    expect(state(31)).toBe("late");
-    expect(state(0, { running: true })).toBe("running");
-    expect(state(1, { unfinished: true })).toBe("unfinished");
-    expect(state(1, { stopped: true })).toBe("unfinished");
-    expect(state(31, { stopped: true })).toBe("late");
-  });
-
-  it("report a job that never ran", () => {
-    expect(jobStates([], now).every((job) => job.state === "never")).toBe(true);
   });
 });

@@ -53,6 +53,40 @@ export function SignupsChart({
   );
 }
 
+export function ActiveChart({
+  data,
+}: {
+  data: { day: string; active_7d: number }[];
+}) {
+  const first = data[0];
+  const last = data[data.length - 1];
+  return (
+    <div
+      className="adm-chart"
+      role="img"
+      aria-label={`${first.active_7d} weekly active people on ${day(first.day)}, ${last.active_7d} on ${day(last.day)}`}
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={data} margin={MARGIN} accessibilityLayer={false}>
+          <CartesianGrid {...CHART_GRID} />
+          <XAxis dataKey="day" tickFormatter={day} minTickGap={32} {...AXIS} />
+          <YAxis allowDecimals={false} width={44} {...AXIS} />
+          <Tooltip {...CHART_TOOLTIP} labelFormatter={day} />
+          <Line
+            dataKey="active_7d"
+            name="Active in 7 days"
+            stroke="var(--adm-chart)"
+            strokeWidth={2}
+            dot={data.length === 1}
+            activeDot={{ r: 5 }}
+            isAnimationActive={false}
+          />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 /** First place is at the top. */
 export function RankChart({ data }: { data: { day: string; rank: number }[] }) {
   const first = data[0];

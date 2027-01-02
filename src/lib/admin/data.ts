@@ -8,9 +8,13 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Database } from "@/types/supabase";
 import { demoAdmin, isAdminDemo } from "./demo";
 import { toQuery, type PlayerFilters } from "./filters";
+import type { LinkInput } from "./links";
 import type {
   ActionList,
   AdminActionName,
+  AdminLink,
+  CreateLinkResult,
+  Growth,
   JobRow,
   Overview,
   PlayerDetail,
@@ -136,4 +140,44 @@ export async function moderate(
       p_actor_login: admin.login,
     }
   )) as ModerationResult | null;
+}
+
+/** `days` is how far back the period-bound numbers look, 1 to 365. */
+export async function getGrowth(days: number): Promise<Growth> {
+  if (isAdminDemo()) return demoAdmin.growth(days);
+  return (await call("admin_growth", { p_days: days })) as Growth;
+}
+
+/** Links in use first, then archived ones, each newest first. */
+export async function listLinks(): Promise<AdminLink[]> {
+  if (isAdminDemo()) return demoAdmin.listLinks();
+  return (await call("admin_list_links")) as AdminLink[];
+}
+
+/** `link` comes from parseLinkInput(), which checks every field. */
+export async function createLink(
+  link: LinkInput,
+  admin: Admin
+): Promise<CreateLinkResult> {
+  if (isAdminDemo()) return demoAdmin.createLink(link, admin);
+  return (await call("admin_create_link", {
+    p: link,
+    p_actor_id: admin.githubId,
+    p_actor_login: admin.login,
+  })) as CreateLinkResult;
+}
+
+/** Archives or restores a link. Null for an unknown code. */
+export async function setLinkArchived(
+  code: string,
+  archived: boolean,
+  admin: Admin
+): Promise<AdminLink | null> {
+  if (isAdminDemo()) return demoAdmin.setLinkArchived(code, archived, admin);
+  return (await call("admin_archive_link", {
+    p_code: code,
+    p_archived: archived,
+    p_actor_id: admin.githubId,
+    p_actor_login: admin.login,
+  })) as AdminLink | null;
 }

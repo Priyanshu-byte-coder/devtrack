@@ -1,11 +1,17 @@
 import { CircleCheck } from "lucide-react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import ModerateButton from "@/components/admin/ModerateButton";
 import { Avatar, PageHead, Pager } from "@/components/admin/ui";
 import Link from "@/components/Link";
 import { isAdminId } from "@/lib/admin/access";
 import { listPlayers } from "@/lib/admin/data";
-import { PAGE_SIZE, parseFilters, type RawParams } from "@/lib/admin/filters";
+import {
+  lastPage,
+  PAGE_SIZE,
+  parseFilters,
+  type RawParams,
+} from "@/lib/admin/filters";
 import { formatNumber } from "@/lib/admin/format";
 import { requireAdminPage } from "@/lib/admin/require-admin";
 import { FLAG_TEXT } from "@/lib/admin/types";
@@ -26,12 +32,14 @@ export default async function ReviewPage({
     dir: "desc",
     page,
   });
+  if (rows.length === 0 && total > 0)
+    redirect(`/admin/review?page=${lastPage(total)}`);
 
   return (
     <>
       <PageHead
         title="Review"
-        note="Listed players with unusual numbers, most commits per active day first. A flag is a hint: check GitHub before you hide anyone."
+        note="Listed players with unusual numbers, most commits per active day first. Numbers are for the last 30 days unless they say otherwise. A flag is a hint: check GitHub before you hide anyone."
       />
       {rows.length === 0 ? (
         <p className="adm-clear">
@@ -60,15 +68,17 @@ export default async function ReviewPage({
                 <dt>Rank</dt>
                 <dd>{formatNumber(player.rank)}</dd>
                 <dt>Commits</dt>
-                <dd>{formatNumber(player.commits)}</dd>
+                <dd>{formatNumber(player.commits_30d)}</dd>
                 <dt>Per active day</dt>
                 <dd>{formatNumber(player.commits_per_day)}</dd>
                 <dt>Active days</dt>
-                <dd>{formatNumber(player.active_days)}</dd>
+                <dd>{formatNumber(player.active_days_30d)}</dd>
                 <dt>PRs</dt>
-                <dd>{formatNumber(player.prs)}</dd>
+                <dd>{formatNumber(player.prs_30d)}</dd>
                 <dt>Reviews</dt>
-                <dd>{formatNumber(player.reviews)}</dd>
+                <dd>{formatNumber(player.reviews_30d)}</dd>
+                <dt>All-time commits</dt>
+                <dd>{formatNumber(player.commits)}</dd>
               </dl>
               <div className="adm-review__end">
                 <a

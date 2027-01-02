@@ -19,6 +19,18 @@ export const SORTS = [
 ] as const;
 export type Sort = (typeof SORTS)[number];
 
+/** `first` is the direction a column starts in when you sort by it. */
+export const SORT_BY: Record<Sort, { label: string; first: "asc" | "desc" }> = {
+  joined: { label: "Joined", first: "desc" },
+  login: { label: "Player", first: "asc" },
+  rank: { label: "Rank", first: "asc" },
+  score: { label: "Score", first: "desc" },
+  streak: { label: "Streak", first: "desc" },
+  commits: { label: "Commits", first: "desc" },
+  prs: { label: "PRs", first: "desc" },
+  rate: { label: "Per active day", first: "desc" },
+};
+
 /** Number filters: URL key and the largest value Postgres' integer takes. */
 export const NUMBER_KEYS = [
   "score_min",
@@ -39,6 +51,8 @@ export interface PlayerFilters extends Partial<Record<NumberKey, number>> {
   tiers?: Tier[];
   status?: PlayerStatus;
   country?: string;
+  /** First known source, as stored: "whatsapp", or a site like "dev.to". */
+  source?: string;
   joined_from?: string;
   joined_to?: string;
   flagged?: true;
@@ -68,6 +82,10 @@ function day(value?: string) {
     : undefined;
 }
 
+/** What a search box or a URL says, as the username to look for. */
+export const cleanQuery = (text?: string) =>
+  text?.trim().replace(/^@/, "").slice(0, 39) || undefined;
+
 export function parseFilters(params: RawParams): PlayerFilters {
   const get = (key: string) => {
     const value = params[key];
@@ -78,7 +96,7 @@ export function parseFilters(params: RawParams): PlayerFilters {
     dir: get("dir") === "asc" ? "asc" : "desc",
     page: Math.max(1, wholeNumber(get("page"), MAX_PAGE) ?? 1),
   };
-  const q = get("q")?.trim().replace(/^@/, "").slice(0, 39);
+  const q = cleanQuery(get("q"));
   if (q) filters.q = q;
   const wanted = get("tier")?.split(",") ?? [];
   const tiers = TIERS.filter((tier) => wanted.includes(tier));
@@ -87,6 +105,9 @@ export function parseFilters(params: RawParams): PlayerFilters {
   if (status) filters.status = status;
   const country = get("country");
   if (country && /^[A-Z]{2}$/.test(country)) filters.country = country;
+  const source = get("source");
+  if (source && /^[a-z0-9][a-z0-9._-]{0,79}$/.test(source))
+    filters.source = source;
   for (const key of ["joined_from", "joined_to"] as const) {
     const value = day(get(key));
     if (value) filters[key] = value;
@@ -117,6 +138,10 @@ export function playersHref(filters: Partial<PlayerFilters>): string {
   const query = params.toString();
   return query ? `/admin/players?${query}` : "/admin/players";
 }
+
+/** The last page with rows, for an address that points past it. */
+export const lastPage = (total: number) =>
+  Math.max(1, Math.ceil(total / PAGE_SIZE));
 
 /** The argument of admin_list_players(). */
 export function toQuery(
