@@ -77,10 +77,18 @@ describe("ai-mentor utility functions", () => {
 
     it("counts consistency days in the user's local calendar", () => {
       const metrics = createBaseMetrics();
+
       metrics.commits = [
-        { date: "2026-11-16", count: 1 },
+        // 30th day of the Kolkata window: must be included.
         { date: "2026-11-17", count: 1 },
+
+        // Common day inside both UTC and Kolkata windows.
+        { date: "2026-12-15", count: 1 },
+
+        // Kolkata's current day, but tomorrow in UTC: must be included.
         { date: "2026-12-16", count: 1 },
+
+        // Tomorrow in Kolkata: must be excluded.
         { date: "2026-12-17", count: 1 },
       ];
 
@@ -90,8 +98,11 @@ describe("ai-mentor utility functions", () => {
         "Asia/Kolkata"
       );
 
-      const consistency = insights.find((insight) => insight.id === "low-consistency");
-      expect(consistency?.params).toEqual({ activeDays: 2 });
+      const consistency = insights.find(
+        (insight) => insight.id === "low-consistency"
+      );
+
+      expect(consistency?.params).toEqual({ activeDays: 3 });
     });
 
     it("counts active days in the last 30 calendar days, not the last 30 entries", () => {
@@ -375,6 +386,51 @@ describe("ai-mentor utility functions", () => {
       );
 
       expect(trend).toEqual({ direction: "up", percentage: 0 });
+    });
+
+    it("uses local trend boundaries west of UTC near a daylight-saving transition", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          // LA window starts after 2025-12-07.
+          // This date is included in LA but excluded in UTC.
+          { date: "2025-12-08", count: 1 },
+
+          // LA split date: included in the first period.
+          { date: "2026-01-21", count: 1 },
+
+          // UTC split date, but second period in LA.
+          { date: "2026-01-22", count: 5 },
+
+          // Current local date in LA.
+          { date: "2026-03-07", count: 1 },
+
+          // Tomorrow in LA, but current date in UTC: must be excluded.
+          { date: "2026-03-08", count: 1 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      // 2026-03-08T07:30Z is March 7, 23:30 in Los Angeles.
+      // The DST transition occurs later on March 8.
+      const trend = computeTrends(
+        metrics,
+        new Date("2026-03-08T07:30:00Z"),
+        "America/Los_Angeles"
+      );
+
+      // LA boundaries:
+      // beforeWindow = 2025-12-07
+      // split = 2026-01-21
+      // today = 2026-03-07
+      //
+      // First period: 2 commits.
+      // Second period: 6 commits.
+      expect(trend).toEqual({
+        direction: "up",
+        percentage: 200,
+      });
     });
 
     it("does not flag fromZero when both periods are empty", () => {
