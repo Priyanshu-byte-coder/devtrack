@@ -2,7 +2,7 @@ import {
   mergeTimeLabel,
   type WeeklyProductivityPromptParams,
 } from "../../../src/lib/ai-prompts";
-import { asciiHyphens } from "../text";
+import { asciiHyphens, withoutRepoReferences } from "../text";
 
 const NUMBER_WORDS = [
   "two",
@@ -156,7 +156,7 @@ export function gradeMentorSummary(
   }
 
   const withoutRepo = params.topRepoName
-    ? text.split(params.topRepoName).join(" ")
+    ? withoutRepoReferences(text, [asciiHyphens(params.topRepoName)])
     : text;
   failures.push(...explicitMetricFailures(withoutRepo, params));
   const supported = supportedNumbers(params);

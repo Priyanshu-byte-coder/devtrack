@@ -12,6 +12,58 @@ const GOOD =
   "You made 42 commits this week, 12 more than last week. You merged 5 pull requests and kept a 14-day streak. Keep your changes in devtrack small so reviews stay quick.";
 
 describe("gradeSummary", () => {
+  it.each([
+    ["99", "99 commits", 99],
+    ["team/99", "99 commits in team/99", 99],
+    ["9", "99 commits", 99],
+    ["99", "99.5 commits", 99.5],
+    ["99", "99,000 commits", 99000],
+    ["99", "progress in 99 days", 99],
+    ["99", "progress on 99 PRs", 99],
+    ["99", "progress on 99 open pull requests", 99],
+    ["99", "progress on 99% of tasks", 99],
+    ["99", "progress from 99 to 42 commits", 99],
+    ["99", "`99` commits", 99],
+    ["99-day", "a 99-day streak", 99],
+    ["ninety-nine", "ninety-nine commits", 99],
+    ["99", "99 commits in 99", 99],
+  ])("keeps activity numbers for repo %s in %s", (topRepo, claim, n) => {
+    expect(
+      gradeSummary(`You made ${claim}. Nice work.`, { ...busy, topRepo })
+    ).toContain(`unsupported number: ${n}`);
+  });
+
+  it.each(["99", "team/99", "`99`", '"99"', "“99”"])(
+    "allows a real repository reference to %s",
+    (repo) => {
+      expect(
+        gradeSummary(`You made 42 commits in ${repo}. Nice work.`, {
+          ...busy,
+          topRepo: "team/99",
+        })
+      ).toEqual([]);
+    }
+  );
+
+  it.each([
+    "You pushed 42 commits to 99.",
+    "You worked on the 99 repository.",
+    "Your top repo was 99.",
+  ])("recognizes %s", (sentence) => {
+    expect(
+      gradeSummary(`${sentence} Nice work.`, { ...busy, topRepo: "99" })
+    ).toEqual([]);
+  });
+
+  it.each(["5", "made", "commits"])(
+    "preserves metric attribution for repo %s",
+    (topRepo) => {
+      expect(
+        gradeSummary("You made 5 commits. Nice work.", { ...busy, topRepo })
+      ).toContain("metric mismatch: commits");
+    }
+  );
+
   it("passes a grounded summary", () => {
     expect(gradeSummary(GOOD, busy)).toEqual([]);
   });

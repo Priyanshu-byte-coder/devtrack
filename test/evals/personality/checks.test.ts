@@ -34,6 +34,15 @@ const GOOD_JSON = JSON.stringify({
 });
 
 describe("gradePersonalityReport", () => {
+  it("distinguishes a numeric repository from a commit count", () => {
+    const params = { ...SAMPLE_PARAMS, topRepoName: "99" };
+    const report = GOOD_JSON.replace("devtrack", "99");
+    expect(gradePersonalityReport(report, params)).toEqual([]);
+    expect(
+      gradePersonalityReport(report.replace("80 commits", "99 commits"), params)
+    ).toContain("unsupported number: 99");
+  });
+
   it("passes a grounded JSON personality report", () => {
     expect(gradePersonalityReport(GOOD_JSON, SAMPLE_PARAMS)).toEqual([]);
   });
