@@ -20,21 +20,24 @@ export default function HeroStage({
 }) {
   const router = useRouter();
   const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const inputId = useId();
   const hintId = useId();
-
+  const login = parseGitHubLookup(value);
+  const error = submitted && !login ? INVALID_LOGIN : null;
   function play(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const login = parseGitHubLookup(value);
+
     if (!login) {
-      setError(INVALID_LOGIN);
+      setSubmitted(true);
       setOpening(null);
       return;
     }
-    setError(null);
+
+    setSubmitted(false);
     setOpening(login);
+
     // Bit hops while the profile loads.
     window.dispatchEvent(new Event(SCORE_EVENT));
     router.push(`/u/${login.toLowerCase()}`);

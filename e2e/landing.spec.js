@@ -155,3 +155,49 @@ test("sign-in explains GitHub sign-in and links the terms", async ({
     "Terms of Service"
   );
 });
+test("[Landing E2E] hero lookup clears validation error after correction", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const attack = page
+    .getByRole("search")
+    .filter({ has: page.getByLabel("GitHub username") });
+
+  const input = attack.getByLabel("GitHub username");
+  const error = attack.getByRole("alert");
+
+  await input.fill("bad name");
+  await attack.getByRole("button", { name: "See score" }).click();
+
+  await expect(error).toHaveText(/valid GitHub username/);
+
+  await input.fill("octocat");
+
+  await expect(error).toHaveCount(0);
+  await expect(input).not.toHaveAttribute("aria-invalid", "true");
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("[Landing E2E] duel clears validation error after correcting duplicate usernames", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const duel = page.getByRole("form", { name: "Start a duel" });
+  const playerOne = duel.getByRole("textbox", { name: /Player one/i });
+  const playerTwo = duel.getByRole("textbox", { name: /Player two/i });
+  const error = duel.getByRole("alert");
+
+  await playerOne.fill("octocat");
+  await playerTwo.fill("octocat");
+
+  await duel.getByRole("button", { name: "Start the duel" }).click();
+
+  await expect(error).toHaveText("Pick two different developers.");
+
+  await playerTwo.fill("torvalds");
+
+  await expect(error).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+});
