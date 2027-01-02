@@ -571,9 +571,9 @@ export function listSourceFiles(
 /**
  * Strictly validates the model's interview-questions reply.
  *
- * Accepts only the exact shape `{ easy: string[3], medium: string[3],
- * advanced: string[3] }`, with every entry a non-empty string and no
- * duplicated question across the whole set. Markdown fences and a short
+ * Accepts exactly three entries per level (`easy`, `medium`, `advanced`).
+ * Each entry is a non-empty string or an object with a non-empty `question`
+ * string. Questions must be unique across the whole set. Markdown fences and a short
  * prose wrapper are tolerated (the JSON payload is extracted) — anything
  * else returns `null` so the caller can fall back. Unlike
  * parseInterviewQuestions, this never silently accepts a partial list:
@@ -606,8 +606,12 @@ function validateStrictQuestions(
     if (!Array.isArray(list) || list.length !== 3) return null;
     const questions: string[] = [];
     for (const entry of list) {
-      if (typeof entry !== "string" || !entry.trim()) return null;
-      const question = entry.trim().slice(0, MAX_QUESTION_TEXT_CHARS);
+      const text: unknown =
+        entry !== null && typeof entry === "object" && !Array.isArray(entry)
+          ? entry.question
+          : entry;
+      if (typeof text !== "string" || !text.trim()) return null;
+      const question = text.trim().slice(0, MAX_QUESTION_TEXT_CHARS);
       const key = question.toLowerCase().replace(/\s+/g, " ");
       if (seen.has(key)) return null;
       seen.add(key);
