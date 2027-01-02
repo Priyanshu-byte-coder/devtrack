@@ -54,6 +54,9 @@ describe("csvCell", () => {
     expect(csvCell("-2+3")).toBe("'-2+3");
     expect(csvCell("@SUM(A1:A2)")).toBe("'@SUM(A1:A2)");
     expect(csvCell("\t=1+1")).toBe("'\t=1+1");
+    expect(csvCell(" =1+1")).toBe("' =1+1");
+    expect(csvCell("  +cmd")).toBe("'  +cmd");
+    expect(csvCell("\n=1+1")).toBe("\"'\n=1+1\"");
   });
 
   it("neutralises the formula and still quotes cells with special chars", () => {
