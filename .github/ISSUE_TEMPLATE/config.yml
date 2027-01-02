@@ -9,6 +9,9 @@ contact_links:
   - name: Ideas
     url: https://github.com/Priyanshu-byte-coder/devtrack/discussions/categories/ideas
     about: Float a bigger idea and gather feedback before it becomes an issue
+  - name: Chat with the community
+    url: https://chat.whatsapp.com/GhFkhp12iPyL80XST2jwZs
+    about: DevTrack WhatsApp community (Lounge, Contributors, Bugs & Ideas groups)
   - name: Winter of Code Social help
     url: https://discord.gg/MSTNyRSPYW
     about: WOCS registration, points and leaderboard questions (Code Social Discord, #wocs-help)

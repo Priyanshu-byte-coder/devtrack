@@ -82,6 +82,8 @@
 
 .ft-social {
   display: flex;
+  /* Five 52px icons are 308px: wrap on 320px phones instead of widening. */
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 28px;
 }
