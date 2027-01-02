@@ -20,6 +20,7 @@ import {
   CHART_TOOLTIP,
   chartDay,
 } from "@/components/dashboard/chart";
+import { isAlone, withGaps, type DayRow } from "./chart-days";
 
 /** Series colours, in order. Checked for colour blindness in both themes. */
 const SERIES = [1, 2, 3, 4].map((n) => `var(--adm-series-${n})`);
@@ -86,7 +87,27 @@ export function SignupsChart({
   );
 }
 
-/** One line per series. Days that weren't saved are left out, not guessed. */
+const lonelyDot = (rows: DayRow[], key: string) =>
+  function Dot(point: {
+    index: number;
+    cx?: number;
+    cy?: number;
+    stroke?: string;
+  }) {
+    return isAlone(rows, point.index, key) ? (
+      <circle
+        key={point.index}
+        cx={point.cx}
+        cy={point.cy}
+        r={3}
+        fill={point.stroke}
+      />
+    ) : (
+      <g key={point.index} />
+    );
+  };
+
+/** One line per series, with a gap where a day wasn't saved. */
 export function DaysChart({
   data,
   series,
@@ -94,18 +115,22 @@ export function DaysChart({
   fromZero = true,
   small,
   max,
+  step,
 }: {
-  data: Record<string, string | number | null>[];
+  data: DayRow[];
   series: { key: string; name: string }[];
   label: string;
   fromZero?: boolean;
   small?: boolean;
   /** The same top for graphs that are read next to each other. */
   max?: number;
+  /** Days between two points. */
+  step?: number;
 }) {
+  const rows = withGaps(data, step);
   return (
     <Frame label={label} small={small}>
-      <LineChart data={data} margin={MARGIN} accessibilityLayer={false}>
+      <LineChart data={rows} margin={MARGIN} accessibilityLayer={false}>
         <CartesianGrid {...CHART_GRID} />
         <XAxis {...X} />
         <YAxis
@@ -134,7 +159,7 @@ export function DaysChart({
             name={name}
             stroke={series.length > 1 ? SERIES[i] : "var(--adm-chart)"}
             strokeWidth={2}
-            dot={data.length === 1}
+            dot={lonelyDot(rows, key)}
             activeDot={{ r: 5 }}
             isAnimationActive={false}
           />
@@ -149,14 +174,15 @@ export function RankChart({
   data,
   players = [{ key: "rank", name: "Rank" }],
 }: {
-  data: Record<string, string | number | null>[];
+  data: DayRow[];
   players?: { key: string; name: string }[];
 }) {
+  const rows = withGaps(data);
   return (
     <Frame
       label={`Rank of ${players.map(({ name }) => name).join(", ")} over ${data.length} days`}
     >
-      <LineChart data={data} margin={MARGIN} accessibilityLayer={false}>
+      <LineChart data={rows} margin={MARGIN} accessibilityLayer={false}>
         <CartesianGrid {...CHART_GRID} />
         <XAxis {...X} />
         <YAxis
@@ -186,7 +212,7 @@ export function RankChart({
             name={name}
             stroke={players.length > 1 ? SERIES[i] : "var(--adm-chart)"}
             strokeWidth={2}
-            dot={data.length === 1}
+            dot={lonelyDot(rows, key)}
             activeDot={{ r: 5 }}
             isAnimationActive={false}
           />

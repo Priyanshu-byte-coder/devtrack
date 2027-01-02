@@ -13,13 +13,8 @@ import {
   TierTag,
 } from "@/components/admin/ui";
 import Link from "@/components/Link";
-import { getPlayer, listPlayers } from "@/lib/admin/data";
-import {
-  compareHref,
-  MAX_COMPARE,
-  parseFilters,
-  type RawParams,
-} from "@/lib/admin/filters";
+import { findPlayer, getPlayer } from "@/lib/admin/data";
+import { compareHref, MAX_COMPARE, type RawParams } from "@/lib/admin/filters";
 import { formatDay, formatNumber } from "@/lib/admin/format";
 import { requireAdminPage } from "@/lib/admin/require-admin";
 import type { PlayerDetail } from "@/lib/admin/types";
@@ -39,7 +34,7 @@ const ROWS: [label: string, value: (player: PlayerDetail) => ReactNode][] = [
   ["Pull requests", (p) => formatNumber(p.prs)],
   ["Reviews", (p) => formatNumber(p.reviews)],
   ["Active days, last year", (p) => formatNumber(p.active_days)],
-  ["Repositories", (p) => formatNumber(p.repos)],
+  ["Repositories, last year", (p) => formatNumber(p.repos)],
   // What the flags are about.
   ["Commits, 30 days", (p) => formatNumber(p.commits_30d)],
   ["Active days, 30 days", (p) => formatNumber(p.active_days_30d)],
@@ -52,17 +47,9 @@ const ROWS: [label: string, value: (player: PlayerDetail) => ReactNode][] = [
   ["College", (p) => p.college ?? "–"],
   ["Source", (p) => p.source ?? "–"],
   ["Joined", (p) => formatDay(p.joined_at)],
+  // Old for someone who left the board a while ago.
+  ["Numbers from", (p) => (p.stats_on ? formatDay(p.stats_on) : "–")],
 ];
-
-/** The player with exactly this username. */
-async function findPlayer(username: string) {
-  const filters = parseFilters({ q: username, sort: "login", dir: "asc" });
-  if (!filters.q) return undefined;
-  const { rows } = await listPlayers(filters);
-  return rows.find(
-    ({ login }) => login.toLowerCase() === filters.q!.toLowerCase()
-  );
-}
 
 export default async function ComparePage({
   searchParams,

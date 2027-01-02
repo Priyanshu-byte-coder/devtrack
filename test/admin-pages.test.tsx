@@ -28,6 +28,7 @@ import type {
 const data = vi.hoisted(() => ({
   listPlayers: vi.fn(),
   getPlayer: vi.fn(),
+  findPlayer: vi.fn(),
   getOverview: vi.fn(),
   listJobs: vi.fn(),
   listActions: vi.fn(),
@@ -256,7 +257,7 @@ describe("players", () => {
     const tab = screen.getByRole("link", { name: "Gujarat" });
     expect(tab.getAttribute("aria-current")).toBe("page");
     expect(
-      screen.getByRole("button", { name: "Delete this view" })
+      screen.getByRole("button", { name: /^Delete this view/ })
     ).toBeTruthy();
     expect(screen.queryByText("Save view")).toBeNull();
   });
@@ -360,6 +361,91 @@ it("compare keeps all-time and 30-day numbers apart", async () => {
   expect(value("Commits")).toBe("84,000");
   expect(value("Commits, 30 days")).toBe("3,003");
   expect(value("Commits per active day, 30 days")).toBe("143");
+  expect(value("Numbers from")).toBe("2 Jan 2027");
+});
+
+it("compare adds a player by their exact username", async () => {
+  data.getPlayer.mockResolvedValue(detail());
+  data.findPlayer.mockResolvedValue({ ...PLAYER, id: "u2", login: "raj" });
+  await expect(
+    ComparePage(params({ ids: "u1", add: " raj " }))
+  ).rejects.toThrow("redirect /admin/compare?ids=u1%2Cu2");
+  expect(data.findPlayer).toHaveBeenCalledWith("raj");
+  data.findPlayer.mockResolvedValue(null);
+  render(await ComparePage(params({ ids: "u1", add: "raj" })));
+  expect(screen.getByRole("alert").textContent).toContain("raj");
+});
+
+it("insights tell ranked from listed, and how new the boards are", async () => {
+  const day = (day: string, listed: number) => ({
+    day,
+    listed,
+    streaking: 1,
+    bronze: 0,
+    silver: 0,
+    gold: 4,
+    platinum: 0,
+    diamond: 0,
+    legend: 0,
+  });
+  data.getInsights.mockResolvedValue({
+    players: 50,
+    signups: 0,
+    previous_signups: 0,
+    growth: ["2026-12-30", "2026-12-31", "2027-01-01"].map((day) => ({
+      day,
+      signups: 0,
+      total: 50,
+    })),
+    board: [day("2026-12-30", 7), day("2026-12-31", 8)],
+    scores: [],
+    steps: { public: 20, listed: 30, place: 10, college: 5 },
+    countries: [],
+    states: [],
+    colleges: [],
+  } satisfies Insights);
+  render(await InsightsPage(params({})));
+  expect(screen.getByText(/Only accounts that still exist/)).toBeTruthy();
+  expect(screen.getByText("Newest one: 31 Dec 2026")).toBeTruthy();
+  expect(
+    screen.getByRole("img", { name: "Players in gold, 4 on 31 Dec 2026" })
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: /^Listed/ }).getAttribute("href")
+  ).toBe("/admin/players?status=listed");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Show table: The board" })
+  );
+  expect(screen.getByRole("columnheader", { name: "Ranked" })).toBeTruthy();
+});
+
+it("countries can't be sorted by their code", async () => {
+  data.listPlaces.mockResolvedValue({
+    total: 1,
+    rows: [{ ...PLACE, key: "IN", name: "IN", country: "IN" }],
+  });
+  const header = (name: string) => screen.getByRole("columnheader", { name });
+  render(await PlacesPage(params({})));
+  expect(within(header("Country")).queryByRole("link")).toBeNull();
+  cleanup();
+  render(await PlacesPage(params({ kind: "college" })));
+  expect(within(header("College")).getByRole("link")).toBeTruthy();
+});
+
+it("the players of a city without a state", async () => {
+  data.listPlayers.mockResolvedValue({ total: 0, rows: [], sources: [] });
+  render(
+    await PlayersPage(
+      params({ country: "IN", region: "(none)", city: "Surat" })
+    )
+  );
+  expect(
+    screen.getByRole("link", { name: "Remove filter No state set" })
+  ).toBeTruthy();
+  expect(
+    screen.getByRole<HTMLSelectElement>("combobox", { name: "State" })
+      .selectedOptions[0].textContent
+  ).toBe("No state set");
 });
 
 it("places are exported like players", async () => {
@@ -394,13 +480,14 @@ it("insights sum sign-ups per week over a year, and link to players", async () =
     states: [],
     colleges: [],
   };
+  // The eighth day back is not a week of its own.
   data.getInsights.mockResolvedValue(insights);
   render(await InsightsPage(params({ days: "365", college: "nirma" })));
   expect(data.getInsights).toHaveBeenCalledWith({
     days: 365,
     college: "nirma",
   });
-  expect(screen.getByRole("img", { name: "9 sign-ups, 2 weeks" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: "7 sign-ups, 1 weeks" })).toBeTruthy();
   expect(
     screen.getByRole("link", { name: /^India/ }).getAttribute("href")
   ).toBe("/admin/players?college=nirma&country=IN");

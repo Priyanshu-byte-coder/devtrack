@@ -40,7 +40,7 @@ export function exportCsv(
       });
     } catch (error) {
       console.error("[admin] Export failed:", error);
-      return fail("Export failed", 500);
+      return fail("The export failed. Try again.", 500);
     }
   });
 }

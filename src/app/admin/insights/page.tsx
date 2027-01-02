@@ -21,15 +21,15 @@ import { countryName } from "@/lib/places";
 export const metadata: Metadata = { title: "Insights" };
 
 const BOARD_LINES = [
-  { key: "listed", name: "On the board" },
+  { key: "listed", name: "Ranked" },
   { key: "streaking", name: "With a live streak" },
 ];
 
-/** Days summed by seven, ending today. The first week may be shorter. */
+/** Days summed by seven, ending today. Days left over at the start are not shown. */
 function perWeek(days: { from: string; count: number }[]) {
   const weeks: typeof days = [];
-  for (let end = days.length; end > 0; end -= 7) {
-    const week = days.slice(Math.max(0, end - 7), end);
+  for (let end = days.length; end >= 7; end -= 7) {
+    const week = days.slice(end - 7, end);
     weeks.unshift({
       from: week[0].from,
       count: week.reduce((sum, { count }) => sum + count, 0),
@@ -79,10 +79,13 @@ export default async function InsightsPage({
     1,
     ...board.flatMap((day) => tiers.map((tier) => day[tier]))
   );
-  const late = board.length > 0 && board[0].day > growth[step - 1].day;
+  const first = board[0]?.day;
+  const last = board.at(-1)?.day;
   const saved = [
     step > 1 && `Every ${step} days`,
-    late && `First saved board shown: ${formatDay(board[0].day)}`,
+    first > growth[step - 1].day &&
+      `First saved board shown: ${formatDay(first)}`,
+    last && last < growth.at(-1)!.day && `Newest one: ${formatDay(last)}`,
   ]
     .filter(Boolean)
     .join(". ");
@@ -130,6 +133,10 @@ export default async function InsightsPage({
               {formatNumber(players)} {players === 1 ? "player" : "players"}.
               Days are in UTC.
             </span>
+            <span>
+              Only accounts that still exist are counted, by the place they have
+              now.
+            </span>
             <Link className="adm-link" href="/admin/growth">
               Where they came from, and who stays
             </Link>
@@ -159,7 +166,7 @@ export default async function InsightsPage({
               title={weekly ? "Sign-ups per week" : "Sign-ups per day"}
               note={
                 <>
-                  {formatNumber(insights.signups)} in total.{" "}
+                  {formatNumber(insights.signups)} in {days} days.{" "}
                   <Change
                     now={insights.signups}
                     before={insights.previous_signups}
@@ -187,7 +194,8 @@ export default async function InsightsPage({
                 <DaysChart
                   data={board}
                   series={BOARD_LINES}
-                  label="Players on the board, and with a live streak"
+                  step={step}
+                  label="Ranked players, and those with a live streak"
                 />
               </ChartPanel>
             ) : (
@@ -239,7 +247,8 @@ export default async function InsightsPage({
                     <DaysChart
                       data={board}
                       series={[{ key: tier, name: "Players" }]}
-                      label={`Players in ${tier}, now ${board.at(-1)![tier]}`}
+                      step={step}
+                      label={`Players in ${tier}, ${board.at(-1)![tier]} on ${formatDay(last!)}`}
                       max={tierTop}
                       small
                     />
@@ -271,7 +280,7 @@ export default async function InsightsPage({
                   },
                   {
                     key: "listed",
-                    label: "On the board",
+                    label: "Listed",
                     count: steps.listed,
                     href: open({ status: "listed" }),
                   },

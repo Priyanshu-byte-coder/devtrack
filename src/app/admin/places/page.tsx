@@ -169,8 +169,18 @@ export default async function PlacesPage({
             <caption className="sr-only">{title}</caption>
             <thead>
               <tr>
-                <th scope="col" aria-sort={ariaSort(filters, "name")}>
-                  <SortLink label={one} sort="name" filters={filters} />
+                <th
+                  scope="col"
+                  aria-sort={
+                    kind === "country" ? undefined : ariaSort(filters, "name")
+                  }
+                >
+                  {/* Countries are stored as codes: DE, not Germany. */}
+                  {kind === "country" ? (
+                    one
+                  ) : (
+                    <SortLink label={one} sort="name" filters={filters} />
+                  )}
                 </th>
                 {kind === "city" && <th scope="col">State</th>}
                 {(kind === "region" || kind === "city") && (

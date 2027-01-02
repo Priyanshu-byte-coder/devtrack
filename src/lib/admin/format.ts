@@ -23,6 +23,9 @@ export const formatDay = (value: string) => day.format(new Date(value));
 export const formatTime = (value: string) =>
   `${time.format(new Date(value))} UTC`;
 
+export const daysAgo = (value: string, now = Date.now()) =>
+  Math.floor((now - Date.parse(value)) / 86_400_000);
+
 export function timeAgo(value: string, now = Date.now()): string {
   const minutes = Math.floor((now - Date.parse(value)) / 60_000);
   if (minutes < 1) return "just now";

@@ -41,7 +41,12 @@ const SOURCE = {
   landing: "wrapped",
   created_at: "2027-01-02T00:00:00Z",
 };
-const EMPTY = { signupSource: null, activeDays: [], leaderboardBlock: null };
+const EMPTY = {
+  signupSource: null,
+  activeDays: [],
+  leaderboardBlock: null,
+  leaderboardReview: null,
+};
 
 beforeEach(() => {
   db.tables = {
@@ -64,6 +69,16 @@ beforeEach(() => {
         },
       ],
     },
+    admin_reviews: {
+      rows: [
+        {
+          user_id: "u1",
+          note: "Squashes late",
+          created_at: "2027-01-04T00:00:00Z",
+          reviewed_by: "admin-id",
+        },
+      ],
+    },
   };
 });
 
@@ -76,6 +91,10 @@ describe("account records in an export", () => {
       leaderboardBlock: {
         reason: "Automated commits",
         created_at: "2027-01-03T00:00:00Z",
+      },
+      leaderboardReview: {
+        note: "Squashes late",
+        created_at: "2027-01-04T00:00:00Z",
       },
     });
     expect(JSON.stringify(records)).not.toMatch(/u-friend|admin-id/);

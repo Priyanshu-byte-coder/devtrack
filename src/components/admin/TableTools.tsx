@@ -11,7 +11,8 @@ import {
   playersQuery,
   type Column,
 } from "@/lib/admin/filters";
-import { callAdmin, toastFailure, type Failure } from "./api";
+import ActionDialog from "./ActionDialog";
+import { callAdmin, type Failure } from "./api";
 import FailureText from "./FailureText";
 import { usePlayerFilters } from "./PlayerFilterState";
 import Popover from "./Popover";
@@ -113,24 +114,19 @@ export function SaveView() {
   );
 }
 
-export function DeleteView({ id }: { id: string }) {
-  const router = useRouter();
-  const [deleting, setDeleting] = useState(false);
-  return (
-    <button
-      type="button"
-      className="adm-link"
-      disabled={deleting}
-      onClick={async () => {
-        setDeleting(true);
-        const result = await callAdmin(`/api/admin/views/${id}`, "DELETE");
-        setDeleting(false);
-        if (result.ok) toast.success("View deleted");
-        else toastFailure(result);
-        router.refresh();
-      }}
-    >
-      Delete this view
-    </button>
-  );
-}
+/** Asks first: the filters of a deleted view can't be brought back. */
+export const DeleteView = ({ id, name }: { id: string; name: string }) => (
+  <ActionDialog
+    label="Delete this view"
+    name={`Delete this view: ${name}`}
+    danger
+    title={`Delete the view “${name}”?`}
+    effects={[
+      "It goes away for every admin.",
+      "This can't be undone. The players in it don't change.",
+    ]}
+    submit="Delete view"
+    send={() => callAdmin(`/api/admin/views/${id}`, "DELETE")}
+    done={() => "View deleted"}
+  />
+);

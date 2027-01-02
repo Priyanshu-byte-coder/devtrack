@@ -2,11 +2,12 @@ import "server-only";
 import { TIERS, tierForScore } from "@/lib/gamification/scoring";
 import { normalizeCollegeKey } from "@/lib/places";
 import type { ModerationResult, SavedBoard } from "./data";
-import type {
-  InsightFilters,
-  PlaceFilters,
-  PlacesFilters,
-  toQuery,
+import {
+  NO_REGION,
+  type InsightFilters,
+  type PlaceFilters,
+  type PlacesFilters,
+  type toQuery,
 } from "./filters";
 import type { LinkInput } from "./links";
 import type { Admin } from "./require-admin";
@@ -358,7 +359,8 @@ const plain = ({
 
 const inPlace = (r: AdminPlayer, p: PlaceFilters) =>
   (!p.countries || (r.country !== null && p.countries.includes(r.country))) &&
-  (!p.region || r.region?.toLowerCase() === p.region.toLowerCase()) &&
+  (!p.region ||
+    (r.region ?? NO_REGION).toLowerCase() === p.region.toLowerCase()) &&
   (!p.city || r.city?.toLowerCase() === p.city.toLowerCase()) &&
   (!p.college || r.college_key === p.college);
 
@@ -369,7 +371,8 @@ const joinedAgo = (p: AdminPlayer) =>
 /** Places with their players. The demo types a place one way, bar a college. */
 function groupPlaces(
   players: AdminPlayer[],
-  kind: PlacesFilters["kind"]
+  kind: PlacesFilters["kind"],
+  country?: string
 ): PlaceList["rows"] {
   const groups = new Map<string, AdminPlayer[]>();
   for (const player of players) {
@@ -384,7 +387,7 @@ function groupPlaces(
     return {
       key,
       name: members[0][kind]!,
-      country: kind === "college" ? null : members[0].country,
+      country: kind === "college" ? (country ?? null) : members[0].country,
       region: kind === "region" || kind === "city" ? members[0].region : null,
       players: members.length,
       listed: members.filter((p) => p.status === "listed").length,
@@ -458,6 +461,12 @@ export const demoAdmin = {
     };
   },
 
+  findPlayer(login: string): AdminPlayer | null {
+    const wanted = login.toLowerCase();
+    const player = ranked().find((p) => p.login.toLowerCase() === wanted);
+    return player ? plain(player) : null;
+  },
+
   getPlayer(id: string): PlayerDetail | null {
     const player = ranked().find((p) => p.id === id);
     if (!player) return null;
@@ -508,7 +517,8 @@ export const demoAdmin = {
     const sort = PLACE_SORT[p.sort];
     const rows = groupPlaces(
       ranked().filter((r) => !p.country || r.country === p.country),
-      p.kind
+      p.kind,
+      p.country
     )
       .filter((r) => !p.q || r.name.toLowerCase().includes(p.q.toLowerCase()))
       .sort((a, b) => {
@@ -707,10 +717,18 @@ export const demoAdmin = {
       });
   },
 
-  review(id: string, checked: boolean, note: string | null, admin: Admin) {
+  review(
+    id: string,
+    checked: boolean,
+    seen: Flag[] | null,
+    note: string | null,
+    admin: Admin
+  ) {
     const player = state().players.find((p) => p.id === id);
     if (!player) return null;
     if (player.checked === checked || player.flags.length === 0)
+      return { changed: false };
+    if (checked && !player.flags.every((flag) => seen?.includes(flag)))
       return { changed: false };
     player.checked = checked;
     player.review = checked
@@ -819,11 +837,7 @@ export const demoAdmin = {
       left_board_total: players.filter(
         (p) => leftBoard(p) && joinedOn(p) >= listedFrom
       ).length,
-      countries: groupBy(players, (p) => `${p.country}`).map((group) => ({
-        country: group[0].country,
-        users: group.length,
-        new_30d: group.filter((p) => joinedOn(p) > today - 30 * DAY).length,
-      })),
+      members_total: players.length,
       features: [
         { name: "goals", users: players.filter(setGoal).length },
         { name: "insights", users: 19 },

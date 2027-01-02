@@ -4,16 +4,20 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import ActionDialog from "./ActionDialog";
+import type { Flag } from "@/lib/admin/types";
 import { callAdmin, toastFailure } from "./api";
 
 /** Marks a flagged player as checked, with a note, or takes the mark back. */
 export default function CheckButton({
   id,
   login,
+  flags,
   checked,
 }: {
   id: string;
   login: string;
+  /** The ones on screen: a check must not cover a flag nobody saw. */
+  flags: readonly Flag[];
   checked: boolean;
 }) {
   const router = useRouter();
@@ -22,6 +26,7 @@ export default function CheckButton({
     callAdmin(`/api/admin/players/${encodeURIComponent(id)}/review`, "POST", {
       checked: !checked,
       note,
+      flags: checked ? undefined : flags,
     });
 
   if (!checked)
@@ -32,7 +37,7 @@ export default function CheckButton({
         title={`Mark ${login} as checked?`}
         effects={[
           "They leave the review list and stay on the leaderboard.",
-          "They come back if a new flag appears or their daily rate grows by half.",
+          "They come back after 30 days, or sooner if a new flag appears or the numbers behind it grow by half.",
         ]}
         field={{ label: "Note (optional)" }}
         submit="Mark as checked"

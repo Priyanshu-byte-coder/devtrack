@@ -38,7 +38,7 @@ export default async function GrowthPage({
     PERIODS.find((period) => String(period) === wanted) ?? DEFAULT_PERIOD;
   const growth = await getGrowth(days);
   const { digest, active, active_since } = growth;
-  const members = growth.countries.reduce((sum, { users }) => sum + users, 0);
+  const members = growth.members_total;
   const weeks = growth.weeks.toReversed();
 
   return (
@@ -288,9 +288,9 @@ export default async function GrowthPage({
             </dd>
           </dl>
           <p className="adm-note">
-            Overdue: nothing sent for over 8 days, without a quiet week to
-            explain it. If it keeps growing, the job is failing or its daily
-            sending limit is too low.
+            Overdue: active last week, but nothing sent for over 8 days. Someone
+            who just became active again counts until the next run. If it keeps
+            growing, the job is failing or its daily sending limit is too low.
           </p>
         </Panel>
 
@@ -310,7 +310,7 @@ export default async function GrowthPage({
 
         <Panel
           title="Features used"
-          note={`Ever used or connected, out of ${formatNumber(members)} members`}
+          note={`In use or connected now, out of ${formatNumber(members)} members`}
         >
           <Bars
             most={Math.max(1, members)}

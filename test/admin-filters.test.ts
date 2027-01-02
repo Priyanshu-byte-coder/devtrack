@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changeFilters,
+  cleanQuery,
   COLUMNS,
   columnSort,
   insightsHref,
@@ -169,6 +170,12 @@ describe("player filters", () => {
     expect(parseFilters(params)).toEqual(parseFilters({}));
   });
 
+  it("cut a long search between characters", () => {
+    expect(cleanQuery(`@${"a".repeat(38)}\u{1F600}b`)).toBe(
+      `${"a".repeat(38)}\u{1F600}`
+    );
+  });
+
   it("know the last page with rows", () => {
     expect([0, 1, 50, 51, 100, 101].map(lastPage)).toEqual([1, 1, 1, 2, 2, 3]);
   });
@@ -211,11 +218,19 @@ describe("the other pages", () => {
     const city = { key: "surat", name: "Surat", country: "IN", region: null };
     expect(parse(placePlayersHref("city", city))).toMatchObject({
       countries: ["IN"],
+      // Not those in a Surat that has a state: they are another row.
+      region: "(none)",
       city: "Surat",
     });
+    expect(
+      parse(placePlayersHref("city", { ...city, region: "Gujarat" })).region
+    ).toBe("Gujarat");
     const college = { ...city, key: "iit bombay", country: null };
-    expect(parse(placePlayersHref("college", college)).college).toBe(
-      "iit bombay"
+    const open = (country: string | null) =>
+      parse(placePlayersHref("college", { ...college, country }));
+    expect(open(null)).toEqual(parseFilters({ college: "iit bombay" }));
+    expect(open("IN")).toEqual(
+      parseFilters({ college: "iit bombay", country: "IN" })
     );
   });
 });

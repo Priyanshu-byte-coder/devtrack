@@ -381,15 +381,27 @@ export async function clearLeaderboardCache({
   // 3. Drop the language boards, build locks and process copies.
   await invalidateLeaderboardCache();
 
+  // Two calls at once: the other one's copy may still hold a player this one
+  // took off. Whoever isn't listed now stays off. Unknown keeps everyone.
+  const listed = await loadLeaderboardPlayers()
+    .then((players) => new Set(players.map(({ id }) => id)))
+    .catch(() => null);
+
   // 4. Put the boards back, outdated and without the players who left.
   await Promise.all(
     LEADERBOARD_PERIODS.map(async (period, i) => {
       const board = saved[i];
       if (!board) return;
+      const unlisted = listed?.size
+        ? Object.values(board.leaders)
+            .flat()
+            .map(({ id }) => id)
+            .filter((id) => !listed.has(id))
+        : [];
       try {
         await cacheSet(
           getLeaderboardCacheKey(period),
-          retireLeaderboard(board, remove, removeIds),
+          retireLeaderboard(board, remove, [...removeIds, ...unlisted]),
           LEADERBOARD_KEEP_SECONDS
         );
       } catch {

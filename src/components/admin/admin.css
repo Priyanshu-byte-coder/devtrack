@@ -965,10 +965,14 @@ html[data-theme="light"] .adm {
   white-space: nowrap;
 }
 
-/* Twelve columns of players fit on a small laptop. */
+/* Twelve columns of players fit on a small laptop: these wrap when they must. */
+.adm-table :is(thead th, [data-words]) {
+  white-space: normal;
+}
+
 @media (max-width: 1400px) {
   .adm-table :is(th, td) {
-    padding-inline: 7px;
+    padding-inline: 6px;
   }
 }
 

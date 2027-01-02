@@ -17,7 +17,7 @@ import {
 import Link from "@/components/Link";
 import { getPlayer } from "@/lib/admin/data";
 import { compareHref, playersHref } from "@/lib/admin/filters";
-import { formatDay, formatNumber } from "@/lib/admin/format";
+import { daysAgo, formatDay, formatNumber } from "@/lib/admin/format";
 import { requireAdminPage } from "@/lib/admin/require-admin";
 import { FLAG_TEXT } from "@/lib/admin/types";
 import { countryName } from "@/lib/places";
@@ -66,7 +66,7 @@ export default async function PlayerPage({
     ["Commits", formatNumber(player.commits)],
     ["Pull requests", formatNumber(player.prs)],
     ["Reviews", formatNumber(player.reviews)],
-    ["Repositories", formatNumber(player.repos)],
+    ["Repositories, last year", formatNumber(player.repos)],
     ["Streak", formatNumber(player.streak)],
     ["Active days, last year", formatNumber(player.active_days)],
   ];
@@ -109,6 +109,7 @@ export default async function PlayerPage({
           <CheckButton
             id={player.id}
             login={player.login}
+            flags={player.flags}
             checked={player.checked}
           />
         )}
@@ -154,8 +155,11 @@ export default async function PlayerPage({
           {player.review ? (
             <p>
               Checked on {formatDay(player.review.created_at)}
-              {!player.checked && ", but the numbers have changed since"}.
-              {player.review.note && ` Note: ${player.review.note}`}
+              {!player.checked &&
+                (daysAgo(player.review.created_at) >= 30
+                  ? ", over 30 days ago, so it no longer counts"
+                  : ", but the numbers have changed since")}
+              .{player.review.note && ` Note: ${player.review.note}`}
             </p>
           ) : (
             <p>A flag is a hint. Check their GitHub activity before you act.</p>

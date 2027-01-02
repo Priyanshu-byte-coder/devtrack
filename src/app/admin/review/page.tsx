@@ -122,6 +122,7 @@ export default async function ReviewPage({
                   <CheckButton
                     id={player.id}
                     login={player.login}
+                    flags={player.flags}
                     checked={player.checked}
                   />
                   {!isAdminId(player.github_id) && (

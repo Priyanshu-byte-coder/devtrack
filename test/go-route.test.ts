@@ -3,7 +3,18 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const rpc = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/supabase", () => ({ supabaseAdmin: { rpc } }));
+// The real client returns a builder: abortSignal() comes before the answer.
+const abortSignal = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase", () => ({
+  supabaseAdmin: {
+    rpc: (...args: unknown[]) => ({
+      abortSignal: (signal: AbortSignal) => {
+        abortSignal(signal);
+        return rpc(...args);
+      },
+    }),
+  },
+}));
 
 import { GET } from "@/app/go/[code]/route";
 
@@ -81,6 +92,26 @@ describe("GET /go/<code>", () => {
     expect((await open("woc-group")).headers.get("location")).toBe(
       "https://devtrack.live/"
     );
+    log.mockRestore();
+  });
+
+  it("gives up on a database that doesn't answer", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(AbortSignal.abort());
+    rpc.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          if (abortSignal.mock.lastCall?.[0].aborted)
+            resolve({ data: null, error: { code: "", message: "aborted" } });
+        })
+    );
+    expect((await open("woc-group")).headers.get("location")).toBe(
+      "https://devtrack.live/"
+    );
+    expect(timeout.mock.lastCall![0]).toBeLessThanOrEqual(5000);
+    timeout.mockRestore();
     log.mockRestore();
   });
 

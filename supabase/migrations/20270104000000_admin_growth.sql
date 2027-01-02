@@ -220,11 +220,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
       FROM members m LEFT JOIN last_week_board b ON b.user_id = m.id),
     'deleted_in_period', (SELECT count(*) FROM account_deletions WHERE deleted_on > t.today - t.days),
     'left_board_total', (SELECT count(*) FROM members WHERE off_board AND joined_on >= t.listed_since),
-    'countries', coalesce((
-      SELECT jsonb_agg(to_jsonb(g) ORDER BY g.users DESC, g.country) FROM (
-        SELECT country, count(*) AS users,
-          count(*) FILTER (WHERE joined_on > t.today - 30) AS new_30d
-        FROM members GROUP BY country) g), '[]'),
+    'members_total', (SELECT count(*) FROM members),
     'features', (
       SELECT jsonb_agg(jsonb_build_object('name', f.name, 'users', f.users) ORDER BY f.users DESC, f.name)
       FROM (VALUES
@@ -234,7 +230,8 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
         ('discord', (SELECT count(*) FROM members WHERE discord_webhook_url IS NOT NULL)),
         ('wakatime', (SELECT count(*) FROM members WHERE wakatime_api_key_encrypted IS NOT NULL)),
         ('jira', (SELECT count(*) FROM jira_credentials)),
-        ('webhooks', (SELECT count(DISTINCT user_id) FROM webhook_configs)),
+        ('webhooks', (SELECT count(*) FROM users w WHERE w.webhook_url IS NOT NULL
+          OR EXISTS (SELECT 1 FROM webhook_configs c WHERE c.user_id = w.id))),
         ('insights', (SELECT count(*) FROM members m WHERE m.last_ai_summary_at IS NOT NULL
           OR EXISTS (SELECT 1 FROM ai_insights i WHERE i.user_id = m.id))),
         ('resume', (SELECT count(DISTINCT user_id) FROM cv_analyses))

@@ -14,11 +14,21 @@ export interface Admin {
   login: string;
 }
 
+/** Old deploys stay reachable on their own address, with the admins of then. */
+async function onOwnAddress(): Promise<boolean> {
+  if (!isProductionDeploy()) return true;
+  const host = (await headers()).get("host");
+  if (isCanonicalHost(host)) return true;
+  console.warn("[admin] Refused on another address:", host);
+  return false;
+}
+
 /**
  * First line of every page under /admin. The proxy checks too, but a layout
  * or proxy check alone doesn't protect a page's data.
  */
 export async function requireAdminPage(): Promise<Admin> {
+  if (!(await onOwnAddress())) notFound();
   const session = await getServerSession(authOptions);
   if (session && !isAdminId(session.githubId)) notFound();
   // The proxy normally does this first, and keeps the full address.
@@ -36,13 +46,7 @@ const nothingHere = () =>
 export async function withAdmin(
   handler: (admin: Admin) => Promise<Response>
 ): Promise<Response> {
-  if (isProductionDeploy()) {
-    const host = (await headers()).get("host");
-    if (!isCanonicalHost(host)) {
-      console.warn("[admin] Refused on another address:", host);
-      return nothingHere();
-    }
-  }
+  if (!(await onOwnAddress())) return nothingHere();
   const session = await getServerSession(authOptions);
   if (!isAdminId(session?.githubId)) return nothingHere();
   if (!isFreshAdmin(session))

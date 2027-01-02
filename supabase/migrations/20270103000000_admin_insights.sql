@@ -22,13 +22,14 @@ GRANT ALL ON TABLE admin_views TO service_role;
 
 -- Countries, states, cities or colleges with their players. A place is one
 -- row whatever the case it was typed in, under its most common spelling.
--- new_30 counts the same UTC days as the overview.
+-- new_30 counts the same UTC days as the overview. Colleges aren't split by
+-- country: theirs is the one in p, so a row says which players it counts.
 -- p: kind (required), q, country, sort, dir, limit, offset.
 CREATE OR REPLACE FUNCTION admin_places(p jsonb)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
   WITH r AS (
     SELECT *, (now() AT TIME ZONE 'UTC')::date - (joined_at AT TIME ZONE 'UTC')::date AS days_ago,
-      CASE WHEN p->>'kind' <> 'college' THEN country END AS group_country,
+      CASE WHEN p->>'kind' = 'college' THEN p->>'country' ELSE country END AS group_country,
       CASE WHEN p->>'kind' IN ('region', 'city') THEN lower(region) END AS group_region,
       CASE p->>'kind' WHEN 'country' THEN country WHEN 'region' THEN lower(region)
         WHEN 'city' THEN lower(city) WHEN 'college' THEN college_key END AS key,
@@ -99,8 +100,9 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
 $$;
 
 -- The graphs of the Insights page for the last p.days days (UTC), for the
--- place in p. Board history has only the days that were saved; over more than
--- 30 days it has every p.step-th day, counted back from today.
+-- place in p. Board history has every p.step-th day, counted back from the
+-- newest saved one. Days that weren't saved are left out; a saved day on which
+-- nobody here was ranked has zeros.
 CREATE OR REPLACE FUNCTION admin_insights(p jsonb)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
   WITH settings AS (
@@ -115,8 +117,13 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
     FROM settings, LATERAL (SELECT today - n AS day FROM generate_series(0, days - 1) n) d
     LEFT JOIN r ON r.joined_on = d.day
     GROUP BY d.day
+  ), saved AS (
+    SELECT DISTINCT s.captured_on AS day FROM settings, leaderboard_snapshots s
+    WHERE s.period = 'all' AND s.captured_on > today - days AND s.captured_on = ANY(ARRAY(
+      SELECT (SELECT max(captured_on) FROM leaderboard_snapshots WHERE period = 'all') - n
+      FROM settings, generate_series(0, days - 1, step) n))
   ), board AS (
-    SELECT s.captured_on AS day, count(*) AS listed,
+    SELECT d.day, count(s.user_id) AS listed,
       count(*) FILTER (WHERE s.streak > 0) AS streaking,
       count(*) FILTER (WHERE s.tier = 'bronze') AS bronze,
       count(*) FILTER (WHERE s.tier = 'silver') AS silver,
@@ -124,11 +131,10 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
       count(*) FILTER (WHERE s.tier = 'platinum') AS platinum,
       count(*) FILTER (WHERE s.tier = 'diamond') AS diamond,
       count(*) FILTER (WHERE s.tier = 'legend') AS legend
-    FROM settings, leaderboard_snapshots s
-    JOIN r ON r.id = s.user_id
-    WHERE s.period = 'all' AND s.captured_on = ANY(ARRAY(
-      SELECT today - n FROM settings, generate_series(0, days - 1, step) n))
-    GROUP BY s.captured_on
+    FROM saved d
+    LEFT JOIN (leaderboard_snapshots s JOIN r ON r.id = s.user_id)
+      ON s.period = 'all' AND s.captured_on = d.day
+    GROUP BY d.day
   )
   SELECT jsonb_build_object(
     'players', (SELECT count(*) FROM r),
@@ -186,24 +192,28 @@ END;
 $$;
 
 -- Marks a flagged player as checked, with the 30-day numbers they have now, or
--- takes the mark back. Returns NULL for an unknown player; 'changed' is false
--- when there was nothing to do.
+-- takes the mark back. p_flags are the flags the admin saw: one that appeared
+-- since must not be marked unseen. Returns NULL for an unknown player; 'changed'
+-- is false when there was nothing to do or a flag is new.
 CREATE OR REPLACE FUNCTION admin_review_player(
-  p_user_id text, p_checked boolean, p_note text, p_actor_id text, p_actor_login text
+  p_user_id text, p_checked boolean, p_flags text[], p_note text,
+  p_actor_id text, p_actor_login text
 ) RETURNS jsonb LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE player record;
 BEGIN
   SELECT * INTO player FROM admin_players(ARRAY[p_user_id]);
   IF NOT FOUND THEN RETURN NULL; END IF;
   IF p_checked THEN
-    IF player.checked OR cardinality(player.flags) = 0 THEN
+    IF player.checked OR cardinality(player.flags) = 0
+      OR (player.flags <@ p_flags) IS NOT TRUE THEN
       RETURN jsonb_build_object('changed', false);
     END IF;
     INSERT INTO admin_reviews(user_id, flags, commits, prs, active_days, note, reviewed_by)
       VALUES (player.id, player.flags, player.commits_30d, player.prs_30d,
         player.active_days_30d, p_note, p_actor_id)
       ON CONFLICT (user_id) DO UPDATE SET flags = EXCLUDED.flags, commits = EXCLUDED.commits,
-        prs = EXCLUDED.prs, active_days = EXCLUDED.active_days, note = EXCLUDED.note, reviewed_by = EXCLUDED.reviewed_by, created_at = now();
+        prs = EXCLUDED.prs, active_days = EXCLUDED.active_days, note = EXCLUDED.note,
+        reviewed_by = EXCLUDED.reviewed_by, created_at = now();
   ELSE
     DELETE FROM admin_reviews WHERE user_id = player.id;
     IF NOT FOUND THEN RETURN jsonb_build_object('changed', false); END IF;
@@ -253,7 +263,7 @@ BEGIN
   FOREACH signature IN ARRAY ARRAY[
     'admin_places(jsonb)', 'admin_place_options()', 'admin_insights(jsonb)',
     'admin_moderate_players(text,text[],text,text,text)',
-    'admin_review_player(text,boolean,text,text,text)', 'admin_list_views()',
+    'admin_review_player(text,boolean,text[],text,text,text)', 'admin_list_views()',
     'admin_save_view(text,text,text,text)', 'admin_delete_view(text,text,text)'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', signature);

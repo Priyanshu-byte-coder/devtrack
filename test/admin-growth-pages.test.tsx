@@ -77,7 +77,7 @@ const EMPTY: Growth = {
   },
   deleted_in_period: 0,
   left_board_total: 0,
-  countries: [],
+  members_total: 0,
   features: [],
 };
 
@@ -164,7 +164,7 @@ describe("/admin/growth", () => {
     });
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Show Weekly active people as a table",
+        name: "Show table: Weekly active people",
       })
     );
     const row = screen.getByRole("row", { name: /2 Jan 2027/ });

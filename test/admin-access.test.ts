@@ -45,6 +45,7 @@ import { GET as exportPlaces } from "@/app/api/admin/export/places/route";
 import { GET as exportPlayers } from "@/app/api/admin/export/route";
 import { POST as hide } from "@/app/api/admin/players/[id]/hide/route";
 import { POST as restore } from "@/app/api/admin/players/[id]/restore/route";
+import { findPlayer, getPlayer } from "@/lib/admin/data";
 import { POST as review } from "@/app/api/admin/players/[id]/review/route";
 import { POST as bulk } from "@/app/api/admin/players/bulk/route";
 import { DELETE as deleteView } from "@/app/api/admin/views/[id]/route";
@@ -234,6 +235,10 @@ describe("every admin page and route checks for itself", () => {
       expect(status, route).toBe(404);
     expect(mocks.rpc).not.toHaveBeenCalled();
 
+    await expect(requireAdminPage()).rejects.toMatchObject({
+      digest: expect.stringContaining("404"),
+    });
+
     // On the real address the same admin gets through to the handler.
     mocks.host.mockReturnValue(
       new URL(process.env.NEXTAUTH_URL ?? "https://devtrack.live").host
@@ -324,15 +329,34 @@ describe("review marks and saved views", () => {
   it("saves a check with its note", async () => {
     database({ admin_review_player: { changed: true } });
     const response = await review(
-      send({ checked: true, note: " A real person " }),
+      send({
+        checked: true,
+        flags: ["commit_rate"],
+        note: " A real person ",
+      }),
       context
     );
     expect(response.status).toBe(200);
     expect(mocks.rpc.mock.calls[0][1]).toMatchObject({
       p_checked: true,
+      p_flags: ["commit_rate"],
       p_note: "A real person",
     });
     expect((await review(send({ note: "x" }), context)).status).toBe(400);
+  });
+
+  it("needs the flags the admin saw, but only to check", async () => {
+    database({ admin_review_player: { changed: true } });
+    for (const flags of [undefined, "burst", ["burst", "toString"]])
+      expect(
+        (await review(send({ checked: true, flags }), context)).status
+      ).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect((await review(send({ checked: false }), context)).status).toBe(200);
+    database({ admin_review_player: { changed: false } });
+    expect(
+      (await review(send({ checked: true, flags: ["burst"] }), context)).status
+    ).toBe(409);
   });
 
   it("saves only filters it knows", async () => {
@@ -345,6 +369,24 @@ describe("review marks and saved views", () => {
     expect((await save("evil=1")).status).toBe(400);
     database({ admin_save_view: false });
     expect((await save("country=IN")).status).toBe(409);
+  });
+});
+
+describe("looking up one player", () => {
+  it("asks for the whole username, not the first page of a search", async () => {
+    database({ admin_list_players: { total: 1, rows: [{ id: "u9" }] } });
+    expect(await findPlayer(" @Raj ")).toEqual({ id: "u9" });
+    expect(mocks.rpc.mock.lastCall?.[1].p).toEqual({ login: "Raj", limit: 1 });
+    database({ admin_list_players: { total: 0, rows: [] } });
+    expect(await findPlayer("nobody")).toBeNull();
+    mocks.rpc.mockClear();
+    expect(await findPlayer(" @ ")).toBeNull();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("finds nobody for an id Postgres can't read", async () => {
+    expect(await getPlayer("\0")).toBeNull();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
 

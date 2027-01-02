@@ -1,7 +1,11 @@
 "use client";
 
 import { useId, useState } from "react";
-import { pickCountries, type PlaceFilters } from "@/lib/admin/filters";
+import {
+  NO_REGION,
+  pickCountries,
+  type PlaceFilters,
+} from "@/lib/admin/filters";
 import type { PlaceOptions } from "@/lib/admin/types";
 import { countryName, normalizeCollegeKey } from "@/lib/places";
 import Popover from "./Popover";
@@ -83,7 +87,9 @@ function StatePicker({ value, options, onChange }: Props) {
       <option value="">Any state</option>
       {value.region &&
         !regions.some((r) => id(r.country, r.region) === current) && (
-          <option value={current}>{value.region}</option>
+          <option value={current}>
+            {value.region === NO_REGION ? "No state set" : value.region}
+          </option>
         )}
       {regions.map(({ country, region, players }) => (
         <option key={id(country, region)} value={id(country, region)}>

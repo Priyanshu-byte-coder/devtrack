@@ -78,7 +78,11 @@ test("filters live in the URL", async ({ page, baseURL }) => {
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(50);
 
-  await page.keyboard.press("/");
+  // Keys pressed before the page is ready go nowhere.
+  await expect(async () => {
+    await page.keyboard.press("/");
+    await expect(page.getByRole("searchbox")).toBeFocused({ timeout: 500 });
+  }).toPass();
   await page.keyboard.type("asha");
   await expect(page).toHaveURL(/q=asha/);
   await expect(rows).toHaveCount(3);
@@ -220,7 +224,7 @@ test("places narrow down, and graphs and tables lead to players", async ({
   await expect(page.locator("tbody tr")).toHaveCount(11);
 
   await page.goto("/admin/insights");
-  await page.getByRole("button", { name: "Show Scores as a table" }).click();
+  await page.getByRole("button", { name: "Show table: Scores" }).click();
   await page.getByRole("link", { name: "900+" }).click();
   await expect(page).toHaveURL(/score_min=900/);
   await expect(page.locator("tbody tr")).toHaveCount(6);
@@ -298,6 +302,10 @@ test("a checked player leaves the review list, and a view can be saved", async (
     .getByRole("navigation", { name: "Quick views" })
     .getByRole("link", { name: "Germany" });
   await expect(tab).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Delete this view" }).click();
+  await page.getByRole("button", { name: /^Delete this view/ }).click();
+  await page
+    .getByRole("dialog", { name: /^Delete the view/ })
+    .getByRole("button", { name: "Delete view" })
+    .click();
   await expect(tab).toHaveCount(0);
 });

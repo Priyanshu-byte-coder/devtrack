@@ -7,8 +7,8 @@ import { toastFailure, type Failure, type Result } from "./api";
 import FailureText from "./FailureText";
 
 /**
- * A button that says what will happen and asks for a text first. Every change
- * to a player goes through it: hide, restore, several at once, and check.
+ * A button that says what will happen first, and can ask for a text. Every
+ * change to a player goes through it: hide, restore, several at once, and check.
  */
 export default function ActionDialog({
   label,
@@ -29,7 +29,7 @@ export default function ActionDialog({
   danger?: boolean;
   title: string;
   effects: readonly string[];
-  field: { label: string; hint?: string; required?: boolean };
+  field?: { label: string; hint?: string; required?: boolean };
   submit: string;
   send: (text: string) => Promise<Result>;
   /** Without usernames: toasts are outside the part Clarity masks. */
@@ -110,24 +110,26 @@ export default function ActionDialog({
               <li key={effect}>{effect}</li>
             ))}
           </ul>
-          <div className="adm-field">
-            <label htmlFor={`${id}-text`}>{field.label}</label>
-            <textarea
-              id={`${id}-text`}
-              name="text"
-              className="adm-input"
-              required={field.required}
-              minLength={field.required ? 5 : undefined}
-              maxLength={500}
-              rows={3}
-              aria-describedby={field.hint && `${id}-hint`}
-            />
-            {field.hint && (
-              <p id={`${id}-hint`} className="adm-hint">
-                {field.hint}
-              </p>
-            )}
-          </div>
+          {field && (
+            <div className="adm-field">
+              <label htmlFor={`${id}-text`}>{field.label}</label>
+              <textarea
+                id={`${id}-text`}
+                name="text"
+                className="adm-input"
+                required={field.required}
+                minLength={field.required ? 5 : undefined}
+                maxLength={500}
+                rows={3}
+                aria-describedby={field.hint && `${id}-hint`}
+              />
+              {field.hint && (
+                <p id={`${id}-hint`} className="adm-hint">
+                  {field.hint}
+                </p>
+              )}
+            </div>
+          )}
           <FailureText failure={failure} />
           <div className="adm-dialog__end">
             <button

@@ -552,8 +552,8 @@ async function checkAdminInsights() {
   const insights = (query) => call("admin_insights($1)", [JSON.stringify(query)]);
   const moderate = (action, players) =>
     call("admin_moderate_players($1,$2,'Same reason','1','boss')", [action, players]);
-  const review = (id, checked) =>
-    call("admin_review_player($1,$2,'Looks real','1','boss')", [id, checked]);
+  const review = (id, checked, seen = ["commit_rate", "pr_rate", "burst"]) =>
+    call("admin_review_player($1,$2,$3,'Looks real','1','boss')", [id, checked, seen]);
   const count = (table) => call(`(SELECT count(*)::int FROM ${table})`);
   try {
     await applySchema(db);
@@ -588,6 +588,10 @@ async function checkAdminInsights() {
       [{ rate_max: 5 }, "a"],
       [{ level_min: 9 }, "a"],
       [{ rank_max: 1 }, "a"],
+      [{ login: "ANN" }, "a"],
+      [{ login: "an" }, ""], // only the whole name
+      [{ region: "(none)" }, "d"],
+      [{ region: "(none)", countries: ["IN"] }, ""],
     ])
       assert.equal(await ids(filters), expected, JSON.stringify(filters));
 
@@ -602,6 +606,11 @@ async function checkAdminInsights() {
     assert.deepEqual(states.rows.map((r) => [r.name, r.country, r.players]), [["Georgia", "US", 1], ["Gujarat", "IN", 3]]);
     assert.deepEqual((await places({ kind: "city", country: "IN" })).rows.map((r) => [r.name, r.players]), [["Surat", 2], ["Ahmedabad", 1]]);
     assert.equal((await places({ kind: "country", q: "u" })).rows[0].name, "US");
+    // A college row says which country it was counted in.
+    await db.exec("UPDATE users SET college='Nirma University' WHERE id='c'");
+    assert.deepEqual((await places({ kind: "college" })).rows.map((r) => [r.country, r.players]), [[null, 4]]);
+    assert.deepEqual((await places({ kind: "college", country: "US" })).rows.map((r) => [r.country, r.players]), [["US", 1]]);
+    await db.exec("UPDATE users SET college=NULL WHERE id='c'");
     const options = await call("admin_place_options()");
     assert.deepEqual(options.colleges, [{ key: "nirma university", name: "Nirma University", players: 3 }]);
     assert.deepEqual(options.regions.map((r) => r.region), ["Gujarat", "Georgia"]);
@@ -617,8 +626,27 @@ async function checkAdminInsights() {
     assert.deepEqual(all.scores.map((s) => s.count), [0, 0, 0, 0, 0, 0, 1, 0, 0, 1], "a score of 1000 is in the last bar");
     assert.deepEqual(all.steps, { public: 4, listed: 3, place: 4, college: 3 });
     assert.deepEqual(all.states, [{ key: "gujarat", name: "Gujarat", players: 3 }]);
-    assert.equal((await insights({ days: 30, step: 3 })).board.length, 1);
     assert.equal((await insights({ days: 365, countries: ["US"] })).players, 1);
+
+    // History counts back from the newest saved day, not from today.
+    const board = async (query) =>
+      (await insights(query)).board.map((d) => [Math.round((Date.parse(all.growth.at(-1).day) - Date.parse(d.day)) / 86_400_000), d.listed]);
+    assert.deepEqual(await board({ days: 30, step: 3 }), [[0, 2]]);
+    assert.deepEqual(await board({ days: 30, countries: ["US"] }), [[1, 0], [0, 0]], "saved, with nobody from there");
+    await db.exec(`UPDATE leaderboard_snapshots SET captured_on=captured_on-2 WHERE period='all';
+      INSERT INTO leaderboard_snapshots(user_id,period,captured_on,rank,score_v2,tier,commits,prs,reviews,active_days)
+        SELECT 'e','all',current_date-n,1,500,'silver',1,1,1,1 FROM unnest(ARRAY[9,10,23,30]) n;`);
+    assert.deepEqual(await board({ days: 365, step: 7 }), [[30, 1], [23, 1], [9, 1], [2, 2]], "a day that wasn't saved is missing");
+    assert.deepEqual(await board({ days: 30 }), [[23, 1], [10, 1], [9, 1], [3, 1], [2, 2]], "nothing from before the period");
+    await db.exec(`DELETE FROM leaderboard_snapshots WHERE user_id='e';
+      UPDATE leaderboard_snapshots SET captured_on=captured_on+2 WHERE period='all';`);
+
+    // Off the board since: their last 30-day row says nothing about now.
+    await db.exec("UPDATE leaderboard_snapshots SET captured_on=captured_on-3 WHERE user_id='b' AND period='month'");
+    assert.equal(await ids({ flagged: true }), "");
+    await db.exec("UPDATE leaderboard_snapshots SET captured_on=captured_on+1 WHERE user_id='b' AND period='month'");
+    assert.equal(await ids({ flagged: true }), "b");
+    await db.exec("UPDATE leaderboard_snapshots SET captured_on=captured_on+2 WHERE user_id='b' AND period='month'");
 
     // Checked players leave the list until their last 30 days get worse.
     const unchecked = { flagged: true, checked: false };
@@ -627,7 +655,10 @@ async function checkAdminInsights() {
     assert.equal(await ids(unchecked), "b");
     assert.equal((await call("admin_overview()")).flagged, 1);
     assert.equal((await review("a", true)).changed, false, "nothing to check without a flag");
-    assert.equal((await review("b", true)).changed, true);
+    for (const seen of [["pr_rate", "burst"], [], null])
+      assert.equal((await review("b", true, seen)).changed, false, "a flag the admin didn't see");
+    assert.equal(await count("admin_reviews"), 0);
+    assert.equal((await review("b", true, ["commit_rate"])).changed, true);
     assert.equal((await review("b", true)).changed, false);
     assert.equal(await ids(unchecked), "");
     assert.equal(await ids({ checked: true }), "b");
@@ -659,8 +690,27 @@ async function checkAdminInsights() {
     assert.equal(await ids(unchecked), "", "only the rate behind a flag counts");
     await month("active_days=0");
     assert.equal(await ids({ flagged: true }), "", "no active days, no flag");
-    await month("commits=3030, prs=1, active_days=30");
-    assert.equal((await review("b", false)).changed, true);
+
+    // A burst is about the commits, whatever the rate.
+    await month("commits=400, prs=1, reviews=0, active_days=5");
+    await review("b", true);
+    await month("commits=600, active_days=6");
+    assert.equal(await ids(unchecked), "");
+    await month("commits=601, active_days=6");
+    assert.equal(await ids(unchecked), "b", "a rate of 100 isn't flagged, the commits are");
+
+    // A mark lasts 30 days, and can be given again.
+    await month("commits=3030, active_days=30");
+    await review("b", true);
+    const age = (time) => db.query("UPDATE admin_reviews SET created_at = now() - $1::interval", [time]);
+    await age("29 days 23 hours");
+    assert.equal(await ids(unchecked), "");
+    await age("30 days");
+    assert.equal(await ids(unchecked), "b");
+    assert.equal((await call("admin_get_player('b')")).review.note, "Looks real", "the old note stays readable");
+    assert.equal((await review("b", true)).changed, true);
+    assert.equal(await ids(unchecked), "");
+    assert.equal((await review("b", false, null)).changed, true);
     assert.equal((await review("b", false)).changed, false);
     assert.equal(await ids(unchecked), "b");
     assert.equal(await review("nobody", true), null);
@@ -746,8 +796,8 @@ async function checkGrowth() {
 
     const empty = await growth(30);
     assert.deepEqual(
-      [empty.signups, empty.tracking_since, empty.active_since, empty.sources, empty.members, empty.active, empty.countries],
-      [0, null, null, [], [], [], []]
+      [empty.signups, empty.tracking_since, empty.active_since, empty.sources, empty.members, empty.active, empty.members_total],
+      [0, null, null, [], [], [], 0]
     );
     assert.deepEqual(empty.digest, { reachable: 0, no_email: 0, off: 0, got_one_7d: 0, overdue: 0, last_sent_at: null });
     assert.equal(empty.weeks.length, 12);
@@ -867,7 +917,7 @@ async function checkGrowth() {
     await join("a", ago(29), { ...mail("a"), country: "IN", last_digest_sent_at: sent(2) });
     await join("b", ago(20), { ...mail("b"), country: "US" }); // never got one: overdue
     await join("c", ago(7), { ...mail("c"), country: "IN" }); // too new to be overdue
-    await join("d", ago(6));
+    await join("d", ago(6), { webhook_url: "x" }); // the weekly one, in Settings
     await join("e", ago(10), { ...mail("e"), last_digest_sent_at: sent(9) }); // overdue
     await join("f", ago(5));
     await join("g", ago(30), { ...mail("g"), last_digest_sent_at: sent(9) }); // an idle week
@@ -903,13 +953,9 @@ async function checkGrowth() {
     const { last_sent_at, ...digest } = month.digest;
     assert.deepEqual(digest, { reachable: 5, no_email: 3, off: 1, got_one_7d: 1, overdue: 2 });
     assert.ok(Math.abs(Date.parse(last_sent_at) - Date.now() + 2 * 86_400_000) < 60_000);
-    assert.deepEqual(month.countries, [
-      { country: null, users: 5, new_30d: 3 },
-      { country: "IN", users: 3, new_30d: 2 },
-      { country: "US", users: 1, new_30d: 1 },
-    ]);
+    assert.equal(month.members_total, 9);
     assert.deepEqual(month.features.filter((f) => f.users > 0), [
-      { name: "goals", users: 2 }, { name: "discord", users: 1 }, { name: "pinned_repos", users: 1 },
+      { name: "goals", users: 2 }, { name: "discord", users: 1 }, { name: "pinned_repos", users: 1 }, { name: "webhooks", users: 1 },
     ]);
     const quarter = await growth(90);
     assert.deepEqual([quarter.signups, quarter.known_source, quarter.deleted_in_period], [8, 6, 2]);

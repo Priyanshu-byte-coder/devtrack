@@ -847,6 +847,7 @@ it("includes how they came, the days they were here and a leaderboard block", as
     signup_sources: { source: "whatsapp", via_user_id: null },
     user_activity_days: [{ day: "2027-01-02" }],
     leaderboard_blocks: { reason: "Automated commits" },
+    admin_reviews: { note: "Squashes late" },
   };
   mocks.supabaseFrom.mockImplementation((table: string) => {
     if (!(table in records)) return original(table);
@@ -863,10 +864,12 @@ it("includes how they came, the days they were here and a leaderboard block", as
     signupSource: { source: "whatsapp", through_a_member: false },
     activeDays: ["2027-01-02"],
     leaderboardBlock: { reason: "Automated commits" },
+    leaderboardReview: { note: "Squashes late" },
   });
   expect(filters).toEqual([
     ["signup_sources", "user_id", "user-1"],
     ["user_activity_days", "user_id", "user-1"],
     ["leaderboard_blocks", "github_id", "101"],
+    ["admin_reviews", "user_id", "user-1"],
   ]);
 });

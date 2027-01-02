@@ -166,7 +166,8 @@ $$;
 -- board instead: all-time commits cover years, all-time active days only the
 -- last one.
 -- `checked`: an admin looked at these flags. It ends when a new kind of flag
--- appears, or when the rate behind a flag is over half as high again as then.
+-- appears, when the number a flag judges is over half as high again as then, or
+-- after 30 days: none of the days they looked at count any more.
 CREATE OR REPLACE FUNCTION admin_players(p_ids text[] DEFAULT NULL)
 RETURNS TABLE (
   id text, github_id text, login text, joined_at timestamptz, country text,
@@ -190,10 +191,11 @@ RETURNS TABLE (
     m.commits, m.prs, m.reviews, m.active_days,
     m.commits / nullif(m.active_days, 0),
     f.flags,
-    coalesce(f.flags <@ c.flags
-      AND (NOT f.flags && ARRAY['commit_rate', 'burst']
+    coalesce(f.flags <@ c.flags AND c.created_at > now() - interval '30 days'
+      AND ('commit_rate' <> ALL (f.flags)
         OR m.commits::numeric / nullif(m.active_days, 0) <= 1.5 * c.commits / c.active_days)
-      AND (NOT f.flags && ARRAY['pr_rate']
+      AND ('burst' <> ALL (f.flags) OR m.commits <= 1.5 * c.commits)
+      AND ('pr_rate' <> ALL (f.flags)
         OR m.prs::numeric / nullif(m.active_days, 0) <= 1.5 * c.prs / c.active_days), false),
     o.source, o.campaign, v.github_login
   FROM users u
@@ -210,6 +212,10 @@ RETURNS TABLE (
   LEFT JOIN LATERAL (
     SELECT * FROM leaderboard_snapshots ls
     WHERE ls.user_id = u.id AND ls.period = 'month'
+      -- Someone off the board keeps their last row, which says nothing about
+      -- these 30 days. Against the newest save, so a late job changes nothing.
+      AND ls.captured_on >= (
+        SELECT max(captured_on) FROM leaderboard_snapshots WHERE period = 'month') - 2
     ORDER BY ls.captured_on DESC LIMIT 1
   ) m ON true
   CROSS JOIN LATERAL (
@@ -225,12 +231,13 @@ RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
     AND (p->>(p_name || '_max') IS NULL OR coalesce(p_value <= (p->>(p_name || '_max'))::integer, false));
 $$;
 
--- Whether a player is in the place p asks for. Every key is optional.
+-- Whether a player is in the place p asks for. Every key is optional. The
+-- region '(none)' is for players without one, see NO_REGION in filters.ts.
 CREATE OR REPLACE FUNCTION admin_in_place(
   p jsonb, p_country text, p_region text, p_city text, p_college_key text
 ) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
   SELECT (p->'countries' IS NULL OR coalesce(p->'countries' ? p_country, false))
-    AND (p->>'region' IS NULL OR coalesce(lower(p_region) = lower(p->>'region'), false))
+    AND (p->>'region' IS NULL OR coalesce(lower(p_region), '(none)') = lower(p->>'region'))
     AND (p->>'city' IS NULL OR coalesce(lower(p_city) = lower(p->>'city'), false))
     AND (p->>'college' IS NULL OR coalesce(p_college_key = p->>'college', false));
 $$;
@@ -254,6 +261,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
       CASE WHEN p->>'sort' = 'login' THEN lower(r.login) END AS sort_text
     FROM admin_players() r
     WHERE (p->>'q' IS NULL OR position(lower(p->>'q') IN lower(r.login)) > 0)
+      AND (p->>'login' IS NULL OR lower(r.login) = lower(p->>'login'))
       AND (p->'tiers' IS NULL OR p->'tiers' ? r.tier)
       AND (p->>'status' IS NULL OR r.status = p->>'status')
       AND admin_in_place(p, r.country, r.region, r.city, r.college_key)

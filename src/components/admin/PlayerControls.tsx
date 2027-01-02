@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import Link from "@/components/Link";
 import {
   MAX_INTEGER,
+  NO_REGION,
   pickCountries,
   PLACE_STATE_LABEL,
   PLACE_STATES,
@@ -55,7 +56,7 @@ function MoreFilters({
     (c) =>
       c.country === country &&
       (!filters.region ||
-        c.region?.toLowerCase() === filters.region.toLowerCase())
+        (c.region ?? NO_REGION).toLowerCase() === filters.region.toLowerCase())
   );
 
   const apply = (form: FormData) => {
@@ -230,7 +231,14 @@ function activeFilters(filters: PlayerFilters, options: PlaceOptions) {
         filters.countries!.filter((other) => other !== country)
       ),
     });
-  if (filters.region) add(`State: ${filters.region}`, "region", "city");
+  if (filters.region)
+    add(
+      filters.region === NO_REGION
+        ? "No state set"
+        : `State: ${filters.region}`,
+      "region",
+      "city"
+    );
   if (filters.city) add(`City: ${filters.city}`, "city");
   if (filters.college) {
     const known = options.colleges.find(({ key }) => key === filters.college);

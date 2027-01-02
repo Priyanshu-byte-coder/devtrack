@@ -70,8 +70,9 @@ export interface AdminPlayer {
   commits_per_day: number | null;
   flags: Flag[];
   /**
-   * An admin looked at these flags. Ends when a new kind of flag appears, or
-   * when the rate behind a flag is over half as high again as it was then.
+   * An admin looked at these flags. Ends after 30 days, and before that when a
+   * new kind of flag appears or the number a flag judges is over half as high
+   * again as it was then: the rate, or for `burst` the commits.
    */
   checked: boolean;
   /** First known source. Null when unknown, which is not "direct". */
@@ -146,6 +147,7 @@ export type PlaceKind = (typeof PLACE_KINDS)[number];
 export interface PlaceStats {
   key: string;
   name: string;
+  /** For a college, the country the list is filtered by. */
   country: string | null;
   region: string | null;
   players: number;
@@ -192,7 +194,10 @@ export interface Insights {
   signups: number;
   previous_signups: number;
   growth: { day: string; signups: number; total: number }[];
-  /** Only days that were saved. */
+  /**
+   * Every `step` days back from the newest saved day, oldest first. Days that
+   * weren't saved are missing; zeros are real.
+   */
   board: BoardDay[];
   /** Listed players per 100 points; the last one includes 1000. */
   scores: { from: number; count: number }[];
@@ -318,7 +323,8 @@ export interface Growth {
   deleted_in_period: number;
   /** Members since 4 November 2026 who took themselves off the leaderboard. */
   left_board_total: number;
-  countries: { country: string | null; users: number; new_30d: number }[];
+  /** Everyone with an account, for the share in `features`. */
+  members_total: number;
   features: { name: Feature; users: number }[];
 }
 

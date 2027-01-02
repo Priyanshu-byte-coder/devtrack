@@ -1516,7 +1516,7 @@ export type Database = {
       admin_place_options: { Args: Record<never, never>; Returns: Json };
       admin_insights: { Args: { p: Json }; Returns: Json };
       admin_moderate_players: { Args: { p_action: string; p_user_ids: string[]; p_reason: string; p_actor_id: string; p_actor_login: string }; Returns: Json };
-      admin_review_player: { Args: { p_user_id: string; p_checked: boolean; p_note: string | null; p_actor_id: string; p_actor_login: string }; Returns: Json };
+      admin_review_player: { Args: { p_user_id: string; p_checked: boolean; p_flags: string[] | null; p_note: string | null; p_actor_id: string; p_actor_login: string }; Returns: Json };
       admin_list_views: { Args: Record<never, never>; Returns: Json };
       admin_save_view: { Args: { p_name: string; p_query: string; p_actor_id: string; p_actor_login: string }; Returns: boolean };
       admin_delete_view: { Args: { p_id: string; p_actor_id: string; p_actor_login: string }; Returns: boolean };

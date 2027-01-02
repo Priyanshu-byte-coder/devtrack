@@ -52,11 +52,11 @@ const SECTIONS: DocSection[] = [
   },
   {
     title: "Leaderboard Moderation",
-    body: "An admin can take an account off the public leaderboard, for example when its activity looks automated. We then keep a record with the GitHub ID, username, reason and date, and who decided. This record stays after the account is deleted, so that deleting an account and signing up again doesn't undo the decision.",
+    body: "An admin can take an account off the public leaderboard, for example when its activity looks automated. We then keep a record with the GitHub ID, username, reason and date, and who decided. When an account's numbers look unusual, an admin can also mark them as checked, with an optional note; we record this in the same way.\n\nThese records stay after the account is deleted, so that deleting an account and signing up again doesn't undo a decision, and so that we can see what admins did.",
   },
   {
     title: "Export and Deletion",
-    body: "You can export your data and delete your account in Settings. The export includes how you found DevTrack, the days you used it, and the reason if you were taken off the leaderboard.\n\nDeleting your account removes these too, except for the moderation record described above. We also keep a count of deleted accounts, with the dates they were created and deleted but nothing that says whose they were.",
+    body: "You can export your data and delete your account in Settings. The export includes how you found DevTrack, the days you used it, the reason while you are off the leaderboard by an admin's decision, and the note from the last check of your numbers.\n\nDeleting your account removes these too, except for the moderation records described above. We also keep a count of deleted accounts, with the dates they were created and deleted but nothing that says whose they were.",
   },
   {
     title: "Data Protection",

@@ -65,6 +65,15 @@ const NUMBER_COLUMNS: ReadonlySet<Column> = new Set<Column>([
   "streak",
 ]);
 
+/** These may take a second line before the table gets wider than the page. */
+const WORD_COLUMNS: ReadonlySet<Column> = new Set<Column>([
+  "country",
+  "region",
+  "city",
+  "college",
+  "source",
+]);
+
 const cell: Record<Column, (player: AdminPlayer) => ReactNode> = {
   status: (p) => <StatusTag status={p.status} />,
   rank: (p) => formatNumber(p.rank),
@@ -201,9 +210,10 @@ export default async function PlayersPage({
         ))}
       </nav>
       {view?.id && (
-        <p className="adm-note">
-          Saved view, shared by all admins. <DeleteView id={view.id} />
-        </p>
+        <div className="adm-note">
+          Saved view, shared by all admins.{" "}
+          <DeleteView id={view.id} name={view.label} />
+        </div>
       )}
 
       <PlayerControls options={options} sources={sources} />
@@ -265,6 +275,7 @@ export default async function PlayersPage({
                         key={column}
                         data-label={COLUMN_LABEL[column]}
                         data-number={NUMBER_COLUMNS.has(column) || undefined}
+                        data-words={WORD_COLUMNS.has(column) || undefined}
                       >
                         {cell[column](player)}
                       </td>

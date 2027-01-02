@@ -38,13 +38,16 @@ function withinLimit(req: NextRequest): boolean {
   return ip === "unknown" || limiter.check(ip, CLICKS_PER_MINUTE).allowed;
 }
 
+/** Then the home page: whoever tapped the link is waiting. */
+const DATABASE_WAIT_MS = 3000;
+
 async function openLink(code: string, count: boolean) {
   try {
-    const { data, error } = await supabaseAdmin.rpc("open_campaign_link", {
-      p_code: code,
-      p_count: count,
-    });
-    if (error) console.error("[go] Could not open link:", error.code);
+    const { data, error } = await supabaseAdmin
+      .rpc("open_campaign_link", { p_code: code, p_count: count })
+      .abortSignal(AbortSignal.timeout(DATABASE_WAIT_MS));
+    if (error)
+      console.error("[go] Could not open link:", error.code || error.message);
     return error ? null : data;
   } catch (error) {
     console.error("[go] Could not open link:", error);

@@ -13,11 +13,11 @@ function unlessNoTable<T extends { error: { code?: string } | null }>(
 
 /**
  * What both exports say about how an account came to DevTrack, when it was
- * used, and whether an admin took it off the leaderboard. Other people stay
- * out of it: not who referred them, nor which admin.
+ * used, and what an admin decided about its leaderboard numbers. Other people
+ * stay out of it: not who referred them, nor which admin.
  */
 export async function readAccountRecords(userId: string, githubId: string) {
-  const [source, days, block] = await Promise.all([
+  const [source, days, block, review] = await Promise.all([
     supabaseAdmin
       .from("signup_sources")
       .select(
@@ -36,6 +36,11 @@ export async function readAccountRecords(userId: string, githubId: string) {
       .select("reason, created_at")
       .eq("github_id", githubId)
       .maybeSingle(),
+    supabaseAdmin
+      .from("admin_reviews")
+      .select("note, created_at")
+      .eq("user_id", userId)
+      .maybeSingle(),
   ]);
 
   const found = unlessNoTable(source)?.data;
@@ -46,5 +51,6 @@ export async function readAccountRecords(userId: string, githubId: string) {
       : null,
     activeDays: (unlessNoTable(days)?.data ?? []).map(({ day }) => day),
     leaderboardBlock: unlessNoTable(block)?.data ?? null,
+    leaderboardReview: unlessNoTable(review)?.data ?? null,
   };
 }

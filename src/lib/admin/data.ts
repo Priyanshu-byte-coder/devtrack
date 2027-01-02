@@ -8,6 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Database } from "@/types/supabase";
 import { demoAdmin, isAdminDemo } from "./demo";
 import {
+  cleanQuery,
   INSIGHT_RANGES,
   PAGE_SIZE,
   toQuery,
@@ -20,7 +21,9 @@ import type {
   ActionList,
   AdminActionName,
   AdminLink,
+  AdminPlayer,
   CreateLinkResult,
+  Flag,
   Growth,
   Insights,
   JobRow,
@@ -62,7 +65,22 @@ export async function listPlayers(
   return (await call("admin_list_players", { p: query })) as PlayerList;
 }
 
+/** The player with exactly this username; the newest one if it was reused. */
+export async function findPlayer(
+  username: string
+): Promise<AdminPlayer | null> {
+  const login = cleanQuery(username);
+  if (!login) return null;
+  if (isAdminDemo()) return demoAdmin.findPlayer(login);
+  const { rows } = (await call("admin_list_players", {
+    p: { login, limit: 1 },
+  })) as PlayerList;
+  return rows[0] ?? null;
+}
+
 export async function getPlayer(id: string): Promise<PlayerDetail | null> {
+  // Postgres refuses a null character instead of finding nobody.
+  if (id.includes("\0")) return null;
   if (isAdminDemo()) return demoAdmin.getPlayer(id);
   return (await call("admin_get_player", {
     p_user_id: id,
@@ -214,17 +232,23 @@ export async function moderate(
   })) as ModerationResult[];
 }
 
-/** Null for an unknown player. */
+/**
+ * Marks a player as checked, or takes the mark back. `seen` has the flags the
+ * admin was shown: nothing changes when there is a new one. Null for an unknown
+ * player.
+ */
 export async function review(
   id: string,
   checked: boolean,
+  seen: Flag[] | null,
   note: string | null,
   admin: Admin
 ): Promise<{ changed: boolean } | null> {
-  if (isAdminDemo()) return demoAdmin.review(id, checked, note, admin);
+  if (isAdminDemo()) return demoAdmin.review(id, checked, seen, note, admin);
   return (await call("admin_review_player", {
     p_user_id: id,
     p_checked: checked,
+    p_flags: seen,
     p_note: note,
     p_actor_id: admin.githubId,
     p_actor_login: admin.login,

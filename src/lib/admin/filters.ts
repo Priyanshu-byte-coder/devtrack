@@ -132,9 +132,12 @@ export const PLACE_STATE_LABEL: Record<PlaceState, string> = {
   college: "Has a college",
 };
 
+/** The state of players who haven't set one. */
+export const NO_REGION = "(none)";
+
 export interface PlaceFilters {
   countries?: string[];
-  /** A state, in the one country chosen. */
+  /** A state, in the one country chosen, or NO_REGION. */
   region?: string;
   city?: string;
   /** A college's key, see normalizeCollegeKey. */
@@ -215,8 +218,11 @@ function parsePlace(params: RawParams): PlaceFilters {
 }
 
 /** What a search box or a URL says, as the username to look for. */
-export const cleanQuery = (value?: string) =>
-  value?.replace(/\0/g, "").trim().replace(/^@/, "").slice(0, 39) || undefined;
+export const cleanQuery = (value?: string) => {
+  const name = value?.replace(/\0/g, "").trim().replace(/^@/, "") ?? "";
+  // By character: half an emoji is an error in Postgres.
+  return [...name].slice(0, 39).join("") || undefined;
+};
 
 export function parseFilters(params: RawParams): PlayerFilters {
   const get = getter(params);
@@ -448,14 +454,18 @@ export function placePlayersHref(
   },
   more: Partial<PlayerFilters> = {}
 ): string {
-  if (kind === "college") return playersHref({ ...more, college: place.key });
+  const countries = place.country ? [place.country] : undefined;
+  if (kind === "college")
+    return playersHref({ ...more, countries, college: place.key });
   return playersHref({
     ...more,
-    countries: place.country ? [place.country] : undefined,
+    countries,
     region:
       kind === "region"
         ? place.name
-        : (kind === "city" && place.region) || undefined,
+        : kind === "city"
+          ? (place.region ?? NO_REGION)
+          : undefined,
     city: kind === "city" ? place.name : undefined,
   });
 }

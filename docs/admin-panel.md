@@ -2,18 +2,18 @@
 
 `/admin` shows the DevTrack team its players, its jobs and where new members come from. It lets them take a player off the leaderboard and make links for posts. It can't ban or delete anyone.
 
-| Page              | What it is for                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------- |
-| `/admin`          | Totals, sign-ups, tiers, growing places, and what needs attention                             |
-| `/admin/players`  | Every player, with filters, columns, saved views and CSV export. All in the URL               |
-| `/admin/review`   | Listed players with unusual numbers, and the ones already checked                             |
-| `/admin/insights` | Graphs over 30 days, 90 days or a year, for everyone or one country, state or college         |
-| `/admin/places`   | Countries, states, cities and colleges with their players, as a table or CSV                  |
-| `/admin/compare`  | Two to four players side by side. Opens from selected players or a player's page              |
-| `/admin/growth`   | Where sign-ups came from, who stays, weekly active people, the digest, countries and features |
-| `/admin/links`    | Short links for posts, with their clicks and sign-ups                                         |
-| `/admin/jobs`     | When the scheduled jobs last ran and finished, and how old the saved boards are               |
-| `/admin/log`      | Every change and export: who, when and why                                                    |
+| Page              | What it is for                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| `/admin`          | Totals, sign-ups, tiers, growing places, and what needs attention                       |
+| `/admin/players`  | Every player, with filters, columns, saved views and CSV export. All in the URL         |
+| `/admin/review`   | Listed players with unusual numbers, and the ones already checked                       |
+| `/admin/insights` | Graphs over 30 days, 90 days or a year, for everyone or one country, state or college   |
+| `/admin/places`   | Countries, states, cities and colleges with their players, as a table or CSV            |
+| `/admin/compare`  | Two to four players side by side. Add them by username, or select them on Players       |
+| `/admin/growth`   | Where sign-ups came from, who stays, weekly active people, the digest and features used |
+| `/admin/links`    | Short links for posts, with their clicks and sign-ups                                   |
+| `/admin/jobs`     | When the scheduled jobs last ran and finished, and how old the saved boards are         |
+| `/admin/log`      | Every change and export: who, when and why                                              |
 
 ## Setup
 
@@ -51,7 +51,9 @@ Players and Places download as CSV, up to 5,000 rows, filtered as on the page. W
 
 ## Graphs
 
-Sign-ups go back to the first account. The board, streak and tier graphs come from `leaderboard_snapshots`, so they start at the first saved day, and days that weren't saved are left out. They show every third day over 90 days and every seventh over a year.
+Sign-ups go back to the first account. The board, streak and tier graphs come from `leaderboard_snapshots`, so they start at the first saved day. They show every third day over 90 days and every seventh over a year, counted back from the newest saved day. Days that weren't saved have no point.
+
+All graphs count accounts that still exist, by the place they have now. When someone deletes their account or changes their place, past days change too.
 
 ## Flags
 
@@ -63,7 +65,13 @@ Sign-ups go back to the first account. The board, streak and tier graphs come fr
 | PR rate     | Over 20 pull requests per active day                      |
 | Burst       | Over 300 commits in under 7 active days, without a review |
 
-A flag hides nobody. "Mark as checked" takes a flagged player off the review list. They return when a new kind of flag appears, or when the daily rate behind a flag grows to more than one and a half times what it was. A mark goes away with the account.
+A flag hides nobody. "Mark as checked" asks for an optional note and takes a flagged player off the review list. They return:
+
+- when a new kind of flag appears,
+- when the number a flag judges grows to more than one and a half times what it was: the rate, or the commits for Burst,
+- or after 30 days, when none of the days that were looked at count any more.
+
+Nothing is saved when a flag appeared after the page was opened. The mark goes away with the account, but the log entry and its note stay. Players can read the note in their data export, and the reason when they are hidden, without the admin's name.
 
 To change a limit, replace the function in a new migration and update `FLAG_TEXT` in `src/lib/admin/types.ts`.
 

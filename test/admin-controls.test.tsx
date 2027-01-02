@@ -10,13 +10,19 @@ import { Suspense, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BulkSelect, { SelectPlayer } from "@/components/admin/BulkSelect";
 import CheckButton from "@/components/admin/CheckButton";
+import ChartPanel from "@/components/admin/ChartPanel";
+import { isAlone, withGaps } from "@/components/admin/chart-days";
 import ExportButton from "@/components/admin/ExportButton";
 import InsightControls from "@/components/admin/InsightControls";
 import ModerateButton from "@/components/admin/ModerateButton";
 import PlayerControls from "@/components/admin/PlayerControls";
 import PlayerFilterState from "@/components/admin/PlayerFilterState";
 import ScrollBox from "@/components/admin/ScrollBox";
-import { ColumnPicker, SaveView } from "@/components/admin/TableTools";
+import {
+  ColumnPicker,
+  DeleteView,
+  SaveView,
+} from "@/components/admin/TableTools";
 import { parseFilters, parseInsights, readParams } from "@/lib/admin/filters";
 import type { PlaceOptions } from "@/lib/admin/types";
 
@@ -424,7 +430,12 @@ describe("check", () => {
     const { container } = render(
       <main className="adm-main">
         <h1 tabIndex={-1}>Review</h1>
-        <CheckButton id="u 1" login="octo-player" checked={checked} />
+        <CheckButton
+          id="u 1"
+          login="octo-player"
+          flags={["commit_rate", "burst"]}
+          checked={checked}
+        />
       </main>
     );
     const dialog = container.querySelector("dialog");
@@ -446,7 +457,7 @@ describe("check", () => {
       vi.fn(async () => Response.json({ checked: true }))
     );
     const dialog = show(false);
-    expect(dialog.textContent).toContain("daily rate grows by half");
+    expect(dialog.textContent).toContain("after 30 days");
     fireEvent.change(screen.getByLabelText("Note (optional)"), {
       target: { value: "Known maintainer" },
     });
@@ -454,7 +465,11 @@ describe("check", () => {
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
     expect(sent()).toEqual([
       "/api/admin/players/u%201/review",
-      { checked: true, note: "Known maintainer" },
+      {
+        checked: true,
+        note: "Known maintainer",
+        flags: ["commit_rate", "burst"],
+      },
     ]);
     expect(dialog.hasAttribute("open")).toBe(false);
     expect(document.activeElement).toBe(
@@ -542,6 +557,76 @@ describe("several players at once", () => {
       "1 of 2 players hidden from the leaderboard. The rest already were."
     );
     expect(screen.queryByRole("region")).toBeNull();
+  });
+});
+
+it("a view is only deleted after a yes", async () => {
+  const fetched = vi.fn(async () => Response.json({ deleted: true }));
+  vi.stubGlobal("fetch", fetched);
+  const { container } = render(<DeleteView id="v1" name="Germany" />);
+  const dialog = container.querySelector("dialog")!;
+  dialog.showModal = () => dialog.setAttribute("open", "");
+  dialog.close = () => dialog.removeAttribute("open");
+  fireEvent.click(screen.getByRole("button", { name: /^Delete this view/ }));
+  expect(dialog.textContent).toContain("Germany");
+  expect(dialog.querySelector("textarea")).toBeNull();
+  expect(fetched).not.toHaveBeenCalled();
+  fireEvent.submit(dialog.querySelector("form")!);
+  await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+  expect(fetched).toHaveBeenCalledWith("/api/admin/views/v1", {
+    method: "DELETE",
+  });
+  expect(toast.success).toHaveBeenCalledWith("View deleted");
+});
+
+describe("graphs", () => {
+  it("keep a gap for days that weren't saved", () => {
+    const day = (day: string) => ({ day, rank: 1 });
+    expect(withGaps([day("2026-12-30"), day("2027-01-02")])).toEqual([
+      day("2026-12-30"),
+      { day: "2026-12-31" },
+      { day: "2027-01-01" },
+      day("2027-01-02"),
+    ]);
+    // Every third day: only 1 January is missing.
+    expect(
+      withGaps([day("2026-12-26"), day("2026-12-29"), day("2027-01-04")], 3)
+    ).toEqual([
+      day("2026-12-26"),
+      day("2026-12-29"),
+      { day: "2027-01-01" },
+      day("2027-01-04"),
+    ]);
+    expect(withGaps([])).toEqual([]);
+  });
+
+  it("show a day without neighbours as a dot", () => {
+    const rows = [
+      { a: 1, b: 1 },
+      { a: null, b: 2 },
+      { a: 3, b: 4 },
+    ];
+    const dots = (key: string) => rows.map((_, i) => isAlone(rows, i, key));
+    expect(dots("a")).toEqual([true, false, true]);
+    expect(dots("b")).toEqual([false, false, false]);
+    expect(isAlone([{ a: 0 }], 0, "a")).toBe(true);
+  });
+
+  it("have a table that the keyboard can scroll", () => {
+    render(
+      <ChartPanel
+        title="Scores"
+        columns={["Score", "Players"]}
+        rows={[["1", 2]]}
+      >
+        graph
+      </ChartPanel>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show table: Scores" }));
+    expect(screen.getByRole("region", { name: "Scores" }).tabIndex).toBe(0);
+    expect(
+      screen.getByRole("button", { name: "Show graph: Scores" })
+    ).toBeTruthy();
   });
 });
 

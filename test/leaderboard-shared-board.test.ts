@@ -133,6 +133,13 @@ describe("a board another server has changed", () => {
     expect(await ask()).toEqual({ state: "ready" });
   });
 
+  it("doesn't put back someone who was hidden meanwhile", async () => {
+    // "ghost" is no longer listed, but this copy was read before they left.
+    mocks.redis.set(KEY, board(["ada", "ghost", "bob"]));
+    await clearLeaderboardCache();
+    expect(names()).toEqual(["ada", "bob"]);
+  });
+
   it("falls back to this server's copy when Redis is down", async () => {
     await saveRebuiltLeaderboard("month", board(["ada", "newbie"]));
     mocks.down = true;

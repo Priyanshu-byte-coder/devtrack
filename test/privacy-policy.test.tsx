@@ -47,7 +47,7 @@ describe("Privacy policy — how people find and use DevTrack", () => {
 
   it("says the moderation record outlives the account", () => {
     expect(section(html(), "Leaderboard Moderation")).toContain(
-      "stays after the account is deleted"
+      "These records stay after the account is deleted"
     );
   });
 });
