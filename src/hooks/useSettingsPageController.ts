@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { redirect, useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { toast } from "sonner";
@@ -76,6 +76,7 @@ export function useSettingsPageController() {
   const [savingWidgets, setSavingWidgets] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [pendingPath, setPendingPath] = useState<string | null>(null);
+  const allowBackRef = useRef(false);
 
   // Spotlight Repos States
   const [userRepos, setUserRepos] = useState<string[]>([]);
@@ -118,34 +119,60 @@ export function useSettingsPageController() {
   // Intercept in-app navigation
   useEffect(() => {
     const handleAnchorClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const anchor = target.closest("a");
+      if (
+        !isDirty ||
+        e.defaultPrevented ||
+        e.button !== 0 ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      ) {
+        return;
+      }
 
-      if (anchor && isDirty) {
-        const href = anchor.getAttribute("href");
-        // Only intercept internal links
-        if (
-          href &&
-          !href.startsWith("#") &&
-          !anchor.hasAttribute("download") &&
-          !href.startsWith("http")
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          setPendingPath(href);
-          setShowConfirmModal(true);
-        }
+      const target = e.target instanceof Element ? e.target : null;
+      const anchor = target?.closest("a");
+      if (!anchor) return;
+
+      if (anchor.hasAttribute("download") || anchor.target === "_blank") {
+        return;
+      }
+
+      const href = anchor.getAttribute("href");
+      // Only intercept internal in-page navigations (skip hashes, external URLs,
+      // mailto:/tel:, etc.)
+      if (
+        href &&
+        !href.startsWith("#") &&
+        !href.startsWith("http://") &&
+        !href.startsWith("https://") &&
+        !href.startsWith("//") &&
+        !href.startsWith("mailto:") &&
+        !href.startsWith("tel:")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        setPendingPath(href);
+        setShowConfirmModal(true);
       }
     };
 
+    const settingsUrl = window.location.href;
+    const settingsState = window.history.state;
+
     const handlePopState = () => {
+      if (allowBackRef.current) {
+        allowBackRef.current = false;
+        return;
+      }
       if (isDirty) {
-        // We can't easily prevent popstate without a prompt
-        // but we can alert the user.
+        // When popstate fires, the browser is already on the previous entry.
+        // Re-pushing the Settings entry keeps the URL intact on Cancel, and
+        // confirming Leave calls go(-1) to return to the previous page.
         setPendingPath("BACK");
         setShowConfirmModal(true);
-        // Push state back to prevent the URL from changing immediately
-        window.history.pushState(null, "", window.location.href);
+        window.history.pushState(settingsState, "", settingsUrl);
       }
     };
 
@@ -159,12 +186,17 @@ export function useSettingsPageController() {
   }, [isDirty]);
 
   const handleConfirmLeave = () => {
-    setIsDirty(false); // Clear dirty state so we can navigate
+    setIsDirty(false);
     setShowConfirmModal(false);
     if (pendingPath === "BACK") {
-      window.history.back();
+      // Pop the entry pushed by handlePopState to return to the previous page.
+      allowBackRef.current = true;
+      setPendingPath(null);
+      window.history.go(-1);
     } else if (pendingPath) {
-      router.push(pendingPath);
+      const nextPath = pendingPath;
+      setPendingPath(null);
+      router.push(nextPath);
     }
   };
 
@@ -173,12 +205,12 @@ export function useSettingsPageController() {
     setPendingPath(null);
   };
 
-  // Redirect to signin if not authenticated
+  // Redirect to home if not authenticated
   useEffect(() => {
     if (status === "unauthenticated") {
-      redirect("/");
+      router.replace("/");
     }
-  }, [status]);
+  }, [status, router]);
 
   // Load settings on mount, locale changes, or an explicit retry.
   useEffect(() => {
