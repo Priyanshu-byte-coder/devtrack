@@ -135,14 +135,14 @@ describe("Middleware - where signed-out visitors go", () => {
       "/dashboard/pull-requests?state=open&page=2",
       "%2Fdashboard%2Fpull-requests%3Fstate%3Dopen%26page%3D2",
     ],
+    [
+      "/admin/players?tier=legend&page=2",
+      "%2Fadmin%2Fplayers%3Ftier%3Dlegend%26page%3D2",
+    ],
   ])("keeps %s through sign-in", async (path, back) => {
     expect(await visit(path)).toBe(
       `http://localhost/auth/signin?callbackUrl=${back}`
     );
-  });
-
-  it("still sends /admin home", async () => {
-    expect(await visit("/admin?tab=users")).toBe("http://localhost/");
   });
 
   it.each([

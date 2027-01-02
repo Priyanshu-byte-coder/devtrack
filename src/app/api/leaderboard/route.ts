@@ -13,6 +13,7 @@ import {
   getLeaderboardData,
   isFresh,
   LEADERBOARD_BUILD_LOCK_KEY,
+  readSavedBoard,
   type LeaderboardPayload,
   type LeaderboardPeriod,
   filterLeaderboardByLanguage,
@@ -172,7 +173,7 @@ export async function GET(req: NextRequest) {
   let lockToken: string | null = null;
 
   if (!bypass && !hasPlaceFilter(place)) {
-    const cached = await cacheGet<LeaderboardPayload>(cacheKey);
+    const cached = await readSavedBoard(cacheKey);
     if (cached && isFresh(cached)) {
       return boardResponse(cached, {
         headers: { "x-devtrack-leaderboard-cache": "memory" },

@@ -13,6 +13,7 @@ import { setDoor } from "@/components/signin/door";
 import { signInReason } from "@/components/signin/reason";
 import { PERMISSIONS } from "@/content/permissions";
 import { isDemoMode } from "@/lib/demo-mode";
+import { isRecentSignIn } from "@/lib/admin/access";
 import { safeCallbackPath } from "@/lib/safe-callback-url";
 import "@/components/signin/signin.css";
 
@@ -134,7 +135,7 @@ function SignInContent() {
   const [starting, setStarting] = useState(false);
   const { data: session } = useSession();
   // A session whose GitHub access was revoked has to sign in again.
-  const login =
+  const signedInAs =
     session && session.error !== "TokenRevoked" ? session.githubLogin : null;
 
   // NextAuth sends people back with a full URL, which only counts on the
@@ -142,6 +143,11 @@ function SignInContent() {
   const [origin, setOrigin] = useState("http://localhost");
   useEffect(() => setOrigin(window.location.origin), []);
   const returnTo = safeCallbackPath(searchParams.get("callbackUrl"), origin);
+  // /admin wants a recent sign-in: continuing would lead straight back here.
+  const login =
+    /^\/admin(\/|\?|$)/.test(returnTo) && !isRecentSignIn(session?.signedInAt)
+      ? null
+      : signedInAs;
 
   // Clear the ?error= param from the URL immediately after reading it so
   // that refreshing the page or navigating back doesn't show a stale error

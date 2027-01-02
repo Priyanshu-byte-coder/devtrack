@@ -5,6 +5,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import { TOUCH_COOKIE } from "@/lib/acquisition";
+import { readAccountRecords } from "@/lib/export-account-records";
 import { clearLeaderboardCache } from "@/lib/leaderboard";
 import { invalidatePublicProfile } from "@/lib/public-profile-tags";
 
@@ -438,6 +440,11 @@ export async function GET(req: NextRequest) {
     );
     sections.seasonResults = seasonResults || [];
 
+    Object.assign(
+      sections,
+      await readAccountRecords(user.id, session.githubId)
+    );
+
     // --- Redact any sensitive fields that slipped through the column selects --
     const redactedSections = redactSensitiveFields(sections) as Record<
       string,
@@ -587,7 +594,7 @@ export async function DELETE(req: NextRequest) {
     }
   }
 
-  // --- Clear session cookie --------------------------------------------
+  // --- Clear cookies ---------------------------------------------------
   const response = NextResponse.json({
     success: true,
     message: "Your account has been deleted. You will be signed out.",
@@ -613,6 +620,7 @@ export async function DELETE(req: NextRequest) {
       path: "/",
       expires: new Date(0),
     });
+  response.cookies.delete(TOUCH_COOKIE);
 
   return response;
 }

@@ -82,6 +82,11 @@ it("uses one identity-checked transaction and expires every session chunk", asyn
     ).toBe(0);
     expect(cookie?.httpOnly).toBe(true);
   }
+  expect(response.headers.getSetCookie()).toContainEqual(
+    expect.stringMatching(
+      /^dt_src=; Path=\/; Expires=Thu, 01 Jan 1970 00:00:00 GMT/
+    )
+  );
   expect(response.cookies.get("unrelated")).toBeUndefined();
 });
 it("reports database failure without reporting success or signing out", async () => {

@@ -489,13 +489,27 @@ describe("WrappedExperience", () => {
       expect(xUrl).toContain("x.com/intent/post");
       expect(xUrl).toContain("@Devtracklive");
       // A localhost link can't be previewed by X, so it points at the site.
-      expect(xUrl).toContain("https://devtrack.live/wrapped?year=2026");
+      expect(xUrl).toContain(
+        "https://devtrack.live/wrapped?year=2026&utm_source=x&utm_medium=social&utm_campaign=wrapped"
+      );
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: /^LinkedIn:/ }));
       });
       expect(String(open.mock.calls[1][0])).toContain(
         "linkedin.com/feed/?shareActive=true"
       );
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /^WhatsApp:/ }));
+      });
+      for (const [call, source] of [
+        [1, "linkedin"],
+        [2, "whatsapp"],
+      ] as const)
+        expect(
+          new URL(String(open.mock.calls[call][0])).searchParams.get("text")
+        ).toContain(
+          `https://devtrack.live/wrapped?year=2026&utm_source=${source}&utm_medium=social&utm_campaign=wrapped`
+        );
       open.mockRestore();
       for (const name of [/^Instagram:/, /^WhatsApp:/]) {
         expect(screen.getByRole("button", { name })).toBeInTheDocument();
@@ -526,7 +540,7 @@ describe("WrappedExperience", () => {
       });
       // Shared links from a local server point at the live site.
       expect(writeText).toHaveBeenCalledWith(
-        "https://devtrack.live/wrapped?year=2026"
+        "https://devtrack.live/wrapped?year=2026&utm_source=copy&utm_medium=social&utm_campaign=wrapped"
       );
       expect(
         await screen.findByRole("button", { name: "Link copied" })

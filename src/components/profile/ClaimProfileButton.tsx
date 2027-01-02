@@ -16,6 +16,7 @@ export default function ClaimProfileButton({ login }: { login: string }) {
 
   const claim = async () => {
     setSaving(true);
+    let failure: "publishError" | "leaderboardBlocked" = "publishError";
     try {
       // Opting in to the leaderboard also makes the profile public.
       const res = await fetch("/api/user/settings", {
@@ -23,14 +24,18 @@ export default function ClaimProfileButton({ login }: { login: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ leaderboard_opt_in: true }),
       });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) {
+        const { code } = await res.json().catch(() => ({ code: undefined }));
+        if (code === "leaderboard_blocked") failure = "leaderboardBlocked";
+        throw new Error(String(res.status));
+      }
       await refetch();
       setFlag("raised");
       toast.success(t("publishSuccess"));
       router.push(`/u/${login.toLowerCase()}`);
       router.refresh();
     } catch {
-      toast.error(t("publishError"));
+      toast.error(t(failure));
       setFlag("low");
       setSaving(false);
     }

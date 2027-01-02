@@ -141,6 +141,7 @@ describe("PATCH /api/user/settings — leaderboard cache invalidation (#1779)", 
     // Someone opting out comes off the saved boards at once.
     expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
       remove: ["alice"],
+      removeIds: ["user-uuid"],
     });
   });
 
@@ -154,6 +155,7 @@ describe("PATCH /api/user/settings — leaderboard cache invalidation (#1779)", 
     // Joining removes no one; the refresh job adds them.
     expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
       remove: [],
+      removeIds: [],
     });
   });
 
@@ -168,6 +170,7 @@ describe("PATCH /api/user/settings — leaderboard cache invalidation (#1779)", 
     expect(res.status).toBe(200);
     expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
       remove: ["alice"],
+      removeIds: ["user-uuid"],
     });
   });
 

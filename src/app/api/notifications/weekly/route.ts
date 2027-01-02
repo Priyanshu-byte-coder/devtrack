@@ -104,8 +104,8 @@ export async function GET(req: NextRequest) {
     let cursor = batch.cursor;
     const results: Awaited<ReturnType<typeof dispatch>>[] = [];
     const started = Date.now();
+    let hasMore = true;
     try {
-      let hasMore = true;
       while (Date.now() - started < CRON_TIME_BUDGET_MS && hasMore) {
         let query = supabaseAdmin
           .from("users")
@@ -129,7 +129,9 @@ export async function GET(req: NextRequest) {
       }
       return NextResponse.json({ results, hasMore });
     } finally {
-      await batch.finish(cursor);
+      // Without a cursor this would count as a finished run. One that failed
+      // before its first recipient leaves the lease to expire instead.
+      if (!hasMore || cursor) await batch.finish(cursor);
     }
   } catch {
     return NextResponse.json(

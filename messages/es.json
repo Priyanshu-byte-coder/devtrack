@@ -126,6 +126,7 @@
       "defaultName": "Cuenta",
       "publicProfile": "Perfil público",
       "settings": "Configuración",
+      "admin": "Administración",
       "signOut": "Cerrar sesión"
     },
     "shell": {
@@ -1970,6 +1971,7 @@
       "toasts": {
         "publicFailed": "No se pudo actualizar el perfil público",
         "leaderboardFailed": "No se pudo actualizar la clasificación",
+        "leaderboardBlocked": "El equipo de DevTrack ha retirado tu cuenta de la clasificación. Escríbenos si crees que es un error.",
         "widgetsSaved": "¡Widgets visibles guardados!",
         "widgetsFailed": "No se pudieron guardar los widgets.",
         "bioSaved": "¡Biografía guardada!",
@@ -2605,7 +2607,8 @@
     "publishButton": "Publicar y unirse a la clasificación",
     "publishing": "Publicando…",
     "publishSuccess": "Perfil publicado. ¡Bienvenido a la clasificación!",
-    "publishError": "No se pudo publicar tu perfil. Inténtalo de nuevo en un momento."
+    "publishError": "No se pudo publicar tu perfil. Inténtalo de nuevo en un momento.",
+    "leaderboardBlocked": "El equipo de DevTrack ha retirado tu cuenta de la clasificación. Escríbenos si crees que es un error."
   },
   "milestonePlanner": {
     "title": "Planificador de hitos",

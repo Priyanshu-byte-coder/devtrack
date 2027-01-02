@@ -26,6 +26,7 @@ import { useBitOnStage } from "@/components/buddy/useBitOnStage";
 import PropStage from "@/components/nd/PropStage";
 import { early } from "@/components/nd/stage/early";
 import { nativeSelectClass } from "@/components/ui/select";
+import { shareUrl } from "@/lib/gamification/share-text";
 import { cn } from "@/lib/utils";
 import { Chiptune } from "@/components/wrapped/chiptune";
 import { createScenes, type Words } from "@/components/wrapped/show/scenes";
@@ -284,7 +285,7 @@ export default function WrappedExperience() {
     /^https?:\/\/(localhost|127\.|\[::1\]|[^/]*\.local(:|$))/.test(origin)
       ? "https://devtrack.live"
       : origin;
-  const shareUrl = `${shareOrigin}/wrapped?year=${selectedYear}`;
+  const pageUrl = `${shareOrigin}/wrapped?year=${selectedYear}`;
   const shareCaptions = useMemo<ShareCaptions>(() => {
     if (!stats || !helpers) {
       const fallback = t("share.fallbackText");
@@ -318,16 +319,21 @@ export default function WrappedExperience() {
       month: helpers.formatMonth(
         Math.max(0, MONTH_NAMES.indexOf(stats.mostProductiveMonth?.name ?? ""))
       ),
-      url: shareUrl,
     };
     return {
       text: t("share.text", values),
       x: t("share.xText", values),
-      linkedin: t("share.linkedinText", values),
-      whatsapp: t("share.whatsappText", values),
+      linkedin: t("share.linkedinText", {
+        ...values,
+        url: shareUrl(pageUrl, "linkedin", "wrapped"),
+      }),
+      whatsapp: t("share.whatsappText", {
+        ...values,
+        url: shareUrl(pageUrl, "whatsapp", "wrapped"),
+      }),
       instagram: t("share.instagramText", values),
     };
-  }, [formatNumber, formatPeakHour, helpers, shareUrl, stats, t]);
+  }, [formatNumber, formatPeakHour, helpers, pageUrl, stats, t]);
 
   const avatarUrl = session?.user?.image
     ? `/_next/image?url=${encodeURIComponent(session.user.image)}&w=128&q=75`
@@ -350,7 +356,7 @@ export default function WrappedExperience() {
             helpers={helpers}
             avatarUrl={avatarUrl}
             displayName={session?.user?.name}
-            shareUrl={shareUrl}
+            pageUrl={pageUrl}
             captions={shareCaptions}
             onReplay={() => {
               setIndex(0);
@@ -365,7 +371,7 @@ export default function WrappedExperience() {
     helpers,
     session?.user?.name,
     shareCaptions,
-    shareUrl,
+    pageUrl,
     stats,
     t,
   ]);

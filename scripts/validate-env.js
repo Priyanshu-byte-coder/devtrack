@@ -29,6 +29,15 @@ for (const name of [
     errors.push(`${name} must be an HTTP(S) URL`);
   }
 }
+const adminIds = (process.env.ADMIN_GITHUB_IDS ?? "")
+  .split(",")
+  .map((id) => id.trim())
+  .filter(Boolean);
+if (!adminIds.every((id) => /^[1-9]\d{0,19}$/.test(id))) {
+  errors.push(
+    "ADMIN_GITHUB_IDS must be numeric GitHub account ids separated by commas"
+  );
+}
 if (errors.length) {
   errors.forEach((error) => console.error(error));
   process.exitCode = 1;

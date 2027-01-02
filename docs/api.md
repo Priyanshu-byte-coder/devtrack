@@ -378,6 +378,26 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 ---
 
+### Admin
+
+For the accounts in `ADMIN_GITHUB_IDS`. Everyone else gets a `404`, and so does every address other than the site's own in production. An admin whose GitHub sign-in is more than 24 hours old gets a `401` with `code: "sign_in_again"`. See [admin-panel.md](./admin-panel.md).
+
+| Method | Route                             | Auth  | Description                                                                                                                                                                                                            |
+| ------ | --------------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/admin/players/{id}/hide`    | Admin | Take a player off every leaderboard. Body: `reason`, 5 to 500 characters. Admins can't be hidden. Logged                                                                                                               |
+| POST   | `/api/admin/players/{id}/restore` | Admin | Undo it, going back to what the player had chosen. Body: `reason`. Admins can't restore themselves. Logged                                                                                                             |
+| POST   | `/api/admin/players/bulk`         | Admin | Hide or restore 1 to 50 players, all or none, with the same rules. Body: `action` (`hide` or `restore`), `ids`, `reason`. Logged for each player                                                                       |
+| POST   | `/api/admin/players/{id}/review`  | Admin | Mark a flagged player as checked, or not. Body: `checked`, `flags` (the ones you saw: `commit_rate`, `pr_rate`, `burst`; not needed to take a mark back), optional `note`. `409` when a flag is new. Logged            |
+| POST   | `/api/admin/views`                | Admin | Save filters of the players table for all admins. Body: `name`, `query`. Logged                                                                                                                                        |
+| DELETE | `/api/admin/views/{id}`           | Admin | Delete a saved view. Logged                                                                                                                                                                                            |
+| GET    | `/api/admin/export`               | Admin | The players table as CSV, with the same query parameters as `/admin/players`. Up to 5000 rows; the filename says when there are more. `403` when another site starts it. Logged                                        |
+| GET    | `/api/admin/export/places`        | Admin | The places table as CSV, with the same query parameters as `/admin/places`. Same limits. Logged                                                                                                                        |
+| POST   | `/api/admin/links`                | Admin | Create a short link. Body: `name`, `destination` (a page on this site), `source`, `medium`, `campaign`, `code` and an optional `note`. `400` lists the wrong fields in `errors`; `409` means the code is taken. Logged |
+| POST   | `/api/admin/links/{code}/archive` | Admin | Stop counting a link's clicks. It still opens its page. No body. Logged                                                                                                                                                |
+| POST   | `/api/admin/links/{code}/restore` | Admin | Count its clicks again. No body. Logged                                                                                                                                                                                |
+
+---
+
 ### Internal
 
 | Method | Route               | Auth                                   | Description                                                                                                            |

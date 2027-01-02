@@ -12,6 +12,7 @@ const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live";
 const PRIVATE_PATHS = [
   "/api/",
   "/dashboard",
+  "/admin",
   "/auth/",
   "/login-required",
   "/claim",

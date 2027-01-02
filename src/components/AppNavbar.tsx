@@ -173,7 +173,7 @@ export default function AppNavbar() {
 
   // The signed-in app shell provides its own navigation. On pages that are
   // public too (leaderboard, compare, /wrapped), CSS hides this header under it.
-  if (pathname.startsWith("/dashboard")) return null;
+  if (/^\/(dashboard|admin)(\/|$)/.test(pathname)) return null;
 
   const primaryAction = isAuthenticated ? (
     <Link href="/dashboard" className="nd-btn nd-btn-sm">

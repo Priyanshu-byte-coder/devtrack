@@ -51,34 +51,36 @@ vi.mock("@/lib/supabase", async () => {
   const { supabaseQueryStub } = await import("./supabase-query-stub");
   return {
     supabaseAdmin: {
-      from: () => ({
-        ...supabaseQueryStub({ data: [], error: null }),
-        select: () => ({
-          ...supabaseQueryStub({ data: [], error: null }),
-          eq: () => ({
-            maybeSingle: async () => ({
-              data: {
-                id: "id-newbie",
-                is_public: true,
-                leaderboard_opt_in: true,
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }),
+      from: (table: string) => {
+        const listed = ["ada", "bob", "cy", "newbie"].map((name) => ({
+          id: `id-${name}`,
+          github_login: name,
+        }));
+        const query = supabaseQueryStub({
+          data: table === "users" ? listed : [],
+          error: null,
+        });
+        query.maybeSingle = async () => ({
+          data: { id: "id-newbie", is_public: true, leaderboard_opt_in: true },
+          error: null,
+        });
+        return query;
+      },
     },
   };
 });
 
+import { GET as getBoard } from "@/app/api/leaderboard/route";
 import { GET } from "@/app/api/leaderboard/me/route";
 import {
   addPlayerToBoards,
   clearLeaderboardCache,
+  readSavedBoard,
   saveRebuiltLeaderboard,
   type LeaderboardEntry,
   type LeaderboardPayload,
 } from "@/lib/leaderboard";
+import { cacheSet } from "@/lib/metrics-cache";
 
 const KEY = "leaderboard:v1:month";
 
@@ -131,6 +133,13 @@ describe("a board another server has changed", () => {
     expect(await ask()).toEqual({ state: "ready" });
   });
 
+  it("doesn't put back someone who was hidden meanwhile", async () => {
+    // "ghost" is no longer listed, but this copy was read before they left.
+    mocks.redis.set(KEY, board(["ada", "ghost", "bob"]));
+    await clearLeaderboardCache();
+    expect(names()).toEqual(["ada", "bob"]);
+  });
+
   it("falls back to this server's copy when Redis is down", async () => {
     await saveRebuiltLeaderboard("month", board(["ada", "newbie"]));
     mocks.down = true;
@@ -162,5 +171,42 @@ describe("a board another server has changed", () => {
     mocks.redis.set(KEY, board(["ada", "newbie", "bob"], true));
     await clearLeaderboardCache({ remove: ["bob"] });
     expect(names()).toEqual(["ada", "newbie"]);
+  });
+
+  it("takes off a player whose row still has their old username", async () => {
+    await clearLeaderboardCache({
+      remove: ["new-name"],
+      removeIds: ["id-bob"],
+    });
+    expect(names()).toEqual(["ada"]);
+  });
+});
+
+describe("GET /api/leaderboard after a player was hidden elsewhere", () => {
+  const LANGUAGE_KEY = "leaderboard:v1:month:public:rust";
+
+  it("serves the shared board, not this server's fresh copy", async () => {
+    mocks.redis.set(KEY, board(["ada"]));
+    const response = await getBoard(
+      new NextRequest("http://localhost/api/leaderboard?period=month")
+    );
+    const { leaders } = await response.json();
+    expect(
+      leaders.commits.map((row: LeaderboardEntry) => row.username)
+    ).toEqual(["ada"]);
+  });
+
+  it("drops its own language board once it is gone from Redis", async () => {
+    await cacheSet(LANGUAGE_KEY, board(["bob"]), 3600);
+    expect(await readSavedBoard(LANGUAGE_KEY)).not.toBeNull();
+    mocks.redis.delete(LANGUAGE_KEY);
+    expect(await readSavedBoard(LANGUAGE_KEY)).toBeNull();
+  });
+
+  it("uses its own copy when Redis is down", async () => {
+    mocks.down = true;
+    expect(
+      (await readSavedBoard(KEY))?.leaders.commits.map((row) => row.username)
+    ).toEqual(["ada", "bob"]);
   });
 });
