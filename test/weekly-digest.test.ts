@@ -561,10 +561,11 @@ describe("buildDigestHtml", () => {
     expect(html).toContain("dashboard");
   });
 
-  it("links to the DevTrack Discord", async () => {
+  it("links to the DevTrack WhatsApp community and Discord", async () => {
     const { buildDigestHtml, buildDigestText } =
       await import("@/lib/digest-email");
-    const { DISCORD_INVITE_URL } = await import("@/lib/community-links");
+    const { DISCORD_INVITE_URL, WHATSAPP_COMMUNITY_URL } =
+      await import("@/lib/community-links");
     const data = {
       githubLogin: "user",
       metrics: null,
@@ -573,6 +574,8 @@ describe("buildDigestHtml", () => {
     };
     expect(buildDigestHtml(data)).toContain(`href="${DISCORD_INVITE_URL}"`);
     expect(buildDigestText(data)).toContain(DISCORD_INVITE_URL);
+    expect(buildDigestHtml(data)).toContain(`href="${WHATSAPP_COMMUNITY_URL}"`);
+    expect(buildDigestText(data)).toContain(WHATSAPP_COMMUNITY_URL);
   });
 
   it("escapes HTML in github_login to prevent injection", async () => {

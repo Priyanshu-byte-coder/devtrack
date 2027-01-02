@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "@/components/Link";
-import { DISCORD_INVITE_URL } from "@/lib/community-links";
+import {
+  DISCORD_INVITE_URL,
+  WHATSAPP_COMMUNITY_URL,
+} from "@/lib/community-links";
 import { CONTACT_EMAIL, LINKEDIN_URL, REPO_URL } from "@/lib/seo/json-ld";
 import { signInHref } from "@/lib/sign-in-href";
 import { usePathname } from "next/navigation";
@@ -13,6 +16,7 @@ import {
   Linkedin,
   Mail,
   MessageCircle,
+  MessagesSquare,
 } from "lucide-react";
 import "./footer.css";
 
@@ -41,6 +45,7 @@ const COMMUNITY_LINKS = [
     label: "Discussions",
     href: "https://github.com/Priyanshu-byte-coder/devtrack/discussions",
   },
+  { label: "WhatsApp community", href: WHATSAPP_COMMUNITY_URL },
   { label: "Discord", href: DISCORD_INVITE_URL },
   {
     label: "Issues",
@@ -83,6 +88,12 @@ const SOCIAL_LINKS = [
     color: "var(--c-cyan)",
     href: DISCORD_INVITE_URL,
     icon: MessageCircle,
+  },
+  {
+    label: "WhatsApp",
+    color: "var(--c-green)",
+    href: WHATSAPP_COMMUNITY_URL,
+    icon: MessagesSquare,
   },
   {
     label: "Email",
