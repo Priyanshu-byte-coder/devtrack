@@ -29,6 +29,19 @@ describe("truncateWithEllipsis", () => {
     expect(result).toBe(`${"a".repeat(116)}😀...`);
   });
 
+  it("keeps decomposed accents intact", () => {
+    expect(truncateWithEllipsis("Cafe\u0301 details", 7)).toBe("Caf...");
+    expect(truncateWithEllipsis("Cafe\u0301 details", 8)).toBe("Cafe\u0301...");
+  });
+
+  it("does not split a joined emoji", () => {
+    expect(truncateWithEllipsis("ab👩‍💻tail", 7)).toBe("ab...");
+  });
+
+  it("counts custom ellipsis characters as code points", () => {
+    expect(truncateWithEllipsis("abcdef", 3, "🔹")).toBe("ab🔹");
+  });
+
   it("returns only the ellipsis when the limit is shorter than it", () => {
     expect(truncateWithEllipsis("😀😀😀", 2)).toBe("...");
   });
