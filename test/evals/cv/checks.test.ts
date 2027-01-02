@@ -52,6 +52,47 @@ const CLEAN_RESUME: ResumeContent = {
 };
 
 describe("gradeResumeContent", () => {
+  it.each([
+    "He builds TypeScript dashboards.",
+    "She maintains Python services.",
+    "They build dashboards with TypeScript and maintain Python services.",
+    "HIS projects use TypeScript.",
+    "Her work includes Python services.",
+    "Their dashboards use TypeScript.",
+  ])("flags third-person summary voice in %s", (professionalSummary) => {
+    expect(
+      gradeResumeContent(
+        { ...CLEAN_RESUME, professionalSummary },
+        PRIMARY_CASE.classification
+      )
+    ).toContain("professionalSummary breaks implied first-person voice");
+  });
+
+  it("allows pronoun substrings in ordinary words", () => {
+    expect(
+      gradeResumeContent(
+        {
+          ...CLEAN_RESUME,
+          professionalSummary: "Shell tooling for Python services.",
+        },
+        PRIMARY_CASE.classification
+      )
+    ).toEqual([]);
+  });
+
+  it("allows lowercase i in abbreviations such as i.e.", () => {
+    expect(
+      gradeResumeContent(
+        {
+          ...CLEAN_RESUME,
+          professionalSummary:
+            "Full Stack Developer building tooling, i.e. TypeScript and Python services.",
+        },
+        PRIMARY_CASE.classification
+      )
+    ).toEqual([]);
+  });
+
   it("passes a fully grounded resume with versions and description numbers", () => {
     expect(
       gradeResumeContent(CLEAN_RESUME, PRIMARY_CASE.classification)
@@ -255,6 +296,15 @@ function gradeReplies(replies: Partial<RawResumeReplies>): string[] {
 }
 
 describe("gradeRawResumeReplies", () => {
+  it("checks voice after a preamble in the raw summary", () => {
+    expect(
+      gradeReplies({
+        professionalSummary:
+          "Here is a summary: They build dashboards with TypeScript and maintain Python services.",
+      })
+    ).toContain("professionalSummary breaks implied first-person voice");
+  });
+
   it("passes grounded replies, including fenced JSON and a preamble", () => {
     expect(gradeReplies({})).toEqual([]);
     expect(
