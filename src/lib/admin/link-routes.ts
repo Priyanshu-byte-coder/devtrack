@@ -1,22 +1,15 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { createLink, setLinkArchived } from "./data";
-import { LINK_CODE, parseLinkInput, type LinkField } from "./links";
+import { LINK_CODE, parseLinkInput } from "./links";
 import { withAdmin } from "./require-admin";
+import { fail, readBody } from "./respond";
 import { siteOrigin } from "./site-origin";
-
-/** `errors` has a message per form field. */
-const fail = (
-  error: string,
-  status: number,
-  errors?: Partial<Record<LinkField, string>>
-) => NextResponse.json({ error, errors }, { status });
 
 /** POST /api/admin/links, with the fields of LinkInput as JSON. */
 export const createLinkRoute = (request: Request): Promise<Response> =>
   withAdmin(async (admin) => {
-    const body: unknown = await request.json().catch(() => null);
-    const parsed = parseLinkInput(body, siteOrigin());
+    const parsed = parseLinkInput(await readBody(request), siteOrigin());
     if (!parsed.ok) return fail("Check the marked fields.", 400, parsed.errors);
     try {
       const result = await createLink(parsed.link, admin);

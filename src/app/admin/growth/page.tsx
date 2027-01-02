@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
-import { ActiveChart } from "@/components/admin/charts";
-import { Avatar, Empty, PageHead, Panel } from "@/components/admin/ui";
+import ChartPanel from "@/components/admin/ChartPanel";
+import { DaysChart } from "@/components/admin/charts";
+import { Avatar, Bars, Empty, PageHead, Panel } from "@/components/admin/ui";
 import Link from "@/components/Link";
 import { getGrowth } from "@/lib/admin/data";
-import type { RawParams } from "@/lib/admin/filters";
+import { placesHref, playersHref, type RawParams } from "@/lib/admin/filters";
 import { formatDay, formatNumber, formatTime } from "@/lib/admin/format";
 import { requireAdminPage } from "@/lib/admin/require-admin";
 import { share } from "@/lib/admin/share";
 import { FEATURE_LABEL } from "@/lib/admin/types";
-import { countryName } from "@/lib/places";
 
 export const metadata: Metadata = { title: "Growth" };
 
@@ -24,7 +24,7 @@ function sourceHref(source: string, days: number) {
   const from = new Date(Date.now() - (days - 1) * DAY)
     .toISOString()
     .slice(0, 10);
-  return `/admin/players?${new URLSearchParams({ source, joined_from: from })}`;
+  return playersHref({ source, joined_from: from });
 }
 
 export default async function GrowthPage({
@@ -45,7 +45,20 @@ export default async function GrowthPage({
     <>
       <PageHead
         title="Growth"
-        note="Only accounts that still exist are counted, so past numbers fall when someone deletes theirs. Days are in UTC."
+        note={
+          <>
+            <span>
+              Only accounts that still exist are counted, so past numbers fall
+              when someone deletes theirs. Days are in UTC.
+            </span>
+            <Link className="adm-link" href="/admin/insights">
+              Sign-ups over time
+            </Link>
+            <Link className="adm-link" href={placesHref({ sort: "new" })}>
+              New players by place
+            </Link>
+          </>
+        }
       />
       <nav className="adm-tabs" aria-label="Period">
         {PERIODS.map((period) => (
@@ -165,24 +178,31 @@ export default async function GrowthPage({
         </Panel>
       </div>
 
-      <Panel
-        title="Weekly active people"
-        note={
-          active.length > 0
-            ? `${formatNumber(active[active.length - 1].active_7d)} people opened DevTrack signed in during the last 7 days. Each point covers the 7 days up to it.`
-            : "People who opened DevTrack signed in during the last 7 days"
-        }
-      >
-        {active.length > 0 ? (
-          <ActiveChart data={active} />
-        ) : (
+      {active.length > 0 ? (
+        <ChartPanel
+          title="Weekly active people"
+          note={`${formatNumber(active[active.length - 1].active_7d)} people opened DevTrack signed in during the last 7 days. Each point covers the 7 days up to it.`}
+          columns={["Day", "Active in 7 days"]}
+          rows={active.map(({ day, active_7d }) => [formatDay(day), active_7d])}
+        >
+          <DaysChart
+            data={active}
+            series={[{ key: "active_7d", name: "Active in 7 days" }]}
+            label={`Weekly active people, now ${active[active.length - 1].active_7d}`}
+          />
+        </ChartPanel>
+      ) : (
+        <Panel
+          title="Weekly active people"
+          note="People who opened DevTrack signed in during the last 7 days"
+        >
           <Empty>
             {active_since
               ? `Counting since ${formatDay(active_since)}. The first full week is ready on ${plus(active_since, 6)}.`
               : "Starts counting after the deploy."}
           </Empty>
-        )}
-      </Panel>
+        </Panel>
+      )}
 
       <Panel
         title="By the week they joined"
@@ -292,57 +312,16 @@ export default async function GrowthPage({
           title="Features used"
           note={`Ever used or connected, out of ${formatNumber(members)} members`}
         >
-          <ul className="adm-bars">
-            {growth.features.map(({ name, users }) => (
-              <li key={name}>
-                <span>{FEATURE_LABEL[name]}</span>
-                <b>{formatNumber(users)}</b>
-                <i
-                  aria-hidden="true"
-                  style={{ width: `${(users / Math.max(1, members)) * 100}%` }}
-                />
-              </li>
-            ))}
-          </ul>
+          <Bars
+            most={Math.max(1, members)}
+            rows={growth.features.map(({ name, users }) => ({
+              key: name,
+              label: FEATURE_LABEL[name],
+              count: users,
+            }))}
+          />
         </Panel>
       </div>
-
-      <Panel
-        title="Countries"
-        note="Guessed from the location on GitHub, unless the member set it"
-      >
-        {growth.countries.length > 0 ? (
-          <div className="adm-scroll" data-short>
-            <table className="adm-table">
-              <caption className="sr-only">Members by country</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Country</th>
-                  <th scope="col" data-number>
-                    Members
-                  </th>
-                  <th scope="col" data-number>
-                    New in 30 days
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {growth.countries.map(({ country, users, new_30d }) => (
-                  <tr key={country ?? ""}>
-                    <th scope="row">
-                      {country ? countryName(country) : "Unknown"}
-                    </th>
-                    <td data-number>{formatNumber(users)}</td>
-                    <td data-number>{formatNumber(new_30d)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <Empty>No members yet.</Empty>
-        )}
-      </Panel>
     </>
   );
 }

@@ -124,6 +124,17 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/admin/export/places:
+    get:
+      operationId: get_api_admin_export_places
+      summary: GET /api/admin/export/places
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
   /api/admin/export:
     get:
       operationId: get_api_admin_export
@@ -218,6 +229,66 @@ paths:
           required: true
           schema:
             type: string
+  /api/admin/players/{id}/review:
+    post:
+      operationId: post_api_admin_players_id_review
+      summary: POST /api/admin/players/{id}/review
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/admin/players/bulk:
+    post:
+      operationId: post_api_admin_players_bulk
+      summary: POST /api/admin/players/bulk
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+  /api/admin/views/{id}:
+    delete:
+      operationId: delete_api_admin_views_id_
+      summary: DELETE /api/admin/views/{id}
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/admin/views:
+    post:
+      operationId: post_api_admin_views
+      summary: Save filters of the players table
+      tags:
+        - Admin
+      responses:
+        '201':
+          description: The view was saved. `name` is its name.
+        '400':
+          description: The name is missing or too long, or there are no filters to save.
+        '409':
+          description: The name is taken, or there are too many views.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
   /api/ai-insights:
     get:
       operationId: get_api_ai_insights

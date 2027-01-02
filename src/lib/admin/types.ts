@@ -31,7 +31,7 @@ export const FLAG_TEXT: Record<Flag, { label: string; rule: string }> = {
 };
 
 /**
- * One row of admin_player_rows(). Stats are null for a player never ranked.
+ * One row of admin_players(). Stats are null for a player never ranked.
  * `commits`, `prs` and `reviews` are lifetime totals, `active_days` covers the
  * last year, and the rate and flags come from the *_30d numbers.
  */
@@ -41,6 +41,11 @@ export interface AdminPlayer {
   login: string;
   joined_at: string;
   country: string | null;
+  region: string | null;
+  city: string | null;
+  college: string | null;
+  /** One key per college, whatever the spelling (users.college_key). */
+  college_key: string | null;
   is_sponsor: boolean;
   has_email: boolean;
   is_public: boolean;
@@ -64,6 +69,11 @@ export interface AdminPlayer {
   /** Null without active days in the last 30. */
   commits_per_day: number | null;
   flags: Flag[];
+  /**
+   * An admin looked at these flags. Ends when a new kind of flag appears, or
+   * when the rate behind a flag is over half as high again as it was then.
+   */
+  checked: boolean;
   /** First known source. Null when unknown, which is not "direct". */
   source: string | null;
   campaign: string | null;
@@ -77,7 +87,11 @@ export type AdminActionName =
   | "export"
   | "link_create"
   | "link_archive"
-  | "link_restore";
+  | "link_restore"
+  | "review"
+  | "unreview"
+  | "save_view"
+  | "delete_view";
 
 export interface AdminAction {
   id: string;
@@ -94,6 +108,8 @@ export interface AdminAction {
 
 export interface PlayerDetail extends AdminPlayer {
   block: { reason: string; created_at: string; was_opted_in: boolean } | null;
+  /** The last mark, also when `checked` has ended since. */
+  review: { note: string | null; created_at: string } | null;
   history: { day: string; rank: number; score: number; commits: number }[];
   actions: AdminAction[];
 }
@@ -101,25 +117,97 @@ export interface PlayerDetail extends AdminPlayer {
 export interface PlayerList {
   total: number;
   rows: AdminPlayer[];
-  countries: string[];
   /** Every source seen so far. */
   sources: string[];
 }
 
 export interface Overview {
   players: number;
+  /** The last 7 times 24 hours, and the 7 before those. */
   new_7: number;
-  /** Sign-ups in the 7 days before those of new_7. */
-  prev_7: number;
-  /** The same 30 UTC days as `signups`. */
+  previous_7: number;
+  /** The same 30 UTC days as `signups`, and the 30 before those. */
   new_30: number;
+  previous_30: number;
   listed: number;
   hidden: number;
+  /** Listed, flagged and not checked: the players on the Review page. */
   flagged: number;
   tiers: Partial<Record<Tier, number>>;
   signups: { day: string; count: number }[];
   /** 24 hours, oldest first. The last one is still running. */
   signups_24h: { hour: string; count: number }[];
+}
+
+export const PLACE_KINDS = ["country", "region", "city", "college"] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+
+/** A country, state, city or college. `name` is a code for a country. */
+export interface PlaceStats {
+  key: string;
+  name: string;
+  country: string | null;
+  region: string | null;
+  players: number;
+  listed: number;
+  /** UTC days, like the overview. */
+  new_30: number;
+  previous_30: number;
+  average_score: number | null;
+  top: { id: string; login: string; score: number } | null;
+}
+
+export interface PlaceList {
+  total: number;
+  rows: PlaceStats[];
+}
+
+/** What the place filters offer, most players first. */
+export interface PlaceOptions {
+  countries: { country: string; players: number }[];
+  regions: { country: string; region: string; players: number }[];
+  cities: {
+    country: string;
+    region: string | null;
+    city: string;
+    players: number;
+  }[];
+  colleges: { key: string; name: string; players: number }[];
+}
+
+export type BoardDay = {
+  day: string;
+  listed: number;
+  streaking: number;
+} & Record<Tier, number>;
+
+interface PlaceCount {
+  key: string;
+  name: string;
+  players: number;
+}
+
+export interface Insights {
+  players: number;
+  signups: number;
+  previous_signups: number;
+  growth: { day: string; signups: number; total: number }[];
+  /** Only days that were saved. */
+  board: BoardDay[];
+  /** Listed players per 100 points; the last one includes 1000. */
+  scores: { from: number; count: number }[];
+  steps: { public: number; listed: number; place: number; college: number };
+  countries: PlaceCount[];
+  states: PlaceCount[];
+  colleges: PlaceCount[];
+}
+
+export interface SavedView {
+  id: string;
+  name: string;
+  query: string;
+  owner_login: string;
+  created_at: string;
 }
 
 export interface ActionList {

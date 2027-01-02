@@ -19,10 +19,14 @@ const TABS: { action?: AdminActionName; label: string }[] = [
   { label: "Everything" },
   { action: "hide", label: "Hidden" },
   { action: "restore", label: "Restored" },
+  { action: "review", label: "Checked" },
+  { action: "unreview", label: "Put back" },
   { action: "export", label: "Exports" },
   { action: "link_create", label: "New links" },
   { action: "link_archive", label: "Archived links" },
   { action: "link_restore", label: "Restored links" },
+  { action: "save_view", label: "Saved views" },
+  { action: "delete_view", label: "Deleted views" },
 ];
 
 function logHref(action?: AdminActionName, page = 1) {

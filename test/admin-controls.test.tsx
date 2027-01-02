@@ -8,12 +8,17 @@ import {
 } from "@testing-library/react";
 import { Suspense, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import BulkSelect, { SelectPlayer } from "@/components/admin/BulkSelect";
+import CheckButton from "@/components/admin/CheckButton";
 import ExportButton from "@/components/admin/ExportButton";
+import InsightControls from "@/components/admin/InsightControls";
 import ModerateButton from "@/components/admin/ModerateButton";
 import PlayerControls from "@/components/admin/PlayerControls";
 import PlayerFilterState from "@/components/admin/PlayerFilterState";
 import ScrollBox from "@/components/admin/ScrollBox";
-import { parseFilters } from "@/lib/admin/filters";
+import { ColumnPicker, SaveView } from "@/components/admin/TableTools";
+import { parseFilters, parseInsights, readParams } from "@/lib/admin/filters";
+import type { PlaceOptions } from "@/lib/admin/types";
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),
@@ -42,6 +47,16 @@ vi.mock("@/components/Link", () => ({
     />
   ),
 }));
+
+const OPTIONS: PlaceOptions = {
+  countries: [
+    { country: "IN", players: 30 },
+    { country: "DE", players: 4 },
+  ],
+  regions: [{ country: "IN", region: "Gujarat", players: 17 }],
+  cities: [],
+  colleges: [{ key: "nirma", name: "Nirma University", players: 11 }],
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -80,15 +95,22 @@ describe("player filters on screen", () => {
   function Page({ href }: { href: string }) {
     const page = pageFor(href);
     if (!page.ready) throw page.wait;
-    const params = new URL(href, "http://localhost").searchParams;
+    const url = new URL(href, "http://localhost");
+    const params = readParams(url.searchParams);
+    if (url.pathname === "/admin/insights")
+      return (
+        <InsightControls filters={parseInsights(params)} options={OPTIONS} />
+      );
     return (
       <>
         <output>{href}</output>
-        <PlayerFilterState filters={parseFilters(Object.fromEntries(params))}>
+        <PlayerFilterState filters={parseFilters(params)}>
           <PlayerControls
-            countries={[{ code: "IN", name: "India" }]}
+            options={OPTIONS}
             sources={["linkedin", "whatsapp"]}
           />
+          <ColumnPicker />
+          <SaveView />
         </PlayerFilterState>
       </>
     );
@@ -152,7 +174,7 @@ describe("player filters on screen", () => {
     await wait(0);
     expect(status.value).toBe("listed");
 
-    fireEvent.change(screen.getByLabelText("Source"), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Source" }), {
       target: { value: "whatsapp" },
     });
     fireEvent.click(
@@ -196,6 +218,82 @@ describe("player filters on screen", () => {
     });
   });
 
+  it("keeps a place picked while other filters are on their way", async () => {
+    open("/admin/players?page=3");
+    fireEvent.click(screen.getByRole("checkbox", { name: /^India/ }));
+    fireEvent.change(screen.getByRole("combobox", { name: "State" }), {
+      target: { value: JSON.stringify(["IN", "gujarat"]) },
+    });
+    fireEvent.change(screen.getByLabelText("Score, minimum"), {
+      target: { value: "500" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    const all = "/admin/players?region=Gujarat&score_min=500&country=IN";
+    expect(router.push).toHaveBeenLastCalledWith(all, { scroll: false });
+
+    // Another country: the state belonged to the first one.
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Germany/ }));
+    expect(router.push).toHaveBeenLastCalledWith(
+      "/admin/players?score_min=500&country=DE%2CIN",
+      { scroll: false }
+    );
+  });
+
+  it("changes columns on top of the other filters, and keeps the page", () => {
+    open("/admin/players?cols=rank,city&page=3");
+    fireEvent.click(screen.getByRole("checkbox", { name: "City" }));
+    expect(router.push).toHaveBeenLastCalledWith(
+      "/admin/players?cols=rank&page=3",
+      { scroll: false }
+    );
+    const last = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Rank",
+    });
+    expect(last.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Board status"), {
+      target: { value: "hidden" },
+    });
+    expect(router.push).toHaveBeenLastCalledWith(
+      "/admin/players?status=hidden&cols=rank",
+      { scroll: false }
+    );
+  });
+
+  it("saves the view that was asked for last", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({}, { status: 201 }))
+    );
+    open("/admin/players?page=2&country=DE");
+    fireEvent.change(screen.getByLabelText("Board status"), {
+      target: { value: "hidden" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Name, for all admins/), {
+      target: { value: "Germany" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save view" }));
+    await wait(0);
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe("/api/admin/views");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: "Germany",
+      query: "status=hidden&country=DE",
+    });
+    expect(toast.success).toHaveBeenCalled();
+  });
+
+  it("keeps the place of Insights when the period follows at once", async () => {
+    open("/admin/insights");
+    fireEvent.click(screen.getByRole("checkbox", { name: /^India/ }));
+    fireEvent.click(screen.getByRole("link", { name: "90 days" }));
+    const both = "/admin/insights?country=IN&days=90";
+    expect(router.push).toHaveBeenLastCalledWith(both, { scroll: false });
+    await arrive(both);
+    expect(screen.getByRole("link", { current: "page" }).textContent).toBe(
+      "90 days"
+    );
+  });
+
   it("sorts without column headers", () => {
     open("/admin/players?status=listed");
     fireEvent.change(screen.getByLabelText("Sort by"), {
@@ -224,7 +322,10 @@ describe("hide and restore", () => {
     const { container } = render(
       <main className="adm-main">
         <h1 tabIndex={-1}>octo-player</h1>
-        <ModerateButton action="hide" id="u1" login="octo-player" />
+        <ModerateButton
+          action="hide"
+          players={[{ id: "u1", login: "octo-player" }]}
+        />
       </main>
     );
     const dialog = container.querySelector("dialog")!;
@@ -276,7 +377,7 @@ describe("hide and restore", () => {
     await act(async () =>
       finish(Response.json({ error: "Nothing was changed." }, { status: 500 }))
     );
-    expect(toast.error).toHaveBeenCalledWith("Nothing was changed.");
+    expect(toast.error).toHaveBeenCalledWith("Nothing was changed.", undefined);
   });
 
   it("stays open with the reason after an error", async () => {
@@ -299,7 +400,10 @@ describe("hide and restore", () => {
     submit(dialog);
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
     expect(dialog.hasAttribute("open")).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("This player is already hidden.");
+    expect(toast.error).toHaveBeenCalledWith(
+      "This player is already hidden.",
+      undefined
+    );
   });
 
   it("offers a new sign-in when the last one is too old", async () => {
@@ -315,6 +419,132 @@ describe("hide and restore", () => {
   });
 });
 
+describe("check", () => {
+  const show = (checked: boolean) => {
+    const { container } = render(
+      <main className="adm-main">
+        <h1 tabIndex={-1}>Review</h1>
+        <CheckButton id="u 1" login="octo-player" checked={checked} />
+      </main>
+    );
+    const dialog = container.querySelector("dialog");
+    if (dialog) {
+      dialog.showModal = () => dialog.setAttribute("open", "");
+      dialog.close = () => dialog.removeAttribute("open");
+    }
+    fireEvent.click(screen.getByRole("button", { name: /octo-player$/ }));
+    return dialog!;
+  };
+  const sent = () => {
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    return [url, JSON.parse(String(init?.body))];
+  };
+
+  it("sends the note, and leaves the same way as hide", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ checked: true }))
+    );
+    const dialog = show(false);
+    expect(dialog.textContent).toContain("daily rate grows by half");
+    fireEvent.change(screen.getByLabelText("Note (optional)"), {
+      target: { value: "Known maintainer" },
+    });
+    fireEvent.submit(dialog.querySelector("form")!);
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual([
+      "/api/admin/players/u%201/review",
+      { checked: true, note: "Known maintainer" },
+    ]);
+    expect(dialog.hasAttribute("open")).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 1 })
+    );
+    expect(toast.success).toHaveBeenCalledWith("Player marked as checked");
+  });
+
+  it("is taken back with one click, and offers a new sign-in", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ code: "sign_in_again" }, { status: 401 })
+      )
+    );
+    show(true);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(sent()[1]).toEqual({ checked: false });
+    expect(toast.error.mock.calls[0][1].action.label).toBe("Sign in again");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe("several players at once", () => {
+  const open = () => {
+    const { container } = render(
+      <BulkSelect page="1">
+        <SelectPlayer id="u1" login="ann" hidden={false} />
+        <SelectPlayer id="u2" login="ben" hidden={false} />
+        <SelectPlayer id="u3" login="cal" hidden />
+      </BulkSelect>
+    );
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    return container;
+  };
+  const pick = (...logins: string[]) => {
+    for (const login of logins)
+      fireEvent.click(screen.getByLabelText(`Select ${login}`));
+  };
+
+  it("offers only what fits the players selected", () => {
+    open();
+    expect(screen.queryByRole("region")).toBeNull();
+    pick("ann");
+    expect(screen.queryByRole("link", { name: "Compare" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Restore/ })).toBeNull();
+    pick("cal");
+    expect(
+      screen.getByRole("button", { name: /^Restore.*: cal$/ })
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Hide.*: ann$/ })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Compare" }).getAttribute("href")
+    ).toBe("/admin/compare?ids=u1%2Cu3");
+  });
+
+  it("hides them together, and says how many really changed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ changed: 1 }))
+    );
+    const container = open();
+    pick("ann", "ben", "cal");
+    fireEvent.click(screen.getByRole("button", { name: /^Hide/ }));
+    const dialog = screen.getByRole("dialog", { name: "Hide 2 players?" });
+    expect(dialog.querySelector(".adm-names")?.textContent).toBe("ann, ben");
+    fireEvent.change(container.querySelector("dialog[open] textarea")!, {
+      target: { value: "Fake commits" },
+    });
+    fireEvent.submit(dialog.querySelector("form")!);
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe("/api/admin/players/bulk");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      action: "hide",
+      ids: ["u1", "u2"],
+      reason: "Fake commits",
+    });
+    expect(toast.success).toHaveBeenCalledWith(
+      "1 of 2 players hidden from the leaderboard. The rest already were."
+    );
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+});
+
 describe("CSV export", () => {
   it("says so when it fails, and stays on the page", async () => {
     vi.stubGlobal(
@@ -326,9 +556,11 @@ describe("CSV export", () => {
     render(<ExportButton href="/api/admin/export?flagged=1" />);
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("The export failed. Try again.")
+      expect(toast.error).toHaveBeenCalledWith("Export failed", undefined)
     );
-    expect(fetch).toHaveBeenCalledWith("/api/admin/export?flagged=1");
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(
+      "/api/admin/export?flagged=1"
+    );
   });
 
   it("saves the file under the server's name, once per click", async () => {

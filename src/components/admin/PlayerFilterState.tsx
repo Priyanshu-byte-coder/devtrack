@@ -1,21 +1,22 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
-  useTransition,
   type ReactNode,
 } from "react";
 import Link from "@/components/Link";
 import {
+  changeFilters,
   cleanQuery,
   playersHref,
   type PlayerFilters,
 } from "@/lib/admin/filters";
+import { useFilters } from "./use-filters";
 
 const SEARCH_DELAY_MS = 300;
 
@@ -23,7 +24,7 @@ interface FilterState {
   /** What was asked for last, which the rows may not show yet. */
   wanted: PlayerFilters;
   pending: boolean;
-  /** Changes some filters, keeps the rest, and goes to page 1. */
+  /** Changes some filters, keeps the rest, and goes to page 1 if the rows change. */
   go: (change: Partial<PlayerFilters>) => void;
   /** The text in the search box. */
   query: string;
@@ -39,11 +40,13 @@ export function usePlayerFilters(): FilterState {
   return state;
 }
 
-/**
- * The filters of the Players page. They live in the URL and the server sends
- * the rows. Until those arrive, a second change builds on the first one and
- * not on the address, which still has the old filters.
- */
+/** Another column doesn't move the rows, so it keeps the page. */
+const merge = (filters: PlayerFilters, change: Partial<PlayerFilters>) => {
+  const next = changeFilters(filters, change);
+  return "columns" in change ? { ...next, page: filters.page } : next;
+};
+
+/** The one filter state of the Players page, shared by all its controls. */
 export default function PlayerFilterState({
   filters,
   children,
@@ -51,41 +54,23 @@ export default function PlayerFilterState({
   filters: PlayerFilters;
   children: ReactNode;
 }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [wanted, setWanted] = useState(filters);
   const [query, setQuery] = useState(filters.q ?? "");
-  // For the search timer, which runs later than the render that started it.
-  const latest = useRef(filters);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  useEffect(() => {
-    if (pending || playersHref(filters) === playersHref(latest.current)) return;
-    // Back, a quick view or the pager: the address wins over what was typed.
-    clearTimeout(timer.current);
-    latest.current = filters;
-    setWanted(filters);
-    setQuery(filters.q ?? "");
-  }, [filters, pending]);
+  const { wanted, pending, latest, go } = useFilters(filters, {
+    hrefFor: playersHref,
+    merge,
+    onLeave: useCallback(({ q }: PlayerFilters) => {
+      clearTimeout(timer.current);
+      setQuery(q ?? "");
+    }, []),
+  });
 
   useEffect(() => () => clearTimeout(timer.current), []);
-
-  const navigate = (change: Partial<PlayerFilters>, replace = false) => {
-    const next = { ...latest.current, ...change, page: 1 };
-    latest.current = next;
-    setWanted(next);
-    const href = playersHref(next);
-    startTransition(() =>
-      replace
-        ? router.replace(href, { scroll: false })
-        : router.push(href, { scroll: false })
-    );
-  };
 
   const searchFor = (text: string) => {
     clearTimeout(timer.current);
     const q = cleanQuery(text);
-    if (q !== latest.current.q) navigate({ q }, true);
+    if (q !== latest.current.q) go({ q }, true);
   };
 
   return (
@@ -99,7 +84,7 @@ export default function PlayerFilterState({
             clearTimeout(timer.current);
             setQuery(change.q ?? "");
           }
-          navigate(change);
+          go(change);
         },
         query,
         type: (text) => {
@@ -129,7 +114,7 @@ export function FilterLink({
   return (
     <Link
       {...props}
-      href={playersHref({ ...wanted, ...change, page: 1 })}
+      href={playersHref(merge(wanted, change))}
       onNavigate={(event) => {
         event.preventDefault();
         go(change);

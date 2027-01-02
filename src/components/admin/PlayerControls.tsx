@@ -4,31 +4,204 @@ import { ArrowDown, ArrowUp, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import Link from "@/components/Link";
 import {
+  MAX_INTEGER,
+  pickCountries,
+  PLACE_STATE_LABEL,
+  PLACE_STATES,
+  RANGE_KEYS,
+  RANGES,
   SORT_BY,
   SORTS,
+  type PlaceState,
   type PlayerFilters,
   type Sort,
 } from "@/lib/admin/filters";
-import { STATUSES, STATUS_LABEL, type PlayerStatus } from "@/lib/admin/types";
+import {
+  STATUSES,
+  STATUS_LABEL,
+  type PlaceOptions,
+  type PlayerStatus,
+} from "@/lib/admin/types";
 import { TIERS } from "@/lib/gamification/scoring";
+import { countryName } from "@/lib/places";
+import PlacePicker from "./PlacePicker";
 import { FilterLink, usePlayerFilters } from "./PlayerFilterState";
+import Popover from "./Popover";
 
-const RANGES = [
-  { name: "Score", label: "Score", min: "score_min", max: "score_max" },
-  { name: "Commits", label: "Commits", min: "commits_min", max: "commits_max" },
-  {
-    name: "Streak",
-    label: "Streak (days)",
-    min: "streak_min",
-    max: "streak_max",
-  },
+const MORE_KEYS = [
+  ...RANGE_KEYS,
+  "joined_from",
+  "joined_to",
+  "city",
+  "place",
+  "flagged",
+  "checked",
+  "sponsor",
 ] as const;
-const RANGE_KEYS = RANGES.flatMap(({ min, max }) => [min, max]);
 
-type Country = { code: string; name: string };
+/** Everything that isn't worth a place in the bar. Applied together. */
+function MoreFilters({
+  filters,
+  options,
+  onApply,
+}: {
+  filters: PlayerFilters;
+  options: PlaceOptions;
+  onApply: (change: Partial<PlayerFilters>) => void;
+}) {
+  const country =
+    filters.countries?.length === 1 ? filters.countries[0] : undefined;
+  const cities = options.cities.filter(
+    (c) =>
+      c.country === country &&
+      (!filters.region ||
+        c.region?.toLowerCase() === filters.region.toLowerCase())
+  );
+
+  const apply = (form: FormData) => {
+    const text = (key: string) => String(form.get(key) ?? "") || undefined;
+    const number = (key: string) => {
+      const value = text(key);
+      return value === undefined ? undefined : Number(value);
+    };
+    const checked = text("checked");
+    onApply({
+      ...Object.fromEntries(RANGE_KEYS.map((key) => [key, number(key)])),
+      joined_from: text("joined_from"),
+      joined_to: text("joined_to"),
+      // Two ways to say the same thing: the dates win.
+      new: text("joined_from") ? undefined : filters.new,
+      city: text("city"),
+      place: text("place") as PlaceState | undefined,
+      flagged: form.has("flagged") || undefined,
+      sponsor: form.has("sponsor") || undefined,
+      checked: checked === undefined ? undefined : checked === "1",
+    });
+  };
+
+  return (
+    <form
+      // Starts again from the URL when that changes.
+      key={MORE_KEYS.map((key) => filters[key]).join()}
+      className="adm-more"
+      onSubmit={(event) => {
+        event.preventDefault();
+        apply(new FormData(event.currentTarget));
+      }}
+    >
+      <div className="adm-more__fields">
+        <label>
+          City
+          <select
+            className="adm-input"
+            name="city"
+            defaultValue={filters.city ?? ""}
+            disabled={!country}
+          >
+            <option value="">
+              {country ? "Any city" : "Choose one country first"}
+            </option>
+            {filters.city && !cities.some((c) => c.city === filters.city) && (
+              <option>{filters.city}</option>
+            )}
+            {[...new Set(cities.map((c) => c.city))].map((city) => (
+              <option key={city}>{city}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Place
+          <select
+            className="adm-input"
+            name="place"
+            defaultValue={filters.place ?? ""}
+          >
+            <option value="">Any</option>
+            {PLACE_STATES.map((state) => (
+              <option key={state} value={state}>
+                {PLACE_STATE_LABEL[state]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <fieldset>
+          <legend>Joined (UTC)</legend>
+          <input
+            className="adm-input"
+            type="date"
+            name="joined_from"
+            aria-label="Joined from"
+            defaultValue={filters.joined_from}
+          />
+          <span aria-hidden="true">to</span>
+          <input
+            className="adm-input"
+            type="date"
+            name="joined_to"
+            aria-label="Joined until"
+            defaultValue={filters.joined_to}
+          />
+        </fieldset>
+        <label>
+          Review
+          <select
+            className="adm-input"
+            name="checked"
+            defaultValue={
+              filters.checked === undefined ? "" : String(+filters.checked)
+            }
+          >
+            <option value="">Any</option>
+            <option value="0">Not checked</option>
+            <option value="1">Checked</option>
+          </select>
+        </label>
+        {RANGES.map(({ key, label }) => (
+          <fieldset key={key}>
+            <legend>{label}</legend>
+            {(["min", "max"] as const).map((end) => (
+              <input
+                key={end}
+                className="adm-input"
+                type="number"
+                min={0}
+                max={MAX_INTEGER}
+                name={`${key}_${end}`}
+                placeholder={end === "min" ? "Min" : "Max"}
+                aria-label={`${label}, ${end === "min" ? "minimum" : "maximum"}`}
+                defaultValue={filters[`${key}_${end}`]}
+              />
+            ))}
+          </fieldset>
+        ))}
+      </div>
+      <div className="adm-more__end">
+        <label className="adm-check">
+          <input
+            type="checkbox"
+            name="flagged"
+            defaultChecked={filters.flagged}
+          />
+          Flagged
+        </label>
+        <label className="adm-check">
+          <input
+            type="checkbox"
+            name="sponsor"
+            defaultChecked={filters.sponsor}
+          />
+          Sponsor
+        </label>
+        <button type="submit" className="adm-btn" data-primary>
+          Apply filters
+        </button>
+      </div>
+    </form>
+  );
+}
 
 /** What is filtered now, each with the change that removes it. */
-function activeFilters(filters: PlayerFilters, countries: Country[]) {
+function activeFilters(filters: PlayerFilters, options: PlaceOptions) {
   const chips: { label: string; change: Partial<PlayerFilters> }[] = [];
   const add = (label: string, ...keys: (keyof PlayerFilters)[]) =>
     chips.push({
@@ -49,10 +222,21 @@ function activeFilters(filters: PlayerFilters, countries: Country[]) {
       change: { tiers: filters.tiers!.filter((other) => other !== tier) },
     });
   if (filters.status) add(`Status: ${STATUS_LABEL[filters.status]}`, "status");
-  if (filters.country) {
-    const country = countries.find(({ code }) => code === filters.country);
-    add(`Country: ${country?.name ?? filters.country}`, "country");
+  for (const country of filters.countries ?? [])
+    chips.push({
+      label: `Country: ${countryName(country)}`,
+      change: pickCountries(
+        filters,
+        filters.countries!.filter((other) => other !== country)
+      ),
+    });
+  if (filters.region) add(`State: ${filters.region}`, "region", "city");
+  if (filters.city) add(`City: ${filters.city}`, "city");
+  if (filters.college) {
+    const known = options.colleges.find(({ key }) => key === filters.college);
+    add(`College: ${known?.name ?? filters.college}`, "college");
   }
+  if (filters.place) add(PLACE_STATE_LABEL[filters.place], "place");
   if (filters.source) add(`Source: ${filters.source}`, "source");
   if (filters.new) add(`New in ${filters.new} days`, "new");
   if (filters.joined_from || filters.joined_to)
@@ -61,22 +245,26 @@ function activeFilters(filters: PlayerFilters, countries: Country[]) {
       "joined_from",
       "joined_to"
     );
-  for (const { name, min, max } of RANGES) {
+  for (const { key, label } of RANGES) {
+    const min = `${key}_min` as const;
+    const max = `${key}_max` as const;
     if (filters[min] !== undefined || filters[max] !== undefined)
-      add(range(name, filters[min], filters[max]), min, max);
+      add(range(label, filters[min], filters[max]), min, max);
   }
   if (filters.rank_max) add(`Top ${filters.rank_max}`, "rank_max");
   if (filters.flagged) add("Flagged", "flagged");
   if (filters.sponsor) add("Sponsor", "sponsor");
+  if (filters.checked !== undefined)
+    add(filters.checked ? "Checked" : "Not checked", "checked");
   return chips;
 }
 
 /** The search box, the filters, the sort on phones, and what is active. */
 export default function PlayerControls({
-  countries,
+  options,
   sources,
 }: {
-  countries: Country[];
+  options: PlaceOptions;
   sources: string[];
 }) {
   const { wanted, pending, go, query, type, search } = usePlayerFilters();
@@ -90,7 +278,7 @@ export default function PlayerControls({
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
-        target.closest("input, select, textarea, dialog")
+        target.closest("input:not([type=checkbox]), select, textarea, dialog")
       )
         return;
       event.preventDefault();
@@ -100,28 +288,8 @@ export default function PlayerControls({
     return () => document.removeEventListener("keydown", focusSearch);
   }, []);
 
-  const applyRanges = (form: FormData) => {
-    const text = (key: string) => String(form.get(key) ?? "") || undefined;
-    const number = (key: string) => {
-      const value = text(key);
-      return value === undefined ? undefined : Number(value);
-    };
-    go({
-      ...Object.fromEntries(RANGE_KEYS.map((key) => [key, number(key)])),
-      joined_from: text("joined_from"),
-      joined_to: text("joined_to"),
-      // Two ways to say the same thing: the dates win.
-      new: text("joined_from") ? undefined : wanted.new,
-    });
-  };
-
-  const ranges = [
-    ...RANGE_KEYS,
-    "joined_from" as const,
-    "joined_to" as const,
-  ].map((key) => wanted[key]);
-  const active = ranges.filter((value) => value !== undefined).length;
-  const chips = activeFilters(wanted, countries);
+  const more = MORE_KEYS.filter((key) => wanted[key] !== undefined).length;
+  const chips = activeFilters(wanted, options);
   // A bookmark can name a source that no player has any more.
   const knownSources =
     wanted.source && !sources.includes(wanted.source)
@@ -156,6 +324,8 @@ export default function PlayerControls({
           <kbd aria-hidden="true">/</kbd>
         </form>
 
+        <PlacePicker value={wanted} options={options} onChange={go} />
+
         <select
           className="adm-input"
           aria-label="Board status"
@@ -174,20 +344,6 @@ export default function PlayerControls({
 
         <select
           className="adm-input"
-          aria-label="Country"
-          value={wanted.country ?? ""}
-          onChange={(event) => go({ country: event.target.value || undefined })}
-        >
-          <option value="">Any country</option>
-          {countries.map(({ code, name }) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-        </select>
-
-        <select
-          className="adm-input"
           aria-label="Source"
           value={wanted.source ?? ""}
           onChange={(event) => go({ source: event.target.value || undefined })}
@@ -200,91 +356,36 @@ export default function PlayerControls({
           ))}
         </select>
 
-        <label className="adm-check">
-          <input
-            type="checkbox"
-            checked={wanted.flagged ?? false}
-            onChange={(event) =>
-              go({ flagged: event.target.checked || undefined })
-            }
-          />
-          Flagged
-        </label>
-        <label className="adm-check">
-          <input
-            type="checkbox"
-            checked={wanted.sponsor ?? false}
-            onChange={(event) =>
-              go({ sponsor: event.target.checked || undefined })
-            }
-          />
-          Sponsor
-        </label>
-
-        <details className="adm-more">
-          <summary className="adm-btn">
-            <SlidersHorizontal aria-hidden="true" />
-            Ranges{active > 0 && ` (${active})`}
-          </summary>
-          <form
-            // Starts again from the URL when that changes.
-            key={ranges.join()}
-            className="adm-ranges"
-            onSubmit={(event) => {
-              event.preventDefault();
-              applyRanges(new FormData(event.currentTarget));
-              event.currentTarget.closest("details")?.removeAttribute("open");
-            }}
-          >
-            <fieldset>
-              <legend>Joined (UTC)</legend>
-              <input
-                className="adm-input"
-                type="date"
-                name="joined_from"
-                aria-label="Joined from"
-                defaultValue={wanted.joined_from}
+        <Popover
+          className="adm-pop--sheet"
+          label={
+            <>
+              <SlidersHorizontal aria-hidden="true" />
+              More filters{more > 0 && ` (${more})`}
+            </>
+          }
+        >
+          {(close) => (
+            <>
+              <button
+                type="button"
+                className="adm-btn adm-sheet-close"
+                onClick={close}
+              >
+                <X aria-hidden="true" />
+                Close
+              </button>
+              <MoreFilters
+                filters={wanted}
+                options={options}
+                onApply={(change) => {
+                  go(change);
+                  close();
+                }}
               />
-              <span aria-hidden="true">to</span>
-              <input
-                className="adm-input"
-                type="date"
-                name="joined_to"
-                aria-label="Joined until"
-                defaultValue={wanted.joined_to}
-              />
-            </fieldset>
-            {RANGES.map(({ label, min, max }) => (
-              <fieldset key={label}>
-                <legend>{label}</legend>
-                <input
-                  className="adm-input"
-                  type="number"
-                  min={0}
-                  max={2_147_483_647}
-                  name={min}
-                  placeholder="Min"
-                  aria-label={`${label}, minimum`}
-                  defaultValue={wanted[min]}
-                />
-                <span aria-hidden="true">to</span>
-                <input
-                  className="adm-input"
-                  type="number"
-                  min={0}
-                  max={2_147_483_647}
-                  name={max}
-                  placeholder="Max"
-                  aria-label={`${label}, maximum`}
-                  defaultValue={wanted[max]}
-                />
-              </fieldset>
-            ))}
-            <button type="submit" className="adm-btn" data-primary>
-              Apply ranges
-            </button>
-          </form>
-        </details>
+            </>
+          )}
+        </Popover>
 
         {/* The column headers sort the table; cards on phones have none. */}
         <div className="adm-sort">

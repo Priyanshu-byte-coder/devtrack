@@ -14,8 +14,8 @@ import {
   toSlug,
   type LinkField,
 } from "@/lib/admin/links";
-import { signInHref } from "@/lib/sign-in-href";
-import { adminPost } from "./post";
+import { callAdmin, toastFailure, type Failure } from "./api";
+import FailureText from "./FailureText";
 
 export const NEW_LINK_ID = "new-link";
 
@@ -76,10 +76,7 @@ export default function NewLinkButton({ origin }: { origin: string }) {
   const [ownCode, setOwnCode] = useState(false);
   const [checked, setChecked] = useState(false);
   const [refused, setRefused] = useState<Errors>({});
-  const [failure, setFailure] = useState<{
-    error: string;
-    signIn: boolean;
-  } | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [saving, setSaving] = useState(false);
 
   const parsed = parseLinkInput(values, origin);
@@ -115,14 +112,14 @@ export default function NewLinkButton({ origin }: { origin: string }) {
     }
     setSaving(true);
     setFailure(null);
-    const result = await adminPost("/api/admin/links", parsed.link);
+    const result = await callAdmin("/api/admin/links", "POST", parsed.link);
     setSaving(false);
     if (!result.ok) {
       setRefused(result.errors ?? {});
       setFailure(result);
       focusFirst(result.errors ?? {});
       // Some browsers close a dialog on the second Escape whatever we do.
-      if (!dialog.current?.open) toast.error(result.error);
+      if (!dialog.current?.open) toastFailure(result);
       return;
     }
     dialog.current?.close();
@@ -236,11 +233,11 @@ export default function NewLinkButton({ origin }: { origin: string }) {
               </button>
             </div>
           </div>
-          <div className="adm-pair">
+          <div className="adm-fields">
             {input("source")}
             {input("medium")}
           </div>
-          <div className="adm-pair">
+          <div className="adm-fields">
             {input("campaign")}
             {input("code")}
           </div>
@@ -261,16 +258,7 @@ export default function NewLinkButton({ origin }: { origin: string }) {
             </dd>
           </dl>
 
-          {failure && (
-            <p role="alert" className="adm-error">
-              {failure.error}{" "}
-              {failure.signIn && (
-                <a className="adm-link" href={signInHref("/admin/links")}>
-                  Sign in
-                </a>
-              )}
-            </p>
-          )}
+          <FailureText failure={failure} />
           <div className="adm-dialog__end">
             <button
               type="button"

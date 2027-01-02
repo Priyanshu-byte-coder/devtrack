@@ -7,7 +7,14 @@ import {
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Database } from "@/types/supabase";
 import { demoAdmin, isAdminDemo } from "./demo";
-import { toQuery, type PlayerFilters } from "./filters";
+import {
+  INSIGHT_RANGES,
+  PAGE_SIZE,
+  toQuery,
+  type InsightFilters,
+  type PlacesFilters,
+  type PlayerFilters,
+} from "./filters";
 import type { LinkInput } from "./links";
 import type {
   ActionList,
@@ -15,10 +22,14 @@ import type {
   AdminLink,
   CreateLinkResult,
   Growth,
+  Insights,
   JobRow,
   Overview,
+  PlaceList,
+  PlaceOptions,
   PlayerDetail,
   PlayerList,
+  SavedView,
 } from "./types";
 import type { Admin } from "./require-admin";
 
@@ -56,6 +67,56 @@ export async function getPlayer(id: string): Promise<PlayerDetail | null> {
   return (await call("admin_get_player", {
     p_user_id: id,
   })) as PlayerDetail | null;
+}
+
+export async function listPlaceOptions(): Promise<PlaceOptions> {
+  if (isAdminDemo()) return demoAdmin.placeOptions();
+  return (await call("admin_place_options")) as PlaceOptions;
+}
+
+export async function listPlaces(
+  { page, ...filters }: PlacesFilters,
+  limit = PAGE_SIZE
+): Promise<PlaceList> {
+  const query = { ...filters, limit, offset: (page - 1) * limit };
+  if (isAdminDemo()) return demoAdmin.listPlaces(query);
+  return (await call("admin_places", { p: query })) as PlaceList;
+}
+
+export async function getInsights(filters: InsightFilters): Promise<Insights> {
+  const step = INSIGHT_RANGES.find(({ days }) => days === filters.days)!.step;
+  const query = { ...filters, step };
+  if (isAdminDemo()) return demoAdmin.insights(query);
+  return (await call("admin_insights", { p: query })) as Insights;
+}
+
+export async function listViews(): Promise<SavedView[]> {
+  if (isAdminDemo()) return demoAdmin.listViews();
+  return (await call("admin_list_views")) as SavedView[];
+}
+
+/** False when the name is taken, or there are too many views. */
+export async function saveView(
+  name: string,
+  query: string,
+  admin: Admin
+): Promise<boolean> {
+  if (isAdminDemo()) return demoAdmin.saveView(name, query, admin);
+  return (await call("admin_save_view", {
+    p_name: name,
+    p_query: query,
+    p_actor_id: admin.githubId,
+    p_actor_login: admin.login,
+  })) as boolean;
+}
+
+export async function deleteView(id: string, admin: Admin): Promise<boolean> {
+  if (isAdminDemo()) return demoAdmin.deleteView(id, admin);
+  return (await call("admin_delete_view", {
+    p_id: id,
+    p_actor_id: admin.githubId,
+    p_actor_login: admin.login,
+  })) as boolean;
 }
 
 export async function getOverview(): Promise<Overview> {
@@ -115,6 +176,7 @@ export async function logExport(admin: Admin, note: string): Promise<void> {
 }
 
 export interface ModerationResult {
+  id: string;
   /** False when the player was already hidden, or already restored. */
   changed: boolean;
   login: string;
@@ -124,22 +186,49 @@ export interface ModerationResult {
   timezone?: string | null;
 }
 
+/** The GitHub ids of these players, to tell admins among them. */
+export async function githubIds(ids: readonly string[]): Promise<string[]> {
+  if (isAdminDemo()) return demoAdmin.githubIds(ids);
+  const { data, error } = await supabaseAdmin
+    .from("users")
+    .select("github_id")
+    .in("id", [...ids]);
+  if (error) throw new Error(`Could not look up players: ${error.message}`);
+  return data.map((row) => row.github_id);
+}
+
+/** Hides or restores players: all of them, or none when one fails. */
 export async function moderate(
   action: "hide" | "restore",
-  id: string,
+  ids: readonly string[],
   reason: string,
   admin: Admin
-): Promise<ModerationResult | null> {
-  if (isAdminDemo()) return demoAdmin.moderate(action, id, reason, admin);
-  return (await call(
-    action === "hide" ? "admin_hide_player" : "admin_restore_player",
-    {
-      p_user_id: id,
-      p_reason: reason,
-      p_actor_id: admin.githubId,
-      p_actor_login: admin.login,
-    }
-  )) as ModerationResult | null;
+): Promise<ModerationResult[]> {
+  if (isAdminDemo()) return demoAdmin.moderate(action, ids, reason, admin);
+  return (await call("admin_moderate_players", {
+    p_action: action,
+    p_user_ids: [...ids],
+    p_reason: reason,
+    p_actor_id: admin.githubId,
+    p_actor_login: admin.login,
+  })) as ModerationResult[];
+}
+
+/** Null for an unknown player. */
+export async function review(
+  id: string,
+  checked: boolean,
+  note: string | null,
+  admin: Admin
+): Promise<{ changed: boolean } | null> {
+  if (isAdminDemo()) return demoAdmin.review(id, checked, note, admin);
+  return (await call("admin_review_player", {
+    p_user_id: id,
+    p_checked: checked,
+    p_note: note,
+    p_actor_id: admin.githubId,
+    p_actor_login: admin.login,
+  })) as { changed: boolean } | null;
 }
 
 /** `days` is how far back the period-bound numbers look, 1 to 365. */

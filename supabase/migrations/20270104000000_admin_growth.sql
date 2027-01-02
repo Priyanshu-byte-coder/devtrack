@@ -1,51 +1,19 @@
--- Growth: where sign-ups come from, short links, active days and deletions,
--- with the queries behind /admin/growth and /admin/links.
+-- Growth: recording where sign-ups come from, clicks on short links, active
+-- days and deletions, with the queries behind /admin/growth and /admin/links.
 --
--- Additive and safe to run more than once, after 20270102000000_admin_panel.
+-- Needs 20270102000000_admin_panel.sql, which has the tables campaign_links
+-- and signup_sources. Additive and safe to run more than once.
 -- Code deployed before this migration keeps working. Only the service role can
 -- use any of it, and no function returns emails, tokens or IP addresses.
 -- Every day is a UTC day.
 
--- Short links: /go/<code> sends people to a page on this site.
-CREATE TABLE IF NOT EXISTS campaign_links (
-  code              text primary key check (code ~ '^[a-z0-9][a-z0-9-]{2,31}$'),
-  name              text not null check (char_length(name) between 1 and 80),
-  destination       text not null check (char_length(destination) <= 300
-    and destination ~ '^/([^/]|$)' and destination !~ '[\s\\]'
-    and destination !~ '^/(go|api|auth|admin)([/?#]|$)'),
-  source            text not null check (source ~ '^[a-z0-9][a-z0-9._-]{0,39}$'),
-  medium            text not null check (medium ~ '^[a-z0-9][a-z0-9._-]{0,39}$'),
-  campaign          text not null check (campaign ~ '^[a-z0-9][a-z0-9._-]{0,39}$'),
-  note              text check (char_length(note) <= 200),
-  created_by        text not null,
-  created_by_login  text not null,
-  created_at        timestamptz not null default now(),
-  archived_at       timestamptz
-);
-
+-- Clicks on /go/<code> per day.
 CREATE TABLE IF NOT EXISTS campaign_clicks (
   code    text not null references campaign_links(code) on delete cascade,
   day     date not null,
   clicks  integer not null default 0 check (clicks >= 0),
   primary key (code, day)
 );
-
--- The first known source of an account, written once when it is created. A
--- NULL source means nothing was known, which is not the same as "direct".
-CREATE TABLE IF NOT EXISTS signup_sources (
-  user_id        text primary key references users(id) on delete cascade,
-  source         text,
-  medium         text,
-  campaign       text,
-  link_code      text references campaign_links(code) on delete set null,
-  referrer_host  text,
-  landing        text,
-  via_user_id    text references users(id) on delete set null,
-  created_at     timestamptz not null default now()
-);
-
-CREATE INDEX IF NOT EXISTS signup_sources_link ON signup_sources(link_code);
-CREATE INDEX IF NOT EXISTS signup_sources_via ON signup_sources(via_user_id);
 
 -- Days on which someone opened DevTrack signed in. No time, page or device.
 CREATE TABLE IF NOT EXISTS user_activity_days (
@@ -66,8 +34,7 @@ CREATE TABLE IF NOT EXISTS account_deletions (
 DO $$
 DECLARE name text;
 BEGIN
-  FOREACH name IN ARRAY ARRAY['campaign_links', 'campaign_clicks', 'signup_sources',
-    'user_activity_days', 'account_deletions'] LOOP
+  FOREACH name IN ARRAY ARRAY['campaign_clicks', 'user_activity_days', 'account_deletions'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', name);
     EXECUTE format('REVOKE ALL ON TABLE %I FROM anon, authenticated', name);
     EXECUTE format('GRANT ALL ON TABLE %I TO service_role', name);
@@ -345,104 +312,6 @@ BEGIN
 END;
 $$;
 
--- As in the admin panel migration, plus where the player came from.
-DROP FUNCTION IF EXISTS admin_player_rows();
-CREATE FUNCTION admin_player_rows()
-RETURNS TABLE (
-  id text, github_id text, login text, joined_at timestamptz, country text,
-  is_sponsor boolean, has_email boolean, is_public boolean, status text,
-  rank integer, score integer, tier text, streak integer, commits integer,
-  prs integer, reviews integer, active_days integer, repos integer,
-  stats_on date, level integer, xp bigint, commits_30d integer, prs_30d integer,
-  reviews_30d integer, active_days_30d integer, commits_per_day integer, flags text[],
-  source text, campaign text, via_login text
-) LANGUAGE sql STABLE SET search_path = public AS $$
-  SELECT u.id, u.github_id, u.github_login, u.created_at, u.country,
-    coalesce(u.is_sponsor, false), u.email IS NOT NULL, coalesce(u.is_public, false),
-    CASE WHEN b.github_id IS NOT NULL THEN 'hidden'
-      WHEN u.is_public AND u.leaderboard_opt_in THEN 'listed'
-      ELSE 'opted_out' END,
-    CASE WHEN b.github_id IS NULL AND u.is_public AND u.leaderboard_opt_in THEN s.rank END,
-    s.score_v2, s.tier, s.streak, s.commits, s.prs, s.reviews, s.active_days, s.repos,
-    s.captured_on, p.level, p.xp,
-    m.commits, m.prs, m.reviews, m.active_days,
-    m.commits / nullif(m.active_days, 0),
-    admin_player_flags(m.commits, m.prs, m.reviews, m.active_days),
-    o.source, o.campaign, v.github_login
-  FROM users u
-  LEFT JOIN leaderboard_blocks b ON b.github_id = u.github_id
-  LEFT JOIN user_progress p ON p.user_id = u.id
-  LEFT JOIN signup_sources o ON o.user_id = u.id
-  LEFT JOIN users v ON v.id = o.via_user_id
-  LEFT JOIN LATERAL (
-    SELECT * FROM leaderboard_snapshots ls
-    WHERE ls.user_id = u.id AND ls.period = 'all'
-    ORDER BY ls.captured_on DESC LIMIT 1
-  ) s ON true
-  LEFT JOIN LATERAL (
-    SELECT * FROM leaderboard_snapshots ls
-    WHERE ls.user_id = u.id AND ls.period = 'month'
-    ORDER BY ls.captured_on DESC LIMIT 1
-  ) m ON true;
-$$;
-
--- The Players table again, with a filter and a list for the source.
-CREATE OR REPLACE FUNCTION admin_list_players(p jsonb)
-RETURNS jsonb LANGUAGE sql STABLE SET search_path = public AS $$
-  WITH matching AS (
-    SELECT r.*,
-      CASE p->>'sort'
-        WHEN 'joined' THEN extract(epoch FROM r.joined_at)
-        WHEN 'score' THEN r.score
-        WHEN 'streak' THEN r.streak
-        WHEN 'commits' THEN r.commits
-        WHEN 'prs' THEN r.prs
-        WHEN 'rate' THEN r.commits_per_day
-        WHEN 'rank' THEN r.rank
-      END AS sort_number,
-      CASE WHEN p->>'sort' = 'login' THEN lower(r.login) END AS sort_text
-    FROM admin_player_rows() r
-    WHERE (p->>'q' IS NULL OR position(lower(p->>'q') IN lower(r.login)) > 0)
-      AND (p->'tiers' IS NULL OR p->'tiers' ? r.tier)
-      AND (p->>'status' IS NULL OR r.status = p->>'status')
-      AND (p->>'country' IS NULL OR r.country = p->>'country')
-      AND (p->>'source' IS NULL OR r.source = p->>'source')
-      AND (p->>'joined_from' IS NULL OR r.joined_at >= (p->>'joined_from')::timestamptz)
-      AND (p->>'joined_to' IS NULL OR r.joined_at < (p->>'joined_to')::date + 1)
-      AND (p->>'score_min' IS NULL OR r.score >= (p->>'score_min')::integer)
-      AND (p->>'score_max' IS NULL OR r.score <= (p->>'score_max')::integer)
-      AND (p->>'commits_min' IS NULL OR r.commits >= (p->>'commits_min')::integer)
-      AND (p->>'commits_max' IS NULL OR r.commits <= (p->>'commits_max')::integer)
-      AND (p->>'streak_min' IS NULL OR r.streak >= (p->>'streak_min')::integer)
-      AND (p->>'streak_max' IS NULL OR r.streak <= (p->>'streak_max')::integer)
-      AND (p->>'rank_max' IS NULL OR r.rank <= (p->>'rank_max')::integer)
-      AND (NOT coalesce((p->>'flagged')::boolean, false) OR cardinality(r.flags) > 0)
-      AND (NOT coalesce((p->>'sponsor')::boolean, false) OR r.is_sponsor)
-  ), page AS (
-    SELECT row_number() OVER (ORDER BY
-        CASE WHEN p->>'dir' = 'asc' THEN sort_number END ASC NULLS LAST,
-        CASE WHEN p->>'dir' IS DISTINCT FROM 'asc' THEN sort_number END DESC NULLS LAST,
-        CASE WHEN p->>'dir' = 'asc' THEN sort_text END ASC NULLS LAST,
-        CASE WHEN p->>'dir' IS DISTINCT FROM 'asc' THEN sort_text END DESC NULLS LAST,
-        joined_at DESC, id
-      ) AS position, matching.*
-    FROM matching
-    ORDER BY 1
-    LIMIT least(greatest(coalesce((p->>'limit')::integer, 50), 1), 5000)
-    OFFSET greatest(coalesce((p->>'offset')::integer, 0), 0)
-  )
-  SELECT jsonb_build_object(
-    'total', (SELECT count(*) FROM matching),
-    'rows', coalesce((
-      SELECT jsonb_agg(to_jsonb(page) - 'position' - 'sort_number' - 'sort_text' ORDER BY position)
-      FROM page), '[]'),
-    'countries', coalesce((
-      SELECT jsonb_agg(DISTINCT u.country) FROM users u WHERE u.country IS NOT NULL), '[]'),
-    'sources', coalesce((
-      SELECT jsonb_agg(DISTINCT s.source) FROM signup_sources s WHERE s.source IS NOT NULL), '[]')
-  );
-$$;
-
 DO $$
 DECLARE signature text;
 BEGIN
@@ -450,8 +319,7 @@ BEGIN
     'delete_app_user(text,text)', 'record_signup_source(text,jsonb)',
     'open_campaign_link(text,boolean)', 'record_activity_day(text)',
     'admin_signups()', 'admin_growth(integer)', 'admin_link_rows()', 'admin_list_links()',
-    'admin_create_link(jsonb,text,text)', 'admin_archive_link(text,boolean,text,text)',
-    'admin_player_rows()', 'admin_list_players(jsonb)'
+    'admin_create_link(jsonb,text,text)', 'admin_archive_link(text,boolean,text,text)'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', signature);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', signature);

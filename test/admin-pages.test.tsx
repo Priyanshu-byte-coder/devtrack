@@ -6,17 +6,22 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ComparePage from "@/app/admin/compare/page";
+import InsightsPage from "@/app/admin/insights/page";
 import JobsPage from "@/app/admin/jobs/page";
 import LogPage from "@/app/admin/log/page";
 import OverviewPage from "@/app/admin/page";
+import PlacesPage from "@/app/admin/places/page";
 import PlayerPage from "@/app/admin/players/[id]/page";
 import PlayersPage from "@/app/admin/players/page";
 import ReviewPage from "@/app/admin/review/page";
 import type {
   AdminAction,
   AdminPlayer,
+  Insights,
   JobRow,
   Overview,
+  PlaceStats,
   PlayerDetail,
 } from "@/lib/admin/types";
 
@@ -27,6 +32,10 @@ const data = vi.hoisted(() => ({
   listJobs: vi.fn(),
   listActions: vi.fn(),
   listSavedBoards: vi.fn(),
+  listPlaces: vi.fn(),
+  listPlaceOptions: vi.fn(),
+  listViews: vi.fn(),
+  getInsights: vi.fn(),
   EXPORT_LIMIT: 5000,
 }));
 vi.mock("@/lib/admin/data", () => data);
@@ -49,6 +58,10 @@ const PLAYER: AdminPlayer = {
   login: "octo-player",
   joined_at: "2026-12-20T10:00:00+00:00",
   country: "IN",
+  region: "Gujarat",
+  city: null,
+  college: null,
+  college_key: null,
   is_sponsor: false,
   has_email: true,
   is_public: true,
@@ -71,6 +84,7 @@ const PLAYER: AdminPlayer = {
   active_days_30d: 21,
   commits_per_day: 143,
   flags: ["commit_rate"],
+  checked: false,
   source: "whatsapp",
   campaign: "woc",
   via_login: "asha",
@@ -78,6 +92,7 @@ const PLAYER: AdminPlayer = {
 const detail = (more: Partial<PlayerDetail> = {}): PlayerDetail => ({
   ...PLAYER,
   block: null,
+  review: null,
   history: [],
   actions: [],
   ...more,
@@ -95,7 +110,28 @@ const fact = (label: string, within_: HTMLElement = document.body) =>
   within(within_).getByText(label, { selector: "dt" }).nextElementSibling
     ?.textContent;
 
+const PLACE: PlaceStats = {
+  key: "nirma",
+  name: "Nirma University",
+  country: null,
+  region: null,
+  players: 11,
+  listed: 9,
+  new_30: 4,
+  previous_30: 1,
+  average_score: 410,
+  top: null,
+};
+
 beforeEach(() => {
+  data.listPlaces.mockResolvedValue({ total: 0, rows: [] });
+  data.listPlaceOptions.mockResolvedValue({
+    countries: [],
+    regions: [],
+    cities: [],
+    colleges: [],
+  });
+  data.listViews.mockResolvedValue([]);
   vi.stubEnv("ADMIN_GITHUB_IDS", "900,901");
   // For Recharts; jsdom has none.
   vi.stubGlobal(
@@ -123,14 +159,25 @@ describe("a page past the last one", () => {
     ],
     ["review", () => ReviewPage(params({ page: "9" })), "/admin/review?page=3"],
     [
+      "checked players",
+      () => ReviewPage(params({ page: "9", checked: "1" })),
+      "/admin/review?checked=1&page=3",
+    ],
+    [
+      "places",
+      () => PlacesPage(params({ kind: "city", page: "9" })),
+      "/admin/places?kind=city&page=3",
+    ],
+    [
       "log",
       () => LogPage(params({ action: "hide", page: "9" })),
       "/admin/log?action=hide&page=3",
     ],
   ])("goes to the last page: %s", async (_, page, href) => {
-    const list = { total: 101, rows: [], countries: [], sources: [] };
+    const list = { total: 101, rows: [], sources: [] };
     data.listPlayers.mockResolvedValue(list);
     data.listActions.mockResolvedValue(list);
+    data.listPlaces.mockResolvedValue(list);
     await expect(page()).rejects.toThrow(`redirect ${href}`);
   });
 
@@ -146,7 +193,6 @@ describe("players", () => {
     data.listPlayers.mockResolvedValue({
       total,
       rows: [PLAYER, { ...PLAYER, id: "u2", login: "ben", source: null }],
-      countries: ["IN"],
       sources: ["whatsapp"],
     });
     render(await PlayersPage(params(filters)));
@@ -165,6 +211,54 @@ describe("players", () => {
         ?.textContent;
     expect(source(/octo-player/)).toBe("whatsapp");
     expect(source(/ben/)).toBe("–");
+  });
+
+  it("lets hidden admins be selected, but not listed ones or yourself", async () => {
+    const admin = { ...PLAYER, github_id: "901" };
+    data.listPlayers.mockResolvedValue({
+      total: 4,
+      rows: [
+        PLAYER,
+        { ...admin, id: "u2", login: "listed-admin" },
+        { ...admin, id: "u3", login: "hidden-admin", status: "hidden" },
+        {
+          ...PLAYER,
+          id: "u4",
+          login: "me",
+          github_id: "900",
+          status: "hidden",
+        },
+      ],
+      sources: [],
+    });
+    render(await PlayersPage(params({})));
+    expect(
+      screen
+        .getAllByRole("checkbox", { name: /^Select / })
+        .map((box) => box.getAttribute("aria-label"))
+    ).toEqual(["Select octo-player", "Select hidden-admin"]);
+  });
+
+  it("show the columns asked for, and saved views as tabs", async () => {
+    data.listViews.mockResolvedValue([
+      {
+        id: "v1",
+        name: "Gujarat",
+        query: "country=IN&region=Gujarat&cols=region,rank&junk=1",
+        owner_login: "boss",
+        created_at: "2027-01-01T00:00:00Z",
+      },
+    ]);
+    await list(2, { country: "IN", region: "Gujarat", cols: "rank,region" });
+    expect(
+      screen.getAllByRole("columnheader").map((cell) => cell.textContent)
+    ).toEqual(["Player", "Rank", "State"]);
+    const tab = screen.getByRole("link", { name: "Gujarat" });
+    expect(tab.getAttribute("aria-current")).toBe("page");
+    expect(
+      screen.getByRole("button", { name: "Delete this view" })
+    ).toBeTruthy();
+    expect(screen.queryByText("Save view")).toBeNull();
   });
 
   it("say when the CSV won't have everyone", async () => {
@@ -209,15 +303,17 @@ describe("one player", () => {
   const hidden = { status: "hidden" as const, block };
 
   it("can't hide an admin, but can restore one", async () => {
+    const change = () =>
+      screen.queryByRole("button", { name: /^(Hide|Restore)/ });
     await openPlayer(detail({ github_id: "901" }));
     expect(screen.getByText("Admins can't be hidden.")).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(change()).toBeNull();
     cleanup();
     await openPlayer(detail({ github_id: "901", ...hidden }));
     expect(screen.getByRole("button", { name: /^Restore to/ })).toBeTruthy();
     cleanup();
     await openPlayer(detail({ github_id: "900", ...hidden }));
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(change()).toBeNull();
     expect(screen.getByText(/You can't restore yourself/)).toBeTruthy();
   });
 
@@ -239,6 +335,75 @@ describe("one player", () => {
     expect(screen.getByText(/signed up again/)).toBeTruthy();
     expect(screen.getByText(/won't list them/)).toBeTruthy();
   });
+});
+
+it("says when a check has ended", async () => {
+  const review = { note: "Known bot", created_at: "2026-12-30T00:00:00Z" };
+  await openPlayer(detail({ review, checked: true }));
+  expect(screen.getByText(/Checked on 30 Dec 2026/).textContent).toBe(
+    "Checked on 30 Dec 2026. Note: Known bot"
+  );
+  expect(screen.getByRole("button", { name: /^Put back on/ })).toBeTruthy();
+  cleanup();
+  await openPlayer(detail({ review, checked: false }));
+  expect(screen.getByText(/the numbers have changed since/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Mark as/ })).toBeTruthy();
+});
+
+it("compare keeps all-time and 30-day numbers apart", async () => {
+  data.getPlayer.mockResolvedValue(detail());
+  render(await ComparePage(params({ ids: "u1" })));
+  const value = (row: string) =>
+    within(
+      screen.getByRole("rowheader", { name: row }).closest("tr")!
+    ).getByRole("cell").textContent;
+  expect(value("Commits")).toBe("84,000");
+  expect(value("Commits, 30 days")).toBe("3,003");
+  expect(value("Commits per active day, 30 days")).toBe("143");
+});
+
+it("places are exported like players", async () => {
+  data.listPlaces.mockResolvedValue({ total: 1, rows: [PLACE] });
+  render(await PlacesPage(params({ kind: "college", page: "1" })));
+  expect(
+    screen.getByRole("link", { name: "Nirma University" }).getAttribute("href")
+  ).toBe("/admin/players?college=nirma");
+  const fetched = vi.fn(async () => Response.json({}, { status: 500 }));
+  vi.stubGlobal("fetch", fetched);
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  expect(fetched).toHaveBeenCalledWith(
+    "/api/admin/export/places?kind=college",
+    { method: "GET" }
+  );
+});
+
+it("insights sum sign-ups per week over a year, and link to players", async () => {
+  const insights: Insights = {
+    players: 50,
+    signups: 9,
+    previous_signups: 4,
+    growth: Array.from({ length: 8 }, (_, i) => ({
+      day: `2026-12-0${i + 1}`,
+      signups: i === 0 ? 2 : 1,
+      total: 40 + i,
+    })),
+    board: [],
+    scores: [{ from: 900, count: 3 }],
+    steps: { public: 20, listed: 30, place: 10, college: 5 },
+    countries: [{ key: "IN", name: "IN", players: 30 }],
+    states: [],
+    colleges: [],
+  };
+  data.getInsights.mockResolvedValue(insights);
+  render(await InsightsPage(params({ days: "365", college: "nirma" })));
+  expect(data.getInsights).toHaveBeenCalledWith({
+    days: 365,
+    college: "nirma",
+  });
+  expect(screen.getByRole("img", { name: "9 sign-ups, 2 weeks" })).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: /^India/ }).getAttribute("href")
+  ).toBe("/admin/players?college=nirma&country=IN");
 });
 
 it("review shows the numbers the flags come from", async () => {
@@ -275,8 +440,9 @@ describe("overview", () => {
   const overview = (more: Partial<Overview> = {}): Overview => ({
     players: 623,
     new_7: 40,
-    prev_7: 25,
+    previous_7: 25,
     new_30: 120,
+    previous_30: 130,
     listed: 600,
     hidden: 2,
     flagged: 0,
@@ -312,21 +478,27 @@ describe("overview", () => {
   };
 
   it.each([
-    [40, 25, "15 more than the 7 days before"],
-    [25, 40, "15 fewer than the 7 days before"],
-    [7, 7, "Same as the 7 days before"],
-  ])("compares weeks: %i after %i", async (new_7, prev_7, text) => {
-    await open({ new_7, prev_7 });
+    [40, 25, "+15 vs the previous 7 days"],
+    [25, 40, "−15 vs the previous 7 days"],
+    [7, 7, "Same as the previous 7 days"],
+  ])("compares weeks: %i after %i", async (new_7, previous_7, text) => {
+    await open({ new_7, previous_7 });
     expect(
       screen.getByRole("link", { name: /^New in 7 days/ }).textContent
     ).toContain(text);
   });
 
   it("opens the players of the same 30 days as the chart", async () => {
+    data.listPlaces.mockResolvedValue({ total: 1, rows: [PLACE] });
     await open();
-    expect(
-      screen.getByRole("link", { name: /^New in 30 days/ }).getAttribute("href")
-    ).toBe("/admin/players?joined_from=2026-12-04");
+    const href = (name: RegExp) =>
+      screen.getAllByRole("link", { name }).at(-1)!.getAttribute("href");
+    expect(href(/^New in 30 days/)).toBe(
+      "/admin/players?joined_from=2026-12-04"
+    );
+    expect(href(/^Nirma University/)).toBe(
+      "/admin/players?joined_from=2026-12-04&college=nirma"
+    );
   });
 
   it("switches sign-ups to the last 24 hours", async () => {
@@ -336,7 +508,7 @@ describe("overview", () => {
     fireEvent.click(hours);
     expect(hours.getAttribute("aria-pressed")).toBe("true");
     expect(
-      screen.getByRole("img", { name: "2 sign-ups in the last 24 hours" })
+      screen.getByRole("img", { name: "2 sign-ups, 1 hours" })
     ).toBeTruthy();
   });
 

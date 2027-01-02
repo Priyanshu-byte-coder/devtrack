@@ -57,6 +57,63 @@ export type Database = {
         };
         Relationships: [];
       };
+      admin_reviews: {
+        Row: {
+          user_id: string;
+          flags: string[];
+          commits: number;
+          prs: number;
+          active_days: number;
+          note: string | null;
+          reviewed_by: string;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          flags: string[];
+          commits: number;
+          prs: number;
+          active_days: number;
+          note?: string | null;
+          reviewed_by: string;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          flags?: string[];
+          commits?: number;
+          prs?: number;
+          active_days?: number;
+          note?: string | null;
+          reviewed_by?: string;
+          created_at?: string;
+        };
+        Relationships: [{"foreignKeyName":"admin_reviews_user_id_fkey","columns":["user_id"],"isOneToOne":true,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
+      admin_views: {
+        Row: {
+          id: string;
+          name: string;
+          query: string;
+          owner_login: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          query: string;
+          owner_login: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          query?: string;
+          owner_login?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       ai_insights: {
         Row: {
           id: string;
@@ -1455,8 +1512,14 @@ export type Database = {
       admin_list_jobs: { Args: Record<never, never>; Returns: Json };
       admin_list_actions: { Args: { p_limit: number; p_offset: number; p_action: string | null }; Returns: Json };
       admin_log_export: { Args: { p_actor_id: string; p_actor_login: string; p_note: string }; Returns: undefined };
-      admin_hide_player: { Args: { p_user_id: string; p_reason: string; p_actor_id: string; p_actor_login: string }; Returns: Json };
-      admin_restore_player: { Args: { p_user_id: string; p_reason: string; p_actor_id: string; p_actor_login: string }; Returns: Json };
+      admin_places: { Args: { p: Json }; Returns: Json };
+      admin_place_options: { Args: Record<never, never>; Returns: Json };
+      admin_insights: { Args: { p: Json }; Returns: Json };
+      admin_moderate_players: { Args: { p_action: string; p_user_ids: string[]; p_reason: string; p_actor_id: string; p_actor_login: string }; Returns: Json };
+      admin_review_player: { Args: { p_user_id: string; p_checked: boolean; p_note: string | null; p_actor_id: string; p_actor_login: string }; Returns: Json };
+      admin_list_views: { Args: Record<never, never>; Returns: Json };
+      admin_save_view: { Args: { p_name: string; p_query: string; p_actor_id: string; p_actor_login: string }; Returns: boolean };
+      admin_delete_view: { Args: { p_id: string; p_actor_id: string; p_actor_login: string }; Returns: boolean };
       admin_growth: { Args: { p_days: number }; Returns: Json };
       admin_list_links: { Args: Record<never, never>; Returns: Json };
       admin_create_link: { Args: { p: Json; p_actor_id: string; p_actor_login: string }; Returns: Json };

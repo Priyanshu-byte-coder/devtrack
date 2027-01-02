@@ -1,13 +1,5 @@
 /* /admin/growth and /admin/links. Loaded after admin.css. */
 
-/* ── Navigation with seven pages ── */
-@media (max-width: 639px) {
-  .adm-side li a {
-    padding: 0 4px;
-    font-size: 14px;
-  }
-}
-
 /* ── Small lines inside a table cell ── */
 .adm-table small {
   display: block;
@@ -44,34 +36,8 @@
   overflow-wrap: anywhere;
 }
 
-.adm-ranking b,
-.adm-bars b {
+.adm-ranking b {
   font-variant-numeric: tabular-nums;
-}
-
-.adm-bars {
-  display: grid;
-  gap: 10px;
-}
-
-.adm-bars li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-}
-
-.adm-bars i {
-  grid-column: 1 / -1;
-  height: 8px;
-  background: var(--adm-chart);
-}
-
-.adm-scroll[data-short] {
-  max-height: 420px;
-}
-
-.adm-scroll[data-short] thead th {
-  white-space: normal;
 }
 
 /* ── Links ── */
@@ -143,12 +109,6 @@
   font-size: 14px;
 }
 
-/* A dialog opened from the page head also matches .adm-head p. */
-.adm-dialog .adm-error {
-  margin: 0;
-  color: var(--destructive);
-}
-
 .adm-personal {
   display: grid;
   gap: 14px;
@@ -182,7 +142,7 @@
   width: min(100vw - 32px, 620px);
 }
 
-.adm-pair {
+.adm-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 14px;

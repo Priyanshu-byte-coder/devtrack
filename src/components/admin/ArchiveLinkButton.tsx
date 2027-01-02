@@ -3,9 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { signInHref } from "@/lib/sign-in-href";
+import { callAdmin, toastFailure } from "./api";
 import { NEW_LINK_ID } from "./NewLinkButton";
-import { adminPost } from "./post";
 
 /** No question first: the other button undoes it. */
 export default function ArchiveLinkButton({
@@ -23,28 +22,16 @@ export default function ArchiveLinkButton({
 
   const save = async () => {
     setSaving(true);
-    const result = await adminPost(
-      `/api/admin/links/${code}/${archived ? "restore" : "archive"}`
+    const result = await callAdmin(
+      `/api/admin/links/${code}/${archived ? "restore" : "archive"}`,
+      "POST"
     );
     setSaving(false);
-    if (result.ok) {
-      toast.success(archived ? "Link restored" : "Link archived");
-      // The row moves to the other table and takes this button with it.
-      document.getElementById(NEW_LINK_ID)?.focus();
-      router.refresh();
-      return;
-    }
-    toast.error(
-      result.error,
-      result.signIn
-        ? {
-            action: {
-              label: "Sign in",
-              onClick: () => window.location.assign(signInHref("/admin/links")),
-            },
-          }
-        : undefined
-    );
+    if (!result.ok) return toastFailure(result);
+    toast.success(archived ? "Link restored" : "Link archived");
+    // The row moves to the other table and takes this button with it.
+    document.getElementById(NEW_LINK_ID)?.focus();
+    router.refresh();
   };
 
   return (

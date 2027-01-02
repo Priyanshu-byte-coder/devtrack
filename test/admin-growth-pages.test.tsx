@@ -155,6 +155,22 @@ describe("/admin/growth", () => {
     );
   });
 
+  it("has the weekly numbers as a table too", async () => {
+    await open({
+      active: [
+        { day: "2027-01-01", active_7d: 40 },
+        { day: "2027-01-02", active_7d: 52 },
+      ],
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Show Weekly active people as a table",
+      })
+    );
+    const row = screen.getByRole("row", { name: /2 Jan 2027/ });
+    expect(row.textContent).toContain("52");
+  });
+
   it("shows sources, with unknown as its own row", async () => {
     await open({
       signups: 15,
@@ -388,6 +404,7 @@ describe("/admin/links", () => {
   });
 
   it("offers a new sign-in when the old one has expired", async () => {
+    window.history.replaceState(null, "", "/admin/links");
     fetchMock.mockResolvedValue(
       Response.json(
         { error: "Sign in again", code: "sign_in_again" },
@@ -398,7 +415,9 @@ describe("/admin/links", () => {
     fill(form);
     submit(form);
     expect(
-      (await form.findByRole("link", { name: "Sign in" })).getAttribute("href")
+      (await form.findByRole("link", { name: /^Sign in again/ })).getAttribute(
+        "href"
+      )
     ).toBe("/auth/signin?callbackUrl=%2Fadmin%2Flinks");
   });
 

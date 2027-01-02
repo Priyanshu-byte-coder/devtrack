@@ -2,19 +2,22 @@
 
 `/admin` shows the DevTrack team its players, its jobs and where new members come from. It lets them take a player off the leaderboard and make links for posts. It can't ban or delete anyone.
 
-| Page             | What it is for                                                                                |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| `/admin`         | Totals, sign-ups, tiers, and what needs attention                                             |
-| `/admin/players` | Every player, with filters, sorting and CSV export. Filters are in the URL                    |
-| `/admin/review`  | Listed players with unusual numbers                                                           |
-| `/admin/growth`  | Where sign-ups came from, who stays, weekly active people, the digest, countries and features |
-| `/admin/links`   | Short links for posts, with their clicks and sign-ups                                         |
-| `/admin/jobs`    | When the scheduled jobs last ran and finished, and how old the saved boards are               |
-| `/admin/log`     | Every hide, restore, export and link change: who, when and why                                |
+| Page              | What it is for                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------- |
+| `/admin`          | Totals, sign-ups, tiers, growing places, and what needs attention                             |
+| `/admin/players`  | Every player, with filters, columns, saved views and CSV export. All in the URL               |
+| `/admin/review`   | Listed players with unusual numbers, and the ones already checked                             |
+| `/admin/insights` | Graphs over 30 days, 90 days or a year, for everyone or one country, state or college         |
+| `/admin/places`   | Countries, states, cities and colleges with their players, as a table or CSV                  |
+| `/admin/compare`  | Two to four players side by side. Opens from selected players or a player's page              |
+| `/admin/growth`   | Where sign-ups came from, who stays, weekly active people, the digest, countries and features |
+| `/admin/links`    | Short links for posts, with their clicks and sign-ups                                         |
+| `/admin/jobs`     | When the scheduled jobs last ran and finished, and how old the saved boards are               |
+| `/admin/log`      | Every change and export: who, when and why                                                    |
 
 ## Setup
 
-1. Apply `supabase/migrations/20270102000000_admin_panel.sql`, then `supabase/migrations/20270104000000_admin_growth.sql`. The code that is already deployed keeps working with both. Do this before the deploy: sign-ups in between never get a source.
+1. Apply these migrations from `supabase/migrations/` in this order: `20270102000000_admin_panel.sql`, `20270103000000_admin_insights.sql`, `20270104000000_admin_growth.sql`. The code that is already deployed keeps working with them. Do this before the deploy: sign-ups in between never get a source.
 2. Set `ADMIN_GITHUB_IDS` to the numeric GitHub ids of the admins, separated by commas. `https://api.github.com/users/<username>` shows an id. One malformed entry turns the whole list off.
 3. Deploy, then open `/admin` with an admin account and with a normal one. The normal account must get a 404.
 
@@ -34,6 +37,22 @@ A row in `leaderboard_blocks` hides a player. While it exists, a trigger on `use
 
 The block belongs to the GitHub account, not the DevTrack account: deleting the account and signing up again doesn't lift it.
 
+Up to 50 players can be hidden or restored together with one reason. Either all of them change or none, and each gets a log entry.
+
+Admins can't be hidden. Someone who was hidden before they became an admin can be restored, but only by another admin.
+
+## Places
+
+Players type their own state, city and college. Case never splits a place, and extra spaces don't split a college (`users.college_key`). Each place shows under its most common spelling. Different names for one college stay separate rows.
+
+## Exports
+
+Players and Places download as CSV, up to 5,000 rows, filtered as on the page. When more rows match, the filename ends in `-first-5000` and the log says how many there were. Every download is logged first, and another site can't start one.
+
+## Graphs
+
+Sign-ups go back to the first account. The board, streak and tier graphs come from `leaderboard_snapshots`, so they start at the first saved day, and days that weren't saved are left out. They show every third day over 90 days and every seventh over a year.
+
 ## Flags
 
 `admin_player_flags()` in the first migration holds the limits, all for the last 30 days:
@@ -44,7 +63,9 @@ The block belongs to the GitHub account, not the DevTrack account: deleting the 
 | PR rate     | Over 20 pull requests per active day                      |
 | Burst       | Over 300 commits in under 7 active days, without a review |
 
-A flag hides nobody. To change a limit, replace the function in a new migration and update `FLAG_TEXT` in `src/lib/admin/types.ts`.
+A flag hides nobody. "Mark as checked" takes a flagged player off the review list. They return when a new kind of flag appears, or when the daily rate behind a flag grows to more than one and a half times what it was. A mark goes away with the account.
+
+To change a limit, replace the function in a new migration and update `FLAG_TEXT` in `src/lib/admin/types.ts`.
 
 ## Where sign-ups come from
 

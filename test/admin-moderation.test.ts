@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  getPlayer: vi.fn(),
+  githubIds: vi.fn(),
   moderate: vi.fn(),
   clearLeaderboardCache: vi.fn(),
   addPlayerToBoards: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock("next/cache", () => ({
 }));
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: {} }));
 vi.mock("@/lib/admin/data", () => ({
-  getPlayer: mocks.getPlayer,
+  githubIds: mocks.githubIds,
   moderate: mocks.moderate,
 }));
 vi.mock("@/lib/admin/require-admin", () => ({
@@ -34,16 +34,27 @@ vi.mock("@/lib/leaderboard", () => ({
   addPlayerToBoards: mocks.addPlayerToBoards,
 }));
 
-import { moderationRoute } from "@/lib/admin/moderate";
+import { POST as hide } from "@/app/api/admin/players/[id]/hide/route";
+import { POST as restore } from "@/app/api/admin/players/[id]/restore/route";
+import { POST as bulk } from "@/app/api/admin/players/bulk/route";
 
-const send = (action: "hide" | "restore") =>
-  moderationRoute(action)(
-    new Request("http://localhost/", {
-      method: "POST",
-      body: JSON.stringify({ reason: "Automated commits" }),
-    }),
-    { params: Promise.resolve({ id: "user-1" }) }
-  );
+type Action = "hide" | "restore";
+
+const post = (body: object) =>
+  new Request("http://localhost/", {
+    method: "POST",
+    body: JSON.stringify({ reason: "Automated commits", ...body }),
+  });
+const send = (action: Action) =>
+  (action === "hide" ? hide : restore)(post({}), {
+    params: Promise.resolve({ id: "user-1" }),
+  });
+const sendAll = (action: Action, ids: string[]) => bulk(post({ action, ids }));
+/** What the database answers for user-1. */
+const answer = (more: object) =>
+  mocks.moderate.mockResolvedValue([
+    { id: "user-1", changed: true, login: "Ann", ...more },
+  ]);
 const purged = () =>
   mocks.revalidateTag.mock.calls.map(([tag, options]) => {
     expect(options).toEqual({ expire: 0 });
@@ -55,10 +66,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("ADMIN_GITHUB_IDS", "7,8");
   mocks.after.length = 0;
-  mocks.getPlayer.mockResolvedValue({ github_id: "55" });
+  mocks.githubIds.mockImplementation(async (ids: string[]) =>
+    ids.map(() => "55")
+  );
   mocks.clearLeaderboardCache.mockResolvedValue(undefined);
   mocks.addPlayerToBoards.mockResolvedValue(undefined);
-  mocks.moderate.mockResolvedValue({ changed: true, login: "Ann" });
+  answer({});
 });
 
 describe("hiding", () => {
@@ -81,7 +94,7 @@ describe("hiding", () => {
   });
 
   it.each(["7", "8"])("is refused for an admin: %s", async (github_id) => {
-    mocks.getPlayer.mockResolvedValue({ github_id });
+    mocks.githubIds.mockResolvedValue([github_id]);
     expect((await send("hide")).status).toBe(403);
     expect(mocks.moderate).not.toHaveBeenCalled();
   });
@@ -89,14 +102,12 @@ describe("hiding", () => {
 
 describe("restoring", () => {
   it("puts a player who had opted in back, then refreshes the pages", async () => {
-    mocks.moderate.mockResolvedValue({
-      changed: true,
-      login: "Ann",
+    answer({
       listed: true,
       is_sponsor: true,
       timezone: "Asia/Kolkata",
     });
-    expect(await (await send("restore")).json()).toEqual({ listed: true });
+    expect((await send("restore")).status).toBe(200);
     const [options = {}] = mocks.clearLeaderboardCache.mock.calls[0];
     expect(options.remove ?? []).toEqual([]);
     expect(options.removeIds ?? []).toEqual([]);
@@ -118,12 +129,8 @@ describe("restoring", () => {
   });
 
   it("keeps a player who had opted out off the boards", async () => {
-    mocks.moderate.mockResolvedValue({
-      changed: true,
-      login: "Ann",
-      listed: false,
-    });
-    expect(await (await send("restore")).json()).toEqual({ listed: false });
+    answer({ listed: false });
+    expect((await send("restore")).status).toBe(200);
     expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
       remove: ["Ann"],
       removeIds: ["user-1"],
@@ -132,11 +139,82 @@ describe("restoring", () => {
   });
 
   it("works for a player who became an admin, but not for yourself", async () => {
-    mocks.getPlayer.mockResolvedValue({ github_id: "8" });
+    mocks.githubIds.mockResolvedValue(["8"]);
     expect((await send("restore")).status).toBe(200);
     mocks.moderate.mockClear();
-    mocks.getPlayer.mockResolvedValue({ github_id: "7" });
+    mocks.githubIds.mockResolvedValue(["7"]);
     expect((await send("restore")).status).toBe(403);
     expect(mocks.moderate).not.toHaveBeenCalled();
+  });
+});
+
+describe("several players at once", () => {
+  it("clears everything once, for those who changed", async () => {
+    mocks.moderate.mockResolvedValue([
+      { id: "a", changed: true, login: "Ann" },
+      { id: "b", changed: false, login: "Bob" },
+      { id: "c", changed: true, login: "Cat" },
+    ]);
+    expect((await sendAll("hide", ["a", "b", "c"])).status).toBe(200);
+    expect(mocks.cacheDelete.mock.calls).toEqual([
+      ["settings:a"],
+      ["settings:c"],
+    ]);
+    expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
+      remove: ["Ann", "Cat"],
+      removeIds: ["a", "c"],
+    });
+    expect(purged()).toEqual([
+      "leaderboard-places",
+      "public-profile:ann",
+      "public-profile:cat",
+      "board-pages",
+    ]);
+  });
+
+  it("puts restored players back one at a time, past a failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.moderate.mockResolvedValue([
+      { id: "a", changed: true, login: "Ann", listed: true },
+      { id: "b", changed: true, login: "Bob", listed: false },
+      { id: "c", changed: true, login: "Cat", listed: true },
+      { id: "d", changed: true, login: "Dan", listed: true },
+    ]);
+    expect((await sendAll("restore", ["a", "b", "c", "d"])).status).toBe(200);
+    expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
+      remove: ["Bob"],
+      removeIds: ["b"],
+    });
+
+    mocks.revalidateTag.mockClear();
+    let running = 0;
+    const order: string[] = [];
+    mocks.addPlayerToBoards.mockImplementation(async ({ id }) => {
+      expect(++running).toBe(1);
+      order.push(id);
+      await new Promise((resolve) => setTimeout(resolve));
+      running--;
+      if (id === "a") throw new Error("GitHub is down");
+    });
+    for (const fn of mocks.after) await fn();
+    expect(order).toEqual(["a", "c", "d"]);
+    expect(purged()).toEqual([
+      "public-profile:cat",
+      "public-profile:dan",
+      "board-pages",
+    ]);
+  });
+
+  it("changes no one when an admin can't be part of it", async () => {
+    mocks.githubIds.mockResolvedValue(["55", "8"]);
+    expect((await sendAll("hide", ["a", "b"])).status).toBe(403);
+    mocks.githubIds.mockResolvedValue(["55", "7"]);
+    expect((await sendAll("restore", ["a", "b"])).status).toBe(403);
+    mocks.githubIds.mockResolvedValue(["55"]);
+    expect((await sendAll("hide", ["a", "b"])).status).toBe(404);
+    expect(mocks.moderate).not.toHaveBeenCalled();
+
+    mocks.githubIds.mockResolvedValue(["55", "8"]);
+    expect((await sendAll("restore", ["a", "b"])).status).toBe(200);
   });
 });

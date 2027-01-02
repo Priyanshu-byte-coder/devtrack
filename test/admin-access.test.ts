@@ -7,47 +7,60 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   host: vi.fn(),
   rpc: vi.fn(),
-  clearLeaderboardCache: vi.fn(),
-  addPlayerToBoards: vi.fn(),
-  after: [] as Array<() => unknown>,
+  accounts: vi.fn(),
 }));
 
-vi.mock("next/server", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/server")>()),
-  after: (fn: () => unknown) => mocks.after.push(fn),
-}));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ host: mocks.host() }),
 }));
 vi.mock("next-auth/jwt", () => ({ getToken: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.session }));
-vi.mock("@/lib/supabase-admin", () => ({ supabaseAdmin: { rpc: mocks.rpc } }));
-vi.mock("@/lib/public-profile-tags", () => ({
-  invalidatePublicProfile: vi.fn(),
+vi.mock("@/lib/supabase-admin", () => ({
+  supabaseAdmin: {
+    rpc: mocks.rpc,
+    from: () => ({
+      select: () => ({
+        in: async (_: string, ids: string[]) => ({
+          data: mocks.accounts(ids),
+          error: null,
+        }),
+      }),
+    }),
+  },
+}));
+vi.mock("next/cache", () => ({
+  revalidateTag: vi.fn(),
+  unstable_cache: (fn: unknown) => fn,
 }));
 vi.mock("@/lib/metrics-cache", () => ({ cacheDelete: vi.fn() }));
 vi.mock("@/lib/leaderboard", () => ({
   LEADERBOARD_PERIODS: ["all", "month", "week"],
-  clearLeaderboardCache: mocks.clearLeaderboardCache,
-  addPlayerToBoards: mocks.addPlayerToBoards,
+  clearLeaderboardCache: vi.fn(),
+  addPlayerToBoards: vi.fn(),
 }));
 
 import { getToken } from "next-auth/jwt";
+import { GET as exportPlaces } from "@/app/api/admin/export/places/route";
 import { GET as exportPlayers } from "@/app/api/admin/export/route";
 import { POST as hide } from "@/app/api/admin/players/[id]/hide/route";
 import { POST as restore } from "@/app/api/admin/players/[id]/restore/route";
+import { POST as review } from "@/app/api/admin/players/[id]/review/route";
+import { POST as bulk } from "@/app/api/admin/players/bulk/route";
+import { DELETE as deleteView } from "@/app/api/admin/views/[id]/route";
+import { POST as saveView } from "@/app/api/admin/views/route";
 import { adminIds, isAdminId, isFreshAdmin } from "@/lib/admin/access";
 import { requireAdminPage } from "@/lib/admin/require-admin";
 import { proxy } from "@/proxy";
 
 const ROOT = path.resolve(__dirname, "..");
 const context = { params: Promise.resolve({ id: "user-1" }) };
-const post = (reason: unknown = "Automated commits") =>
-  new Request("http://localhost/api/admin/players/user-1/hide", {
+const send = (body: object) =>
+  new Request("http://localhost/api/admin", {
     method: "POST",
-    body: JSON.stringify({ reason }),
+    body: JSON.stringify(body),
   });
+const post = (reason: unknown = "Automated commits") => send({ reason });
 
 const HOUR = 3_600_000;
 const signedIn = (githubId: string, hoursAgo = 1) => ({
@@ -65,16 +78,14 @@ const database = (answers: Record<string, unknown>) =>
       : { data: null, error: { message: `unexpected ${name}` } }
   );
 
-const called = () => mocks.rpc.mock.calls.map(([name]) => name);
-
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.after.length = 0;
   vi.unstubAllEnvs();
   vi.stubEnv("ADMIN_GITHUB_IDS", "7, 8");
-  mocks.clearLeaderboardCache.mockResolvedValue(undefined);
-  mocks.addPlayerToBoards.mockResolvedValue(undefined);
   mocks.rpc.mockResolvedValue({ data: null, error: null });
+  mocks.accounts.mockImplementation((ids: string[]) =>
+    ids.map(() => ({ github_id: "55" }))
+  );
 });
 
 describe("who is an admin", () => {
@@ -142,7 +153,7 @@ describe("every admin page and route checks for itself", () => {
 
   it("pages call requireAdminPage before anything else", () => {
     const pages = files("src/app/admin", "page.tsx");
-    expect(pages.length).toBeGreaterThanOrEqual(6);
+    expect(pages.length).toBeGreaterThanOrEqual(11);
     for (const page of pages) {
       const body = readFileSync(page, "utf8").split("export default")[1];
       expect(body.match(/await [\w(]+/)?.[0], page).toBe(
@@ -190,7 +201,7 @@ describe("every admin page and route checks for itself", () => {
         };
       }
     }
-    expect(Object.keys(answers).length).toBeGreaterThanOrEqual(3);
+    expect(Object.keys(answers).length).toBeGreaterThanOrEqual(11);
     return Object.entries(answers);
   };
 
@@ -201,6 +212,7 @@ describe("every admin page and route checks for itself", () => {
     mocks.session.mockResolvedValue(session);
     for (const [route, { status }] of await callAll())
       expect(status, route).toBe(404);
+    expect(mocks.accounts).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
@@ -233,37 +245,21 @@ describe("every admin page and route checks for itself", () => {
 describe("hiding and restoring", () => {
   beforeEach(asAdmin);
 
-  it("hides the player and takes them off the saved boards", async () => {
+  it("saves the change with its reason and the admin's name", async () => {
     database({
-      admin_get_player: { github_id: "55" },
-      admin_hide_player: { changed: true, login: "ann" },
+      admin_moderate_players: [{ id: "user-1", changed: true, login: "ann" }],
     });
     const response = await hide(post("  Automated commits "), context);
     expect(response.status).toBe(200);
-    expect(mocks.rpc).toHaveBeenLastCalledWith("admin_hide_player", {
-      p_user_id: "user-1",
+    expect(mocks.rpc).toHaveBeenLastCalledWith("admin_moderate_players", {
+      p_action: "hide",
+      p_user_ids: ["user-1"],
       p_reason: "Automated commits",
       p_actor_id: "7",
       p_actor_login: "boss",
     });
-    expect(mocks.clearLeaderboardCache).toHaveBeenCalledWith({
-      remove: ["ann"],
-      removeIds: ["user-1"],
-    });
-    expect(mocks.after).toHaveLength(0);
-  });
-
-  it.each([
-    ["back on the boards when they had opted in", true, 1],
-    ["not listed when they had opted out", false, 0],
-  ])("restores a player: %s", async (_, listed, added) => {
-    database({
-      admin_get_player: { github_id: "55" },
-      admin_restore_player: { changed: true, login: "ann", listed },
-    });
-    expect((await restore(post(), context)).status).toBe(200);
-    for (const fn of mocks.after) await fn();
-    expect(mocks.addPlayerToBoards).toHaveBeenCalledTimes(added);
+    await restore(post(), context);
+    expect(mocks.rpc.mock.lastCall?.[1].p_action).toBe("restore");
   });
 
   it.each([["no"], ["    a    "], ["x".repeat(501)], [null], [["a reason"]]])(
@@ -274,21 +270,13 @@ describe("hiding and restoring", () => {
     }
   );
 
-  it.each(["7", "8"])("refuses to hide an admin: %s", async (github_id) => {
-    database({ admin_get_player: { github_id } });
-    expect((await hide(post(), context)).status).toBe(403);
-    expect(called()).toEqual(["admin_get_player"]);
-  });
-
   it("reports unknown and already hidden players", async () => {
-    database({ admin_get_player: null });
+    mocks.accounts.mockReturnValueOnce([]);
     expect((await hide(post(), context)).status).toBe(404);
     database({
-      admin_get_player: { github_id: "55" },
-      admin_hide_player: { changed: false, login: "ann" },
+      admin_moderate_players: [{ id: "user-1", changed: false, login: "ann" }],
     });
     expect((await hide(post(), context)).status).toBe(409);
-    expect(mocks.clearLeaderboardCache).not.toHaveBeenCalled();
   });
 
   it("keeps database errors to itself", async () => {
@@ -298,37 +286,117 @@ describe("hiding and restoring", () => {
     expect(response.status).toBe(500);
     expect(await response.text()).not.toContain("unexpected");
   });
+});
 
-  it("succeeds when a cache can't be cleared: the change is saved", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.clearLeaderboardCache.mockRejectedValue(new Error("Redis down"));
+describe("several players at once", () => {
+  const hideAll = (ids: unknown, action = "hide") =>
+    bulk(send({ action, ids, reason: "Automated commits" }));
+
+  beforeEach(asAdmin);
+
+  it("sends each of them once, and counts those who changed", async () => {
     database({
-      admin_get_player: { github_id: "55" },
-      admin_hide_player: { changed: true, login: "ann" },
+      admin_moderate_players: [
+        { id: "a", changed: true, login: "ann" },
+        { id: "b", changed: false, login: "bob" },
+      ],
     });
-    expect((await hide(post(), context)).status).toBe(200);
+    const response = await hideAll(["a", "b", "a"]);
+    expect(await response.json()).toEqual({ changed: 1 });
+    expect(mocks.rpc.mock.calls[0][1].p_user_ids).toEqual(["a", "b"]);
+  });
+
+  it.each([
+    [[], "hide"],
+    [Array.from({ length: 51 }, (_, i) => `id-${i}`), "hide"],
+    ["a", "hide"],
+    [[1], "hide"],
+    [["a"], "delete"],
+  ])("refuses a request it can't read", async (ids, action) => {
+    expect((await hideAll(ids, action)).status).toBe(400);
+    expect(mocks.accounts).not.toHaveBeenCalled();
   });
 });
 
-describe("the export", () => {
-  const row = {
+describe("review marks and saved views", () => {
+  beforeEach(asAdmin);
+
+  it("saves a check with its note", async () => {
+    database({ admin_review_player: { changed: true } });
+    const response = await review(
+      send({ checked: true, note: " A real person " }),
+      context
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.rpc.mock.calls[0][1]).toMatchObject({
+      p_checked: true,
+      p_note: "A real person",
+    });
+    expect((await review(send({ note: "x" }), context)).status).toBe(400);
+  });
+
+  it("saves only filters it knows", async () => {
+    database({ admin_save_view: true });
+    const save = (query: string) => saveView(send({ name: "India", query }));
+    expect((await save("country=IN&evil=1&sort=email&page=4")).status).toBe(
+      201
+    );
+    expect(mocks.rpc.mock.calls[0][1].p_query).toBe("country=IN");
+    expect((await save("evil=1")).status).toBe(400);
+    database({ admin_save_view: false });
+    expect((await save("country=IN")).status).toBe(409);
+  });
+});
+
+it("deletes a saved view, once", async () => {
+  asAdmin();
+  const remove = () => deleteView(send({}), context);
+  database({ admin_delete_view: true });
+  expect((await remove()).status).toBe(200);
+  expect(mocks.rpc).toHaveBeenLastCalledWith("admin_delete_view", {
+    p_id: "user-1",
+    p_actor_id: "7",
+    p_actor_login: "boss",
+  });
+  database({ admin_delete_view: false });
+  expect((await remove()).status).toBe(404);
+});
+
+describe("the exports", () => {
+  const player = {
     login: "=HYPERLINK(1)",
     status: "listed",
     joined_at: "2027-01-01T00:00:00Z",
     flags: ["commit_rate"],
   };
-  const download = (from?: string) =>
+  const place = { key: "pune", name: "Pune", region: "Goa", country: "IN" };
+  const from = (site?: string) => ({
+    headers: site ? { "sec-fetch-site": site } : undefined,
+  });
+  const download = (site?: string) =>
     exportPlayers(
-      new Request("http://localhost/api/admin/export?flagged=1&page=3", {
-        headers: from ? { "sec-fetch-site": from } : {},
-      })
+      new Request(
+        "http://localhost/api/admin/export?flagged=1&page=3",
+        from(site)
+      )
     );
+  const downloadPlaces = (site?: string) =>
+    exportPlaces(
+      new Request(
+        "http://localhost/api/admin/export/places?kind=city&q=new+pune&page=2",
+        from(site)
+      )
+    );
+  const both = [
+    ["players", download, "admin_list_players", player, "flagged=1"],
+    ["places", downloadPlaces, "admin_places", place, "kind=city&q=new pune"],
+  ] as const;
 
   beforeEach(asAdmin);
 
   it("is filtered, safe to open in a spreadsheet, and logged", async () => {
     database({
-      admin_list_players: { total: 1, rows: [row], countries: [] },
+      admin_list_players: { total: 1, rows: [player], sources: [] },
       admin_log_export: null,
     });
     const response = await download();
@@ -348,35 +416,60 @@ describe("the export", () => {
     });
   });
 
-  it("says in the log and the filename when it is cut short", async () => {
+  it("has the places with their state and country", async () => {
     database({
-      admin_list_players: { total: 7210, rows: [row, row], countries: [] },
+      admin_places: { total: 1, rows: [place] },
       admin_log_export: null,
     });
-    const response = await download();
-    expect(response.headers.get("content-disposition")).toContain(
-      '-first-2.csv"'
+    const response = await downloadPlaces();
+    expect(response.headers.get("content-disposition")).toMatch(
+      /devtrack-places-\d{4}-\d\d-\d\d\.csv"$/
     );
-    expect(mocks.rpc.mock.lastCall?.[1].p_note).toBe(
-      "first 2 of 7210 players, flagged=1"
+    expect(await response.text()).toMatch(
+      /^city,state,country,players.*\nPune,Goa,IN,/
     );
-  });
-
-  it("can't be started from another site", async () => {
-    database({
-      admin_list_players: { total: 1, rows: [row], countries: [] },
-      admin_log_export: null,
+    expect(mocks.rpc.mock.calls[0][1].p).toMatchObject({
+      kind: "city",
+      offset: 0,
+      limit: 5000,
     });
-    for (const from of ["cross-site", "same-site"])
-      expect((await download(from)).status, from).toBe(403);
-    expect(mocks.rpc).not.toHaveBeenCalled();
-    for (const from of ["same-origin", "none"])
-      expect((await download(from)).status, from).toBe(200);
   });
 
-  it("gives nothing out when it can't be logged", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    database({ admin_list_players: { total: 1, rows: [row], countries: [] } });
-    expect((await download()).status).toBe(500);
-  });
+  it.each(both)(
+    "says in the log and the filename when %s are cut short",
+    async (name, get, list, row, filters) => {
+      database({
+        [list]: { total: 7210, rows: [row, row] },
+        admin_log_export: null,
+      });
+      const response = await get();
+      expect(response.headers.get("content-disposition")).toContain(
+        '-first-2.csv"'
+      );
+      expect(mocks.rpc.mock.lastCall?.[1].p_note).toBe(
+        `first 2 of 7210 ${name}, ${filters}`
+      );
+    }
+  );
+
+  it.each(both)(
+    "can't be started from another site: %s",
+    async (_, get, list, row) => {
+      database({ [list]: { total: 1, rows: [row] }, admin_log_export: null });
+      for (const site of ["cross-site", "same-site"])
+        expect((await get(site)).status, site).toBe(403);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      for (const site of ["same-origin", "none"])
+        expect((await get(site)).status, site).toBe(200);
+    }
+  );
+
+  it.each(both)(
+    "gives nothing out when it can't be logged: %s",
+    async (_, get, list, row) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      database({ [list]: { total: 1, rows: [row] } });
+      expect((await get()).status).toBe(500);
+    }
+  );
 });

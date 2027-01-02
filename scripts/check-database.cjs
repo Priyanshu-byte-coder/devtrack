@@ -7,7 +7,7 @@ const path = require("node:path");
 const MIGRATIONS_DIR = "supabase/migrations";
 const BASELINE = "20261011000000_canonical_schema.sql";
 // Baseline tables plus those added by later migrations.
-const EXPECTED_TABLES = 43;
+const EXPECTED_TABLES = 45;
 
 /**
  * Migrations after the squashed baseline, in version order. schema.sql stays
@@ -298,7 +298,7 @@ async function checkAdminPanel() {
       (await one("SELECT admin_list_jobs() AS r")).r.map((job) => [job.name, job])
     );
   try {
-    // The panel works on its own migration too, before the growth one.
+    // The panel works on its own migration too, before parts 2 and 3.
     await db.exec(fs.readFileSync("supabase/schema.sql", "utf8"));
     for (const { name, sql } of laterMigrations())
       if (name < "20270103") await db.exec(sql);
@@ -309,6 +309,15 @@ async function checkAdminPanel() {
     await db.exec("DELETE FROM users");
 
     await applySchema(db);
+    // Each function is in one file, so running any of them again undoes nothing.
+    const functions = async () =>
+      (await db.query(`SELECT oid::regprocedure::text AS name, prosrc FROM pg_proc
+        WHERE pronamespace='public'::regnamespace ORDER BY 1`)).rows;
+    const newest = await functions();
+    for (const { name, sql } of laterMigrations().filter((m) => m.name >= "20270102")) {
+      await db.exec(sql);
+      assert.deepEqual(await functions(), newest, `${name}, run again alone`);
+    }
     await db.exec(`INSERT INTO users(id,github_id,github_login,email,is_public,leaderboard_opt_in,country,created_at) VALUES
         ('a','11','Alice','alice@example.com',true,true,'IN',now()),
         ('b','12','bot_ten%',NULL,true,true,'US',now()-interval '40 days'),
@@ -323,7 +332,8 @@ async function checkAdminPanel() {
         ('a','month',current_date,3,500,'gold',5,55,6,2,10),
         ('b','month',current_date,1,990,'legend',0,3030,1,0,30),
         -- Carol: GitHub search found commits but can't see active days.
-        ('c','month',current_date,9,10,'bronze',0,5000,500,0,0);`);
+        ('c','month',current_date,9,10,'bronze',0,5000,500,0,0);
+      INSERT INTO user_progress(user_id,level) VALUES ('a',9), ('b',2);`);
 
     // Everything runs as the role the server uses.
     await db.exec("SET ROLE service_role");
@@ -335,7 +345,7 @@ async function checkAdminPanel() {
     assert.deepEqual((await list({ tiers: ["diamond", "legend"] })).rows.map((r) => r.id), ["a"], "latest all-time standing only");
     assert.deepEqual((await list({ flagged: true })).rows.map((r) => r.flags), [["commit_rate"]]);
     assert.deepEqual((await list({ status: "opted_out" })).rows.map((r) => r.id), ["c"]);
-    assert.deepEqual((await list({ country: "IN", score_min: 800, score_max: 800 })).rows.map((r) => r.id), ["a"]);
+    assert.deepEqual((await list({ countries: ["IN"], score_min: 800, score_max: 800 })).rows.map((r) => r.id), ["a"]);
     const second = await list({ sort: "login", dir: "asc", limit: 1, offset: 1 });
     assert.equal(second.total, 3);
     assert.deepEqual(second.rows.map((r) => r.id), ["b"]);
@@ -411,6 +421,8 @@ async function checkAdminPanel() {
       ["commits", "bac", "abc"],
       ["prs", "abc", "bac"],
       ["rate", "bac", "abc"],
+      ["reviews", "abc", "bac"],
+      ["level", "abc", "bac"],
     ]) {
       assert.equal((await ids({ sort })).join(""), desc, `${sort}, down`);
       assert.equal((await ids({ sort, dir: "asc" })).join(""), asc, `${sort}, up`);
@@ -420,10 +432,11 @@ async function checkAdminPanel() {
     await db.exec(`INSERT INTO users(id,github_id,github_login,created_at) VALUES
       ('t29','90','t29','${day(29)}T00:00:00Z'), ('t30','91','t30','${day(30)}T23:59:59Z'),
       ('t8','92','t8',now()-interval '8 days'), ('t13','93','t13',now()-interval '13 days 23 hours'),
-      ('t15','94','t15',now()-interval '14 days 1 hour'), ('h5','95','h5',now()-interval '5 hours')`);
+      ('t15','94','t15',now()-interval '14 days 1 hour'), ('h5','95','h5',now()-interval '5 hours'),
+      ('t59','96','t59','${day(59)}T00:00:00Z'), ('t60','97','t60','${day(60)}T23:59:59Z')`);
     const busy = (await one("SELECT admin_overview() AS r")).r;
     const sum = (rows) => rows.reduce((total, row) => total + row.count, 0);
-    assert.deepEqual([busy.new_7, busy.prev_7, busy.new_30], [3, 2, 7]);
+    assert.deepEqual([busy.new_7, busy.previous_7, busy.new_30, busy.previous_30], [3, 2, 7, 3]);
     assert.equal(sum(busy.signups), busy.new_30);
     assert.equal(busy.signups_24h.length, 24);
     assert.equal(sum(busy.signups_24h), 2);
@@ -520,6 +533,172 @@ async function checkAdminPanel() {
     await db.exec("RESET ROLE");
     console.log(
       "Admin panel checks passed: filters, hiding holds, restore keeps the player's choice, append-only log, no browser access."
+    );
+  } finally {
+    await db.close();
+  }
+}
+
+async function checkAdminInsights() {
+  const db = await createTestDatabase();
+  const call = async (sql, args = []) =>
+    (await db.query(`SELECT ${sql} AS r`, args)).rows[0].r;
+  const ids = async (filters) =>
+    (await call("admin_list_players($1)", [JSON.stringify(filters)])).rows
+      .map((row) => row.id)
+      .sort()
+      .join();
+  const places = (query) => call("admin_places($1)", [JSON.stringify(query)]);
+  const insights = (query) => call("admin_insights($1)", [JSON.stringify(query)]);
+  const moderate = (action, players) =>
+    call("admin_moderate_players($1,$2,'Same reason','1','boss')", [action, players]);
+  const review = (id, checked) =>
+    call("admin_review_player($1,$2,'Looks real','1','boss')", [id, checked]);
+  const count = (table) => call(`(SELECT count(*)::int FROM ${table})`);
+  try {
+    await applySchema(db);
+    await db.exec(`INSERT INTO users(id,github_id,github_login,is_public,leaderboard_opt_in,country,region,city,college,created_at) VALUES
+        ('a','11','ann',true,true,'IN','Gujarat','Surat','Nirma University',now()),
+        ('b','12','bob',true,true,'IN','gujarat','Ahmedabad','nirma  university',now()-interval '40 days'),
+        ('c','13','cat',true,false,'US','Georgia','Atlanta',NULL,now()-interval '3 days'),
+        ('d','14','dan',false,false,NULL,NULL,NULL,NULL,now()-interval '400 days'),
+        ('e','15','eve',true,true,'IN','Gujarat','Surat','Nirma University',now()-interval '40 days');
+      INSERT INTO user_progress(user_id,level) VALUES ('a',9);
+      INSERT INTO leaderboard_snapshots(user_id,period,captured_on,rank,score_v2,tier,streak,commits,prs,reviews,active_days) VALUES
+        ('a','all',current_date-1,1,790,'diamond',3,400,30,3,100),
+        ('a','all',current_date,1,1000,'legend',4,420,30,3,100),
+        ('b','all',current_date,2,600,'gold',0,90000,1,0,90),
+        ('a','month',current_date,2,700,'platinum',4,55,6,2,10),
+        ('b','month',current_date,1,990,'legend',0,3030,1,0,30);`);
+    await db.exec("SET ROLE service_role");
+
+    for (const [filters, expected] of [
+      [{ countries: ["IN", "US"] }, "a,b,c,e"],
+      [{ countries: [] }, ""],
+      [{ region: "GUJARAT" }, "a,b,e"],
+      [{ countries: ["IN"], city: "surat" }, "a,e"],
+      [{ college: "nirma university" }, "a,b,e"],
+      [{ place: "set" }, "a,b,c,e"],
+      [{ place: "none" }, "d"],
+      [{ place: "college" }, "a,b,e"],
+      [{ prs_min: 2 }, "a"],
+      [{ reviews_max: 0 }, "b"],
+      [{ active_min: 90, active_max: 99 }, "b"],
+      [{ rate_min: 6 }, "b"], // of the last 30 days
+      [{ rate_max: 5 }, "a"],
+      [{ level_min: 9 }, "a"],
+      [{ rank_max: 1 }, "a"],
+    ])
+      assert.equal(await ids(filters), expected, JSON.stringify(filters));
+
+    // One college in three spellings, named as most of its players type it.
+    const colleges = await places({ kind: "college" });
+    assert.equal(colleges.total, 1);
+    assert.deepEqual(
+      { ...colleges.rows[0], top: colleges.rows[0].top.login },
+      { key: "nirma university", country: null, region: null, name: "Nirma University", players: 3, listed: 3, new_30: 1, previous_30: 2, average_score: 800, top: "ann" }
+    );
+    const states = await places({ kind: "region", sort: "name", dir: "asc" });
+    assert.deepEqual(states.rows.map((r) => [r.name, r.country, r.players]), [["Georgia", "US", 1], ["Gujarat", "IN", 3]]);
+    assert.deepEqual((await places({ kind: "city", country: "IN" })).rows.map((r) => [r.name, r.players]), [["Surat", 2], ["Ahmedabad", 1]]);
+    assert.equal((await places({ kind: "country", q: "u" })).rows[0].name, "US");
+    const options = await call("admin_place_options()");
+    assert.deepEqual(options.colleges, [{ key: "nirma university", name: "Nirma University", players: 3 }]);
+    assert.deepEqual(options.regions.map((r) => r.region), ["Gujarat", "Georgia"]);
+
+    const all = await insights({ days: 30 });
+    assert.equal(all.players, 5);
+    assert.equal(all.signups, 2);
+    assert.equal(all.previous_signups, 2);
+    assert.equal(all.growth.length, 30);
+    assert.deepEqual(all.growth.at(-1), { ...all.growth.at(-1), signups: 1, total: 5 });
+    assert.equal(all.growth[0].total, 3);
+    assert.deepEqual(all.board.map((d) => [d.listed, d.streaking, d.diamond, d.legend]), [[1, 1, 1, 0], [2, 1, 0, 1]]);
+    assert.deepEqual(all.scores.map((s) => s.count), [0, 0, 0, 0, 0, 0, 1, 0, 0, 1], "a score of 1000 is in the last bar");
+    assert.deepEqual(all.steps, { public: 4, listed: 3, place: 4, college: 3 });
+    assert.deepEqual(all.states, [{ key: "gujarat", name: "Gujarat", players: 3 }]);
+    assert.equal((await insights({ days: 30, step: 3 })).board.length, 1);
+    assert.equal((await insights({ days: 365, countries: ["US"] })).players, 1);
+
+    // Checked players leave the list until their last 30 days get worse.
+    const unchecked = { flagged: true, checked: false };
+    const month = (values) =>
+      db.exec(`UPDATE leaderboard_snapshots SET ${values} WHERE user_id='b' AND period='month'`);
+    assert.equal(await ids(unchecked), "b");
+    assert.equal((await call("admin_overview()")).flagged, 1);
+    assert.equal((await review("a", true)).changed, false, "nothing to check without a flag");
+    assert.equal((await review("b", true)).changed, true);
+    assert.equal((await review("b", true)).changed, false);
+    assert.equal(await ids(unchecked), "");
+    assert.equal(await ids({ checked: true }), "b");
+    assert.equal((await call("admin_overview()")).flagged, 0);
+    const marked = await call("admin_get_player('b')");
+    assert.deepEqual([marked.checked, marked.review.note, marked.actions[0].action, marked.actions[0].target_github_id], [true, "Looks real", "review", "12"]);
+    for (const [values, listed, why] of [
+      ["commits=4545", "", "half as many again is still fine"],
+      ["commits=4546", "b", "more than that is not"],
+      ["commits=909, active_days=6, reviews=1", "", "the same rate on fewer days"],
+      ["commits=910, active_days=6, reviews=1", "b", "a higher rate on fewer commits"],
+      ["commits=909, active_days=6, reviews=0", "b", "a new kind of flag"],
+      ["commits=3030, active_days=30, prs=600", "", "pull requests without a flag"],
+      ["prs=601", "b", "flagged for pull requests too"],
+    ]) {
+      await month(values);
+      assert.equal(await ids(unchecked), listed, why);
+    }
+    await db.exec("UPDATE leaderboard_snapshots SET commits=900000, prs=90000 WHERE user_id='b' AND period='all'");
+    await review("b", true);
+    assert.equal(await ids(unchecked), "", "checked again, and all-time totals don't count");
+    await month("prs=901");
+    assert.equal(await ids(unchecked), "");
+    await month("prs=902");
+    assert.equal(await ids(unchecked), "b");
+    await month("commits=30");
+    await review("b", true);
+    await month("commits=3000");
+    assert.equal(await ids(unchecked), "", "only the rate behind a flag counts");
+    await month("active_days=0");
+    assert.equal(await ids({ flagged: true }), "", "no active days, no flag");
+    await month("commits=3030, prs=1, active_days=30");
+    assert.equal((await review("b", false)).changed, true);
+    assert.equal((await review("b", false)).changed, false);
+    assert.equal(await ids(unchecked), "b");
+    assert.equal(await review("nobody", true), null);
+
+    // Several at once: all of them or none.
+    const logged = await count("admin_actions");
+    await assert.rejects(moderate("hide", ["a", "b", "nobody"]), /No such player/);
+    await assert.rejects(moderate("hide", []), /1 to 50/);
+    await assert.rejects(moderate("delete", ["a"]), /Unknown action/);
+    assert.equal(await count("leaderboard_blocks"), 0);
+    assert.equal(await count("admin_actions"), logged);
+    assert.deepEqual((await moderate("hide", ["b", "a", "b"])).map((r) => [r.id, r.changed]), [["a", true], ["b", true]]);
+    assert.equal(await ids({ status: "hidden" }), "a,b");
+    assert.equal(await count("admin_actions"), logged + 2);
+    assert.deepEqual((await moderate("restore", ["a", "e"])).map((r) => r.changed), [true, false]);
+    // The same rules as for one player: a choice made while hidden is kept, and
+    // the block stays when the account goes.
+    await moderate("hide", ["a", "e"]);
+    await db.exec("UPDATE leaderboard_blocks SET was_opted_in=false WHERE github_id='15'");
+    await db.query("SELECT delete_app_user('a','11')");
+    await db.exec("INSERT INTO users(id,github_id,github_login,is_public,leaderboard_opt_in) VALUES ('a2','11','ann',true,true)");
+    assert.equal(await ids({ status: "hidden" }), "a2,b,e");
+    assert.deepEqual((await moderate("restore", ["a2", "e"])).map((r) => [r.id, r.listed]), [["a2", true], ["e", false]]);
+
+    assert.equal(await call("admin_save_view('India','country=IN','1','boss')"), true);
+    assert.equal(await call("admin_save_view('INDIA','country=US','1','boss')"), false, "names are unique");
+    const [view] = await call("admin_list_views()");
+    assert.equal(view.query, "country=IN");
+    assert.equal(await call("admin_delete_view($1,'1','boss')", [view.id]), true);
+    assert.equal(await call("admin_delete_view($1,'1','boss')", [view.id]), false);
+
+    await db.exec("RESET ROLE");
+    await review("b", true);
+    assert.equal(await count("admin_reviews"), 1);
+    await db.query("SELECT delete_app_user('b','12')");
+    assert.equal(await count("admin_reviews"), 0, "a mark goes with the account");
+    console.log(
+      "Admin insights checks passed: place filters, one row per place, graphs, review marks, all-or-nothing bulk changes, saved views."
     );
   } finally {
     await db.close();
@@ -644,6 +823,8 @@ async function checkGrowth() {
     const came = (await one("SELECT admin_list_players($1) AS r", [JSON.stringify({ source: "whatsapp" })])).r;
     assert.deepEqual(came.rows.map((r) => [r.id, r.source, r.campaign, r.via_login]), [["new", "whatsapp", "woc", "Host"]]);
     assert.equal(came.total, 1);
+    const both = async (p) => (await one("SELECT admin_list_players($1) AS r", [JSON.stringify(p)])).r.total;
+    assert.deepEqual([await both({ source: "whatsapp", place: "none" }), await both({ source: "whatsapp", place: "set" })], [1, 0]);
     assert.deepEqual(came.sources, ["whatsapp"]);
     const detail = (await one("SELECT admin_get_player('new') AS r")).r;
     assert.deepEqual([detail.source, detail.via_login, detail.block], ["whatsapp", "Host", null]);
@@ -671,7 +852,7 @@ async function checkGrowth() {
     await db.query("SELECT delete_app_user('plain','p')");
     assert.equal(await count("user_activity_days"), 1, "visits go with the account");
 
-    // Applying both migrations again keeps the data and the newest functions.
+    // Applying the migrations again keeps the data.
     await db.exec("RESET ROLE");
     for (const { name, sql } of laterMigrations().filter((m) => m.name >= "20270102")) await db.exec(sql);
     await db.exec("SET ROLE service_role");
@@ -779,10 +960,10 @@ async function checkGrowth() {
          AND (proname LIKE 'admin\_%' OR proname IN ('record_signup_source','open_campaign_link','record_activity_day','delete_app_user'))
          AND NOT (has_function_privilege('anon', oid, 'EXECUTE') OR has_function_privilege('authenticated', oid, 'EXECUTE'))`
     );
-    assert.equal(callable.length, 20);
+    assert.equal(callable.length, 30);
     assert.ok(callable.every((f) => f.server));
     for (const role of ["anon", "authenticated"])
-      for (const table of ["campaign_links", "campaign_clicks", "signup_sources", "user_activity_days", "account_deletions", "leaderboard_blocks", "admin_actions"])
+      for (const table of ["campaign_links", "campaign_clicks", "signup_sources", "user_activity_days", "account_deletions", "leaderboard_blocks", "admin_actions", "admin_reviews", "admin_views"])
         assert.equal(
           (await one("SELECT has_table_privilege($1,$2,'SELECT,INSERT,UPDATE,DELETE') AS r", [role, table])).r,
           false,
@@ -896,6 +1077,7 @@ if (require.main === module)
     .then(checkCvCache)
     .then(checkAchievementCache)
     .then(checkAdminPanel)
+    .then(checkAdminInsights)
     .then(checkGrowth)
     .catch((error) => {
       console.error(error);

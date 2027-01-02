@@ -10,6 +10,10 @@ export const ACTION_LABEL: Record<AdminActionName, string> = {
   link_create: "Created a link",
   link_archive: "Archived a link",
   link_restore: "Restored a link",
+  review: "Checked",
+  unreview: "Put back on review",
+  save_view: "Saved a view",
+  delete_view: "Deleted a view",
 };
 
 /** `target` adds the player, for lists about more than one. */
@@ -20,7 +24,7 @@ export default function ActionTable({
   actions: readonly AdminAction[];
   target?: boolean;
 }) {
-  // The log also says what was exported and which link it was.
+  // The log also says what was exported, and which link or view it was.
   const why = target ? "Details" : "Reason";
   return (
     <ScrollBox top={actions[0]?.id}>
@@ -60,7 +64,7 @@ export default function ActionTable({
                 </td>
               )}
               <td data-label={why} data-wrap>
-                {action.reason}
+                {action.reason ?? "–"}
               </td>
             </tr>
           ))}
