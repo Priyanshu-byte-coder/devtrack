@@ -445,6 +445,60 @@
   font-size: 16px;
 }
 
+/* "Why this line?": a slip of darker paper under the line. */
+.nd .cv-paper .cv-why {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 10px;
+  margin-left: -10px;
+  color: #1a1b22;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.cv-why svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cv-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+  padding: 16px 18px 20px;
+  background: #e9e3d0;
+  border-left: 6px solid #1a1b22;
+}
+
+.nd .cv-evidence h4 {
+  margin-top: 10px;
+  font-size: 17px;
+}
+
+.cv-evidence a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.cv-evidence > ul:not(.cv-techs) {
+  display: grid;
+  gap: 6px;
+}
+
+.nd .cv-paper .cv-evidence .cv-techs li {
+  background: #f6f2e6;
+}
+
+.nd .cv-paper .cv-evidence li[data-unsupported] > * {
+  color: #a30f29;
+}
+
 .nd .cv-paper :is(input, textarea) {
   width: 100%;
   min-height: 48px;

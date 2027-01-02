@@ -7,7 +7,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { safeHttpUrl } from "@/lib/safe-url";
-import type { ResumeContent } from "@/types/cv-types";
+import type {
+  ContributionClassification,
+  ResumeContent,
+} from "@/types/cv-types";
+import LineEvidence from "./LineEvidence";
 import Printer from "./Printer";
 import {
   AddButton,
@@ -16,10 +20,13 @@ import {
   PaperInput,
   PaperText,
   PartHeading,
+  Technologies,
 } from "./resume-parts";
 
 interface ResumePreviewProps {
   content: ResumeContent;
+  /** The GitHub data behind the resume. Without it, lines aren't explained. */
+  analysis?: ContributionClassification | null;
   onContentChange: (content: ResumeContent) => void;
 }
 
@@ -37,6 +44,7 @@ const PARTS = ["summary", "experience", "projects", "skills"] as const;
 /** The resume on paper, fresh out of the printer, to read or to edit. */
 export default function ResumePreview({
   content,
+  analysis,
   onContentChange,
 }: ResumePreviewProps) {
   const t = useTranslations("careerIntelligence");
@@ -166,6 +174,9 @@ export default function ResumePreview({
                     </>
                   )}
                   <Technologies names={bullet.technologies} />
+                  {analysis && (
+                    <LineEvidence bullet={bullet} analysis={analysis} />
+                  )}
                   {editing && (
                     <DeleteButton
                       label={t("preview.experience.deleteBullet")}
@@ -362,17 +373,6 @@ export default function ResumePreview({
 
 const filled = (names: string[]) =>
   names.map((name) => name.trim()).filter(Boolean);
-
-function Technologies({ names }: { names: string[] }) {
-  if (names.length === 0) return null;
-  return (
-    <ul className="cv-techs">
-      {names.map((name, i) => (
-        <li key={`${name}-${i}`}>{name}</li>
-      ))}
-    </ul>
-  );
-}
 
 function ProjectName({ name, url }: { name: string; url: string }) {
   const href = safeHttpUrl(url);

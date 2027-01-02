@@ -700,6 +700,36 @@
         "addBullet": "Añadir punto de experiencia",
         "newBulletText": "Nuevo logro alcanzado…"
       },
+      "evidence": {
+        "toggle": "¿Por qué esta línea?",
+        "highlights": "Parte de tu trabajo en este repositorio",
+        "repo": {
+          "none": "Esta línea no trata de un solo repositorio, así que sus números se comparan con todo tu perfil.",
+          "ambiguous": "Más de uno de tus repositorios se llama «{name}». Usa el nombre completo (propietario/nombre) para ver sus datos.",
+          "unknown": "«{name}» no está en tu análisis de GitHub, así que aquí no hay datos sobre él.",
+          "stats": "{prs, plural, one {# PR fusionada} other {# PRs fusionadas}}, {added, number} líneas añadidas, {removed, number} eliminadas",
+          "statsAtLeast": "{prs, plural, one {# PR fusionada} other {# PRs fusionadas}}, al menos {added, number} líneas añadidas y {removed, number} eliminadas"
+        },
+        "numbers": {
+          "title": "De dónde salen los números",
+          "none": "No hay números que comprobar en esta línea.",
+          "unsupported": "no coincide con los datos de GitHub de esta línea"
+        },
+        "sources": {
+          "inRepo": "{figure} en {repo}",
+          "inProfile": "{figure} en todo tu perfil",
+          "prs": "{value, plural, one {# PR fusionada} other {# PRs fusionadas}}",
+          "additions": "{value, plural, one {# línea añadida} other {# líneas añadidas}}",
+          "deletions": "{value, plural, one {# línea eliminada} other {# líneas eliminadas}}",
+          "linesChanged": "{value, plural, one {# línea modificada} other {# líneas modificadas}}",
+          "netLines": "{value, plural, one {un cambio neto de # línea} other {un cambio neto de # líneas}}",
+          "avgPRSize": "{value, plural, one {una media de # línea por PR} other {una media de # líneas por PR}}",
+          "commits": "{value, plural, one {# commit} other {# commits}}",
+          "reviews": "{value, plural, one {# revisión} other {# revisiones}}",
+          "repos": "{value, plural, one {# repositorio} other {# repositorios}}",
+          "description": "{value} en la descripción de {repo}"
+        }
+      },
       "projects": {
         "title": "Proyectos destacados",
         "copyTitle": "Copiar todos los proyectos",

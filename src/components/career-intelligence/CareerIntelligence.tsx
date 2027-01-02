@@ -507,6 +507,7 @@ export default function CareerIntelligence() {
             />
             <ResumePreview
               content={resumeContent}
+              analysis={analysis}
               onContentChange={handleResumeContentChange}
             />
           </section>

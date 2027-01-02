@@ -264,6 +264,38 @@ describe("CareerIntelligence", () => {
     expect(generateBodies[1]?.analysis).toEqual(analysisV2);
   });
 
+  it("explains resume lines from the analysis on the page", async () => {
+    const analysis = makeAnalysis("2026-12-04T10:00:00.000Z", 12);
+    const fetchMock = vi.fn((input: RequestInfo | URL) =>
+      String(input) === "/api/cv/generate"
+        ? jsonResponse(200, {
+            content: makeResume("Frontend Developer", "Summary.", ""),
+            cached: false,
+          })
+        : jsonResponse(200, { analysis, cached: true })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Frontend Developer/i })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Generate resume" }));
+    const tab = await screen.findByRole("tab", {
+      name: "Experience Bullet Points",
+    });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    const requests = fetchMock.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Why this line?" }));
+
+    expect(
+      screen.getByText("12 merged pull requests, 500 lines added, 120 removed")
+    ).toBeInTheDocument();
+    // Everything in the panel is already on the page.
+    expect(fetchMock).toHaveBeenCalledTimes(requests);
+  });
+
   it("preserves previously loaded analysis and generated resume when Re-scan GitHub fails", async () => {
     const analysisV1 = makeAnalysis(
       "2026-12-04T10:00:00.000Z",
